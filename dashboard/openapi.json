@@ -11339,7 +11339,8 @@
           "incasso eseguito",
           "chiusura di emergenza eseguita",
           "scadenza di una chiave",
-          "credenziali di una fonte rifiutate"
+          "credenziali di una fonte rifiutate",
+          "messaggio di un agente"
         ],
         "title": "NotificationEvent",
         "description": "The types of event told to the user, by the name the user chooses their channels by (R1.8.2, R3.5.1, R3.5.3).\n\nAn event belongs to a flow, or to the account when no single flow explains it."

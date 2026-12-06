@@ -11,6 +11,7 @@ from autotrading.application.notifications.errors import (
 from autotrading.domain.notifications.inbox_notification import InboxNotification, InboxNotificationId
 from autotrading.domain.notifications.inbox_page import INBOX_PAGE_SIZE, InboxCursor, InboxPage
 from autotrading.domain.notifications.notification import Notification
+from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 type InboxStore = dict[TenantId, list[InboxNotification]]
@@ -45,6 +46,9 @@ class InMemoryNotificationInboxAdapter:
 
     def unread_count(self) -> int:
         return sum(1 for each in self.notifications if not each.is_read)
+
+    def count_since(self, event: NotificationEvent, since: datetime) -> int:
+        return sum(1 for each in self.notifications if each.event is event and each.notified_at > since)
 
     def mark_read(self, notification_id: InboxNotificationId) -> None:
         if all(each.id != notification_id for each in self.notifications):

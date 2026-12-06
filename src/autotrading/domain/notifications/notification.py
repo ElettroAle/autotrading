@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from autotrading.domain.italian_text import money_text
+from autotrading.domain.notifications.agent_message import AgentMessage
 from autotrading.domain.notifications.errors import InvalidNotificationError
 from autotrading.domain.notifications.expiring_key import ExpiringKey
 from autotrading.domain.notifications.flow_status import FlowStatusLine
@@ -16,6 +17,8 @@ WHOLE_UNIT = Decimal(1)
 TEST_ICON = "\U0001f514"
 TEST_SUBJECT = "AutoTrading"
 EMERGENCY_CLOSING_SUBJECT = "chiusura di emergenza"
+# The header every channel shows before the title of an agent, so the user tells it from the platform (R6.6.2).
+AGENT_MESSAGE_SUBJECT = "Messaggio di un agente"
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,13 +32,19 @@ class Amount:
 
 @dataclass(frozen=True, slots=True)
 class NotificationLine:
-    """A value of the event, on a line of its own (R3.5.4)."""
+    """A value of the event, on a line of its own (R3.5.4); a line without a label is its value alone."""
 
     label: str
     value: str
 
     def __str__(self) -> str:
+        if not self.label:
+            return self.value
         return f"{self.label}: {self.value}"
+
+    @classmethod
+    def free(cls, value: str) -> NotificationLine:
+        return cls("", value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +276,14 @@ class Notification:
             f"adapter {adapter}",
             "credenziali rifiutate dal fornitore",
             NotificationLine("Cosa fare", "sostituiscile in Impostazioni \u203a Chiavi"),
+        )
+
+    @classmethod
+    def agent_message(cls, message: AgentMessage) -> Notification:
+        """What an agent wrote, after the header that tells it from the platform: its text as written, on no page of the
+        dashboard (R6.6.2)."""
+        return cls.told(
+            NotificationEvent.AGENT_MESSAGE, AGENT_MESSAGE_SUBJECT, message.title, NotificationLine.free(message.text)
         )
 
     @classmethod

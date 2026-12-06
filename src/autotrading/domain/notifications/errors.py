@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from typing import ClassVar
 
 from autotrading.domain.errors import DomainError
 
@@ -123,3 +124,38 @@ class AlertNotResolvableByHandError(DomainError):
     @property
     def details(self) -> Mapping[str, object]:
         return {"kind": self._kind}
+
+
+class AgentMessageOutOfLimitsError(DomainError):
+    """A title or a text of an agent outside its limits: the agent writes it again (R6.6.2)."""
+
+    field: ClassVar[str]
+
+    def __init__(self, minimum: int, maximum: int) -> None:
+        super().__init__(f"{self.field} deve avere da {minimum} a {maximum} caratteri")
+        self._minimum = minimum
+        self._maximum = maximum
+
+    @property
+    def details(self) -> Mapping[str, object]:
+        return {"field": self.field, "minimum": self._minimum, "maximum": self._maximum}
+
+
+class AgentMessageTitleOutOfLimitsError(AgentMessageOutOfLimitsError):
+    field = "title"
+
+
+class AgentMessageTextOutOfLimitsError(AgentMessageOutOfLimitsError):
+    field = "text"
+
+
+class InvalidAgentMessageLimitError(DomainError):
+    """A maximum of the messages of an agent in an hour that admits none: the installation declares one from 1 up."""
+
+    def __init__(self, maximum: int) -> None:
+        super().__init__("massimo orario dei messaggi di un agente non valido: da 1 in su")
+        self._maximum = maximum
+
+    @property
+    def details(self) -> Mapping[str, object]:
+        return {"maximum": self._maximum}

@@ -11,6 +11,7 @@ OF_ACCOUNT = frozenset(
         NotificationEvent.EMERGENCY_CLOSING,
         NotificationEvent.KEY_EXPIRY,
         NotificationEvent.SOURCE_CREDENTIALS_REJECTED,
+        NotificationEvent.AGENT_MESSAGE,
     }
 )
 TOLD_AS_THEIR_REASON = frozenset({CloseReason.STOP_LOSS, CloseReason.TAKE_PROFIT, CloseReason.LIQUIDATION})
@@ -36,6 +37,7 @@ def test_each_type_of_event_has_the_name_the_user_chooses_its_channels_by() -> N
         "chiusura di emergenza eseguita",
         "scadenza di una chiave",
         "credenziali di una fonte rifiutate",
+        "messaggio di un agente",
     ]
 
 
@@ -88,6 +90,7 @@ def test_every_other_closing_is_the_closing_of_a_position(reason: CloseReason) -
         (NotificationEvent.CASH_OUT, "\u2705"),
         (NotificationEvent.EMERGENCY_CLOSING, "\U0001f6a8"),
         (NotificationEvent.KEY_EXPIRY, "\U0001f511"),
+        (NotificationEvent.AGENT_MESSAGE, "\U0001f916"),
     ],
 )
 def test_each_type_of_event_has_the_icon_that_tells_what_happened(event: NotificationEvent, icon: str) -> None:

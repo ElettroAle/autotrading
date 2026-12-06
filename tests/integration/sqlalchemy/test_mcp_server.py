@@ -33,7 +33,7 @@ from tests.support.accounts import an_account
 from tests.support.directory import Person
 from tests.support.flows import a_flow
 from tests.support.identity_provider import ISSUER, SCOPE
-from tests.support.installation import dev_installation_on_testnet, installation_configuration
+from tests.support.installation import api_installation_on_testnet, installation_configuration
 from tests.support.mcp_session import PUBLIC_URL, USER_ROLE, VERSION, McpSession, body_of
 from tests.support.model_catalog import PLATFORM_MODELS
 from tests.support.platform import Platform
@@ -59,7 +59,7 @@ class PostgresMcpSession(McpSession):
                 partial(SodiumMailPasswordSealerAdapter, public_key, 1),
                 partial(SodiumSourceSecretsSealerAdapter, public_key, 1),
             ),
-            dev_installation_on_testnet(),
+            api_installation_on_testnet(),
             (worker_adapters(ConfigurationSource(configuration)), process_memory_adapters()),
             ({"models": catalog}, {"models": catalog}),
         )

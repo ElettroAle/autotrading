@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from autotrading.domain.notifications.agent_message import AgentMessage
 from autotrading.domain.notifications.chat_id import ChatId
 from autotrading.domain.notifications.errors import InvalidNotificationError
 from autotrading.domain.notifications.expiring_key import ExpiringKey, KeyKind
@@ -192,6 +193,27 @@ def test_a_closing_at_zero_is_no_profit() -> None:
 
 def test_a_line_reads_label_and_value() -> None:
     assert str(NotificationLine("Leva", "3")) == "Leva: 3"
+
+
+def test_a_free_line_reads_its_value_alone() -> None:
+    assert str(NotificationLine.free("Nessuna soglia superata")) == "Nessuna soglia superata"
+
+
+def test_the_message_of_an_agent_is_its_header_its_title_and_its_text_as_written() -> None:
+    text = "<b>grassetto</b> [link](http://esempio)\nseconda riga"
+
+    notification = Notification.agent_message(AgentMessage("Controllo del 6 dicembre", text))
+
+    assert notification.title == "\U0001f916 Messaggio di un agente: Controllo del 6 dicembre"
+    assert notification.body_lines() == (text,)
+    assert notification.text == f"{notification.title}\n\n{text}"
+
+
+def test_the_message_of_an_agent_is_an_event_of_the_account_leading_nowhere() -> None:
+    notification = Notification.agent_message(AgentMessage("Controllo", "Tutto bene"))
+
+    assert notification.event is NotificationEvent.AGENT_MESSAGE
+    assert (notification.flow, notification.flow_id, notification.targets) == (None, None, ())
 
 
 def test_an_amount_never_turns_into_an_exponent() -> None:

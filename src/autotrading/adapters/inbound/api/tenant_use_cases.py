@@ -161,6 +161,11 @@ from autotrading.application.notifications.remove_notification_email import Remo
 from autotrading.application.notifications.request_link_code import RequestLinkCodeUseCase
 from autotrading.application.notifications.request_test_email import RequestTestEmailUseCase
 from autotrading.application.notifications.resolve_alert import ResolveAlertUseCase
+from autotrading.application.notifications.send_agent_message import (
+    AgentMessageHistory,
+    SendAgentMessageUseCase,
+    TenantChannels,
+)
 from autotrading.application.notifications.send_linked_chat_test_notification import (
     SendLinkedChatTestNotificationUseCase,
 )
@@ -185,6 +190,7 @@ from autotrading.application.sources.request_source_trial import RequestSourceTr
 from autotrading.application.sources.set_source_credentials_expiry import SetSourceCredentialsExpiryUseCase
 from autotrading.application.verification.ports import VerificationPort
 from autotrading.application.verification.run_verification import RunVerificationUseCase
+from autotrading.domain.notifications.agent_message_limit import AgentMessageLimit
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 
@@ -264,6 +270,8 @@ class TenantPorts:
     alerts: AlertRepositoryPort
     alert_resolution: AlertResolutionPort
     notification_inbox: NotificationInboxPort
+    # The most messages of an agent a tenant receives in an hour, a setting of the installation (R6.6.2).
+    agent_message_limit: AgentMessageLimit
     environment: str
     settlement_currency: str
 
@@ -371,6 +379,8 @@ class TenantUseCases:
     count_unread_notifications: CountUnreadNotificationsUseCase
     mark_notification_read: MarkNotificationReadUseCase
     mark_all_notifications_read: MarkAllNotificationsReadUseCase
+    # Only the MCP server calls it: the API has no route for it (R6.6.2).
+    send_agent_message: SendAgentMessageUseCase
 
     @classmethod
     def on(cls, tenant_id: TenantId, ports: TenantPorts) -> TenantUseCases:
@@ -579,4 +589,11 @@ class TenantUseCases:
             count_unread_notifications=CountUnreadNotificationsUseCase(ports.notification_inbox),
             mark_notification_read=MarkNotificationReadUseCase(ports.notification_inbox),
             mark_all_notifications_read=MarkAllNotificationsReadUseCase(ports.notification_inbox),
+            send_agent_message=SendAgentMessageUseCase(
+                AgentMessageHistory(ports.notification_inbox, ports.clock, ports.agent_message_limit),
+                TenantChannels(
+                    ports.channel_preferences, ports.linked_chats, ports.notification_emails, ports.mail_servers
+                ),
+                ports.notifier,
+            ),
         )

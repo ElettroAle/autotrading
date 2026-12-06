@@ -21,6 +21,7 @@ from autotrading.application.flows.read_flow_statistics import ReadFlowStatistic
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
 from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsUseCase
 from autotrading.application.flows.stop_flow import StopFlowUseCase
+from autotrading.application.notifications.send_agent_message import SendAgentMessageUseCase
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,3 +51,5 @@ class McpUseCases:
     change_allocated_capital: ChangeAllocatedCapitalUseCase
     request_on_demand_cycle: RequestOnDemandCycleUseCase
     resume_flow_openings: ResumeFlowOpeningsUseCase
+    # The message of an agent to the user, the only one that is no operation on the flows (R6.6.2).
+    send_agent_message: SendAgentMessageUseCase

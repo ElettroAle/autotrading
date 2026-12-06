@@ -52,6 +52,8 @@ TOOLS_OF_THE_ADR = {
     "run_cycle_now",
     "resume_flow_openings",
 }
+# The only tool besides the readings and operations on the flows (ADR-strumento-mcp-per-la-notifica-di-un-agente).
+NOTIFICATION_TOOLS = {"send_notification"}
 A_TOOL_ON_CREDENTIALS = Tool(
     name="register_account_credentials",
     description="Registra le chiavi API di un conto",
@@ -102,7 +104,7 @@ def test_adr_server_mcp_the_library_inside_its_folder_is_conforming() -> None:
 def test_adr_server_mcp_the_tools_are_the_readings_and_operations_on_the_flows() -> None:
     tools = McpSession(Platform()).tools_as("anna")
 
-    assert {tool.name for tool in tools} == TOOLS_OF_THE_ADR
+    assert {tool.name for tool in tools} == TOOLS_OF_THE_ADR | NOTIFICATION_TOOLS
 
 
 def test_adr_server_mcp_no_tool_speaks_of_credentials_keys_or_secrets() -> None:

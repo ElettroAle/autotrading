@@ -43,6 +43,20 @@ def in_order(channels: Iterable[NotificationChannel]) -> tuple[NotificationChann
     return tuple(channel for channel in NotificationChannel if channel in chosen)
 
 
+def reachable_of(
+    channels: Iterable[NotificationChannel], *, chat_linked: bool, email_indicated: bool, mail_server_configured: bool
+) -> tuple[NotificationChannel, ...]:
+    """The chosen channels that miss nothing to reach the tenant, in the order of the channels: those a notification of
+    the event is queued on (R3.5.3, R6.6.2)."""
+    return tuple(
+        channel
+        for channel in in_order(channels)
+        if not channel.missing_links(
+            chat_linked=chat_linked, email_indicated=email_indicated, mail_server_configured=mail_server_configured
+        )
+    )
+
+
 def missing_links_of(
     channels: Iterable[NotificationChannel], *, chat_linked: bool, email_indicated: bool, mail_server_configured: bool
 ) -> tuple[MissingLink, ...]:

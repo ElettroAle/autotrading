@@ -10,6 +10,7 @@ WARNING_ICON = "\u26a0\ufe0f"
 PAUSE_ICON = "\u23f8\ufe0f"
 ALARM_ICON = "\U0001f6a8"
 KEY_ICON = "\U0001f511"
+AGENT_ICON = "\U0001f916"
 
 
 class NotificationEvent(StrEnum):
@@ -39,6 +40,8 @@ class NotificationEvent(StrEnum):
     KEY_EXPIRY = "scadenza di una chiave"
     # The credentials of an adapter of a source serve every flow that chose it, or none (R4.1.2).
     SOURCE_CREDENTIALS_REJECTED = "credenziali di una fonte rifiutate"
+    # An external agent writes to the user on its own, about no single flow (R6.6.2).
+    AGENT_MESSAGE = "messaggio di un agente"
 
     @property
     def of_flow(self) -> bool:
@@ -65,6 +68,7 @@ _OF_ACCOUNT = frozenset(
         NotificationEvent.EMERGENCY_CLOSING,
         NotificationEvent.KEY_EXPIRY,
         NotificationEvent.SOURCE_CREDENTIALS_REJECTED,
+        NotificationEvent.AGENT_MESSAGE,
     }
 )
 # The reasons of closing as the flows write them in their history (R1.7.2, R3.1.2, R3.5.1).
@@ -94,4 +98,5 @@ _ICONS = {
     NotificationEvent.EMERGENCY_CLOSING: ALARM_ICON,
     NotificationEvent.KEY_EXPIRY: KEY_ICON,
     NotificationEvent.SOURCE_CREDENTIALS_REJECTED: KEY_ICON,
+    NotificationEvent.AGENT_MESSAGE: AGENT_ICON,
 }
