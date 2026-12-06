@@ -31,8 +31,7 @@ from tests.support.platform import Platform
 from tests.support.steps import quoted
 
 scenarios(
-    "E6-piattaforma-e-operativita/F6.6-server-mcp/R6.6.2-notifica-all-utente-da-un-agente-via-mcp/mcp/"
-    "R6.6.2-notifica-all-utente-da-un-agente-via-mcp.feature"
+    "E6-piattaforma-e-operativita/F6.6-server-mcp/R6.6.2-notifica-all-utente-da-un-agente-via-mcp/mcp/R6.6.2-notifica-all-utente-da-un-agente-via-mcp.feature"
 )
 
 TOOL = "send_notification"
