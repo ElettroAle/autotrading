@@ -13,6 +13,7 @@ const FAILED_CYCLE = 'ciclo fallito';
 const OPENING = 'apertura di una posizione';
 const REDUCED = 'decisione ridotta dal rischio';
 const ALARM = 'allarme di riconciliazione';
+const AGENT_MESSAGE = 'messaggio di un agente';
 const AS_GENERAL = 'Come la scelta generale';
 const MAIL_SERVER = {
   host: 'smtp.example.com',
@@ -225,6 +226,37 @@ describe('NotificationChannelsPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Operazione non riuscita: flusso non trovato',
     );
+  });
+
+  // ADR-messaggio-di-un-agente-come-tipo-di-evento-del-conto: an event of the account with its info, no exception.
+  it('shows the message of an agent with its channels and its info, never among the exceptions of a flow', async () => {
+    fakePlatform.giveFlowTo('anna', 'alfa');
+    await renderApp({ account: 'anna', url: NOTIFICATIONS });
+    const table = await generalTable();
+
+    expect(pressedOf(table, AGENT_MESSAGE)).toEqual(['Telegram']);
+    await userEvent.click(
+      within(rowOf(table, AGENT_MESSAGE)).getByRole('button', {
+        name: `Informazioni su ${AGENT_MESSAGE}`,
+      }),
+    );
+    expect(
+      within(rowOf(table, AGENT_MESSAGE)).getByRole('note', {
+        name: `Informazioni su ${AGENT_MESSAGE}`,
+      }),
+    ).toHaveTextContent(/agente esterno/);
+    await chooseFlowAlfa();
+    expect(within(await exceptionsTable()).queryByText(AGENT_MESSAGE)).toBeNull();
+  });
+
+  it('gives no info button to an event without an info text', async () => {
+    await renderApp({ account: 'anna', url: NOTIFICATIONS });
+
+    expect(
+      within(rowOf(await generalTable(), OPENING)).queryByRole('button', {
+        name: `Informazioni su ${OPENING}`,
+      }),
+    ).toBeNull();
   });
 
   it('tells why the channels could not be read', async () => {

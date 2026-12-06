@@ -80,6 +80,7 @@ from tests.support.flows import a_flow
 from tests.support.installation import (
     SIMULATION,
     WORKER_TOKEN,
+    api_installation_on_testnet,
     dev_installation_on_testnet,
     installation_configuration,
     worker_configuration,
@@ -231,7 +232,7 @@ def test_the_tools_of_the_mcp_server_call_the_use_cases_of_the_api_for_the_tenan
     factory = tenant_use_cases(
         create_engine("sqlite://"),
         _sealers(public_key),
-        dev_installation_on_testnet(),
+        api_installation_on_testnet(),
         (worker, process_memory_adapters()),
         providers_of(),
     )
@@ -267,7 +268,7 @@ def test_each_tenant_gets_use_cases_bound_to_it(tmp_path: Path) -> None:
     factory = tenant_use_cases(
         create_engine("sqlite://"),
         _sealers(public_key),
-        dev_installation_on_testnet(),
+        api_installation_on_testnet(),
         (worker, process_memory_adapters()),
         providers_of(),
     )
@@ -299,7 +300,7 @@ def test_the_worker_is_asked_for_the_tenant_of_the_request(tmp_path: Path, monke
     factory = tenant_use_cases(
         create_engine("sqlite://"),
         _sealers(public_key),
-        dev_installation_on_testnet(),
+        api_installation_on_testnet(),
         (worker, process_memory_adapters()),
         providers_of(),
     )
@@ -329,7 +330,7 @@ def _ports_of_the_api(
     factory = tenant_use_cases(
         create_engine("sqlite://"),
         _sealers(public_key),
-        dev_installation_on_testnet(),
+        api_installation_on_testnet(),
         (worker, process_memory_adapters()),
         providers_of(),
     )
@@ -519,7 +520,7 @@ def test_the_cycle_asked_for_now_is_asked_to_the_worker_for_the_tenant(
     factory = tenant_use_cases(
         create_engine("sqlite://"),
         _sealers(public_key),
-        dev_installation_on_testnet(),
+        api_installation_on_testnet(),
         (worker, process_memory_adapters()),
         providers_of(),
     )
@@ -544,7 +545,7 @@ def test_the_close_is_asked_to_the_worker_for_the_tenant_and_the_user(tmp_path: 
     factory = tenant_use_cases(
         create_engine("sqlite://"),
         _sealers(public_key),
-        dev_installation_on_testnet(),
+        api_installation_on_testnet(),
         (worker, process_memory_adapters()),
         providers_of(),
     )
@@ -572,7 +573,7 @@ def test_the_procedure_is_asked_to_the_worker_for_the_tenant_and_the_user(tmp_pa
     factory = tenant_use_cases(
         create_engine("sqlite://"),
         _sealers(public_key),
-        dev_installation_on_testnet(),
+        api_installation_on_testnet(),
         (worker, process_memory_adapters()),
         providers_of(),
     )
@@ -625,7 +626,7 @@ def test_the_api_notifies_stops_and_manual_closings_with_the_same_notice(
     factory = tenant_use_cases(
         create_engine("sqlite://"),
         _sealers(public_key),
-        dev_installation_on_testnet(),
+        api_installation_on_testnet(),
         (worker, process_memory_adapters()),
         providers_of(),
     )

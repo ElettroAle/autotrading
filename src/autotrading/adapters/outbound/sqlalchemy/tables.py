@@ -694,6 +694,9 @@ inbox_notifications = Table(
     Column("text", Text, nullable=False),
     Column("targets", JSON, nullable=False),
     Column("read_at", DateTime(timezone=True)),
+    # The type of event the messages of an agent are counted by; none for the test notification and for those kept
+    # before it (ADR messaggio-di-un-agente-come-tipo-di-evento-del-conto).
+    Column("event", Text),
     Index("inbox_notifications_newest", "tenant_id", text("notified_at DESC"), text("id DESC")),
 )
 

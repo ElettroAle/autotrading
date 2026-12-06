@@ -62,6 +62,7 @@ from autotrading.domain.agent.model_catalog import ModelCatalog
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.cycle_interval import DEFAULT_CYCLE_INTERVAL
 from autotrading.domain.flows.emergency_closing import EmergencyClosing
+from autotrading.domain.notifications.agent_message_limit import AgentMessageLimit
 from autotrading.domain.notifications.chat_id import ChatId
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -275,8 +276,14 @@ class Platform:
         self.emergency_closings: list[EmergencyClosing] = []
         # The alerts of every tenant, opened by the worker and read by the API (R6.2.3), and the bell of every tenant,
         # where the worker keeps each notification and the API reads it (R6.2.1), and the thresholds of the expiries of
-        # the keys already told (R6.2.2).
-        self.alerts, self.inbox, self.key_expiry_notices = {}, {}, KeyExpiryNoticeStore()
+        # the keys already told (R6.2.2); the most messages of an agent a tenant receives in an hour, as an installation
+        # without the setting (R6.6.2).
+        self.alerts, self.inbox, self.key_expiry_notices, self.agent_message_limit = (
+            {},
+            {},
+            KeyExpiryNoticeStore(),
+            AgentMessageLimit.default(),
+        )
         # One exchange behind both ports: what the orders open is what the readings show.
         self.hyperliquid.trades_on(self.order_exchange)
 
@@ -429,6 +436,7 @@ class Platform:
             alerts=self.alerts_of(tenant_id),
             alert_resolution=self.alerts_of(tenant_id),
             notification_inbox=self.inbox_of(tenant_id),
+            agent_message_limit=self.agent_message_limit,
             environment="dev",
             settlement_currency=HYPERLIQUID_SETTLEMENT_CURRENCY,
         )

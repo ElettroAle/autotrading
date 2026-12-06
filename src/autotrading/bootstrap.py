@@ -3,7 +3,11 @@ from functools import partial
 
 from autotrading.adapters.configuration.source import PROCESS_ENVIRONMENT, ConfigurationSource
 from autotrading.adapters.inbound.api.app import ApiApplication
-from autotrading.adapters.inbound.api.composition import api_adapters, worker_api_adapters
+from autotrading.adapters.inbound.api.composition import (
+    api_adapters,
+    api_agent_message_limit_adapters,
+    worker_api_adapters,
+)
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantPorts, TenantUseCases
 from autotrading.adapters.inbound.api.worker import (
     BotPolling,
@@ -334,6 +338,7 @@ from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.cycle_interval import DEFAULT_CYCLE_INTERVAL
 from autotrading.domain.flows.cycle_order import CycleOrder
 from autotrading.domain.flows.source_data import SourceData
+from autotrading.domain.notifications.agent_message_limit import AgentMessageLimit
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -342,7 +347,7 @@ from autotrading.domain.tenancy.tenant_id import TenantId
 def tenant_use_cases(
     engine: SqlAlchemyEngine,
     sealers: SealersOfTenant,
-    installation: tuple[str, HyperliquidAdaptersOfInstallation, SourceSystems, SimulatedExecution],
+    installation: tuple[str, HyperliquidAdaptersOfInstallation, SourceSystems, SimulatedExecution, AgentMessageLimit],
     worker: tuple[Callable[[TenantId], WorkerAdaptersOfTenant], RememberedAccountActivity],
     models: tuple[ModelCatalogs, Mapping[str, FlowModelsPort]],
 ) -> Callable[[TenantId], TenantUseCases]:
@@ -354,7 +359,7 @@ def tenant_use_cases(
     worker_of, remembered_activity = worker
     model_catalogs, flow_models = models
     credential_sealer, provider_key_sealer, mail_password_sealer, source_secrets_sealer = sealers
-    environment, hyperliquid, systems, simulation = installation
+    environment, hyperliquid, systems, simulation, agent_message_limit = installation
     sources = ListSourcesUseCase(systems)
 
     def for_tenant(tenant_id: TenantId) -> TenantUseCases:
@@ -471,6 +476,7 @@ def tenant_use_cases(
             alerts=alerts,
             alert_resolution=alerts,
             notification_inbox=SqlAlchemyNotificationInboxAdapter(engine, tenant_id),
+            agent_message_limit=agent_message_limit,
             environment=environment,
             settlement_currency=HYPERLIQUID_SETTLEMENT_CURRENCY,
         )
@@ -990,7 +996,12 @@ def create_application(configuration: Mapping[str, str] = PROCESS_ENVIRONMENT) -
     for_tenant = api_tenant_use_cases(
         engine,
         libsodium_sealing_adapters(source),
-        (source.environment(), forecaster_adapters(source), sqlalchemy_simulation_adapters(source)),
+        (
+            source.environment(),
+            forecaster_adapters(source),
+            sqlalchemy_simulation_adapters(source),
+            api_agent_message_limit_adapters(source),
+        ),
         (worker_adapters(source), process_memory_adapters()),
         worker_model_catalog_adapters(source),
     )
@@ -1006,7 +1017,12 @@ def create_mcp_application(configuration: Mapping[str, str] = PROCESS_ENVIRONMEN
     for_tenant = api_tenant_use_cases(
         engine,
         libsodium_sealing_adapters(source),
-        (source.environment(), forecaster_adapters(source), sqlalchemy_simulation_adapters(source)),
+        (
+            source.environment(),
+            forecaster_adapters(source),
+            sqlalchemy_simulation_adapters(source),
+            api_agent_message_limit_adapters(source),
+        ),
         (worker_adapters(source), process_memory_adapters()),
         worker_model_catalog_adapters(source),
     )
@@ -1016,12 +1032,12 @@ def create_mcp_application(configuration: Mapping[str, str] = PROCESS_ENVIRONMEN
 def api_tenant_use_cases(
     engine: SqlAlchemyEngine,
     sealers: SealersOfTenant,
-    installation: tuple[str, PriceForecasterPort, SimulatedExecution],
+    installation: tuple[str, PriceForecasterPort, SimulatedExecution, AgentMessageLimit],
     worker: tuple[Callable[[TenantId], WorkerAdaptersOfTenant], RememberedAccountActivity],
     worker_catalogs: Mapping[str, WorkerModelCatalogAdapter],
 ) -> Callable[[TenantId], TenantUseCases]:
     """The use cases of the API for each tenant, with the exchanges and the models of the installation."""
-    environment, forecaster, simulation = installation
+    environment, forecaster, simulation, agent_message_limit = installation
     # The API never loads the LiteLLM library: it asks the worker for its catalog (ADR 0148, ADR 0149).
     catalogs: dict[str, WorkerModelCatalogAdapter | OpenRouterModelCatalogAdapter] = {
         **worker_catalogs,
@@ -1031,7 +1047,7 @@ def api_tenant_use_cases(
     return tenant_use_cases(
         engine,
         sealers,
-        (environment, hyperliquid, source_systems(hyperliquid, forecaster), simulation),
+        (environment, hyperliquid, source_systems(hyperliquid, forecaster), simulation, agent_message_limit),
         worker,
         (catalogs, catalogs),
     )
@@ -1064,6 +1080,7 @@ def mcp_use_cases(for_tenant: Callable[[TenantId], TenantUseCases]) -> Callable[
             change_allocated_capital=use_cases.change_allocated_capital,
             request_on_demand_cycle=use_cases.request_on_demand_cycle,
             resume_flow_openings=use_cases.resume_flow_openings,
+            send_agent_message=use_cases.send_agent_message,
         )
 
     return mcp_for_tenant

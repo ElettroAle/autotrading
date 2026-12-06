@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from autotrading.domain.notifications.errors import InvalidInboxNotificationError
 from autotrading.domain.notifications.notification import Notification
+from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.notifications.notification_target import NotificationTarget
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.tenant_owned import TenantOwned
@@ -25,7 +26,9 @@ class InboxNotificationId:
 class InboxNotification(TenantOwned):
     """A notification the platform generated for the tenant, as the bell keeps it: its icon, the flow or account and the
     event, its values, the pages it leads to, and when the user read it (R6.2.1, ADR
-    notifiche-nell-app-salvate-per-tenant). Kept whatever its channels, read or not, for INBOX_RETENTION.
+    notifiche-nell-app-salvate-per-tenant). Kept whatever its channels, read or not, for INBOX_RETENTION, with the
+    type of its event, by which the messages of an agent are counted (ADR
+    messaggio-di-un-agente-come-tipo-di-evento-del-conto); the test notification is no event.
     """
 
     tenant_id: TenantId
@@ -36,6 +39,7 @@ class InboxNotification(TenantOwned):
     text: str
     targets: tuple[NotificationTarget, ...]
     read_at: datetime | None = None
+    event: NotificationEvent | None = None
 
     def __post_init__(self) -> None:
         if self.notified_at.tzinfo is None:
@@ -65,4 +69,5 @@ class InboxNotification(TenantOwned):
             notification.heading,
             "\n".join(notification.body_lines()),
             notification.targets,
+            event=notification.event,
         )

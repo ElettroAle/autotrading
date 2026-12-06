@@ -3,6 +3,7 @@ from collections.abc import Callable
 from autotrading.adapters.configuration.source import ConfigurationSource
 from autotrading.adapters.inbound.api.app import ApiApplication, Authentication, HealthReport, create_api
 from autotrading.adapters.inbound.api.configuration import (
+    _agent_message_settings_of,
     _api_settings_of,
     _login_settings_of,
     _worker_api_settings_of,
@@ -16,6 +17,7 @@ from autotrading.adapters.inbound.api.worker import (
 )
 from autotrading.application.tenancy.ports import AccessTokenVerifierPort, LoginEndpointsPort
 from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
+from autotrading.domain.notifications.agent_message_limit import AgentMessageLimit
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 
@@ -29,6 +31,12 @@ def api_adapters(
     settings = _api_settings_of(source)
     health = HealthReport(version=settings.version, environment=settings.environment)
     return create_api(health, resolve_tenant, for_tenant, _authentication(source, login))
+
+
+def api_agent_message_limit_adapters(source: ConfigurationSource) -> AgentMessageLimit:
+    """The most messages of an agent a tenant receives in an hour, in the use cases of the tenant that the API and the
+    MCP server compose (ADR messaggio-di-un-agente-come-tipo-di-evento-del-conto)."""
+    return _agent_message_settings_of(source).limit
 
 
 def worker_api_adapters(

@@ -3,13 +3,19 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from autotrading.adapters.configuration.errors import MissingConfigurationError
+from autotrading.adapters.configuration.errors import InvalidConfigurationError, MissingConfigurationError
 from autotrading.adapters.configuration.source import ConfigurationSource
-from autotrading.adapters.inbound.api.composition import api_adapters, worker_api_adapters
+from autotrading.adapters.inbound.api.composition import (
+    api_adapters,
+    api_agent_message_limit_adapters,
+    worker_api_adapters,
+)
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
 from autotrading.adapters.inbound.api.worker import WorkerAnswers, WorkerLoops, WorkerUseCases
 from autotrading.application.tenancy.ports import LoginEndpoints
 from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
+from autotrading.domain.notifications.agent_message_limit import AgentMessageLimit
+from autotrading.domain.notifications.errors import InvalidAgentMessageLimitError
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.verified_identity import VerifiedIdentity
 from tests.fakes.tenant_repository import InMemoryTenantRepositoryAdapter
@@ -85,3 +91,30 @@ def test_the_worker_api_needs_the_token_of_the_machine() -> None:
         worker_api_adapters(ConfigurationSource({}), _no_worker_use_cases, WorkerLoops(), WorkerAnswers())
 
     assert raised.value.name == "WORKER_TOKEN_FILE"
+
+
+AGENT_MESSAGES = "AGENT_MESSAGES_PER_HOUR"
+
+
+@pytest.mark.parametrize(
+    ("configured", "maximum"),
+    [({}, 10), ({AGENT_MESSAGES: "  "}, 10), ({AGENT_MESSAGES: " 25 "}, 25)],
+    ids=["absent", "blank", "declared"],
+)
+def test_the_messages_of_an_agent_are_ten_an_hour_unless_the_installation_declares_it(
+    configured: dict[str, str], maximum: int
+) -> None:
+    assert api_agent_message_limit_adapters(ConfigurationSource(configured)) == AgentMessageLimit(maximum)
+
+
+@pytest.mark.parametrize("text", ["dieci", "2.5"])
+def test_a_maximum_of_the_messages_of_an_agent_that_is_no_whole_number_is_an_invalid_configuration(text: str) -> None:
+    with pytest.raises(InvalidConfigurationError) as raised:
+        api_agent_message_limit_adapters(ConfigurationSource({AGENT_MESSAGES: text}))
+
+    assert raised.value.name == AGENT_MESSAGES
+
+
+def test_a_maximum_of_the_messages_of_an_agent_below_one_is_refused() -> None:
+    with pytest.raises(InvalidAgentMessageLimitError):
+        api_agent_message_limit_adapters(ConfigurationSource({AGENT_MESSAGES: "0"}))

@@ -3530,7 +3530,7 @@ export interface components {
          *     An event belongs to a flow, or to the account when no single flow explains it.
          * @enum {string}
          */
-        NotificationEvent: "apertura di una posizione" | "chiusura di una posizione" | "stop loss attivato" | "take profit attivato" | "liquidazione di una posizione" | "ciclo fallito" | "ordine rifiutato" | "pausa automatica di un flusso" | "perdita massima raggiunta" | "decisione ridotta dal rischio" | "decisione bloccata dal rischio" | "posizione non attribuibile" | "esecuzione non attribuibile" | "allarme di riconciliazione" | "incasso eseguito" | "chiusura di emergenza eseguita" | "scadenza di una chiave" | "credenziali di una fonte rifiutate";
+        NotificationEvent: "apertura di una posizione" | "chiusura di una posizione" | "stop loss attivato" | "take profit attivato" | "liquidazione di una posizione" | "ciclo fallito" | "ordine rifiutato" | "pausa automatica di un flusso" | "perdita massima raggiunta" | "decisione ridotta dal rischio" | "decisione bloccata dal rischio" | "posizione non attribuibile" | "esecuzione non attribuibile" | "allarme di riconciliazione" | "incasso eseguito" | "chiusura di emergenza eseguita" | "scadenza di una chiave" | "credenziali di una fonte rifiutate" | "messaggio di un agente";
         /**
          * OpeningsResume
          * @description How the openings of a flow suspended for maximum loss resume (R3.2.2).

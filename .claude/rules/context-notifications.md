@@ -16,6 +16,8 @@ Le notifiche all'utente su Telegram e via email (R3.5.2), sui canali scelti per 
 - **Link code**: codice monouso valido 15 minuti, inviato dall'utente al bot dalla propria chat.
 - **Notification**: evento del flusso o del conto con i valori essenziali: apertura, chiusura, ciclo
   fallito, ordine rifiutato, pausa automatica, non attribuibile (R1.8.2).
+- **Messaggio di un agente**: notifica con titolo e testo semplice che un agente esterno manda all'utente dal server
+  MCP; tipo di evento del conto, con icona propria e intestazione «Messaggio di un agente» (R6.6.2).
 
 ## Regole
 
@@ -39,6 +41,10 @@ Le notifiche all'utente su Telegram e via email (R3.5.2), sui canali scelti per 
 - Il codice arriva con il link `t.me/<bot>?start=<codice>`; il nome del bot si chiede a Telegram (`getMe`)
   nel worker, l'API lo chiede al worker; senza bot attivo il link è assente e il codice vale lo stesso
   (ADR 0072).
+- Un messaggio di un agente ha titolo da 1 a 100 caratteri e testo da 1 a 3000, regole del domain (`AgentMessage`);
+  un tenant ne riceve al massimo `AGENT_MESSAGES_PER_HOUR` (predefinito 10) in un'ora mobile, contati nella
+  campanella: oltre il massimo il caso d'uso risponde 429 e non notifica nulla (ADR
+  messaggio-di-un-agente-come-tipo-di-evento-del-conto).
 
 ## Porte del contesto
 

@@ -8,6 +8,7 @@ from sqlalchemy import (
     Connection,
     Engine,
     RowMapping,
+    Select,
     delete,
     func,
     insert,
@@ -31,6 +32,7 @@ from autotrading.domain.notifications.inbox_notification import (
 )
 from autotrading.domain.notifications.inbox_page import INBOX_PAGE_SIZE, InboxCursor, InboxPage
 from autotrading.domain.notifications.notification import Notification
+from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.notifications.notification_target import NotificationTarget, TargetKind
 from autotrading.domain.tenancy.tenant_id import TenantId
 
@@ -77,6 +79,10 @@ class SqlAlchemyNotificationInboxAdapter:
         with self._transaction() as connection:
             return connection.execute(select(func.count()).select_from(inbox_notifications).where(UNREAD)).scalar_one()
 
+    def count_since(self, event: NotificationEvent, since: datetime) -> int:
+        with self._transaction() as connection:
+            return connection.execute(_count_since(event, since)).scalar_one()
+
     def mark_read(self, notification_id: InboxNotificationId) -> None:
         columns = inbox_notifications.c
         reading = (
@@ -113,6 +119,7 @@ def _row_of(notification: InboxNotification, tenant_id: TenantId) -> dict[str, o
         "title": notification.title,
         "text": notification.text,
         "targets": [_target_row(target) for target in notification.targets],
+        "event": None if notification.event is None else notification.event.value,
     }
 
 
@@ -145,6 +152,16 @@ def _inbox_notification_of(row: RowMapping) -> InboxNotification:
         row["text"],
         tuple(_target_of(target) for target in row["targets"]),
         row["read_at"],
+        None if row["event"] is None else NotificationEvent(row["event"]),
+    )
+
+
+def _count_since(event: NotificationEvent, since: datetime) -> Select[int]:
+    columns = inbox_notifications.c
+    return (
+        select(func.count())
+        .select_from(inbox_notifications)
+        .where(columns.event == event.value, columns.notified_at > since)
     )
 
 

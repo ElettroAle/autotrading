@@ -18,6 +18,7 @@ from autotrading.adapters.outbound.libsodium.provider_key_opener import SodiumPr
 from autotrading.adapters.outbound.libsodium.source_secrets_opener import SodiumSourceSecretsOpenerAdapter
 from autotrading.application.sources.list_sources import SourceSystems
 from autotrading.bootstrap import WorkerCycle, cycle_of, source_systems
+from autotrading.domain.notifications.agent_message_limit import AgentMessageLimit
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -75,6 +76,14 @@ def dev_installation_on_testnet() -> tuple[str, HyperliquidAdaptersOfInstallatio
     simulated exchange, as bootstrap hands them to the use cases (R2.3.11, R4.1.1, R6.3.2)."""
     hyperliquid = hyperliquid_adapters()
     return "dev", hyperliquid, source_systems(hyperliquid, FakePriceForecasterAdapter()), SIMULATION
+
+
+def api_installation_on_testnet() -> tuple[
+    str, HyperliquidAdaptersOfInstallation, SourceSystems, SimulatedExecution, AgentMessageLimit
+]:
+    """The dev installation on the testnet as bootstrap hands it to the use cases of the API, without the setting of the
+    messages of an agent (R6.6.2)."""
+    return (*dev_installation_on_testnet(), AgentMessageLimit.default())
 
 
 def cycles_of_installation(opener: SodiumCredentialOpenerAdapter) -> Callable[[TenantId], WorkerCycle]:
