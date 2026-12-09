@@ -47,12 +47,12 @@ Funzionalità: R6.6.3 Conto simulato creato da un agente via MCP
 
   Scenario: Nome vuoto
     Quando un agente con l'accesso MCP di "anna" chiama "create_simulated_account" con nome "", l'exchange simulato e saldo virtuale "8000"
-    Allora lo strumento risponde con un errore 400 che dice che il nome del conto è obbligatorio
+    Allora lo strumento risponde con un errore 422 che dice che il nome del conto è obbligatorio
     E "anna" non ha conti
 
   Schema dello scenario: Saldo virtuale non maggiore di zero
     Quando un agente con l'accesso MCP di "anna" chiama "create_simulated_account" con nome "Simulato studio 7", l'exchange simulato e saldo virtuale "<saldo>"
-    Allora lo strumento risponde con un errore 400 col motivo "il saldo virtuale deve essere maggiore di zero"
+    Allora lo strumento risponde con un errore 422 col motivo "il saldo virtuale deve essere maggiore di zero"
     E "anna" non ha conti
 
     Esempi:

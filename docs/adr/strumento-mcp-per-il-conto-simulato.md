@@ -48,7 +48,7 @@ si appoggia lo strumento e che cosa garantisce che non diventi una via per regis
   le credenziali: così lo strumento, che dà sempre il saldo e mai credenziali, su un exchange che muove fondi risponde
   `VirtualBalanceNotHeldError` e non l'errore di un campo di credenziali mancante. Per la dashboard l'esito non
   cambia: la stessa richiesta era già rifiutata.
-- Gli errori del progetto (400 nome o saldo, 409 nome in uso o exchange senza saldo virtuale, 422 exchange non
+- Gli errori del progetto (422 nome o saldo, 409 nome in uso o exchange senza saldo virtuale, 422 exchange non
   supportato) passano da `problem_of` come ogni altro.
 - Prova di architettura in `tests/architecture/test_mcp_server.py`, che cita questa ADR: l'insieme degli strumenti del
   server è quello dell'ADR del server più lo strumento di notifica più `create_simulated_account`; lo schema di
