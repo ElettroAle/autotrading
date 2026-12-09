@@ -13,6 +13,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Implementation
 
 from autotrading.adapters.inbound.mcp.access import TenantTokenVerifier, request_identity
+from autotrading.adapters.inbound.mcp.account_tools import install_account_tools
 from autotrading.adapters.inbound.mcp.notification_tools import install_notification_tools
 from autotrading.adapters.inbound.mcp.operation_tools import install_operation_tools
 from autotrading.adapters.inbound.mcp.reading_tools import install_reading_tools
@@ -61,6 +62,7 @@ def create_mcp_application(
     install_reading_tools(server, use_cases_of_request)
     install_operation_tools(server, use_cases_of_request)
     install_notification_tools(server, use_cases_of_request)
+    install_account_tools(server, use_cases_of_request)
     _publish_health(server, version)
     return server.streamable_http_app(
         streamable_http_path=MCP_PATH,

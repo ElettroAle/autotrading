@@ -332,3 +332,14 @@ def test_an_exchange_with_funds_refuses_a_virtual_balance(
         use_case.execute(command)
 
     assert store.accounts == []
+
+
+def test_a_virtual_balance_for_an_exchange_with_funds_is_refused_before_its_credentials_are_looked_at(
+    use_case: RegisterAccountUseCase, store: AccountStore
+) -> None:
+    command = RegisterAccountCommand("prova", HYPERLIQUID, {}, None, Decimal(1000))
+
+    with pytest.raises(VirtualBalanceNotHeldError):
+        use_case.execute(command)
+
+    assert store.accounts == []

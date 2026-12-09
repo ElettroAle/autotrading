@@ -73,11 +73,12 @@ class RegisterAccountUseCase:
         name = AccountName(command.name)
         exchange_name = ExchangeName(command.exchange)
         exchange = supported_exchange(self._ports.exchanges, exchange_name)
+        virtual_balances = self._virtual_balances_of(exchange_name, command.virtual_balance)
         fields = exchange.credential_fields()
         account_id = AccountId.new()
         credentials = Credentials.for_account(account_id, fields, command.credentials)
         self._require_free(name)
-        self._open_virtual_balance(exchange_name, account_id, command.virtual_balance)
+        self._open_virtual_balance(virtual_balances, account_id, command.virtual_balance)
         balance = read_state_proving(exchange, credentials).balance
         expiry = expiry_at_check(exchange, credentials, command.expires_on)
         exchange_account = ExchangeAccount.of(credentials, fields)
@@ -92,10 +93,18 @@ class RegisterAccountUseCase:
         if self._ports.accounts.name_in_use(name):
             raise AccountNameInUseError(name)
 
-    def _open_virtual_balance(self, exchange: ExchangeName, account_id: AccountId, amount: Decimal | None) -> None:
+    def _virtual_balances_of(self, exchange: ExchangeName, amount: Decimal | None) -> VirtualBalancePort | None:
+        """A virtual balance given to an exchange that holds none is refused before its credentials are looked at: who
+        gives the balance and no credentials reads why (ADR strumento-mcp-per-il-conto-simulato)."""
         virtual_balances = self._ports.virtual_balances.get(exchange.value)
         if virtual_balances is None and amount is not None:
             raise VirtualBalanceNotHeldError
+        return virtual_balances
+
+    @staticmethod
+    def _open_virtual_balance(
+        virtual_balances: VirtualBalancePort | None, account_id: AccountId, amount: Decimal | None
+    ) -> None:
         if virtual_balances is None:
             return
         virtual_balances.open(account_id, VirtualBalance.required(amount))
