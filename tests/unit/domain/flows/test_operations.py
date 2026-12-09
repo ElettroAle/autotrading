@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -22,6 +23,17 @@ def an_operation(
 ) -> Operation:
     cursor = OperationCursor(NOON + timedelta(minutes=minutes), source, row_id)
     return Operation(cursor, asset, "ordine_flusso", Decimal(1), Decimal(100), Decimal(0), Decimal(0), Decimal(0))
+
+
+def test_an_execution_reads_as_a_purchase_or_a_sale_by_the_sign_of_its_size() -> None:
+    bought = an_operation()
+    sold = replace(bought, size=Decimal("-0.5"))
+
+    assert (bought.side, sold.side) == ("acquisto", "vendita")
+
+
+def test_a_funding_payment_has_no_side() -> None:
+    assert replace(an_operation(), kind=FUNDING, size=None, price=None).side is None
 
 
 def test_a_page_holds_fifty_operations_by_default() -> None:

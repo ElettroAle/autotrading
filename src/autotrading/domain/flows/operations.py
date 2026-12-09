@@ -8,6 +8,8 @@ from autotrading.domain.flows.flow_id import FlowId
 
 PAGE_SIZE = 50
 FUNDING = "funding"
+PURCHASE = "acquisto"
+SALE = "vendita"
 
 
 class OperationSource(IntEnum):
@@ -47,6 +49,13 @@ class Operation:
     @property
     def occurred_at(self) -> datetime:
         return self.cursor.occurred_at
+
+    @property
+    def side(self) -> str | None:
+        """Whether the execution bought or sold, as the user reads it; None for a funding payment."""
+        if self.size is None:
+            return None
+        return PURCHASE if self.size > 0 else SALE
 
 
 @dataclass(frozen=True, slots=True)

@@ -1082,6 +1082,10 @@ def mcp_use_cases(for_tenant: Callable[[TenantId], TenantUseCases]) -> Callable[
             resume_flow_openings=use_cases.resume_flow_openings,
             send_agent_message=use_cases.send_agent_message,
             register_account=use_cases.register_account,
+            read_account_state=use_cases.read_account_state,
+            list_flow_operations=use_cases.list_flow_operations,
+            list_source_offers=use_cases.list_source_offers,
+            close_position=use_cases.close_position,
         )
 
     return mcp_for_tenant

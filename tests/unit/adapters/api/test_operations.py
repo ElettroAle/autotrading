@@ -1,34 +1,23 @@
 import base64
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from autotrading.adapters.inbound.api.app import HealthReport, create_api
-from autotrading.adapters.inbound.api.operations import cursor_of, cursor_text
-from autotrading.application.flows.errors import OperationsCursorInvalidError
 from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
 from autotrading.domain.flows.flow import Flow
-from autotrading.domain.flows.flow_id import FlowId
-from autotrading.domain.flows.ledger import (
-    AccountLedger,
-    Execution,
-    ExecutionKind,
-    FundingEntry,
-    FundingPayment,
-    LedgerEntry,
-)
-from autotrading.domain.flows.operations import OperationCursor, OperationSource
+from autotrading.domain.flows.ledger import ExecutionKind, FundingPayment
 from tests.support.flows import a_flow, account_id_of
 from tests.support.identity_provider import IdentityProvider
+from tests.support.ledger_rows import NOON, an_execution, record
 from tests.support.platform import Platform
 from tests.support.problems import reason_of
 
 Client = Callable[[str], TestClient]
-NOON = datetime(2026, 11, 12, 12, 0, tzinfo=UTC)
 CRLF = "\r\n"
 
 
@@ -59,35 +48,6 @@ def flow_of(platform: Platform, user: str) -> Flow:
     flow = a_flow(platform.tenant_of(user), account_id=account_id_of(platform, user))
     platform.flows.flows.append(flow)
     return flow
-
-
-def an_execution(fill_id: str, size: Decimal, executed_at: datetime, asset: str = "BTC") -> Execution:
-    return Execution(
-        fill_id,
-        f"o-{fill_id}",
-        None,
-        asset,
-        size,
-        Decimal("100.50"),
-        Decimal("0.10"),
-        Decimal("3.00"),
-        Decimal(0),
-        False,
-        executed_at,
-    )
-
-
-def record(
-    platform: Platform,
-    account_id: UUID,
-    flow_id: FlowId | None,
-    *executions: Execution,
-    funding: tuple[FundingPayment, ...] = (),
-) -> None:
-    kind = ExecutionKind.UNATTRIBUTED if flow_id is None else ExecutionKind.FLOW_ORDER
-    entries = tuple(LedgerEntry(execution, flow_id, kind) for execution in executions)
-    payments = tuple(FundingEntry(payment, flow_id) for payment in funding)
-    platform.ledger.record(account_id, AccountLedger(entries, payments), NOON)
 
 
 def test_the_operations_of_a_flow_answer_executions_and_funding_newest_first(
@@ -309,14 +269,3 @@ def test_a_page_after_an_unreadable_operation_is_refused(client_of: Client, plat
 
     assert response.status_code == 422
     assert reason_of(response) == {"detail": "pagina delle operazioni non valida"}
-
-
-def test_the_cursor_of_a_page_reads_back_as_the_same_operation() -> None:
-    cursor = OperationCursor(NOON, OperationSource.FUNDING, 42)
-
-    assert cursor_of(cursor_text(cursor)) == cursor
-
-
-def test_a_cursor_that_is_not_text_is_refused() -> None:
-    with pytest.raises(OperationsCursorInvalidError):
-        cursor_of(base64.urlsafe_b64encode(bytes([0xFF, 0xFE])).decode())

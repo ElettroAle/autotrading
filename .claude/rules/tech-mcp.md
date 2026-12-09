@@ -30,10 +30,17 @@ Decisione in `docs/adr/server-mcp-in-un-container-proprio-con-accesso-entra.md`.
   `details` dell'errore (ADR 0027); ogni altra eccezione resta il fallimento generico del server, che non ne mostra il
   testo.
 - Ogni nuova operazione sui flussi dell'API va esposta anche come strumento, o dichiarata esclusa.
-- Strumenti fuori dalle operazioni sui flussi, i soli due:
+- Strumenti fuori dalle operazioni sui flussi, i soli sei:
   - `send_notification` (`notification_tools.py`), sul caso d'uso del messaggio di un agente, che nessuna rotta
     dell'API espone; risponde con i canali su cui la notifica è accodata (ADR
     strumento-mcp-per-la-notifica-di-un-agente);
   - `create_simulated_account` (`account_tools.py`), sulla registrazione di un conto dell'API, con `name`, `exchange` e
     `virtual_balance`: il comando porta sempre credenziali vuote e nessuna scadenza, così crea conti solo su un
-    exchange a saldo virtuale (ADR strumento-mcp-per-il-conto-simulato, verificato in `tests/architecture/`).
+    exchange a saldo virtuale (ADR strumento-mcp-per-il-conto-simulato, verificato in `tests/architecture/`);
+  - `read_account_state`, `list_flow_operations` e `list_sources` (`reading_tools.py`) e `close_position`
+    (`position_tools.py`), sulle letture e sul comando di chiusura dell'API (ADR
+    strumenti-mcp-per-conti-operazioni-fonti-e-chiusura, verificato in `tests/architecture/`): `list_sources` non
+    mostra i campi di configurazione di un adapter né i loro valori, e chiama `name` ciò che l'API chiama `key`;
+    `close_position` è l'unico ordine manuale, comandato dalla persona del token, e nessuno strumento apre posizioni.
+    Il riferimento di pagina delle operazioni ha la forma di `application/flows/operations_cursor.py`, la stessa
+    dell'API.
