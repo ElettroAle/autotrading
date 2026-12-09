@@ -54,6 +54,19 @@ TOOLS_OF_THE_ADR = {
 }
 # The only tool besides the readings and operations on the flows (ADR-strumento-mcp-per-la-notifica-di-un-agente).
 NOTIFICATION_TOOLS = {"send_notification"}
+# The tool that opens a simulated account, on the registration of the API (ADR-strumento-mcp-per-il-conto-simulato).
+ACCOUNT_TOOL = "create_simulated_account"
+ACCOUNT_TOOLS_MODULE = f"{LIBRARY_FOLDER}/account_tools.py"
+REGISTRATION_COMMAND = "RegisterAccountCommand"
+REGISTRATION_FIELDS = ("name", "exchange", "credentials", "expires_on", "virtual_balance")
+A_REGISTRATION_WITHOUT_CREDENTIALS = "command = RegisterAccountCommand(name, exchange, {}, None, virtual_balance)"
+REGISTRATIONS_WITH_CREDENTIALS = [
+    "command = RegisterAccountCommand(name, exchange, credentials, None, virtual_balance)",
+    'command = RegisterAccountCommand(name, exchange, {"secret_key": secret}, None, virtual_balance)',
+    "command = RegisterAccountCommand(name, exchange, {}, expires_on, virtual_balance)",
+    "command = RegisterAccountCommand(name, exchange, credentials={}, virtual_balance=virtual_balance)",
+    "command = RegisterAccountCommand(*arguments)",
+]
 A_TOOL_ON_CREDENTIALS = Tool(
     name="register_account_credentials",
     description="Registra le chiavi API di un conto",
@@ -104,7 +117,7 @@ def test_adr_server_mcp_the_library_inside_its_folder_is_conforming() -> None:
 def test_adr_server_mcp_the_tools_are_the_readings_and_operations_on_the_flows() -> None:
     tools = McpSession(Platform()).tools_as("anna")
 
-    assert {tool.name for tool in tools} == TOOLS_OF_THE_ADR | NOTIFICATION_TOOLS
+    assert {tool.name for tool in tools} == TOOLS_OF_THE_ADR | NOTIFICATION_TOOLS | {ACCOUNT_TOOL}
 
 
 def test_adr_server_mcp_no_tool_speaks_of_credentials_keys_or_secrets() -> None:
@@ -130,6 +143,59 @@ def test_adr_server_mcp_a_tool_on_credentials_is_found() -> None:
 
 def test_adr_server_mcp_a_tool_on_flows_is_not_found() -> None:
     assert credential_exposures([A_TOOL_ON_FLOWS]) == []
+
+
+def registrations_with_credentials(module: SourceModule) -> list[int]:
+    """The lines where the module builds the command of the registration with anything but an empty map of credentials
+    and no expiry, both given by position so that what is given is read here."""
+    return [
+        node.lineno
+        for node in ast.walk(module.tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == REGISTRATION_COMMAND
+        and not _without_credentials(node)
+    ]
+
+
+def _without_credentials(call: ast.Call) -> bool:
+    if len(call.args) != len(REGISTRATION_FIELDS) or call.keywords:
+        return False
+    given = dict(zip(REGISTRATION_FIELDS, call.args, strict=True))
+    credentials, expires_on = given["credentials"], given["expires_on"]
+    return (
+        isinstance(credentials, ast.Dict)
+        and not credentials.keys
+        and isinstance(expires_on, ast.Constant)
+        and expires_on.value is None
+    )
+
+
+def test_adr_strumento_mcp_per_il_conto_simulato_the_tool_takes_a_name_an_exchange_and_a_virtual_balance() -> None:
+    [tool] = [tool for tool in McpSession(Platform()).tools_as("anna") if tool.name == ACCOUNT_TOOL]
+
+    assert set(tool.input_schema["properties"]) == {"name", "exchange", "virtual_balance"}
+
+
+def test_adr_strumento_mcp_per_il_conto_simulato_the_server_registers_accounts_without_credentials() -> None:
+    builders = {
+        module.path: registrations_with_credentials(module)
+        for module in source_modules(SOURCE_ROOT)
+        if module.path.startswith(f"{LIBRARY_FOLDER}/") and REGISTRATION_COMMAND in module.text
+    }
+
+    assert builders == {ACCOUNT_TOOLS_MODULE: []}
+
+
+@pytest.mark.parametrize("source", REGISTRATIONS_WITH_CREDENTIALS)
+def test_adr_strumento_mcp_per_il_conto_simulato_a_registration_with_credentials_is_found(source: str) -> None:
+    assert registrations_with_credentials(SourceModule.parse(ACCOUNT_TOOLS_MODULE, source)) == [1]
+
+
+def test_adr_strumento_mcp_per_il_conto_simulato_a_registration_without_credentials_is_conforming() -> None:
+    module = SourceModule.parse(ACCOUNT_TOOLS_MODULE, A_REGISTRATION_WITHOUT_CREDENTIALS)
+
+    assert registrations_with_credentials(module) == []
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]

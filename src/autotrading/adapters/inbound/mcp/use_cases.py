@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from autotrading.application.accounts.list_accounts import ListAccountsUseCase
+from autotrading.application.accounts.register_account import RegisterAccountUseCase
 from autotrading.application.flows.archive_flow import ArchiveFlowUseCase
 from autotrading.application.flows.cash_out_profits import CashOutProfitsUseCase
 from autotrading.application.flows.change_allocated_capital import ChangeAllocatedCapitalUseCase
@@ -27,7 +28,8 @@ from autotrading.application.notifications.send_agent_message import SendAgentMe
 @dataclass(frozen=True, slots=True)
 class McpUseCases:
     """The use cases of one request that the tools call: the same instances the API builds for the tenant of the
-    request, so the same rules hold. No use case that reads or changes a credential is here.
+    request, so the same rules hold. No use case that reads or changes a credential is here, but the registration of an
+    account: its tool gives it no credentials (ADR strumento-mcp-per-il-conto-simulato).
     """
 
     list_flow_overviews: ListFlowOverviewsUseCase
@@ -53,3 +55,5 @@ class McpUseCases:
     resume_flow_openings: ResumeFlowOpeningsUseCase
     # The message of an agent to the user, the only one that is no operation on the flows (R6.6.2).
     send_agent_message: SendAgentMessageUseCase
+    # The registration of an account, which the tool of the simulated account calls without credentials (R6.6.3).
+    register_account: RegisterAccountUseCase

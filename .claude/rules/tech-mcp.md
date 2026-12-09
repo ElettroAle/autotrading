@@ -30,6 +30,10 @@ Decisione in `docs/adr/server-mcp-in-un-container-proprio-con-accesso-entra.md`.
   `details` dell'errore (ADR 0027); ogni altra eccezione resta il fallimento generico del server, che non ne mostra il
   testo.
 - Ogni nuova operazione sui flussi dell'API va esposta anche come strumento, o dichiarata esclusa.
-- Unico strumento fuori dalle operazioni sui flussi: `send_notification` (`notification_tools.py`), sul caso d'uso del
-  messaggio di un agente, che nessuna rotta dell'API espone; risponde con i canali su cui la notifica è accodata (ADR
-  strumento-mcp-per-la-notifica-di-un-agente).
+- Strumenti fuori dalle operazioni sui flussi, i soli due:
+  - `send_notification` (`notification_tools.py`), sul caso d'uso del messaggio di un agente, che nessuna rotta
+    dell'API espone; risponde con i canali su cui la notifica è accodata (ADR
+    strumento-mcp-per-la-notifica-di-un-agente);
+  - `create_simulated_account` (`account_tools.py`), sulla registrazione di un conto dell'API, con `name`, `exchange` e
+    `virtual_balance`: il comando porta sempre credenziali vuote e nessuna scadenza, così crea conti solo su un
+    exchange a saldo virtuale (ADR strumento-mcp-per-il-conto-simulato, verificato in `tests/architecture/`).
