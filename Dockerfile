@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Chainguard images carry no distribution packages, so the image scan has nothing to report but Python itself (ADR 0006).
-FROM cgr.dev/chainguard/python:latest-dev@sha256:f986be537cd1915982904bb071821cc97b4dedf65e79bfad394c1c2d35dca159 AS build
+FROM cgr.dev/chainguard/python:latest-dev@sha256:4ce2a816a359b0fd231a23361edaa15284143d2209bfc3e85ea4fca8a4dfc8d5 AS build
 USER root
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /usr/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PYTHON=/usr/bin/python
@@ -11,7 +11,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 # The forecaster has its own image: Prophet, cmdstan and the scientific libraries stay out of api and worker (ADR 0107).
-FROM cgr.dev/chainguard/python:latest-dev@sha256:f986be537cd1915982904bb071821cc97b4dedf65e79bfad394c1c2d35dca159 AS forecaster-build
+FROM cgr.dev/chainguard/python:latest-dev@sha256:4ce2a816a359b0fd231a23361edaa15284143d2209bfc3e85ea4fca8a4dfc8d5 AS forecaster-build
 USER root
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /usr/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PYTHON=/usr/bin/python
@@ -19,7 +19,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --only-group forecaster --no-install-project
 
-FROM cgr.dev/chainguard/python:latest@sha256:dbf4eef72b07e2112cc104eec4fed2ddf58d2a7e2e488283371f96bab9b94ae8 AS forecaster
+FROM cgr.dev/chainguard/python:latest@sha256:132d5a4bcae283946e429b5f727acd8e13188c56d8cc0dc86a9c4e4c7be50797 AS forecaster
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/ElettroAle/autotrading"       org.opencontainers.image.revision="${REVISION}"
 COPY --from=forecaster-build /app/.venv /app/.venv
@@ -32,7 +32,7 @@ CMD ["forecaster.service:create_application", "--factory", "--host", "0.0.0.0", 
 
 # The dashboard has its own image (ADR 0116, ADR 0117): the Vite build, served read only by the small Node server of
 # dashboard/server as the non-root user of the image. No secret: the configuration comes from public variables.
-FROM cgr.dev/chainguard/node:latest-dev@sha256:1641218d234fb656e09411e5ea894b1a0f41de2fd028116e71c5bf0d8f4c3782 AS dashboard-build
+FROM cgr.dev/chainguard/node:latest-dev@sha256:da589c0a22b6c1b01ce9f7f30af971c0b7ac47da03482c74a086eab901bb73df AS dashboard-build
 USER root
 WORKDIR /app
 COPY dashboard/package.json dashboard/package-lock.json ./
@@ -40,7 +40,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY dashboard ./
 RUN npx vite build
 
-FROM cgr.dev/chainguard/node:latest@sha256:dfb7a1e2b45044c6c52630bf9b706c6d1702c2babbb5702aa2c0092b51b7330a AS dashboard
+FROM cgr.dev/chainguard/node:latest@sha256:b294512285f1dac39e1d3413a223dc9e01567d6832ea8a22193a2ac3b0d1e37f AS dashboard
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/ElettroAle/autotrading"       org.opencontainers.image.revision="${REVISION}"
 COPY dashboard/package.json /app/package.json
@@ -52,7 +52,7 @@ ENTRYPOINT ["/usr/bin/node"]
 CMD ["/app/server/main.ts"]
 
 # The last stage is the default target: the image of api, worker and migrate.
-FROM cgr.dev/chainguard/python:latest@sha256:dbf4eef72b07e2112cc104eec4fed2ddf58d2a7e2e488283371f96bab9b94ae8
+FROM cgr.dev/chainguard/python:latest@sha256:132d5a4bcae283946e429b5f727acd8e13188c56d8cc0dc86a9c4e4c7be50797
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/ElettroAle/autotrading" \
       org.opencontainers.image.revision="${REVISION}"
