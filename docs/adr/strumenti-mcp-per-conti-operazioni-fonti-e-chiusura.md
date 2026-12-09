@@ -49,7 +49,9 @@ strumenti oggi ricevono solo i casi d'uso del tenant.
     letture; la vista ha `operations` (`occurred_at`, `flow`, `asset`, `kind`, `side`, `size`, `price`, `fee`,
     `realized_pnl`, `funding`), `next` e `totals` (`count`, `realized_pnl`, `fees`, `funding`);
   - `list_sources()` su `ListSourceOffersUseCase`: per ogni fonte `name`, `description`, `per_asset`, `parameters` e
-    `adapters`; per ogni parametro `key`, `label`, `kind`, `default`, `minimum`, `maximum`, `choices`,
+    `adapters`; per ogni parametro `name` (il nome con cui `create_flow` e `modify_flow` lo ricevono nella mappa
+    dei parametri; l'API lo chiama `key`, parola che la prova sulle credenziali del server non ammette in uno schema),
+    `label`, `kind`, `default`, `minimum`, `maximum`, `choices`,
     `maximum_values`, `description`; per ogni adapter `name`, `description`, `parameters`, `offers_history`,
     `available` (vero quando non chiede configurazione o l'utente l'ha data) e `unavailable_reason`. La vista **non**
     ha i campi di configurazione dell'adapter né il loro numero.
@@ -66,7 +68,8 @@ strumenti oggi ricevono solo i casi d'uso del tenant.
   la vista dell'esito dell'ordine (`order_id`, `status`, `coin`, `filled_size`, `average_price`, `fee`,
   `realized_pnl`, `executed_at`, `reason`, `exchange_message`). Annotazioni: non di sola lettura, distruttivo, non
   idempotente. Nessuno strumento di apertura.
-- Gli errori del progetto (404 conto o flusso non trovato, 422 riferimento di pagina non valido) passano da
+- Gli errori del progetto (404 conto o flusso non trovato, 409 nessuna posizione aperta sull'asset, 422 riferimento di
+  pagina non valido) passano da
   `problem_of` come ogni altro.
 - Prove di architettura in `tests/architecture/test_mcp_server.py`, che citano questa ADR: l'insieme degli strumenti
   del server comprende i quattro nuovi; lo schema d'uscita di `list_sources` non ha proprietà dei campi di
