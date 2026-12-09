@@ -8,14 +8,21 @@ from typing import Any
 
 import pytest
 
+from autotrading.adapters.inbound.mcp.reading_filters import OperationFilters
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
+from autotrading.domain.flows.ledger import Execution, FundingPayment
 from autotrading.domain.flows.memory_entry import AssetMemory, MemoryEntry, MemoryOutcome
+from autotrading.domain.flows.operations import OperationCursor, OperationSource, OperationsQuery
 from autotrading.domain.flows.recorded_decision import DecisionAction
 from autotrading.domain.flows.trade_side import TradeSide
 from tests.support.activity import a_position, an_activity
 from tests.support.api_session import ApiSession
 from tests.support.flow_cycles import FlowCycles, at
+from tests.support.flows import a_flow, account_id_of
+from tests.support.ledger_rows import NOON, an_execution, record
 from tests.support.mcp_session import McpSession, body_of
+from tests.support.platform import Platform
+from tests.support.simulated_exchange_steps import open_long, register_simulated
 
 
 class Flows:
@@ -237,3 +244,141 @@ def test_the_option_of_the_fees_is_that_of_the_api() -> None:
 
     assert body_of(modified)["fees_for_agent"] is True
     assert flows.read("get_flow", {"flow_id": flows.flow_id})["fees_for_agent"] is True
+
+
+class Ledger:
+    """A flow of anna with rows in its ledger and a simulated account with a long, read by the server and the API."""
+
+    def __init__(self) -> None:
+        self.platform = Platform()
+        self.platform.offers_simulated_exchange()
+        self.flow = a_flow(self.platform.tenant_of("anna"), account_id=account_id_of(self.platform, "anna"))
+        self.platform.flows.flows.append(self.flow)
+        self.flow_id = str(self.flow.id.value)
+        self.simulated_id = str(register_simulated(self.platform, "anna", Decimal(8000)).id.value)
+        self.mcp = McpSession(self.platform)
+        self.api = ApiSession(self.platform)
+
+    def records(self, *executions: Execution, funding: tuple[FundingPayment, ...] = ()) -> None:
+        record(self.platform, self.flow.assigned_account_id, self.flow.id, *executions, funding=funding)
+
+    def read(self, tool: str, arguments: Mapping[str, object] | None = None) -> dict[str, Any]:
+        result = self.mcp.call_as("anna", tool, arguments)
+        assert not result.is_error, body_of(result)
+        return body_of(result)
+
+    def shown(self, path: str) -> Any:
+        answer = self.api.get_as("anna", path)
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+
+@pytest.fixture
+def ledger() -> Ledger:
+    return Ledger()
+
+
+def test_the_state_of_an_account_is_the_state_of_the_api_with_the_instant_in_utc(ledger: Ledger) -> None:
+    open_long(ledger.platform, "anna")
+
+    state = ledger.read("read_account_state", {"account_id": ledger.simulated_id})
+
+    shown = ledger.shown(f"/accounts/{ledger.simulated_id}/state")
+    assert state == shown | {"read_at": "2026-11-10T11:59:59Z"}
+    [position] = state["positions"]
+    assert (position["coin"], position["side"], position["size"], position["leverage"]) == ("BTC", "long", "0.002", 1)
+    assert state["balance"]["currency"] == "USDC"
+
+
+def test_the_state_of_an_account_without_positions_has_none(ledger: Ledger) -> None:
+    state = ledger.read("read_account_state", {"account_id": ledger.simulated_id})
+
+    assert state["positions"] == []
+    assert state["balance"] == {"amount": "8000", "currency": "USDC"}
+    assert state["available_margin"] == {"amount": "8000", "currency": "USDC"}
+
+
+def test_the_state_of_an_account_of_another_tenant_is_not_found(ledger: Ledger) -> None:
+    result = ledger.mcp.call_as("bruno", "read_account_state", {"account_id": ledger.simulated_id})
+
+    assert result.is_error
+    assert body_of(result)["status"] == 404
+
+
+def test_the_operations_of_a_flow_are_those_of_the_api(ledger: Ledger) -> None:
+    ledger.records(
+        an_execution("acquisto", Decimal(2), NOON),
+        an_execution("vendita", Decimal("-0.5"), NOON + timedelta(minutes=1)),
+        funding=(FundingPayment("BTC", Decimal("-0.25"), NOON + timedelta(minutes=2)),),
+    )
+
+    page = ledger.read("list_flow_operations", {"flow_id": ledger.flow_id})
+
+    assert page == ledger.shown(f"/flows/{ledger.flow_id}/operations")
+    assert [(row["kind"], row["side"], row["size"]) for row in page["operations"]] == [
+        ("funding", None, None),
+        ("ordine_flusso", "vendita", "0.5"),
+        ("ordine_flusso", "acquisto", "2"),
+    ]
+    assert page["operations"][0]["occurred_at"] == "2026-11-12T12:02:00Z"
+    assert page["totals"] == {"count": 3, "realized_pnl": "6", "fees": "0.2", "funding": "-0.25"}
+    assert page["next"] is None
+
+
+def test_the_operations_take_the_asset_and_the_period(ledger: Ledger) -> None:
+    ledger.records(
+        an_execution("prima", Decimal(1), NOON - timedelta(hours=1)),
+        an_execution("dentro", Decimal(1), NOON),
+        an_execution("altro-asset", Decimal(1), NOON, asset="ETH"),
+        an_execution("alla-fine", Decimal(1), NOON + timedelta(hours=1)),
+    )
+    filters = {"asset": "BTC", "since": "2026-11-12T12:00:00Z", "until": "2026-11-12T13:00:00Z"}
+
+    page = ledger.read("list_flow_operations", {"flow_id": ledger.flow_id, "filters": filters})
+
+    period = "asset=BTC&from=2026-11-12T12:00:00Z&to=2026-11-12T13:00:00Z"
+    assert page == ledger.shown(f"/flows/{ledger.flow_id}/operations?{period}")
+    assert page["totals"]["count"] == 1
+
+
+def test_the_reference_of_the_next_page_is_the_one_of_the_api_and_reads_the_rows_left(ledger: Ledger) -> None:
+    ledger.records(*(an_execution(f"f-{minute}", Decimal(1), NOON + timedelta(minutes=minute)) for minute in range(51)))
+
+    first = ledger.read("list_flow_operations", {"flow_id": ledger.flow_id})
+    second = ledger.read("list_flow_operations", {"flow_id": ledger.flow_id, "after": first["next"]})
+
+    assert first["next"] == ledger.shown(f"/flows/{ledger.flow_id}/operations")["next"]
+    assert (len(first["operations"]), len(second["operations"]), second["next"]) == (50, 1, None)
+    assert second == ledger.shown(f"/flows/{ledger.flow_id}/operations?after={first['next']}")
+    assert first["totals"]["count"] == second["totals"]["count"] == 51
+
+
+def test_a_reference_the_platform_did_not_give_is_an_error_result(ledger: Ledger) -> None:
+    result = ledger.mcp.call_as("anna", "list_flow_operations", {"flow_id": ledger.flow_id, "after": "non-valido"})
+
+    assert result.is_error
+    assert (body_of(result)["status"], body_of(result)["detail"]) == (422, "pagina delle operazioni non valida")
+
+
+def test_the_operations_of_a_flow_of_another_tenant_are_not_found(ledger: Ledger) -> None:
+    result = ledger.mcp.call_as("bruno", "list_flow_operations", {"flow_id": ledger.flow_id})
+
+    assert result.is_error
+    assert body_of(result)["status"] == 404
+
+
+@pytest.mark.parametrize("tool", ["read_account_state", "list_flow_operations"])
+def test_the_readings_of_accounts_and_operations_only_read(ledger: Ledger, tool: str) -> None:
+    [found] = [each for each in ledger.mcp.tools_as("anna") if each.name == tool]
+
+    assert found.annotations is not None
+    assert found.annotations.read_only_hint is True
+
+
+def test_the_filters_of_the_operations_are_the_query_of_the_use_case() -> None:
+    cursor = OperationCursor(NOON, OperationSource.EXECUTION, 7)
+
+    query = OperationFilters("ETH", NOON, NOON + timedelta(hours=1)).query(cursor)
+
+    assert query == OperationsQuery("ETH", NOON, NOON + timedelta(hours=1), cursor)
+    assert OperationFilters().query(None) == OperationsQuery()

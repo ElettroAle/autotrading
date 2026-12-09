@@ -8,8 +8,10 @@ from uuid import UUID
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, ToolAnnotations
 
+from autotrading.adapters.inbound.mcp.account_state_views import AccountStateView
 from autotrading.adapters.inbound.mcp.flow_views import FlowView
-from autotrading.adapters.inbound.mcp.reading_filters import ClosedPositionFilters, CycleFilters
+from autotrading.adapters.inbound.mcp.operations_page_views import OperationsPageView
+from autotrading.adapters.inbound.mcp.reading_filters import ClosedPositionFilters, CycleFilters, OperationFilters
 from autotrading.adapters.inbound.mcp.reading_views import (
     AccountListView,
     AccountView,
@@ -25,15 +27,19 @@ from autotrading.adapters.inbound.mcp.reading_views import (
 )
 from autotrading.adapters.inbound.mcp.tool_results import answer_of
 from autotrading.adapters.inbound.mcp.use_cases import McpUseCases
+from autotrading.application.accounts.read_account_state import ReadAccountStateCommand
 from autotrading.application.flows.get_flow import GetFlowCommand
 from autotrading.application.flows.list_closed_positions import ListClosedPositionsCommand
 from autotrading.application.flows.list_cycles import ListCyclesCommand
+from autotrading.application.flows.list_flow_operations import ListFlowOperationsCommand
 from autotrading.application.flows.list_flow_overviews import ListFlowOverviewsCommand
+from autotrading.application.flows.operations_cursor import cursor_of
 from autotrading.application.flows.rank_flows import RankFlowsCommand
 from autotrading.application.flows.read_cycle import ReadCycleCommand
 from autotrading.application.flows.read_flow_memory import FlowMemoryReading, ReadFlowMemoryCommand
 from autotrading.application.flows.read_flow_results import ReadFlowResultsCommand
 from autotrading.application.flows.read_flow_statistics import ReadFlowStatisticsCommand
+from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.flows.flow_id import FlowId
 
 READING = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -43,6 +49,49 @@ PERIOD = (
 
 
 def install_reading_tools(server: MCPServer, use_cases: Callable[[], McpUseCases]) -> None:
+    _install_flow_readings(server, use_cases)
+    _install_account_readings(server, use_cases)
+
+
+def _install_account_readings(server: MCPServer, use_cases: Callable[[], McpUseCases]) -> None:
+    @server.tool(description="Conti dell'utente con il capitale assegnato ai loro flussi.", annotations=READING)
+    def list_accounts() -> Annotated[CallToolResult, AccountListView]:
+        return answer_of(
+            lambda: AccountListView([AccountView.of(each) for each in use_cases().list_accounts.execute()])
+        )
+
+    @server.tool(
+        description=(
+            "Stato di un conto letto ora dall'exchange: saldo, margine disponibile, posizioni aperte con leva, prezzi, "
+            "PnL non realizzato e prezzo di liquidazione, e istante della lettura."
+        ),
+        annotations=READING,
+    )
+    def read_account_state(account_id: UUID) -> Annotated[CallToolResult, AccountStateView]:
+        command = ReadAccountStateCommand(AccountId(account_id))
+        return answer_of(lambda: AccountStateView.of(use_cases().read_account_state.execute(command)))
+
+    @server.tool(
+        description=(
+            "Esecuzioni e pagamenti di funding di un flusso dalla più recente, al più 50 per pagina, con i totali "
+            "dell'intero filtro; filtri facoltativi per asset e periodo. next è il riferimento della pagina "
+            "successiva, da ridare in after; nullo sull'ultima."
+        ),
+        annotations=READING,
+    )
+    def list_flow_operations(
+        flow_id: UUID, filters: OperationFilters | None = None, after: str | None = None
+    ) -> Annotated[CallToolResult, OperationsPageView]:
+        def read() -> OperationsPageView:
+            query = (filters or OperationFilters()).query(None if after is None else cursor_of(after))
+            return OperationsPageView.of(
+                use_cases().list_flow_operations.execute(ListFlowOperationsCommand(flow_id, query))
+            )
+
+        return answer_of(read)
+
+
+def _install_flow_readings(server: MCPServer, use_cases: Callable[[], McpUseCases]) -> None:
     @server.tool(
         description=f"Elenco dei flussi in uso con stato, valore, PnL dall'avvio e ultimi cicli. {PERIOD}",
         annotations=READING,
@@ -138,9 +187,3 @@ def install_reading_tools(server: MCPServer, use_cases: Callable[[], McpUseCases
             return RankingView([FlowRankingView.of(each) for each in rankings])
 
         return answer_of(read)
-
-    @server.tool(description="Conti dell'utente con il capitale assegnato ai loro flussi.", annotations=READING)
-    def list_accounts() -> Annotated[CallToolResult, AccountListView]:
-        return answer_of(
-            lambda: AccountListView([AccountView.of(each) for each in use_cases().list_accounts.execute()])
-        )

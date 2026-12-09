@@ -16,9 +16,11 @@ from autotrading.adapters.inbound.mcp.access import TenantTokenVerifier, request
 from autotrading.adapters.inbound.mcp.account_tools import install_account_tools
 from autotrading.adapters.inbound.mcp.notification_tools import install_notification_tools
 from autotrading.adapters.inbound.mcp.operation_tools import install_operation_tools
+from autotrading.adapters.inbound.mcp.position_tools import install_position_tools
 from autotrading.adapters.inbound.mcp.reading_tools import install_reading_tools
 from autotrading.adapters.inbound.mcp.use_cases import McpUseCases
 from autotrading.domain.tenancy.tenant_id import TenantId
+from autotrading.domain.tenancy.user_id import UserId
 
 SERVER_NAME = "AutoTrading"
 MCP_PATH = "/mcp"
@@ -59,10 +61,14 @@ def create_mcp_application(
     def use_cases_of_request() -> McpUseCases:
         return for_tenant(request_identity().tenant_id)
 
+    def user_of_request() -> UserId:
+        return request_identity().user_id
+
     install_reading_tools(server, use_cases_of_request)
     install_operation_tools(server, use_cases_of_request)
     install_notification_tools(server, use_cases_of_request)
     install_account_tools(server, use_cases_of_request)
+    install_position_tools(server, use_cases_of_request, user_of_request)
     _publish_health(server, version)
     return server.streamable_http_app(
         streamable_http_path=MCP_PATH,

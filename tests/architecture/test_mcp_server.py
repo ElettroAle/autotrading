@@ -57,6 +57,11 @@ NOTIFICATION_TOOLS = {"send_notification"}
 # The tool that opens a simulated account, on the registration of the API (ADR-strumento-mcp-per-il-conto-simulato).
 ACCOUNT_TOOL = "create_simulated_account"
 ACCOUNT_TOOLS_MODULE = f"{LIBRARY_FOLDER}/account_tools.py"
+# The live state of an account, the ledger of a flow and the manual closing of a position
+# (ADR-strumenti-mcp-per-conti-operazioni-fonti-e-chiusura).
+ACCOUNT_STATE_AND_LEDGER_TOOLS = {"read_account_state", "list_flow_operations", "close_position"}
+CURSOR_MODULE = "application/flows/operations_cursor.py"
+CURSOR_ERROR = "OperationsCursorInvalidError"
 REGISTRATION_COMMAND = "RegisterAccountCommand"
 REGISTRATION_FIELDS = ("name", "exchange", "credentials", "expires_on", "virtual_balance")
 A_REGISTRATION_WITHOUT_CREDENTIALS = "command = RegisterAccountCommand(name, exchange, {}, None, virtual_balance)"
@@ -117,7 +122,9 @@ def test_adr_server_mcp_the_library_inside_its_folder_is_conforming() -> None:
 def test_adr_server_mcp_the_tools_are_the_readings_and_operations_on_the_flows() -> None:
     tools = McpSession(Platform()).tools_as("anna")
 
-    assert {tool.name for tool in tools} == TOOLS_OF_THE_ADR | NOTIFICATION_TOOLS | {ACCOUNT_TOOL}
+    assert {tool.name for tool in tools} == (
+        TOOLS_OF_THE_ADR | NOTIFICATION_TOOLS | {ACCOUNT_TOOL} | ACCOUNT_STATE_AND_LEDGER_TOOLS
+    )
 
 
 def test_adr_server_mcp_no_tool_speaks_of_credentials_keys_or_secrets() -> None:
@@ -196,6 +203,34 @@ def test_adr_strumento_mcp_per_il_conto_simulato_a_registration_without_credenti
     module = SourceModule.parse(ACCOUNT_TOOLS_MODULE, A_REGISTRATION_WITHOUT_CREDENTIALS)
 
     assert registrations_with_credentials(module) == []
+
+
+def test_adr_strumenti_mcp_per_conti_operazioni_fonti_e_chiusura_the_new_tools_are_served() -> None:
+    tools = {tool.name for tool in McpSession(Platform()).tools_as("anna")}
+
+    assert tools >= ACCOUNT_STATE_AND_LEDGER_TOOLS
+
+
+def test_adr_strumenti_mcp_per_conti_operazioni_fonti_e_chiusura_no_tool_opens_a_position_by_hand() -> None:
+    tools = McpSession(Platform()).tools_as("anna")
+
+    assert [tool.name for tool in tools if "position" in tool.name and tool.name != "close_position"] == [
+        "list_closed_positions"
+    ]
+
+
+def test_adr_strumenti_mcp_per_conti_operazioni_fonti_e_chiusura_the_page_reference_has_one_form() -> None:
+    """The text of the reference of a page of operations is written and read in the application level alone: the API
+    and the MCP server use it, neither repeats it."""
+    readers = sorted(module.path for module in source_modules(SOURCE_ROOT) if f"raise {CURSOR_ERROR}" in module.text)
+    users = {
+        module.path.split("/")[2]
+        for module in source_modules(SOURCE_ROOT)
+        if module.path.startswith("adapters/inbound/") and "operations_cursor import" in module.text
+    }
+
+    assert readers == [CURSOR_MODULE]
+    assert users == {"api", "mcp"}
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]

@@ -16,13 +16,10 @@ from autotrading.application.accounts.register_account import AccountRegistratio
 from autotrading.application.accounts.reset_virtual_balance import ResetVirtualBalanceCommand
 from autotrading.domain.accounts.account_state import AccountState
 from autotrading.domain.accounts.position import Position
-from autotrading.domain.orders.direction import Direction
-from autotrading.domain.orders.market_order import MarketOrder
-from autotrading.domain.orders.trading_access import TradingAccess
 from tests.fakes.simulated_exchange import SIMULATED
 from tests.support.platform import Platform
 from tests.support.simulated_exchange_steps import *  # noqa: F403 - the steps of the simulated exchange, shared by the features
-from tests.support.simulated_exchange_steps import book_of, register_simulated, simulated_account_of
+from tests.support.simulated_exchange_steps import book_of, open_long, register_simulated, simulated_account_of
 from tests.support.steps import quoted
 
 scenarios(
@@ -44,14 +41,6 @@ class Seen:
 @pytest.fixture
 def seen() -> Seen:
     return Seen()
-
-
-def open_long(platform: Platform, user: str) -> None:
-    account = simulated_account_of(platform, user)
-    simulated = platform.simulated_exchanges(account.tenant_id)[SIMULATED]
-    market = platform.order_exchange.markets["BTC"]
-    order = MarketOrder.opening("BTC", Direction.LONG, Decimal("0.002"), platform.slippage)
-    simulated.place_market_order(TradingAccess.without_credentials(SIMULATED, account.id.value), order, market)
 
 
 def state_of(platform: Platform, user: str) -> AccountState:
