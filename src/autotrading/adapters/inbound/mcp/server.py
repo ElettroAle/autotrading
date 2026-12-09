@@ -27,7 +27,9 @@ MCP_PATH = "/mcp"
 HEALTH_PATH = "/health"
 INSTRUCTIONS = (
     "Flussi di trading automatico dell'utente: stato, posizioni, cicli, decisioni, statistiche e classifica, e le "
-    "operazioni sui flussi con le stesse regole della dashboard. Importi e percentuali sono testi decimali."
+    "operazioni sui flussi con le stesse regole della dashboard; stato dei conti letto dall'exchange, esecuzioni e "
+    "funding di un flusso, fonti che un flusso può avere e chiusura di una posizione. Importi e percentuali sono "
+    "testi decimali."
 )
 # The local names the container answers on besides the public one: the healthcheck and the proxy of the machine.
 LOCAL_HOSTS = ("127.0.0.1:*", "localhost:*")

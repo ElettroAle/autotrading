@@ -4,14 +4,16 @@ rotates or removes the credentials of accounts, sources or AI providers, nor sho
 """
 
 import ast
+import json
 import re
-from dataclasses import fields
+from dataclasses import fields, replace
 from pathlib import Path
 
 import pytest
 from mcp.types import Tool
 
 from autotrading.adapters.inbound.mcp.use_cases import McpUseCases
+from tests.fakes.sources import FakeSentimentAdapter
 from tests.support.architecture import (
     SOURCE_ROOT,
     TECHNOLOGY_LIBRARIES,
@@ -20,8 +22,9 @@ from tests.support.architecture import (
     source_modules,
     violations_of,
 )
-from tests.support.mcp_session import CREDENTIAL_WORDS, McpSession, credential_exposures
+from tests.support.mcp_session import CREDENTIAL_WORDS, McpSession, body_of, credential_exposures, schema_names
 from tests.support.platform import Platform
+from tests.support.source_keys import API_KEY
 
 LIBRARY = "mcp"
 LIBRARY_FOLDER = "adapters/inbound/mcp"
@@ -57,9 +60,13 @@ NOTIFICATION_TOOLS = {"send_notification"}
 # The tool that opens a simulated account, on the registration of the API (ADR-strumento-mcp-per-il-conto-simulato).
 ACCOUNT_TOOL = "create_simulated_account"
 ACCOUNT_TOOLS_MODULE = f"{LIBRARY_FOLDER}/account_tools.py"
-# The live state of an account, the ledger of a flow and the manual closing of a position
+# The live state of an account, the ledger of a flow, the sources a flow may have and the manual closing of a position
 # (ADR-strumenti-mcp-per-conti-operazioni-fonti-e-chiusura).
-ACCOUNT_STATE_AND_LEDGER_TOOLS = {"read_account_state", "list_flow_operations", "close_position"}
+ACCOUNT_STATE_AND_LEDGER_TOOLS = {"read_account_state", "list_flow_operations", "list_sources", "close_position"}
+SOURCES_TOOL = "list_sources"
+# What the API says of the configuration of an adapter of a source, which the tool leaves out: its fields, whether each
+# is hidden, and their number through whether the user gave them.
+CONFIGURATION_PROPERTIES = {"configuration_fields", "configured", "secret", "fields"}
 CURSOR_MODULE = "application/flows/operations_cursor.py"
 CURSOR_ERROR = "OperationsCursorInvalidError"
 REGISTRATION_COMMAND = "RegisterAccountCommand"
@@ -209,6 +216,32 @@ def test_adr_strumenti_mcp_per_conti_operazioni_fonti_e_chiusura_the_new_tools_a
     tools = {tool.name for tool in McpSession(Platform()).tools_as("anna")}
 
     assert tools >= ACCOUNT_STATE_AND_LEDGER_TOOLS
+
+
+def configuration_properties(schema: dict[str, object] | None) -> list[str]:
+    return sorted(set(schema_names(schema)) & CONFIGURATION_PROPERTIES)
+
+
+def test_adr_strumenti_mcp_per_conti_operazioni_fonti_e_chiusura_the_sources_hide_configuration() -> None:
+    platform = Platform()
+    paid = FakeSentimentAdapter("LunarCrush", configuration_fields=(API_KEY,))
+    platform.source_systems = replace(platform.source_systems, sentiments=(paid,))
+    session = McpSession(platform)
+    [tool] = [tool for tool in session.tools_as("anna") if tool.name == SOURCES_TOOL]
+
+    answer = json.dumps(body_of(session.call_as("anna", SOURCES_TOOL)))
+
+    assert configuration_properties(tool.output_schema) == []
+    assert "LunarCrush" in answer
+    assert [word for word in (API_KEY.name, API_KEY.label, "configuration_fields") if word in answer] == []
+
+
+def test_adr_strumenti_mcp_per_conti_operazioni_fonti_e_chiusura_exposed_configuration_is_found() -> None:
+    adapter: dict[str, object] = {
+        "properties": {"name": {}, "configuration_fields": {"items": {"properties": {"secret": {}}}}}
+    }
+
+    assert configuration_properties({"$defs": {"Adapter": adapter}}) == ["configuration_fields", "secret"]
 
 
 def test_adr_strumenti_mcp_per_conti_operazioni_fonti_e_chiusura_no_tool_opens_a_position_by_hand() -> None:

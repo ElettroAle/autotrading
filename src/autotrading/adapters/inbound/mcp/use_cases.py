@@ -26,6 +26,7 @@ from autotrading.application.flows.resume_flow_openings import ResumeFlowOpening
 from autotrading.application.flows.stop_flow import StopFlowUseCase
 from autotrading.application.notifications.send_agent_message import SendAgentMessageUseCase
 from autotrading.application.orders.close_position import ClosePositionUseCase
+from autotrading.application.sources.list_source_offers import ListSourceOffersUseCase
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,8 +61,10 @@ class McpUseCases:
     send_agent_message: SendAgentMessageUseCase
     # The registration of an account, which the tool of the simulated account calls without credentials (R6.6.3).
     register_account: RegisterAccountUseCase
-    # The live state of an account, the ledger of a flow and the manual closing of a position, as the dashboard reads
-    # and commands them (R6.6.4, ADR strumenti-mcp-per-conti-operazioni-fonti-e-chiusura).
+    # The live state of an account, the ledger of a flow, the sources a flow may have and the manual closing of a
+    # position, as the dashboard reads and commands them (R6.6.4, ADR
+    # strumenti-mcp-per-conti-operazioni-fonti-e-chiusura).
     read_account_state: ReadAccountStateUseCase
     list_flow_operations: ListFlowOperationsUseCase
+    list_source_offers: ListSourceOffersUseCase
     close_position: ClosePositionUseCase

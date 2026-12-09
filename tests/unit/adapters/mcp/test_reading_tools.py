@@ -9,12 +9,15 @@ from typing import Any
 import pytest
 
 from autotrading.adapters.inbound.mcp.reading_filters import OperationFilters
+from autotrading.adapters.inbound.mcp.source_views import SourceParameterChoiceView, SourceParameterView
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
 from autotrading.domain.flows.ledger import Execution, FundingPayment
 from autotrading.domain.flows.memory_entry import AssetMemory, MemoryEntry, MemoryOutcome
 from autotrading.domain.flows.operations import OperationCursor, OperationSource, OperationsQuery
 from autotrading.domain.flows.recorded_decision import DecisionAction
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.sources.source_parameter import ParameterChoice, SourceParameter
+from tests.fakes.sources import FakeSentimentAdapter
 from tests.support.activity import a_position, an_activity
 from tests.support.api_session import ApiSession
 from tests.support.flow_cycles import FlowCycles, at
@@ -23,6 +26,19 @@ from tests.support.ledger_rows import NOON, an_execution, record
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.platform import Platform
 from tests.support.simulated_exchange_steps import open_long, register_simulated
+from tests.support.source_keys import API_KEY
+
+PARAMETER_FIELDS = {
+    "name",
+    "label",
+    "kind",
+    "default",
+    "minimum",
+    "maximum",
+    "choices",
+    "maximum_values",
+    "description",
+}
 
 
 class Flows:
@@ -382,3 +398,71 @@ def test_the_filters_of_the_operations_are_the_query_of_the_use_case() -> None:
 
     assert query == OperationsQuery("ETH", NOON, NOON + timedelta(hours=1), cursor)
     assert OperationFilters().query(None) == OperationsQuery()
+
+
+def offer_paid_sentiment(platform: Platform) -> None:
+    systems = platform.source_systems
+    paid = FakeSentimentAdapter("LunarCrush", configuration_fields=(API_KEY,))
+    platform.source_systems = replace(systems, sentiments=(*systems.sentiments, paid))
+
+
+def as_the_tool_names(parameter: dict[str, Any]) -> dict[str, Any]:
+    """A parameter of the API as the tool gives it: its key is its name."""
+    return {"name": parameter["key"]} | {field: value for field, value in parameter.items() if field != "key"}
+
+
+def as_the_tool_offers(adapter: dict[str, Any]) -> dict[str, Any]:
+    """An adapter of the API as the tool gives it: no field of configuration, and whether it is activatable."""
+    return {
+        "name": adapter["name"],
+        "description": adapter["description"],
+        "parameters": [as_the_tool_names(each) for each in adapter["parameters"]],
+        "offers_history": adapter["offers_history"],
+        "available": adapter["configured"] is not False,
+        "unavailable_reason": adapter["unavailable_reason"],
+    }
+
+
+def test_the_sources_are_those_of_the_api_without_the_fields_of_configuration(ledger: Ledger) -> None:
+    offer_paid_sentiment(ledger.platform)
+
+    sources = ledger.read("list_sources")["sources"]
+
+    assert sources == [
+        source
+        | {
+            "parameters": [as_the_tool_names(each) for each in source["parameters"]],
+            "adapters": [as_the_tool_offers(each) for each in source["adapters"]],
+        }
+        for source in ledger.shown("/sources")
+    ]
+    assert [source["name"] for source in sources] == ["indicatori", "pivot", "forecast", "sentiment", "notizie"]
+
+
+def test_an_adapter_the_user_did_not_configure_is_not_available_and_says_why(ledger: Ledger) -> None:
+    offer_paid_sentiment(ledger.platform)
+
+    [sentiment] = [each for each in ledger.read("list_sources")["sources"] if each["name"] == "sentiment"]
+
+    availability = {each["name"]: (each["available"], each["unavailable_reason"]) for each in sentiment["adapters"]}
+    assert availability["alternative.me"] == (True, None)
+    assert availability["LunarCrush"] == (False, "configura l'adapter LunarCrush in Impostazioni \u203a Chiavi")
+
+
+def test_a_number_and_a_list_parameter_are_given_with_their_range_and_default(ledger: Ledger) -> None:
+    sources = ledger.read("list_sources")["sources"]
+
+    parameters = [each for source in sources for each in source["parameters"]]
+    assert {each["kind"] for each in parameters} == {"number", "list"}
+    assert all(set(each) == PARAMETER_FIELDS for each in parameters)
+    assert all(isinstance(each["default"], list) == (each["kind"] == "list") for each in parameters)
+
+
+def test_the_view_of_a_parameter_with_choices_gives_them() -> None:
+    choices = (ParameterChoice(4, "4 ore"), ParameterChoice(24, "1 giorno"))
+    parameter = SourceParameter.of_choices("orizzonte", "Orizzonte", default=4, choices=choices, description="d")
+
+    view = SourceParameterView.of(parameter)
+
+    assert (view.name, view.kind, view.default, view.maximum_values) == ("orizzonte", "number", 4, None)
+    assert view.choices == [SourceParameterChoiceView(4, "4 ore"), SourceParameterChoiceView(24, "1 giorno")]

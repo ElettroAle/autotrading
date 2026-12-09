@@ -25,6 +25,7 @@ from autotrading.adapters.inbound.mcp.reading_views import (
     FlowStatisticsView,
     RankingView,
 )
+from autotrading.adapters.inbound.mcp.source_views import SourceListView, SourceView
 from autotrading.adapters.inbound.mcp.tool_results import answer_of
 from autotrading.adapters.inbound.mcp.use_cases import McpUseCases
 from autotrading.application.accounts.read_account_state import ReadAccountStateCommand
@@ -51,6 +52,22 @@ PERIOD = (
 def install_reading_tools(server: MCPServer, use_cases: Callable[[], McpUseCases]) -> None:
     _install_flow_readings(server, use_cases)
     _install_account_readings(server, use_cases)
+    _install_source_readings(server, use_cases)
+
+
+def _install_source_readings(server: MCPServer, use_cases: Callable[[], McpUseCases]) -> None:
+    @server.tool(
+        description=(
+            "Fonti che un flusso può avere, ciascuna con descrizione, parametri (nome, tipo, predefinito, minimo, "
+            "massimo, valori ammessi) e adapter; ogni adapter coi suoi parametri, se offre lo storico, se è "
+            "attivabile per l'utente e, quando non lo è, il motivo."
+        ),
+        annotations=READING,
+    )
+    def list_sources() -> Annotated[CallToolResult, SourceListView]:
+        return answer_of(
+            lambda: SourceListView([SourceView.of(each) for each in use_cases().list_source_offers.execute()])
+        )
 
 
 def _install_account_readings(server: MCPServer, use_cases: Callable[[], McpUseCases]) -> None:
