@@ -32,7 +32,7 @@ CMD ["forecaster.service:create_application", "--factory", "--host", "0.0.0.0", 
 
 # The dashboard has its own image (ADR 0116, ADR 0117): the Vite build, served read only by the small Node server of
 # dashboard/server as the non-root user of the image. No secret: the configuration comes from public variables.
-FROM cgr.dev/chainguard/node:latest-dev@sha256:da589c0a22b6c1b01ce9f7f30af971c0b7ac47da03482c74a086eab901bb73df AS dashboard-build
+FROM cgr.dev/chainguard/node:latest-dev@sha256:65428e284b17f48a339a47c966284b8be0cb905bda9e4fd10e39df62047510e9 AS dashboard-build
 USER root
 WORKDIR /app
 COPY dashboard/package.json dashboard/package-lock.json ./
@@ -40,7 +40,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY dashboard ./
 RUN npx vite build
 
-FROM cgr.dev/chainguard/node:latest@sha256:b294512285f1dac39e1d3413a223dc9e01567d6832ea8a22193a2ac3b0d1e37f AS dashboard
+FROM cgr.dev/chainguard/node:latest@sha256:9dc5ff4dd05c4b3ad436b0a921b13d957207bfd2aa23df1d6d601061e2ff738c AS dashboard
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/ElettroAle/autotrading"       org.opencontainers.image.revision="${REVISION}"
 COPY dashboard/package.json /app/package.json
