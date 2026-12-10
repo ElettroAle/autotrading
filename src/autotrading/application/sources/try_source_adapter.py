@@ -8,6 +8,7 @@ from autotrading.application.sources.ports import (
     ClockPort,
     ConcurrentCallsPort,
     ForecastRepositoryPort,
+    ParallelReadsPort,
     SourceRequest,
     TrialIntervalPort,
 )
@@ -33,10 +34,11 @@ class TrySourceAdapterCommand:
 
 @dataclass(frozen=True, slots=True)
 class TrialServices:
-    """What a trial reads as a cycle does: the concurrent calls with the wait of the sources, and the clock that times
-    the answer (R1.2.5, R6.3.1)."""
+    """What a trial reads as a cycle does: the concurrent calls with the wait of the sources, the market readings of
+    an asset asked together, and the clock that times the answer (R1.2.5, R6.3.1)."""
 
     calls: ConcurrentCallsPort
+    reads: ParallelReadsPort
     clock: ClockPort
     interval: TrialIntervalPort
 
@@ -74,7 +76,7 @@ class TrySourceAdapterUseCase:
 
     def _read(self, offered: OfferedSource, adapter: str, request: SourceRequest) -> Sequence[SourceValue]:
         credentials = self._credentials.execute(offered.adapter(adapter))
-        readers = readers_of(self._systems, self._forecasts, self._services.interval.minutes)
+        readers = readers_of(self._systems, self._forecasts, self._services.reads, self._services.interval.minutes)
         reader = readers.get((offered.name, adapter))
         if reader is None:
             raise SourceAdapterNotAvailableError(offered.name, adapter)

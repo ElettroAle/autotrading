@@ -6,6 +6,7 @@ from secrets import token_hex
 
 from autotrading.adapters.inbound.api.worker import WorkerUseCases
 from autotrading.adapters.outbound.threads.concurrent_calls import ThreadPoolConcurrentCallsAdapter
+from autotrading.adapters.outbound.threads.parallel_reads import ThreadPoolParallelReadsAdapter
 from autotrading.application.accounts.read_exchange_state import ReadExchangeStateUseCase
 from autotrading.application.flows.read_account_activity import ReadAccountActivityUseCase
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
@@ -176,7 +177,12 @@ class Worker:
                     InMemorySourceCredentialsRepositoryAdapter(self.source_credentials, tenant_id),
                     FakeSourceSecretsOpenerAdapter(self.source_vault),
                 ),
-                TrialServices(ThreadPoolConcurrentCallsAdapter(), self.clock, DEFAULT_CYCLE_INTERVAL),
+                TrialServices(
+                    ThreadPoolConcurrentCallsAdapter(),
+                    ThreadPoolParallelReadsAdapter(),
+                    self.clock,
+                    DEFAULT_CYCLE_INTERVAL,
+                ),
             ),
         )
 
