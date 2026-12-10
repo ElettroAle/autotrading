@@ -22,7 +22,7 @@ R5.5.8; R1.3.3, R5.1.4, R5.1.6, R5.5.4, R5.5.7.
 
 ## Decisione
 
-- Due parametri della fonte indicatori, accanto a `lunghezza_serie`: `serie_breve` e `serie_lungo`, `SourceParameter` 0 oppure 1, predefinito 1, con descrizione e motivo del rifiuto («serie_breve vale 0 oppure 1», «serie_lungo vale 0 oppure 1»).
+- Due parametri, `serie_breve` e `serie_lungo`, `SourceParameter` 0 oppure 1, predefinito 1, con descrizione e motivo del rifiuto («serie_breve vale 0 oppure 1», «serie_lungo vale 0 oppure 1»). Sono definiti nel domain `sources` e dichiarati dall'adapter del mercato per gli indicatori, come `serie_chiusure`: i parametri propri della fonte non tengono interruttori 0/1 (ADR parametri-delle-fonti-come-liste-libere, prova `no_source_keeps_a_flag`).
 - Con 0 le candele di quel timeframe non entrano nel gruppo di letture e nessun valore di quel timeframe arriva all'agente: nome del timeframe, serie, ultimi valori, valori mancanti, chiusure di `serie_chiusure` e, per il lungo, gli indicatori estesi anche se scelti.
 - Trend su più giorni, dati di regime a ore e valori correnti non cambiano.
 - Istante di riferimento del dato: la chiusura dell'ultima candela del timeframe breve se è acceso; altrimenti del lungo; altrimenti delle orarie dei dati di regime; altrimenti delle giornaliere del trend; se non si legge alcuna candela, l'istante della raccolta.
@@ -38,6 +38,7 @@ R5.5.8; R1.3.3, R5.1.4, R5.1.6, R5.5.4, R5.5.7.
 
 - Un flusso a 34 asset con i soli dati di regime chiede una serie di candele per asset: circa 900 punti invece di 2900.
 - I flussi esistenti non cambiano.
+- Un secondo adapter di mercato dovrebbe dichiarare i due parametri a sua volta.
 - Un utente che spegne il lungo con indicatori estesi scelti non li riceve: lo dice la descrizione del parametro.
 
 ## Verifica
