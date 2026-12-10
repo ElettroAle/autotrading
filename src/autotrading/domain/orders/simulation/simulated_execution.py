@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
@@ -31,6 +31,10 @@ class _Split:
     closed: Decimal
     opened: Decimal
 
+    @property
+    def size(self) -> Decimal:
+        return self.closed + self.opened
+
 
 @dataclass(frozen=True, slots=True)
 class _Execution:
@@ -42,7 +46,7 @@ class _Execution:
 
     @property
     def size(self) -> Decimal:
-        return self.split.closed + self.split.opened
+        return self.split.size
 
     @property
     def fee(self) -> Decimal:
@@ -53,8 +57,9 @@ class SimulatedExecution:
     """Executes orders on a virtual account with the rules of the real market (R6.3.2), the engine the replay reuses
     (R4.2.3).
 
-    An order executes at the current price moved against it by the slippage of the simulation, never beyond the one the
-    order accepts, and pays the fee of the market on its value. Positions hold isolated margin (ADR 0095).
+    An order executes at the average price of the levels of the order book that fill it, when the market carries one
+    (R6.3.3), else at the current price moved against it by the slippage of the simulation; never beyond the slippage
+    the order accepts. It pays the fee of the market on its value. Positions hold isolated margin (ADR 0095).
     """
 
     def __init__(self, slippage: Slippage) -> None:
@@ -68,18 +73,20 @@ class SimulatedExecution:
         _require_on_step(market, order)
         held = account.position_of(order.coin)
         split = _split_of(order, held, market)
-        price = self._price(market.mid_price, order)
+        price = self._price(market, order, split.size)
         return _executed(account, held, _Execution(market, order, split, price, leverage), at)
 
     def protection(
         self, account: SimulatedAccount, market: Market, protection: ProtectionOrder, at: datetime
     ) -> SimulatedTrade:
-        """The whole position closed at the market, the price of the protection being reached."""
+        """The whole position closed at the market, the price of the protection being reached: always with the
+        slippage of the simulation, whatever order book the market carries (R6.3.3).
+        """
         held = account.position_of(protection.asset)
         if held is None or held.direction is not protection.closing_direction:
             raise ReduceOnlyWithoutPositionError(protection.asset)
         closing = held.held.closing_order(self._slippage)
-        return self.market_order(account, market, closing, held.leverage, at)
+        return self.market_order(account, replace(market, depth=None), closing, held.leverage, at)
 
     @staticmethod
     def liquidation(account: SimulatedAccount, position: SimulatedPosition, at: datetime) -> SimulatedTrade:
@@ -108,9 +115,19 @@ class SimulatedExecution:
             return price <= protection.trigger_price
         return price >= protection.trigger_price
 
-    def _price(self, mid_price: Decimal, order: MarketOrder) -> Decimal:
-        slippage = min(self._slippage.fraction, order.slippage.fraction)
-        return mid_price * (ONE + slippage) if order.is_buy else mid_price * (ONE - slippage)
+    def _price(self, market: Market, order: MarketOrder, size: Decimal) -> Decimal:
+        """The price of the size the order executes, never beyond the slippage the order accepts."""
+        worst = order.slippage.against(market.mid_price, is_buy=order.is_buy)
+        price = self._book_price(market, order, size)
+        if price is None:
+            price = self._slippage.against(market.mid_price, is_buy=order.is_buy)
+        return min(price, worst) if order.is_buy else max(price, worst)
+
+    def _book_price(self, market: Market, order: MarketOrder, size: Decimal) -> Decimal | None:
+        """The price the order book gives the size, the part beyond its levels with the slippage of the simulation."""
+        if market.depth is None:
+            return None
+        return market.depth.average_price(is_buy=order.is_buy, size=size, beyond=self._slippage)
 
 
 def _require_on_step(market: Market, order: MarketOrder) -> None:

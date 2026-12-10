@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -12,6 +13,7 @@ from autotrading.domain.orders.errors import (
     ReduceOnlyWithoutPositionError,
 )
 from autotrading.domain.orders.market import Market
+from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ProtectionOrder
@@ -246,3 +248,78 @@ def test_a_liquidation_never_takes_more_than_the_margin() -> None:
     trade = ENGINE.liquidation(an_account(position), position, AT)
 
     assert trade.fill.realized_pnl >= -position.margin
+
+
+def levels(*pairs: tuple[str, str]) -> tuple[DepthLevel, ...]:
+    return tuple(DepthLevel(Decimal(price), Decimal(size)) for price, size in pairs)
+
+
+def a_market_with_book(bids: tuple[DepthLevel, ...] = (), asks: tuple[DepthLevel, ...] = ()) -> Market:
+    return replace(a_market(), depth=MarketDepth(bids, asks))
+
+
+def test_a_buy_executes_at_the_average_price_of_the_asks_of_the_book() -> None:
+    market = a_market_with_book(asks=levels(("90000", "0.001"), ("90030", "0.002")))
+
+    trade = ENGINE.market_order(an_account(), market, an_order("0.003"), 2, AT)
+
+    assert trade.fill.price == Decimal(90020)
+    assert trade.fill.fee == Decimal("0.003") * Decimal(90020) * FEE_RATE
+
+
+def test_a_sell_executes_at_the_average_price_of_the_bids_of_the_book() -> None:
+    market = a_market_with_book(bids=levels(("89990", "0.002"), ("89960", "0.002")))
+
+    trade = ENGINE.market_order(an_account(a_long("0.003")), market, an_order("0.003", reduce_only=True), 2, AT)
+
+    assert trade.fill.price == Decimal(89980)
+
+
+def test_the_part_beyond_the_levels_executes_at_the_last_one_with_the_slippage_of_the_simulation() -> None:
+    market = a_market_with_book(asks=levels(("90000", "0.001")))
+
+    trade = ENGINE.market_order(an_account(), market, an_order("0.002"), 2, AT)
+
+    assert trade.fill.price == Decimal(90045)
+
+
+def test_a_buy_on_the_book_never_goes_beyond_the_slippage_the_order_accepts() -> None:
+    market = a_market_with_book(asks=levels(("99000", "0.003")))
+
+    trade = ENGINE.market_order(an_account(), market, an_order("0.003"), 2, AT)
+
+    assert trade.fill.price == Decimal(94500)
+
+
+def test_a_sell_on_the_book_never_goes_beyond_the_slippage_the_order_accepts() -> None:
+    market = a_market_with_book(bids=levels(("80000", "0.003")))
+
+    trade = ENGINE.market_order(an_account(a_long("0.003")), market, an_order("0.003", reduce_only=True), 2, AT)
+
+    assert trade.fill.price == Decimal(85500)
+
+
+def test_a_book_without_levels_on_the_side_of_the_order_leaves_the_slippage_of_the_simulation() -> None:
+    market = a_market_with_book(bids=levels(("89990", "0.002")))
+
+    trade = ENGINE.market_order(an_account(), market, an_order("0.003"), 2, AT)
+
+    assert trade.fill.price == Decimal(90090)
+
+
+def test_a_protection_closes_with_the_slippage_of_the_simulation_whatever_the_book() -> None:
+    stop = ProtectionOrder("BTC", ProtectionKind.STOP_LOSS, Direction.LONG, Decimal(88000))
+    market = replace(a_market(Decimal(88000)), depth=MarketDepth(levels(("88000", "1")), ()))
+
+    trade = ENGINE.protection(an_account(a_long()), market, stop, AT)
+
+    assert trade.fill.price == Decimal(87912)
+
+
+def test_a_closing_larger_than_the_position_is_priced_on_the_size_it_executes() -> None:
+    market = a_market_with_book(bids=levels(("89990", "0.002"), ("89000", "0.01")))
+
+    trade = ENGINE.market_order(an_account(a_long("0.002")), market, an_order("0.003", reduce_only=True), 2, AT)
+
+    assert trade.fill.size == Decimal("0.002")
+    assert trade.fill.price == Decimal(89990)

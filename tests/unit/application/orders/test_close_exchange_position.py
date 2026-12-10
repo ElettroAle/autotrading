@@ -22,7 +22,7 @@ from tests.fakes.protection_exchange import FakeProtectionExchangeAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.support.exchange_connections import connection_of
-from tests.support.trading import HYPERLIQUID, new_access
+from tests.support.trading import HYPERLIQUID, ORDER_BOOK, new_access
 
 MANUAL = OrderSource(OrderOrigin.MANUAL, "oid-anna")
 SLIPPAGE = Slippage.percent(Decimal(3))
@@ -183,3 +183,14 @@ def test_an_account_the_tenant_does_not_have_is_not_found(
         use_case.execute(CloseExchangePositionCommand(uuid4(), "ETH", MANUAL))
 
     assert exchange.sent == []
+
+
+def test_the_closing_is_sent_with_the_market_read_with_its_order_book(
+    use_case: CloseExchangePositionUseCase, exchange: FakeOrderExchangeAdapter, account_id: UUID
+) -> None:
+    exchange.depths["ETH"] = ORDER_BOOK
+
+    use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL))
+
+    assert exchange.order_market_readings == ["ETH"]
+    assert [market.depth for market in exchange.priced_on] == [ORDER_BOOK]

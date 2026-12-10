@@ -7,6 +7,7 @@ from autotrading.domain.orders.errors import (
     LeverageAboveMaximumError,
     OrderSizeBelowStepError,
 )
+from autotrading.domain.orders.market_depth import MarketDepth
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +25,8 @@ class Market:
     price_decimals: int | None = None
     # The share of the value of an order taken by the exchange at the market price (R6.3.2); none when unknown.
     taker_fee_rate: Decimal = Decimal(0)
+    # The order book, only on a market read to send an order at the market price (R6.3.3).
+    depth: MarketDepth | None = None
 
     def __post_init__(self) -> None:
         if (

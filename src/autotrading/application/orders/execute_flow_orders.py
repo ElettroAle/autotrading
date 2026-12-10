@@ -152,7 +152,7 @@ class ExecuteFlowOrdersUseCase:
             operations.info("nessuna posizione da chiudere", extra={"coin": closing.asset})
             return FlowOrdersOutcome()
         request = sending.request(closing, position.leverage, position.closing_order(self._slippage))
-        market = self._retried(sending, closing.asset, lambda: sending.exchange.market.market(closing.asset))
+        market = self._retried(sending, closing.asset, lambda: sending.exchange.market.order_market(closing.asset))
         order = self._recorded(self._sent(sending, request, market))
         if order.execution is not None:
             # A cancellation tried again finds gone what the lost attempt cancelled: the whole of it goes again.
@@ -161,7 +161,7 @@ class ExecuteFlowOrdersUseCase:
         return FlowOrdersOutcome((order,))
 
     def _opened(self, sending: _Sending, opening: FlowOpening) -> FlowOrdersOutcome:
-        market = self._retried(sending, opening.asset, lambda: sending.exchange.market.market(opening.asset))
+        market = self._retried(sending, opening.asset, lambda: sending.exchange.market.order_market(opening.asset))
         market.require_leverage(opening.leverage)
         market_order = MarketOrder.opening(
             opening.asset, opening.direction, market.size_for(opening.value), self._slippage

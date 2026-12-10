@@ -13,6 +13,7 @@ from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
+from autotrading.domain.orders.market_depth import MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.trading_access import TradingAccess
 
@@ -43,6 +44,9 @@ class FakeOrderExchangeAdapter:
         self.sent: list[MarketOrder] = []
         self.signers: list[TradingAccess] = []
         self.market_readings: list[str] = []
+        # The order book of each asset, read only with the market of an order, and the assets it was read for.
+        self.depths: dict[str, MarketDepth] = {}
+        self.order_market_readings: list[str] = []
         # The market each order was sent with, as the use case read it before.
         self.priced_on: list[Market] = []
         self.lookups: list[ClientOrderId] = []
@@ -89,6 +93,10 @@ class FakeOrderExchangeAdapter:
         if market is None:
             raise ExchangeRejectedOrderError(UNKNOWN_ASSET)
         return market
+
+    def order_market(self, coin: str) -> Market:
+        self.order_market_readings.append(coin)
+        return replace(self.market(coin), depth=self.depths.get(coin))
 
     def set_leverage(self, access: TradingAccess, coin: str, leverage: int, margin: MarginMode) -> None:
         self._require_reachable()

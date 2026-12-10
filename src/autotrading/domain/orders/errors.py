@@ -35,6 +35,12 @@ class InvalidMarketError(DomainError):
         self.coin = coin
 
 
+class InvalidMarketDepthError(DomainError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"libro ordini non valido: {reason}")
+        self.reason = reason
+
+
 class EmptyExecutionError(DomainError):
     def __init__(self) -> None:
         super().__init__("esecuzione senza dimensione eseguita")

@@ -18,3 +18,10 @@ def test_a_percent_becomes_a_fraction() -> None:
 def test_a_slippage_outside_zero_and_one_is_refused(fraction: Decimal) -> None:
     with pytest.raises(InvalidSlippageError):
         Slippage(fraction)
+
+
+def test_a_buy_moves_the_price_up_and_a_sell_down() -> None:
+    slippage = Slippage.percent(Decimal("0.1"))
+
+    assert slippage.against(Decimal(90000), is_buy=True) == Decimal("90090.000")
+    assert slippage.against(Decimal(90000), is_buy=False) == Decimal("89910.000")

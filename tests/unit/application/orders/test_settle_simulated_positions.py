@@ -71,6 +71,7 @@ def test_reads_the_market_of_each_asset_once_per_round() -> None:
     use_case(store, market, anna, bruno).execute(SettleSimulatedPositionsCommand())
 
     assert market.market_readings == ["BTC"]
+    assert market.order_market_readings == []
 
 
 def test_a_tenant_without_simulated_positions_reads_no_market() -> None:
