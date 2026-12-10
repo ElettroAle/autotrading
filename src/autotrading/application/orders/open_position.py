@@ -45,7 +45,7 @@ class OpenPositionUseCase:
     def execute(self, command: OpenPositionCommand) -> Order:
         access = self._access.execute(OpenTradingAccessCommand(command.account_id))
         exchange = supported_exchange(self._exchanges, access.exchange)
-        market = exchange.market.market(command.coin)
+        market = exchange.market.order_market(command.coin)
         market.require_leverage(command.leverage)
         market_order = MarketOrder.opening(
             command.coin, command.direction, market.size_for(command.value), self._slippage

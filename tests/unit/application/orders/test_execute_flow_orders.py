@@ -34,7 +34,7 @@ from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapte
 from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
-from tests.support.trading import HYPERLIQUID, new_access
+from tests.support.trading import HYPERLIQUID, ORDER_BOOK, new_access
 
 SLIPPAGE = Slippage.percent(Decimal(2))
 FLOW_ID = UUID("7d0c6a52-4b0e-4f7e-9c55-2f1d0b8e6a11")
@@ -798,3 +798,18 @@ def _fail_reading_if(exchange: FakeOrderExchangeAdapter, condition: bool) -> Non
     """After the order that meets the condition the next reading of the exchange fails, once."""
     if condition:
         exchange.unreached_readings = 1
+
+
+def test_openings_and_closings_are_sent_with_the_market_read_with_its_order_book(
+    use_case: ExecuteFlowOrdersUseCase,
+    exchange: FakeOrderExchangeAdapter,
+    accesses: FakeTradingAccessAdapter,
+    account_id: UUID,
+) -> None:
+    hold_eth(exchange, accesses, account_id)
+    exchange.depths.update(BTC=ORDER_BOOK, ETH=ORDER_BOOK)
+
+    use_case.execute(command(account_id, BTC, FlowClosing("ETH")))
+
+    assert exchange.order_market_readings == ["ETH", "BTC"]
+    assert [market.depth for market in exchange.priced_on] == [ORDER_BOOK, ORDER_BOOK]

@@ -1,5 +1,6 @@
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TypedDict, cast
@@ -28,10 +29,12 @@ from autotrading.application.orders.errors import (
     OrderNotAcknowledgedError,
 )
 from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.errors import InvalidMarketDepthError
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
+from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.trading_access import TradingAccess
 
@@ -93,6 +96,17 @@ class _OrderFill(TypedDict):
     time: int
 
 
+class _BookLevel(TypedDict):
+    px: str
+    sz: str
+
+
+class _OrderBook(TypedDict):
+    """The order book of an asset: the levels that buy, then the levels that sell, each from the best on."""
+
+    levels: list[list[_BookLevel]]
+
+
 class HyperliquidOrderExchangeAdapter:
     """Orders on Hyperliquid with the official SDK: market orders within the slippage, each with its `cloid`.
 
@@ -120,6 +134,10 @@ class HyperliquidOrderExchangeAdapter:
             info = self._sdk.info(self._base_url, self._timeout)
             universe, mids = info.meta()["universe"], info.all_mids()
         return _market_of(coin, universe, mids)
+
+    def order_market(self, coin: str) -> Market:
+        market = self.market(coin)
+        return replace(market, depth=_depth_of(self._order_book(coin)))
 
     def position(self, access: TradingAccess, coin: str) -> HeldPosition | None:
         with _translated(access):
@@ -152,6 +170,15 @@ class HyperliquidOrderExchangeAdapter:
             )
         oid = _oid_of(status)
         return None if oid is None else self._execution(access, oid)
+
+    def _order_book(self, coin: str) -> object:
+        with _translated(None):
+            info = self._sdk.info(self._base_url, self._timeout)
+            try:
+                return info.l2_snapshot(coin)
+            except KeyError as error:
+                # The client names an asset from the metadata it keeps, which may be older than a listing just read.
+                raise OrderExchangeUnavailableError from error
 
     def _exchange(self, access: TradingAccess) -> Exchange:
         return self._sdk.exchange(_wallet_of(access), self._base_url, _field(access, ACCOUNT_ADDRESS), self._timeout)
@@ -225,6 +252,19 @@ def _market_of(coin: str, universe: Sequence[Mapping[str, object]], mids: Mappin
         )
     except SHAPE_ERRORS as error:
         raise OrderExchangeUnavailableError from error
+
+
+def _depth_of(answer: object) -> MarketDepth:
+    book = cast("_OrderBook", answer)
+    try:
+        bids, asks = book["levels"]
+        return MarketDepth(_levels_of(bids), _levels_of(asks))
+    except (*SHAPE_ERRORS, InvalidMarketDepthError) as error:
+        raise OrderExchangeUnavailableError from error
+
+
+def _levels_of(levels: Sequence[_BookLevel]) -> tuple[DepthLevel, ...]:
+    return tuple(DepthLevel(_decimal(level["px"]), _decimal(level["sz"])) for level in levels)
 
 
 def _held_position_of(answer: object, coin: str) -> HeldPosition | None:

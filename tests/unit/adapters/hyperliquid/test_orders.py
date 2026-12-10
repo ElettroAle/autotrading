@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -27,6 +27,7 @@ from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
+from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.trading_access import TradingAccess
@@ -43,6 +44,15 @@ META = {
     ]
 }
 MIDS = {"BTC": "100000.0", "ETH": "4000.5"}
+# The order book as the exchange gives it: the levels that buy, then the levels that sell, each from the best on.
+BOOK = {
+    "coin": "ETH",
+    "time": 1_794_307_200_000,
+    "levels": [
+        [{"px": "4000.4", "sz": "1.5", "n": 2}, {"px": "4000.1", "sz": "3", "n": 1}],
+        [{"px": "4000.6", "sz": "0.75", "n": 1}, {"px": "4001", "sz": "2", "n": 4}],
+    ],
+}
 OK = {"status": "ok", "response": {"type": "default"}}
 FILLED = {
     "status": "ok",
@@ -104,6 +114,8 @@ class FakeSdk(HyperliquidSdkAdapter):
         default_factory=lambda: {"status": "order", "order": {"order": {"oid": OID}, "status": "filled"}}
     )
     meta_answer: Any = field(default_factory=lambda: META)
+    book_answer: Any = field(default_factory=lambda: BOOK)
+    book_failure: Exception | None = None
     state: Any = field(default_factory=lambda: STATE)
     failure: Exception | None = None
     calls: list[tuple[str, Any]] = field(default_factory=list)
@@ -127,6 +139,11 @@ class FakeSdk(HyperliquidSdkAdapter):
 
     def all_mids(self) -> Any:
         return self._answer("all_mids", (), MIDS)
+
+    def l2_snapshot(self, name: str) -> Any:
+        if self.book_failure is not None:
+            raise self.book_failure
+        return self._answer("l2_snapshot", name, self.book_answer)
 
     def update_leverage(self, leverage: int, coin: str, is_cross: bool) -> Any:
         return self._answer("update_leverage", (leverage, coin, is_cross), self.leverage_answer)
@@ -189,6 +206,72 @@ def test_metadata_of_unexpected_shape_are_unavailable() -> None:
 
     with pytest.raises(OrderExchangeUnavailableError):
         adapter(sdk).market("BTC")
+
+
+def test_the_market_of_an_order_carries_the_order_book_of_the_asset() -> None:
+    sdk = FakeSdk()
+
+    market = adapter(sdk).order_market("ETH")
+
+    assert market == replace(
+        adapter(sdk).market("ETH"),
+        depth=MarketDepth(
+            bids=(DepthLevel(Decimal("4000.4"), Decimal("1.5")), DepthLevel(Decimal("4000.1"), Decimal(3))),
+            asks=(DepthLevel(Decimal("4000.6"), Decimal("0.75")), DepthLevel(Decimal(4001), Decimal(2))),
+        ),
+    )
+    assert calls_named(sdk, "l2_snapshot") == ["ETH"]
+
+
+def test_the_market_read_without_an_order_never_asks_for_the_order_book() -> None:
+    sdk = FakeSdk()
+
+    market = adapter(sdk).market("ETH")
+
+    assert market.depth is None
+    assert calls_named(sdk, "l2_snapshot") == []
+
+
+def test_an_empty_order_book_is_a_market_with_no_levels() -> None:
+    market = adapter(FakeSdk(book_answer={"levels": [[], []]})).order_market("ETH")
+
+    assert market.depth == MarketDepth((), ())
+
+
+def test_the_order_book_of_an_asset_the_exchange_does_not_list_is_never_asked() -> None:
+    sdk = FakeSdk()
+
+    with pytest.raises(ExchangeRejectedOrderError):
+        adapter(sdk).order_market("DOGE")
+
+    assert calls_named(sdk, "l2_snapshot") == []
+
+
+@pytest.mark.parametrize(
+    "book",
+    [
+        None,
+        {"levels": [[{"px": "4000.4", "sz": "1.5"}]]},
+        {"levels": [[{"px": "4000.4"}], []]},
+        {"levels": [[{"px": "caro", "sz": "1"}], []]},
+        {"levels": [[{"px": "0", "sz": "1"}], []]},
+        {"levels": [[{"px": "4000.1", "sz": "1"}, {"px": "4000.4", "sz": "1"}], []]},
+    ],
+    ids=["missing", "one-side", "no-size", "not-a-number", "no-price", "not-from-the-best"],
+)
+def test_an_order_book_of_unexpected_shape_is_unavailable(book: Any) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(book_answer=book)).order_market("ETH")
+
+
+def test_an_asset_listed_after_the_metadata_the_client_keeps_has_no_order_book_yet() -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(book_failure=KeyError("ETH"))).order_market("ETH")
+
+
+def test_an_order_book_the_exchange_does_not_give_in_time_is_unavailable() -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(failure=requests.ReadTimeout())).order_market("BTC")
 
 
 def test_the_leverage_is_set_with_isolated_margin_and_the_wallet_of_the_access() -> None:

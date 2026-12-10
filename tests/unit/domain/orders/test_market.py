@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -9,6 +10,7 @@ from autotrading.domain.orders.errors import (
     OrderSizeBelowStepError,
 )
 from autotrading.domain.orders.market import Market
+from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 
 BTC = Market("BTC", max_leverage=40, size_decimals=5, mid_price=Decimal(100000), min_order_value=Decimal(10))
 
@@ -127,3 +129,13 @@ def test_a_negative_fee_rate_is_refused() -> None:
 
 def test_a_market_without_a_declared_fee_takes_none() -> None:
     assert BTC.taker_fee_rate == 0
+
+
+def test_a_market_read_without_the_order_book_has_no_depth() -> None:
+    assert BTC.depth is None
+
+
+def test_a_market_read_for_an_order_carries_the_order_book() -> None:
+    depth = MarketDepth(bids=(), asks=(DepthLevel(Decimal(100000), Decimal("0.001")),))
+
+    assert replace(BTC, depth=depth).depth == depth

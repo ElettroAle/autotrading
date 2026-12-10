@@ -53,6 +53,12 @@ class MarketReaderPort(Protocol):
         """
         ...
 
+    def order_market(self, coin: str) -> Market:
+        """The market of the asset with its order book read now, for an order about to be sent at the market price
+        (ADR prezzo-di-esecuzione-del-simulato-dal-libro-ordini-reale). Raises as `market` does.
+        """
+        ...
+
 
 class OrderExchangePort(Protocol):
     """The operations on an account of the exchange, with its access. Raises OrderExchangeUnavailableError when the
