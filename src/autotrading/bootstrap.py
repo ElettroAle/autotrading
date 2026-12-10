@@ -157,6 +157,7 @@ from autotrading.adapters.outbound.sqlalchemy.watched_positions import SqlAlchem
 from autotrading.adapters.outbound.system_clock.composition import system_clock_adapters, system_clock_pause_adapters
 from autotrading.adapters.outbound.telegram.composition import telegram_adapters
 from autotrading.adapters.outbound.threads.concurrent_calls import ThreadPoolConcurrentCallsAdapter
+from autotrading.adapters.outbound.threads.parallel_reads import ThreadPoolParallelReadsAdapter
 from autotrading.adapters.outbound.threads.planned_flows import ThreadsPlannedFlowsAdapter
 from autotrading.adapters.outbound.worker.composition import (
     WorkerAdaptersOfTenant,
@@ -563,7 +564,12 @@ def worker_use_cases(
                 OpenSourceCredentialsUseCase(
                     SqlAlchemySourceCredentialsRepositoryAdapter(engine, tenant_id), source_secrets_opener
                 ),
-                TrialServices(ThreadPoolConcurrentCallsAdapter(), system_clock_adapters(), DEFAULT_CYCLE_INTERVAL),
+                TrialServices(
+                    ThreadPoolConcurrentCallsAdapter(),
+                    ThreadPoolParallelReadsAdapter(),
+                    system_clock_adapters(),
+                    DEFAULT_CYCLE_INTERVAL,
+                ),
             ),
         )
 
@@ -704,6 +710,7 @@ def cycle_of(
                         source_secrets_opener,
                         NotifySourceCredentialsRejectedUseCase(notify),
                     ),
+                    ThreadPoolParallelReadsAdapter(),
                 ),
                 clock,
             ),

@@ -3,6 +3,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from autotrading.application.sources.errors import SourceUnavailableError
 from autotrading.domain.sources.candle import Candle
 from autotrading.domain.sources.market_snapshot import MarketSnapshot
 from autotrading.domain.sources.regime_data import REGIME_PARAMETERS
@@ -16,6 +17,8 @@ STANDARD_INTERVALS = tuple(Timeframe(minutes) for minutes in (1, 3, 5, 15, 30, 6
 MARKET_DECLARATION = SourceAdapterDeclaration("Hyperliquid", "dati di mercato", (), (), offers_history=True)
 # As adapter of the indicators the market declares the parameters of the regime data too, as the real one (R5.5.4).
 INDICATORS_DECLARATION = replace(MARKET_DECLARATION, parameters=REGIME_PARAMETERS)
+# What the real adapter names when the exchange refuses a reading.
+MARKET_DATA = "dati di mercato di Hyperliquid"
 # Without a known range a candle spans one unit on each side of its close.
 DEFAULT_SPREAD = Decimal(1)
 
@@ -32,6 +35,8 @@ class FakeMarketDataAdapter:
     requests: list[tuple[str, str, int]] = field(default_factory=list)
     published: Sequence[Timeframe] = STANDARD_INTERVALS
     declared: SourceAdapterDeclaration = MARKET_DECLARATION
+    # The labels of the timeframes whose candles the exchange refuses.
+    refused: set[str] = field(default_factory=set)
 
     def declaration(self) -> SourceAdapterDeclaration:
         return self.declared
@@ -44,6 +49,8 @@ class FakeMarketDataAdapter:
 
     def candles(self, asset: str, timeframe: Timeframe, count: int, now: datetime) -> Sequence[Candle]:
         self.requests.append((asset, timeframe.label, count))
+        if timeframe.label in self.refused:
+            raise SourceUnavailableError(MARKET_DATA)
         key = (asset, timeframe.label)
         every_close = list(self.closes.get(key, DEFAULT_CLOSES))
         every_range = self.ranges.get(key, [(close + DEFAULT_SPREAD, close - DEFAULT_SPREAD) for close in every_close])

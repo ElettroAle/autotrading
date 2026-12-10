@@ -330,6 +330,17 @@ class ConcurrentCallsPort(Protocol):
         ...
 
 
+class ParallelReadsPort(Protocol):
+    """The reads of one group asked together, as the market readings of an asset (ADR
+    letture-di-mercato-di-un-asset-in-parallelo). It has no wait of its own: the wait of the source in the cycle stays
+    the only one (R1.2.5)."""
+
+    def read_all[R](self, reads: Mapping[str, Callable[[], R]]) -> dict[str, R]:
+        """The answer of every read by its name, once every read has answered; when reads fail with an error of the
+        project, raises the one of the first name in the order received."""
+        ...
+
+
 class ClockPort(Protocol):
     def now(self) -> datetime: ...
 

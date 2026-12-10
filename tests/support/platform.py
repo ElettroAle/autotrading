@@ -9,6 +9,7 @@ from autotrading.adapters.inbound.api.tenant_use_cases import TenantPorts, Tenan
 from autotrading.adapters.inbound.api.worker import WorkerUseCases
 from autotrading.adapters.outbound.hyperliquid.exchange import MARGIN_CURRENCY as HYPERLIQUID_SETTLEMENT_CURRENCY
 from autotrading.adapters.outbound.threads.concurrent_calls import ThreadPoolConcurrentCallsAdapter
+from autotrading.adapters.outbound.threads.parallel_reads import ThreadPoolParallelReadsAdapter
 from autotrading.application.accounts.read_exchange_state import ReadExchangeStateCommand, ReadExchangeStateUseCase
 from autotrading.application.accounts.register_account import AccountRegistration, RegisterAccountCommand
 from autotrading.application.flows.close_flow_positions import ClosingPorts
@@ -535,7 +536,12 @@ class Platform:
                     InMemorySourceCredentialsRepositoryAdapter(self.source_credentials, tenant_id),
                     FakeSourceSecretsOpenerAdapter(self.source_vault),
                 ),
-                TrialServices(ThreadPoolConcurrentCallsAdapter(), self.worker_clock, DEFAULT_CYCLE_INTERVAL),
+                TrialServices(
+                    ThreadPoolConcurrentCallsAdapter(),
+                    ThreadPoolParallelReadsAdapter(),
+                    self.worker_clock,
+                    DEFAULT_CYCLE_INTERVAL,
+                ),
             ),
         )
 

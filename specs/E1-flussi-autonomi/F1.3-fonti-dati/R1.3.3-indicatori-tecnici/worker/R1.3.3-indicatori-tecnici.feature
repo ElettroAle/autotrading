@@ -12,6 +12,8 @@ Funzionalità: R1.3.3 Fonte indicatori tecnici
   Ogni indicatore si fornisce come valore corrente e come serie degli ultimi valori, 10 per impostazione
   predefinita. I valori si calcolano sui prezzi dell'exchange del conto del flusso.
   Parametri per flusso: lunghezza della serie, da 1 a 50, predefinito 10.
+  Le letture di mercato di un asset (le candele scelte dal flusso e i valori correnti) partono insieme, perché la
+  fonte risponda entro l'attesa del ciclo anche sui flussi con molti asset (Bug 796).
 
   Fuori ambito: livelli di Fibonacci, linee di Gann, analisi ciclica.
 
@@ -55,3 +57,27 @@ Funzionalità: R1.3.3 Fonte indicatori tecnici
     Dato che il flusso "alfa" ha la lunghezza della serie degli indicatori a 20
     Quando il flusso "alfa" esegue un ciclo
     Allora le serie degli indicatori per "BTC" hanno 20 valori
+
+  Scenario: Le letture di mercato di un asset partono insieme
+    Dato un flusso con la fonte indicatori attiva, il trend su più giorni e i dati di regime a ore scelti
+    Quando la fonte indicatori legge un asset
+    Allora le candele del timeframe breve, del timeframe lungo, giornaliere e orarie e i valori correnti dell'asset sono chiesti in un solo gruppo di letture parallele
+    E i valori che l'agente riceve sono gli stessi che riceveva con le letture in sequenza
+
+  Scenario: Le letture che il flusso non ha scelto non si chiedono
+    Dato un flusso con la fonte indicatori attiva, senza trend su più giorni e senza dati di regime a ore
+    Quando la fonte indicatori legge un asset
+    Allora il gruppo di letture parallele contiene solo le candele del timeframe breve, quelle del timeframe lungo e i valori correnti
+
+  Scenario: Una lettura rifiutata lascia la fonte assente come prima
+    Dato un flusso con la fonte indicatori attiva
+    E l'exchange rifiuta la lettura delle candele del timeframe lungo
+    Quando la fonte indicatori legge un asset
+    Allora la lettura fallisce con «fonte non raggiungibile: dati di mercato di Hyperliquid»
+
+  Scenario: Un asset senza storia sufficiente dichiara i valori mancanti come prima
+    Dato un flusso con la fonte indicatori attiva e i dati di regime a 336 ore
+    E l'exchange ha solo 100 candele orarie dell'asset
+    Quando la fonte indicatori legge un asset
+    Allora la variazione a 336 ore è dichiarata tra i dati mancanti
+    E gli altri valori arrivano

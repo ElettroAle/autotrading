@@ -26,6 +26,7 @@ from tests.fakes.concurrent_calls import FakeConcurrentCallsAdapter
 from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
 from tests.fakes.market_data import FakeMarketDataAdapter
+from tests.fakes.parallel_reads import FakeParallelReadsAdapter
 from tests.fakes.price_forecaster import FakePriceForecasterAdapter
 from tests.fakes.price_history import FakePriceHistoryAdapter
 from tests.fakes.source_credentials import (
@@ -56,6 +57,7 @@ class World:
         self.vault: SourceSecretsVault = {}
         self.credentials = InMemorySourceCredentialsRepositoryAdapter(SourceCredentialsStore(), TENANT)
         self.calls = FakeConcurrentCallsAdapter()
+        self.reads = FakeParallelReadsAdapter()
         systems = SourceSystems(
             (FakeSentimentAdapter("alternative.me"), self.paid),
             self.news,
@@ -70,7 +72,7 @@ class World:
             systems,
             self.forecasts,
             OpenSourceCredentialsUseCase(self.credentials, FakeSourceSecretsOpenerAdapter(self.vault)),
-            TrialServices(self.calls, FakeClockAdapter(NOW, timedelta(milliseconds=250)), interval),
+            TrialServices(self.calls, self.reads, FakeClockAdapter(NOW, timedelta(milliseconds=250)), interval),
         )
 
     def configure_paid(self) -> None:
@@ -85,6 +87,14 @@ def test_a_trial_reads_the_values_with_the_instant_of_the_data_and_the_time_of_t
     assert [value.values["prezzo"] for value in trial.values] == ["100"]
     assert trial.data_at == trial.values[0].reference_at
     assert trial.response_milliseconds == 250
+
+
+def test_a_trial_of_the_indicators_asks_the_market_readings_of_the_asset_together() -> None:
+    world = World()
+
+    world.trial.execute(TrySourceAdapterCommand("indicatori", "Hyperliquid", "BTC"))
+
+    assert world.reads.groups == [("short", "long", "snapshot")]
 
 
 def test_the_parameters_not_set_take_their_default_and_those_set_are_read() -> None:

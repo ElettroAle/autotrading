@@ -12,6 +12,7 @@ from autotrading.application.sources.open_source_credentials import OpenSourceCr
 from autotrading.application.sources.ports import (
     CycleSourceAskPort,
     ForecastRepositoryPort,
+    ParallelReadsPort,
     SampleRepositoryPort,
     SourceCredentialsRejectionNoticePort,
     SourceCredentialsRepositoryPort,
@@ -40,7 +41,8 @@ class CollectCycleSourceUseCase:
     R4.1.1, ADR 0042).
 
     The readers depend on the cycle: the indicators read candles of the cycle interval of the flow (R1.3.3). Every
-    reader is registered by its source and by the name the adapter declares. An adapter that needs configuration reads
+    reader is registered by its source and by the name the adapter declares; the indicators ask the market readings of
+    an asset together (ADR letture-di-mercato-di-un-asset-in-parallelo). An adapter that needs configuration reads
     with the credentials of the tenant; when the provider refuses them the refusal is kept and told once, and the
     adapter stays absent from the cycle (R4.1.2).
     """
@@ -51,11 +53,13 @@ class CollectCycleSourceUseCase:
         forecasts: ForecastRepositoryPort,
         samples: SampleRepositoryPort,
         credentials: SourceCredentialServices,
+        reads: ParallelReadsPort,
     ) -> None:
         self._systems = systems
         self._forecasts = forecasts
         self._samples = samples
         self._credentials = credentials
+        self._reads = reads
 
     def execute(self, ask: CycleSourceAskPort) -> CollectedSource:
         catalog = ListSourcesUseCase(self._systems).execute()
@@ -77,7 +81,7 @@ class CollectCycleSourceUseCase:
 
     def _collected(self, catalog: SourceCatalog, command: CollectSourceCommand, cycle_minutes: int) -> CollectedSource:
         collect = CollectSourceUseCase(
-            catalog, readers_of(self._systems, self._forecasts, cycle_minutes), self._samples
+            catalog, readers_of(self._systems, self._forecasts, self._reads, cycle_minutes), self._samples
         )
         try:
             return collect.execute(command)
