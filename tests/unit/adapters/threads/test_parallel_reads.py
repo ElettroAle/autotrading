@@ -9,8 +9,6 @@ from autotrading.adapters.outbound.threads.parallel_reads import ThreadPoolParal
 from tests.fakes.cycles import FakeTransientError
 
 MEETING_SECONDS = 5.0
-# How long a read stays open to see whether the group is left before it ends.
-STILL_READING_SECONDS = 0.05
 
 
 def test_every_read_gives_its_answer_by_its_name() -> None:
@@ -76,23 +74,22 @@ def test_the_first_project_error_in_the_order_of_the_names_is_the_one_raised() -
 
 def test_an_error_is_raised_only_after_every_read_has_answered() -> None:
     error = FakeTransientError("lettura rifiutata")
-    group_left, read_ended = threading.Event(), threading.Event()
-    left_while_reading: list[bool] = []
+    refused, read_ended = threading.Event(), threading.Event()
 
     def fail() -> int:
+        refused.set()
         raise error
 
     def still_reading() -> int:
-        left_while_reading.append(group_left.wait(STILL_READING_SECONDS))
+        # Ends only after the other read has failed: the group may not be left on the failure alone.
+        refused.wait(MEETING_SECONDS)
         read_ended.set()
         return 1
 
     with pytest.raises(FakeTransientError):
         ThreadPoolParallelReadsAdapter().read_all({"failed": fail, "reading": still_reading})
-    group_left.set()
 
-    assert read_ended.wait(MEETING_SECONDS)
-    assert left_while_reading == [False]
+    assert read_ended.is_set()
 
 
 def test_a_defect_of_a_read_is_not_hidden() -> None:
