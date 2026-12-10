@@ -1,4 +1,4 @@
-# Letture di mercato di un asset in parallelo nella fonte indicatori
+# ADR letture-di-mercato-di-un-asset-in-parallelo — Letture di mercato di un asset in parallelo nella fonte indicatori
 
 ## Stato
 
