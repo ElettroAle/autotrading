@@ -88,13 +88,13 @@ def api_installation_on_testnet() -> tuple[
 
 def cycles_of_installation(opener: SodiumCredentialOpenerAdapter) -> Callable[[TenantId], WorkerCycle]:
     """The cycles of the worker of an installation dev on the testnet, on a database that is never reached."""
-    environment, hyperliquid, _, simulation = dev_installation_on_testnet()
+    environment, hyperliquid, systems, simulation = dev_installation_on_testnet()
     return cycle_of(
         create_engine("sqlite://"),
         (opener, SodiumProviderKeyOpenerAdapter({}), SodiumSourceSecretsOpenerAdapter({})),
         (environment, Slippage.default(), hyperliquid, simulation),
         (InMemoryOutboxAdapter(), FakeNotificationLinkAdapter()),
-        ({}, FakePriceForecasterAdapter()),
+        ({}, systems),
     )
 
 

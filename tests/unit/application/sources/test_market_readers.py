@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -30,7 +31,7 @@ def command(asset: str | None = "BTC", length: int = 10) -> SourceRequest:
 
 
 def priced(market: FakeMarketDataAdapter, price: str) -> FakeMarketDataAdapter:
-    market.snapshots["BTC"] = MarketSnapshot(Decimal(price), Decimal(price), Decimal(1), Decimal(0))
+    market.current["BTC"] = MarketSnapshot(Decimal(price), Decimal(price), Decimal(1), Decimal(0))
     return market
 
 
@@ -314,6 +315,104 @@ def test_a_market_without_hourly_candles_cannot_give_the_regime_data() -> None:
 
     with pytest.raises(TimeframeNotAvailableError):
         ReadIndicatorsUseCase(market, FakeParallelReadsAdapter(), 15).execute(extended(estremi_ore=(24,)))
+
+
+# The series of a timeframe switched off (R5.5.8)
+
+CURRENT_VALUES = {"prezzo", "mid_price", "open_interest", "funding_rate"}
+
+
+def keys_of(prefix: str, values: Mapping[str, str]) -> set[str]:
+    return {key for key in values if key.startswith(prefix)}
+
+
+def test_a_flow_that_says_nothing_of_the_series_receives_both_timeframes() -> None:
+    market, reads = FakeMarketDataAdapter(), FakeParallelReadsAdapter()
+
+    [said_nothing] = ReadIndicatorsUseCase(market, reads, 15).execute(extended())
+    [both_on] = ReadIndicatorsUseCase(market, reads, 15).execute(extended(serie_breve=1, serie_lungo=1))
+
+    assert said_nothing == both_on
+    assert reads.groups == [("short", "long", "snapshot")] * 2
+
+
+def test_the_short_series_switched_off_is_not_read_and_gives_no_value() -> None:
+    market, reads = FakeMarketDataAdapter(), FakeParallelReadsAdapter()
+
+    [value] = ReadIndicatorsUseCase(market, reads, 15).execute(
+        extended(serie_breve=0, serie_chiusure=1, volume_relativo_candele=(500,))
+    )
+
+    assert reads.groups == [("long", "snapshot")]
+    assert [label for _, label, _ in market.requests] == ["4h"]
+    assert keys_of("breve.", value.values) == set()
+    assert {"lungo.timeframe", "lungo.EMA20", "lungo.MACD.serie", "lungo.chiusura.serie"} <= set(value.values)
+    assert set(value.values) >= CURRENT_VALUES
+    assert value.values["dati_mancanti"] == "lungo.volume_relativo500: storico di 400 candele"
+
+
+def test_the_long_series_switched_off_is_not_read_and_gives_no_value_nor_extended_indicator() -> None:
+    market, reads = FakeMarketDataAdapter(), FakeParallelReadsAdapter()
+
+    [value] = ReadIndicatorsUseCase(market, reads, 15).execute(
+        extended(serie_lungo=0, serie_chiusure=1, fibonacci_candele=(100,), gann_candele=(100,), ciclo_candele=(100,))
+    )
+
+    assert reads.groups == [("short", "snapshot")]
+    assert market.requests == [("BTC", "15m", 10 + WARM_UP)]
+    assert keys_of("lungo.", value.values) == set()
+    assert {"breve.timeframe", "breve.EMA20", "breve.MACD.serie", "breve.chiusura.serie"} <= set(value.values)
+    assert set(value.values) >= CURRENT_VALUES
+    assert "dati_mancanti" not in value.values
+
+
+def test_with_the_short_series_off_the_data_refers_to_the_close_of_the_last_long_candle() -> None:
+    [value] = ReadIndicatorsUseCase(FakeMarketDataAdapter(), FakeParallelReadsAdapter(), 15).execute(
+        extended(serie_breve=0, variazione_ore=(24,), tendenza_giorni=(7,))
+    )
+
+    assert value.reference_at == datetime(2026, 11, 12, 8, 0, tzinfo=UTC)
+
+
+def test_with_both_series_off_the_data_refers_to_the_close_of_the_last_hourly_candle() -> None:
+    market, reads = priced(FakeMarketDataAdapter(), "110"), FakeParallelReadsAdapter()
+
+    [value] = ReadIndicatorsUseCase(market, reads, 15).execute(
+        extended(serie_breve=0, serie_lungo=0, variazione_ore=(336,), tendenza_giorni=(7,))
+    )
+
+    hourly = market.candles("BTC", HOURLY_TIMEFRAME, 337, NOW)
+    expected = RegimeChoice((), (336,), close_series=False).hourly_values(hourly, Decimal(110)).values
+    change = expected["tendenza.variazione_336h"]
+    assert isinstance(change, Decimal)
+    assert reads.groups == [("daily", "hourly", "snapshot")]
+    assert value.reference_at == datetime(2026, 11, 12, 10, 0, tzinfo=UTC)
+    assert value.values["tendenza.variazione_336h"] == text_of(change)
+    assert "tendenza.variazione_7g" in value.values
+    assert not keys_of("breve.", value.values) | keys_of("lungo.", value.values)
+
+
+def test_with_only_the_trend_over_days_the_data_refers_to_the_close_of_the_last_daily_candle() -> None:
+    reads = FakeParallelReadsAdapter()
+
+    [value] = ReadIndicatorsUseCase(FakeMarketDataAdapter(), reads, 15).execute(
+        extended(serie_breve=0, serie_lungo=0, tendenza_giorni=(7,))
+    )
+
+    assert reads.groups == [("daily", "snapshot")]
+    assert value.reference_at == datetime(2026, 11, 12, 0, 0, tzinfo=UTC)
+
+
+def test_without_any_candle_to_read_only_the_current_values_are_asked_and_the_data_refers_to_now() -> None:
+    market, reads = FakeMarketDataAdapter(), FakeParallelReadsAdapter()
+
+    [value] = ReadIndicatorsUseCase(market, reads, 15).execute(extended(serie_breve=0, serie_lungo=0, serie_chiusure=1))
+
+    assert reads.groups == [("snapshot",)]
+    assert market.requests == []
+    assert market.snapshot_requests == 1
+    assert set(value.values) == CURRENT_VALUES
+    assert value.reference_at == NOW
 
 
 @pytest.mark.parametrize(

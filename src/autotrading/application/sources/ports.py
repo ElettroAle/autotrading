@@ -150,8 +150,17 @@ class MarketDataPort(Protocol):
         """
         ...
 
+    def snapshots(self) -> Mapping[str, MarketSnapshot]:
+        """Mark price, mid price, open interest and funding rate now of every asset the exchange lists, by the name of
+        the asset, from one reading (ADR valori-correnti-del-mercato-letti-una-volta-per-raccolta). Raises
+        SourceUnavailableError.
+        """
+        ...
+
     def snapshot(self, asset: str) -> MarketSnapshot:
-        """Mark price, mid price, open interest and funding rate now. Raises SourceUnavailableError."""
+        """Mark price, mid price, open interest and funding rate now. Raises SourceUnavailableError, also for an asset
+        the exchange does not list.
+        """
         ...
 
 

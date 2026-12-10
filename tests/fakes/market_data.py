@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -26,12 +26,17 @@ DEFAULT_SPREAD = Decimal(1)
 @dataclass
 class FakeMarketDataAdapter:
     """The market of the exchange as the test decides it: known closes, ranges (high, low) and volumes per timeframe,
-    current values."""
+    current values of the assets it lists."""
 
     closes: dict[tuple[str, str], Sequence[Decimal]] = field(default_factory=dict)
     ranges: dict[tuple[str, str], Sequence[tuple[Decimal, Decimal]]] = field(default_factory=dict)
     volumes: dict[tuple[str, str], Sequence[Decimal]] = field(default_factory=dict)
-    snapshots: dict[str, MarketSnapshot] = field(default_factory=dict)
+    # The current values of the assets the test names; every other asset asked has the default ones.
+    current: dict[str, MarketSnapshot] = field(default_factory=dict)
+    # How many times the current values of the whole market were asked.
+    snapshot_requests: int = 0
+    # The assets the exchange does not list.
+    unlisted: set[str] = field(default_factory=set)
     requests: list[tuple[str, str, int]] = field(default_factory=list)
     published: Sequence[Timeframe] = STANDARD_INTERVALS
     declared: SourceAdapterDeclaration = MARKET_DECLARATION
@@ -65,5 +70,32 @@ class FakeMarketDataAdapter:
             for index, (close, volume, (high, low)) in enumerate(zip(closes, volumes, ranges, strict=True))
         ]
 
+    def snapshots(self) -> Mapping[str, MarketSnapshot]:
+        self.snapshot_requests += 1
+        return _ListedSnapshots(self.current, frozenset(self.unlisted))
+
     def snapshot(self, asset: str) -> MarketSnapshot:
-        return self.snapshots.get(asset, DEFAULT_SNAPSHOT)
+        try:
+            return self.snapshots()[asset]
+        except KeyError as error:
+            raise SourceUnavailableError(MARKET_DATA) from error
+
+
+class _ListedSnapshots(Mapping[str, MarketSnapshot]):
+    """The current values of every asset the exchange lists: the default ones for an asset the test did not name."""
+
+    def __init__(self, current: Mapping[str, MarketSnapshot], unlisted: frozenset[str]) -> None:
+        self._current = dict(current)
+        self._unlisted = unlisted
+
+    def __getitem__(self, asset: str) -> MarketSnapshot:
+        if asset in self._unlisted:
+            # What a mapping owes who asks it a key it does not have.
+            raise KeyError(asset)
+        return self._current.get(asset, DEFAULT_SNAPSHOT)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._current)
+
+    def __len__(self) -> int:
+        return len(self._current)
