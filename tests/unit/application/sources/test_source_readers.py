@@ -9,6 +9,7 @@ from autotrading.application.sources.ports import SourceRequest
 from autotrading.application.sources.source_readers import readers_of
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
 from tests.fakes.market_data import FakeMarketDataAdapter
+from tests.fakes.parallel_reads import FakeParallelReadsAdapter
 from tests.fakes.social import API_KEY, FakeSocialAdapter, SocialAsked
 from tests.fakes.volumes import FakeVolumesAdapter, VolumesAsked
 from tests.fakes.whale_transfers import FakeWhaleTransfersAdapter
@@ -18,7 +19,7 @@ NOW = datetime(2026, 11, 19, 10, 0, tzinfo=UTC)
 
 
 def test_every_adapter_of_every_source_has_its_reader_by_the_name_it_declares() -> None:
-    readers = readers_of(platform_systems(), InMemoryForecastRepositoryAdapter(), 15)
+    readers = readers_of(platform_systems(), InMemoryForecastRepositoryAdapter(), FakeParallelReadsAdapter(), 15)
 
     assert sorted(readers) == [
         ("forecast", "Prophet"),
@@ -35,18 +36,21 @@ def test_the_indicators_read_the_candles_of_the_interval_given() -> None:
     market = systems.market
     assert isinstance(market, FakeMarketDataAdapter)
 
-    readers_of(systems, InMemoryForecastRepositoryAdapter(), 60)["indicatori", "Hyperliquid"].execute(
+    reads = FakeParallelReadsAdapter()
+
+    readers_of(systems, InMemoryForecastRepositoryAdapter(), reads, 60)["indicatori", "Hyperliquid"].execute(
         SourceRequest(uuid4(), "BTC", {"lunghezza_serie": 5}, NOW)
     )
 
     assert [label for _, label, _ in market.requests] == ["1h", "4h"]
+    assert reads.groups == [("short", "long", "snapshot")]
 
 
 def test_the_forecast_is_recorded_for_the_flow_that_reads_it() -> None:
     forecasts = InMemoryForecastRepositoryAdapter()
     flow_id = uuid4()
 
-    readers_of(platform_systems(), forecasts, 15)["forecast", "Prophet"].execute(
+    readers_of(platform_systems(), forecasts, FakeParallelReadsAdapter(), 15)["forecast", "Prophet"].execute(
         SourceRequest(flow_id, "BTC", {"profondita_storico_giorni": 7}, NOW)
     )
 
@@ -57,7 +61,7 @@ def test_every_provider_of_the_large_transfers_reads_the_last_cycle_interval() -
     whales = FakeWhaleTransfersAdapter("Balene")
     systems = replace(platform_systems(), whales=(whales,))
 
-    readers_of(systems, InMemoryForecastRepositoryAdapter(), 30)["whale", "Balene"].execute(
+    readers_of(systems, InMemoryForecastRepositoryAdapter(), FakeParallelReadsAdapter(), 30)["whale", "Balene"].execute(
         SourceRequest(uuid4(), None, {"soglia_usd": 1_000_000}, NOW)
     )
 
@@ -67,7 +71,7 @@ def test_every_provider_of_the_large_transfers_reads_the_last_cycle_interval() -
 def test_every_exchange_of_the_volumes_reads_the_asset_over_the_cycle_interval() -> None:
     exchanges = (FakeVolumesAdapter("Borsa"), FakeVolumesAdapter("Mercato"))
     systems = replace(platform_systems(), volumes=exchanges)
-    readers = readers_of(systems, InMemoryForecastRepositoryAdapter(), 30)
+    readers = readers_of(systems, InMemoryForecastRepositoryAdapter(), FakeParallelReadsAdapter(), 30)
 
     for exchange in exchanges:
         readers["volumi", exchange.name].execute(SourceRequest(uuid4(), "BTC", {}, NOW))
@@ -78,7 +82,7 @@ def test_every_exchange_of_the_volumes_reads_the_asset_over_the_cycle_interval()
 def test_every_social_provider_reads_the_asset_with_its_number_of_posts_and_the_credentials() -> None:
     providers = (FakeSocialAdapter("Sociale"), FakeSocialAdapter("Altro"))
     systems = replace(platform_systems(), socials=providers)
-    readers = readers_of(systems, InMemoryForecastRepositoryAdapter(), 30)
+    readers = readers_of(systems, InMemoryForecastRepositoryAdapter(), FakeParallelReadsAdapter(), 30)
     key = {API_KEY.name: "K-SOCIAL"}
 
     for provider in providers:
