@@ -64,6 +64,7 @@ from autotrading.domain.flows.cycle_interval import DEFAULT_CYCLE_INTERVAL
 from autotrading.domain.flows.emergency_closing import EmergencyClosing
 from autotrading.domain.notifications.agent_message_limit import AgentMessageLimit
 from autotrading.domain.notifications.chat_id import ChatId
+from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
@@ -151,7 +152,12 @@ from tests.fakes.provider_keys import (
 from tests.fakes.reconciliation_repository import InMemoryReconciliationRepositoryAdapter
 from tests.fakes.running_cycle import FakeRunningCycleAdapter
 from tests.fakes.running_verifications import InMemoryRunningVerificationsAdapter
-from tests.fakes.simulated_exchange import SIMULATED, InMemorySimulatedExchangeAdapter, SimulatedExchangeStore
+from tests.fakes.simulated_exchange import (
+    SIMULATED,
+    SIMULATION_SLIPPAGE,
+    InMemorySimulatedExchangeAdapter,
+    SimulatedExchangeStore,
+)
 from tests.fakes.source_credentials import (
     FakeSourceSecretsOpenerAdapter,
     FakeSourceSecretsSealerAdapter,
@@ -197,6 +203,8 @@ class Platform:
     # The simulated exchange, with the accounts of every tenant, offered only where a scenario offers it; it reads the
     # market of the order exchange, as the real one reads Hyperliquid mainnet (R6.3.2).
     simulated: SimulatedExchangeStore | None = None
+    # What the simulated exchange moves a price by where no order book prices the order (R6.3.2, R6.3.3).
+    simulation_slippage: Slippage = SIMULATION_SLIPPAGE
 
     def __init__(self) -> None:
         self.directory = Directory()
@@ -296,7 +304,8 @@ class Platform:
         """The simulated exchange on the accounts of the tenant, as bootstrap composes it, when it is offered."""
         if self.simulated is None:
             return {}
-        return {SIMULATED: InMemorySimulatedExchangeAdapter(self.simulated, tenant_id)}
+        engine = SimulatedExecution(self.simulation_slippage)
+        return {SIMULATED: InMemorySimulatedExchangeAdapter(self.simulated, tenant_id, engine)}
 
     def order_connections(self, tenant_id: TenantId) -> dict[str, ExchangeConnection]:
         simulated = {
