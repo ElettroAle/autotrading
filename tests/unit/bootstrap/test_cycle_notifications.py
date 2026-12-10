@@ -63,7 +63,6 @@ from tests.fakes.model_catalog import InMemoryModelCatalogAdapter
 from tests.fakes.model_gateway import FakeModelGatewayAdapter
 from tests.fakes.notification_link import FakeNotificationLinkAdapter
 from tests.fakes.outbox import InMemoryOutboxAdapter
-from tests.fakes.price_forecaster import FakePriceForecasterAdapter
 from tests.fakes.protection_cancellation import FakeProtectionCancellationAdapter
 from tests.support.activity import a_fill, a_movement, a_position, an_activity
 from tests.support.cycle_composition import TenantCyclePorts
@@ -595,7 +594,7 @@ def test_the_worker_composes_for_every_tenant_the_cycle_of_its_flows() -> None:
         (SodiumCredentialOpenerAdapter({}), SodiumProviderKeyOpenerAdapter({}), SodiumSourceSecretsOpenerAdapter({})),
         ("dev", Slippage.default(), dev_installation_on_testnet()[1], dev_installation_on_testnet()[3]),
         (InMemoryOutboxAdapter(), FakeNotificationLinkAdapter()),
-        ({"models": FakeModelGatewayAdapter(catalog)}, FakePriceForecasterAdapter()),
+        ({"models": FakeModelGatewayAdapter(catalog)}, dev_installation_on_testnet()[2]),
     )
 
     assert isinstance(worker(TenantId.new()), RunCycleUseCase)

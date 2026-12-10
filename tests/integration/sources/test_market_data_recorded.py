@@ -96,6 +96,23 @@ def test_the_recorded_contexts_give_the_current_values_of_the_asset() -> None:
     assert service.received[-1] == ("POST", INFO_URL, {"type": "metaAndAssetCtxs"})
 
 
+def test_the_recorded_contexts_give_the_current_values_of_every_traded_asset_in_one_request() -> None:
+    service = RecordedService("hyperliquid", *METADATA, "meta_and_asset_ctxs")
+    exchange = market(service)
+
+    snapshots = exchange.snapshots()
+
+    # 213 assets listed, 56 of them no longer traded: their rows have no mid price.
+    assert len(snapshots) == 157
+    assert snapshots["BTC"].price == Decimal("61041.5")
+    assert "MATIC" not in snapshots
+    assert [request for request in service.received if request[2] == {"type": "metaAndAssetCtxs"}] == [
+        ("POST", INFO_URL, {"type": "metaAndAssetCtxs"})
+    ]
+    with pytest.raises(SourceUnavailableError):
+        exchange.snapshot("MATIC")
+
+
 def test_the_recorded_hourly_candles_of_the_longest_window_are_the_closed_ones_asked() -> None:
     service = RecordedService("hyperliquid", *METADATA, "candles_btc_1h")
 

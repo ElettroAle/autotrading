@@ -133,7 +133,7 @@ def flow_with_indicators(regime: RegimeData, user: str, flow: str, asset: str, a
 
 @given(quoted('che il prezzo di "{asset}" è {price}'))
 def price_of(regime: RegimeData, asset: str, price: str) -> None:
-    regime.flow_cycles.market.snapshots[asset] = replace(DEFAULT_SNAPSHOT, price=number(price))
+    regime.flow_cycles.market.current[asset] = replace(DEFAULT_SNAPSHOT, price=number(price))
 
 
 @given(quoted('che il flusso "{flow}" esisteva prima dei dati di regime'))

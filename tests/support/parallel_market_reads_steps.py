@@ -17,6 +17,7 @@ from autotrading.application.sources.ports import ParallelReadsPort, SourceReque
 from autotrading.application.sources.read_indicators import ReadIndicatorsUseCase
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.sources.source_parameter import SourceParameterValue
+from autotrading.domain.sources.source_sample import SourceValue
 from tests.fakes.market_data import DEFAULT_CLOSES, FakeMarketDataAdapter
 from tests.fakes.parallel_reads import FakeParallelReadsAdapter
 
@@ -38,12 +39,16 @@ class IndicatorsReading:
     reads: FakeParallelReadsAdapter = field(default_factory=FakeParallelReadsAdapter)
     settings: dict[str, SourceParameterValue] = field(default_factory=dict)
     values: dict[str, str] = field(default_factory=dict)
+    reference_at: datetime | None = None
     error: AutotradingError | None = None
 
-    def read_with(self, reads: ParallelReadsPort) -> dict[str, str]:
+    def value_with(self, reads: ParallelReadsPort) -> SourceValue:
         request = SourceRequest(None, ASSET, self.settings, NOW)
         [value] = ReadIndicatorsUseCase(self.market, reads, CYCLE_MINUTES).execute(request)
-        return dict(value.values)
+        return value
+
+    def read_with(self, reads: ParallelReadsPort) -> dict[str, str]:
+        return dict(self.value_with(reads).values)
 
     def asked_inside_the_group(self) -> list[str]:
         return [label for _, label, _ in self.market.requests]
@@ -93,9 +98,11 @@ def few_hourly_candles(reading: IndicatorsReading, count: int) -> None:
 @when("la fonte indicatori legge un asset")
 def read_the_asset(reading: IndicatorsReading) -> None:
     try:
-        reading.values = reading.read_with(reading.reads)
+        value = reading.value_with(reading.reads)
     except SourceUnavailableError as error:
         reading.error = error
+        return
+    reading.values, reading.reference_at = dict(value.values), value.reference_at
 
 
 # Then

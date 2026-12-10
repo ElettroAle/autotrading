@@ -64,7 +64,7 @@ def test_the_hours_are_lists_and_the_series_a_switch_all_off_by_default() -> Non
         0,
         1,
     )
-    assert REGIME_PARAMETERS == (EXTREMES_HOURS, CHANGE_HOURS, CLOSE_SERIES)
+    assert REGIME_PARAMETERS[:3] == (EXTREMES_HOURS, CHANGE_HOURS, CLOSE_SERIES)
 
 
 def test_the_parameters_are_not_of_the_source_but_of_its_adapter() -> None:

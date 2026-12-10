@@ -16,6 +16,7 @@ from autotrading.domain.sources.source_list_parameter import SourceListParameter
 from autotrading.domain.sources.source_parameter import SourceParameter, SourceParameterValue
 from autotrading.domain.sources.technical_indicators import last_values
 from autotrading.domain.sources.timeframe import MINUTES_PER_HOUR, Timeframe
+from autotrading.domain.sources.timeframe_series import TIMEFRAME_SERIES_PARAMETERS
 
 # Thirty days of hours: the longest window the requirement admits.
 MAXIMUM_HOURS = 720
@@ -61,8 +62,9 @@ CLOSE_SERIES = SourceParameter(
         "della serie. 0 oppure 1. Predefinito: 0."
     ),
 )
-# The parameters the adapter of the market declares for the indicators, beside those of the source.
-REGIME_PARAMETERS = (EXTREMES_HOURS, CHANGE_HOURS, CLOSE_SERIES)
+# The parameters the adapter of the market declares for the indicators, beside those of the source: the regime data,
+# then the switches of the series of the two timeframes (R5.5.8).
+REGIME_PARAMETERS = (EXTREMES_HOURS, CHANGE_HOURS, CLOSE_SERIES, *TIMEFRAME_SERIES_PARAMETERS)
 
 
 @dataclass(frozen=True, slots=True)

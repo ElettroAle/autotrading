@@ -1,4 +1,5 @@
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from functools import partial
 
 from autotrading.adapters.configuration.source import PROCESS_ENVIRONMENT, ConfigurationSource
@@ -66,6 +67,7 @@ from autotrading.adapters.outbound.process_memory.composition import (
     RememberedAccountActivity,
     process_memory_adapters,
     process_memory_cycle_notices_adapters,
+    process_memory_market_data_adapters,
 )
 from autotrading.adapters.outbound.process_memory.cycle_notices import (
     ProcessMemoryOpeningBlockedNoticeAdapter,
@@ -581,17 +583,16 @@ def cycle_of(
     openers: tuple[SodiumCredentialOpenerAdapter, SodiumProviderKeyOpenerAdapter, SodiumSourceSecretsOpenerAdapter],
     trading: tuple[str, Slippage, HyperliquidAdaptersOfInstallation, SimulatedExecution],
     notifications: tuple[OutboxPort, NotificationLinkPort],
-    predictors: tuple[ModelGateways, PriceForecasterPort],
+    models_and_sources: tuple[ModelGateways, SourceSystems],
 ) -> Callable[[TenantId], WorkerCycle]:
     """Builds, for each cycle, its graph on the adapters bound to the tenant of its flow (ADR 0042, ADR 0104).
 
     The clock, the models, the sources and the exchanges are the same for every tenant.
     """
     environment, slippage, hyperliquid, simulation = trading
-    models, forecaster = predictors
+    models, systems = models_and_sources
     opener, provider_key_opener, source_secrets_opener = openers
     clock = system_clock_adapters()
-    systems = source_systems(hyperliquid, forecaster)
     lock = SqlAlchemyFlowLockAdapter(engine)
 
     def cycle_for(tenant_id: TenantId) -> WorkerCycle:
@@ -959,6 +960,16 @@ def source_systems(hyperliquid: HyperliquidAdaptersOfInstallation, forecaster: P
     )
 
 
+def worker_source_systems(
+    hyperliquid: HyperliquidAdaptersOfInstallation, forecaster: PriceForecasterPort
+) -> SourceSystems:
+    """The adapters of the sources of the worker, where the cycles and the trials read the market: the current values
+    of the market are remembered in the process, one store for cycles and trials (R5.5.8, ADR
+    valori-correnti-del-mercato-letti-una-volta-per-raccolta)."""
+    systems = source_systems(hyperliquid, forecaster)
+    return replace(systems, market=process_memory_market_data_adapters(systems.market))
+
+
 type ExchangesOfTenant = tuple[
     dict[str, HyperliquidExchangeAdapter | SqlAlchemySimulatedExchangeAdapter],
     dict[str, HyperliquidMarketsAdapter],
@@ -1115,21 +1126,20 @@ def create_worker_application(configuration: Mapping[str, str] = PROCESS_ENVIRON
     bot = bot_polling(inbox, lambda bot_inbox: telegram_bot(engine, bot_inbox, messenger, (outbox, links)))
     library_gateways = litellm_adapters()
     models: ModelGateways = {**library_gateways, **openrouter_adapters()}
-    forecaster = forecaster_adapters(source)
-    predictors = (models, forecaster)
+    systems = worker_source_systems(hyperliquid, forecaster_adapters(source))
     cycle_for = cycle_of(
         engine,
         (opener, provider_key_opener, source_secrets_opener),
         (environment, slippage, hyperliquid, simulation),
         (outbox, links),
-        predictors,
+        (models, systems),
     )
     for_tenant = worker_use_cases(
         engine,
         (opener, mail_password_opener),
         (environment, slippage, hyperliquid, simulation),
         (outbox, mailer, links),
-        (cycle_for, source_systems(hyperliquid, forecaster), source_secrets_opener),
+        (cycle_for, systems, source_secrets_opener),
     )
     cycles = worker_cycles(engine, cycle_for, (hyperliquid, simulation))
     library_catalog = ReadModelCatalogUseCase(

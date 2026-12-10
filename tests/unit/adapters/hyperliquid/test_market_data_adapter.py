@@ -40,6 +40,7 @@ class FakeSdk(HyperliquidSdkAdapter):
     contexts: Any = field(default_factory=lambda: [{"universe": [{"name": "ETH"}, {"name": "BTC"}]}, [{}, BTC_CONTEXT]])
     failure: Exception | None = None
     calls: list[tuple[str, Any]] = field(default_factory=list)
+    context_requests: int = 0
 
     @override
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
@@ -56,6 +57,7 @@ class FakeSdk(HyperliquidSdkAdapter):
         return self.page
 
     def meta_and_asset_ctxs(self) -> Any:
+        self.context_requests += 1
         return self.contexts
 
 
@@ -150,6 +152,59 @@ def test_an_interval_hyperliquid_does_not_publish_is_refused_before_asking() -> 
     assert sdk.calls == []
 
 
+def test_the_snapshots_read_the_current_values_of_every_asset_in_one_request() -> None:
+    eth = {"markPx": "3000.5", "midPx": "3001", "openInterest": "12.5", "funding": "-0.0001"}
+    sdk = FakeSdk(contexts=[{"universe": [{"name": "ETH"}, {"name": "BTC"}]}, [eth, BTC_CONTEXT]])
+
+    snapshots = adapter(sdk).snapshots()
+
+    assert snapshots == {
+        "ETH": MarketSnapshot(Decimal("3000.5"), Decimal(3001), Decimal("12.5"), Decimal("-0.0001")),
+        "BTC": MarketSnapshot(Decimal("74572.0"), Decimal("74697.0"), Decimal("59.76604"), Decimal("0.0005882896")),
+    }
+    assert sdk.context_requests == 1
+
+
+@pytest.mark.parametrize("without_values", [{**BTC_CONTEXT, "midPx": None}, {}, {**BTC_CONTEXT, "markPx": None}])
+def test_an_asset_the_exchange_lists_without_its_current_values_is_left_out_of_the_snapshots(
+    without_values: dict[str, Any],
+) -> None:
+    sdk = FakeSdk(contexts=[{"universe": [{"name": "MATIC"}, {"name": "BTC"}]}, [without_values, BTC_CONTEXT]])
+
+    assert list(adapter(sdk).snapshots()) == ["BTC"]
+
+
+def test_the_snapshot_of_an_asset_is_read_from_the_snapshots_of_every_asset() -> None:
+    sdk = FakeSdk()
+    market = adapter(sdk)
+
+    assert market.snapshot("BTC") == market.snapshots()["BTC"]
+    assert sdk.context_requests == 2
+
+
+def test_an_asset_the_exchange_does_not_list_makes_the_source_unavailable() -> None:
+    with pytest.raises(SourceUnavailableError) as raised:
+        adapter(FakeSdk()).snapshot("ZZZ")
+
+    assert str(raised.value) == f"fonte non raggiungibile: {MARKET_DATA}"
+
+
+@pytest.mark.parametrize(
+    "contexts",
+    [
+        [{"universe": [{"name": "BTC"}]}, []],
+        [{"universe": [{"name": "ETH"}, {"name": "BTC"}]}, [{**BTC_CONTEXT, "funding": "x"}, BTC_CONTEXT]],
+        [{"markets": []}, []],
+        None,
+    ],
+)
+def test_contexts_in_another_shape_make_the_snapshots_unavailable(contexts: Any) -> None:
+    with pytest.raises(SourceUnavailableError) as raised:
+        adapter(FakeSdk(contexts=contexts)).snapshots()
+
+    assert raised.value.source == MARKET_DATA
+
+
 def test_the_snapshot_reads_the_context_of_the_asset() -> None:
     assert adapter(FakeSdk()).snapshot("BTC") == MarketSnapshot(
         Decimal("74572.0"), Decimal("74697.0"), Decimal("59.76604"), Decimal("0.0005882896")
@@ -166,6 +221,7 @@ def test_an_exchange_that_does_not_answer_makes_the_source_unavailable(failure: 
     for read in (
         lambda: market.candles("BTC", FIFTEEN, 1, NOW),
         lambda: market.snapshot("BTC"),
+        market.snapshots,
     ):
         with pytest.raises(SourceUnavailableError) as raised:
             read()

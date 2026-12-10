@@ -28,6 +28,7 @@ from autotrading.adapters.outbound.libsodium.sealer import InvalidCredentialsKey
 from autotrading.adapters.outbound.libsodium.source_secrets_sealer import SodiumSourceSecretsSealerAdapter
 from autotrading.adapters.outbound.process_memory.account_activity import ProcessMemoryAccountActivityAdapter
 from autotrading.adapters.outbound.process_memory.composition import process_memory_adapters
+from autotrading.adapters.outbound.process_memory.market_data import ProcessMemoryMarketDataAdapter
 from autotrading.adapters.outbound.worker.account_activity import WorkerAccountActivityAdapter
 from autotrading.adapters.outbound.worker.composition import worker_adapters
 from autotrading.application.accounts.errors import ExchangeUnavailableError
@@ -59,6 +60,7 @@ from autotrading.bootstrap import (
     mcp_use_cases,
     source_systems,
     tenant_use_cases,
+    worker_source_systems,
     worker_use_cases,
 )
 from autotrading.domain.accounts.errors import UndeclaredEnvironmentError, UnsupportedEnvironmentError
@@ -381,6 +383,17 @@ def test_application_refuses_to_start_without_the_worker(tmp_path: Path, name: s
 def test_application_refuses_to_start_without_the_forecaster_its_sources_declare(tmp_path: Path) -> None:
     with pytest.raises(AutotradingError):
         create_application(installation_configuration(tmp_path, FORECASTER_URL=""))
+
+
+def test_the_sources_of_the_worker_remember_the_current_values_of_the_market_and_those_of_the_api_do_not() -> None:
+    forecaster = forecaster_adapters(ConfigurationSource({"FORECASTER_URL": "http://forecaster:8000"}))
+    hyperliquid = hyperliquid_adapters()
+
+    of_the_api, of_the_worker = source_systems(hyperliquid, forecaster), worker_source_systems(hyperliquid, forecaster)
+
+    assert isinstance(of_the_worker.market, ProcessMemoryMarketDataAdapter)
+    assert of_the_api.market is hyperliquid[-1]
+    assert of_the_worker.market.indicators_declaration() == of_the_api.market.indicators_declaration()
 
 
 def test_the_sources_of_the_api_are_offered_by_the_adapters_of_the_installation() -> None:

@@ -18,6 +18,10 @@ paths:
   `ProcessMemoryCycleNoticesAdapter`, che realizza `CycleNoticesPort.release()`: `RunCycleUseCase` le consegna come
   ultimo passo, dopo registro ed equity. La composition la crea per ogni ciclo, quindi due cicli non condividono
   notifiche (ADR notifiche-del-ciclo-dopo-lo-stato-registrato).
+- `ProcessMemoryMarketDataAdapter` decora `MarketDataPort` nel `worker`: tiene 30 secondi (`_ProcessMemorySettings`) i
+  valori correnti di tutti gli asset letti con `snapshots()` e risponde da quelli a `snapshot(asset)`; ogni altro
+  metodo passa alla porta decorata. Dati pubblici del mercato: la chiave non porta il tenant (ADR
+  valori-correnti-del-mercato-letti-una-volta-per-raccolta).
 - L'archivio è privato della cartella, uno per processo, creato da `process_memory_adapters()` in `composition.py`, che
   restituisce la funzione che decora una porta per un tenant; un lock lo protegge dalle richieste concorrenti e le voci
   scadute si tolgono alla scrittura.
