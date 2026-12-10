@@ -117,10 +117,10 @@ class SimulatedExecution:
 
     def _price(self, market: Market, order: MarketOrder, size: Decimal) -> Decimal:
         """The price of the size the order executes, never beyond the slippage the order accepts."""
-        worst = _moved(market.mid_price, order, order.slippage)
+        worst = order.slippage.against(market.mid_price, is_buy=order.is_buy)
         price = self._book_price(market, order, size)
         if price is None:
-            price = _moved(market.mid_price, order, self._slippage)
+            price = self._slippage.against(market.mid_price, is_buy=order.is_buy)
         return min(price, worst) if order.is_buy else max(price, worst)
 
     def _book_price(self, market: Market, order: MarketOrder, size: Decimal) -> Decimal | None:
@@ -128,11 +128,6 @@ class SimulatedExecution:
         if market.depth is None:
             return None
         return market.depth.average_price(is_buy=order.is_buy, size=size, beyond=self._slippage)
-
-
-def _moved(price: Decimal, order: MarketOrder, slippage: Slippage) -> Decimal:
-    """The price moved against the order by the slippage."""
-    return price * (ONE + slippage.fraction) if order.is_buy else price * (ONE - slippage.fraction)
 
 
 def _require_on_step(market: Market, order: MarketOrder) -> None:

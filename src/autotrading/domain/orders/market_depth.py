@@ -6,7 +6,6 @@ from autotrading.domain.orders.errors import InvalidMarketDepthError
 from autotrading.domain.orders.slippage import Slippage
 
 ZERO = Decimal(0)
-ONE = Decimal(1)
 NOT_POSITIVE = "prezzo e quantità di un livello devono essere positivi"
 NOT_FROM_BEST = "i livelli non vanno dal migliore in poi"
 
@@ -52,5 +51,4 @@ class MarketDepth:
             taken = min(left, level.size)
             value += taken * level.price
             left -= taken
-        away = ONE + beyond.fraction if is_buy else ONE - beyond.fraction
-        return (value + left * levels[-1].price * away) / size
+        return (value + left * beyond.against(levels[-1].price, is_buy=is_buy)) / size
