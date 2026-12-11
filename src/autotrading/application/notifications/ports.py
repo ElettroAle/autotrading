@@ -1,7 +1,6 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, time
-from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
@@ -351,16 +350,3 @@ class NotificationInbox:
 
     notifications: NotificationInboxPort
     clock: ClockPort
-
-
-class NotifiedExecutionPort(Protocol):
-    """How an order sent at limit was executed once concluded, as who concluded it tells it (R1.5.6)."""
-
-    @property
-    def average_price(self) -> Decimal: ...
-
-    @property
-    def limit_size(self) -> Decimal: ...
-
-    @property
-    def market_size(self) -> Decimal: ...

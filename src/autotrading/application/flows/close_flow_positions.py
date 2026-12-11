@@ -7,10 +7,10 @@ from autotrading.application.flows.ports import (
     ExitPlanRepositoryPort,
     FlowOpeningsPort,
     FlowPositionsPort,
+    FlowWaitingOrdersCancellationPort,
     PositionClosedNoticePort,
     PositionToClose,
     RunningCyclePort,
-    WaitingOrdersPort,
 )
 from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow import Flow
@@ -37,7 +37,7 @@ class ClosingPorts:
     closed_positions: ClosedPositionRepositoryPort
     closing_notice: PositionClosedNoticePort
     exit_plans: ExitPlanRepositoryPort
-    waiting: WaitingOrdersPort
+    waiting: FlowWaitingOrdersCancellationPort
 
 
 class CloseFlowPositionsUseCase:
@@ -59,7 +59,7 @@ class CloseFlowPositionsUseCase:
     def execute(self, command: CloseFlowPositionsCommand) -> FlowClosings:
         flow = command.flow
         self._ports.cycles.wait_until_finished(flow.id)
-        self._ports.waiting.cancel(flow.id.value)
+        self._ports.waiting.execute(flow.id.value)
         closings = [self._close(flow, asset, command) for asset in flow.configuration.assets]
         return FlowClosings.of(closing for closing in closings if closing is not None)
 

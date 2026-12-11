@@ -2,15 +2,16 @@ from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.notifications.notify_flow_event import NotifyFlowEventUseCase
-from autotrading.application.notifications.ports import NotifiedExecutionPort
 from autotrading.domain.notifications.notification import Amount, Notification, NotificationLine, execution_lines
 
 
-def lines_of(shares: NotifiedExecutionPort | None, currency: str) -> tuple[NotificationLine, ...]:
-    """The lines that tell how an order sent at limit was executed; none for an order sent at the market price."""
+def lines_of(shares: tuple[Decimal, Decimal, Decimal] | None, currency: str) -> tuple[NotificationLine, ...]:
+    """The lines that tell how an order sent at limit was executed, from its average price and the sizes executed at
+    limit and at the market price, in this order; none for an order sent at the market price."""
     if shares is None:
         return ()
-    return execution_lines(Amount(shares.average_price, currency), shares.limit_size, shares.market_size)
+    average_price, limit_size, market_size = shares
+    return execution_lines(Amount(average_price, currency), limit_size, market_size)
 
 
 class NotifyPositionOpenedUseCase:
@@ -30,7 +31,7 @@ class NotifyPositionOpenedUseCase:
         direction: str,
         leverage: int,
         value: Decimal,
-        shares: NotifiedExecutionPort | None = None,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         amount = Amount(value, self._currency)
         execution = lines_of(shares, self._currency)

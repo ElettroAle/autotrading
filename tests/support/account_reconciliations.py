@@ -35,7 +35,7 @@ from tests.fakes.protection_closings import InMemoryProtectionClosingsAdapter
 from tests.fakes.protection_repository import ProtectionStore
 from tests.fakes.reconciliation_alarm_notices import FakeReconciliationAlarmNoticeAdapter
 from tests.fakes.reconciliation_repository import InMemoryReconciliationRepositoryAdapter
-from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
+from tests.fakes.waiting_order_runs import FakeAccountWaitingOrdersAdapter
 from tests.support.activity import READ_AT
 from tests.support.flows import a_configuration, a_flow
 
@@ -62,7 +62,7 @@ class Bench:
         self.readings = InMemoryReconciliationRepositoryAdapter()
         self.intervals = FakeAccountReconciliationIntervalsAdapter({ACCOUNT, OTHER_ACCOUNT})
         self.lock = InMemoryAccountReconciliationLockAdapter()
-        self.waiting = FakeWaitingOrdersAdapter()
+        self.waiting = FakeAccountWaitingOrdersAdapter()
         # The locks of the cycles of the flows, which the check never takes.
         self.cycles = InMemoryFlowLockAdapter()
         self.clock = FakeClockAdapter(READ_AT)

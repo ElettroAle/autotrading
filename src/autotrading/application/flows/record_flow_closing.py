@@ -5,7 +5,6 @@ from uuid import UUID
 from autotrading.application.flows.ports import (
     ClosedPositionRepositoryPort,
     ExecutedFillPort,
-    ExecutionSharesPort,
     ExitPlanRepositoryPort,
     FlowOpeningsPort,
     FlowRepositoryPort,
@@ -47,32 +46,23 @@ class RecordFlowClosingUseCase:
         *,
         unprotected: bool = False,
         reversing: bool = False,
-        shares: ExecutionSharesPort | None = None,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         flow = self._flows.get(FlowId(flow_id))
         self._exit_plans.remove(flow.id, asset)
         reason = _reason_of(unprotected=unprotected, reversing=reversing)
         opening = self._openings.last_opening(flow.id, asset)
-        told = _told(shares)
         if opening is None:
             self._notice.execute(
-                flow.id.value, flow.name.value, asset, fill.realized_pnl, reason.value, fill.executed_at, told
+                flow.id.value, flow.name.value, asset, fill.realized_pnl, reason.value, fill.executed_at, shares
             )
             return
         closing = ClosingFill(fill.average_price, fill.executed_at, fill.fee, fill.realized_pnl)
         position = opening.closed(flow, asset, closing, reason, cycle=cycle)
         self._closed_positions.add(position)
         self._notice.execute(
-            flow.id.value, flow.name.value, asset, position.pnl, reason.value, position.closing.at, told
+            flow.id.value, flow.name.value, asset, position.pnl, reason.value, position.closing.at, shares
         )
-
-
-def _told(shares: ExecutionSharesPort | None) -> tuple[Decimal, Decimal, Decimal] | None:
-    """The average price of an order sent at limit and the sizes executed at limit and at the market price, as the
-    notice of the closing takes them."""
-    if shares is None:
-        return None
-    return shares.average_price, shares.limit_size, shares.market_size
 
 
 def _reason_of(*, unprotected: bool, reversing: bool) -> CloseReason:

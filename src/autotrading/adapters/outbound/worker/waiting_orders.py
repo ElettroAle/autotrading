@@ -30,11 +30,11 @@ class WorkerWaitingOrdersAdapter:
     def __repr__(self) -> str:
         return f"WorkerWaitingOrdersAdapter(tenant_id={self._tenant_id.value})"
 
-    def conclude(self, flow_id: UUID) -> None:
-        self._end_for_flow(flow_id, rest_at_market=True)
-
-    def cancel(self, flow_id: UUID) -> None:
-        self._end_for_flow(flow_id, rest_at_market=False)
+    def execute(self, flow_id: UUID) -> None:
+        """Cancels the waiting orders of the flow."""
+        answer = self._end({"flow_id": str(flow_id), "rest_at_market": False}, FlowExchangeUnavailableError)
+        if answer != httpx.codes.NO_CONTENT:
+            raise FlowExchangeUnavailableError
 
     def cancel_on(self, account_id: UUID, asset: str) -> None:
         orders: dict[str, str | bool] = {"account_id": str(account_id), "asset": asset, "rest_at_market": False}
@@ -43,11 +43,6 @@ class WorkerWaitingOrdersAdapter:
             raise OrderExchangeUnavailableError
         if answer != httpx.codes.NO_CONTENT:
             raise OrderWorkerUnavailableError
-
-    def _end_for_flow(self, flow_id: UUID, *, rest_at_market: bool) -> None:
-        answer = self._end({"flow_id": str(flow_id), "rest_at_market": rest_at_market}, FlowExchangeUnavailableError)
-        if answer != httpx.codes.NO_CONTENT:
-            raise FlowExchangeUnavailableError
 
     def _end(self, orders: dict[str, str | bool], unavailable: Callable[[], AutotradingError]) -> int:
         """The status the worker answers with."""

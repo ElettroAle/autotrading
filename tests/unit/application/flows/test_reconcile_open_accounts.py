@@ -175,7 +175,7 @@ def test_the_account_is_free_while_its_waiting_orders_are_followed(bench: Bench)
             free.append(held)
         return False
 
-    bench.waiting.follow = follow  # type: ignore[method-assign]  # the fake observes the lock at the call
+    bench.waiting.execute = follow  # type: ignore[method-assign]  # the fake observes the lock at the call
 
     bench.check()
 

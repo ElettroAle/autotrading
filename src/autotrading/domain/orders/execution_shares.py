@@ -1,15 +1,16 @@
-from dataclasses import dataclass
 from decimal import Decimal
+from typing import NamedTuple
 
 from autotrading.domain.orders.execution import Execution
 
 NOTHING = Decimal(0)
 
 
-@dataclass(frozen=True, slots=True)
-class ExecutionShares:
+class ExecutionShares(NamedTuple):
     """How an order a flow sent at limit was executed once it is concluded: its average price, what the book took of it
     at its price and what went to the market after its wait (R1.5.6).
+
+    A triple of amounts, in this order: the contexts that tell it take it as it is, with no type of this one.
     """
 
     average_price: Decimal

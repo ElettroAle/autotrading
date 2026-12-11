@@ -41,9 +41,9 @@ from autotrading.application.flows.ports import (
     FlowOpeningsPort,
     FlowPositionsPort,
     FlowRepositoryPort,
+    FlowWaitingOrdersCancellationPort,
     PositionClosedNoticePort,
     RunningCyclePort,
-    WaitingOrdersPort,
 )
 from autotrading.application.flows.record_manual_closing import RecordManualClosingUseCase
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleCommand
@@ -620,7 +620,7 @@ def test_the_api_notifies_stops_and_manual_closings_with_the_same_notice(
             ClosedPositionRepositoryPort,
             PositionClosedNoticePort,
             ExitPlanRepositoryPort,
-            WaitingOrdersPort,
+            FlowWaitingOrdersCancellationPort,
         ],
     ) -> ClosingPorts:
         notices.append(ports[4])

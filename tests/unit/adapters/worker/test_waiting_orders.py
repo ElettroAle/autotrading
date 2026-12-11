@@ -62,7 +62,7 @@ def waiting(worker: Worker) -> list[WaitingOrder]:
 def test_the_waiting_orders_of_a_flow_are_cancelled_with_nothing_sent_to_the_market(worker: Worker) -> None:
     order = a_waiting_opening(worker, worker.saved_account())
 
-    adapter_on(worker).cancel(FLOW)
+    adapter_on(worker).execute(FLOW)
 
     assert worker.order_exchange.limit_cancelled == [order.id]
     assert worker.order_exchange.sent == []
@@ -70,10 +70,19 @@ def test_the_waiting_orders_of_a_flow_are_cancelled_with_nothing_sent_to_the_mar
     assert worker.orders.get(order.id).status is OrderStatus.CANCELLED
 
 
-def test_the_waiting_orders_of_a_flow_are_concluded_with_the_rest_sent_to_the_market(worker: Worker) -> None:
+def test_the_worker_ends_the_waiting_orders_of_a_flow_with_the_rest_sent_to_the_market_when_asked_so(
+    worker: Worker,
+) -> None:
     order = a_waiting_opening(worker, worker.saved_account())
+    client = served_in_memory(create_worker_api(TOKEN, worker.for_tenant))
 
-    adapter_on(worker).conclude(FLOW)
+    answer = client.post(
+        f"/tenants/{TENANT.value}/waiting-orders/end",
+        json={"flow_id": str(FLOW), "rest_at_market": True},
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+
+    assert answer.status_code == httpx.codes.NO_CONTENT
 
     assert worker.order_exchange.limit_cancelled == [order.id]
     assert [(rest.coin, rest.size) for rest in worker.order_exchange.sent] == [("BTC", Decimal("0.002"))]
@@ -91,7 +100,7 @@ def test_the_waiting_orders_of_an_asset_of_an_account_are_cancelled_alone(worker
 
 
 def test_a_flow_with_nothing_waiting_asks_nothing_of_the_exchange(worker: Worker) -> None:
-    adapter_on(worker).cancel(uuid4())
+    adapter_on(worker).execute(uuid4())
 
     assert worker.order_exchange.signers == []
 
@@ -100,7 +109,7 @@ def test_a_caller_without_the_token_is_refused_and_nothing_is_cancelled(worker: 
     order = a_waiting_opening(worker, worker.saved_account())
 
     with pytest.raises(FlowExchangeUnavailableError):
-        adapter_on(worker, token=token_hex(16)).cancel(FLOW)
+        adapter_on(worker, token=token_hex(16)).execute(FLOW)
 
     assert waiting(worker) == [order]
 
@@ -110,7 +119,7 @@ def test_an_exchange_the_worker_cannot_reach_leaves_the_orders_waiting(worker: W
     worker.order_exchange.reachable = False
 
     with pytest.raises(FlowExchangeUnavailableError):
-        adapter_on(worker).conclude(FLOW)
+        adapter_on(worker).execute(FLOW)
 
     assert waiting(worker) == [order]
 
@@ -125,12 +134,10 @@ def refusing_client() -> httpx.Client:
 def test_a_worker_out_of_reach_is_an_exchange_that_cannot_be_reached_for_the_flows() -> None:
     adapter = WorkerWaitingOrdersAdapter(refusing_client(), TOKEN, TENANT)
 
-    with pytest.raises(FlowExchangeUnavailableError) as conclusion:
-        adapter.conclude(uuid4())
-    with pytest.raises(FlowExchangeUnavailableError):
-        adapter.cancel(uuid4())
+    with pytest.raises(FlowExchangeUnavailableError) as cancellation:
+        adapter.execute(uuid4())
 
-    assert isinstance(conclusion.value.__cause__, httpx.ConnectError)
+    assert isinstance(cancellation.value.__cause__, httpx.ConnectError)
 
 
 def test_a_worker_out_of_reach_is_a_worker_not_available_for_a_manual_closing() -> None:
@@ -141,7 +148,7 @@ def test_a_worker_out_of_reach_is_a_worker_not_available_for_a_manual_closing() 
 @pytest.mark.parametrize("status", [httpx.codes.OK, httpx.codes.NOT_FOUND, httpx.codes.SERVICE_UNAVAILABLE])
 def test_any_answer_but_the_empty_one_is_an_exchange_out_of_reach_for_the_flows(status: int) -> None:
     with pytest.raises(FlowExchangeUnavailableError):
-        answering(status).cancel(uuid4())
+        answering(status).execute(uuid4())
 
 
 @pytest.mark.parametrize("status", [httpx.codes.OK, httpx.codes.NOT_FOUND])
@@ -176,18 +183,17 @@ def sent_by(call: str, *arguments: UUID | str) -> httpx.Request:
 
 
 def test_the_call_declares_its_own_timeout_and_names_the_tenant() -> None:
-    request = sent_by("cancel", FLOW)
+    request = sent_by("execute", FLOW)
 
     assert request.extensions["timeout"]["read"] == TIMEOUT_SECONDS
     assert request.url.path == f"/tenants/{TENANT.value}/waiting-orders/end"
     assert request.headers["Authorization"] == f"Bearer {TOKEN}"
 
 
-def test_each_call_says_which_orders_end_and_whether_the_rest_goes_to_the_market() -> None:
+def test_each_call_says_which_orders_end_and_that_nothing_goes_to_the_market() -> None:
     account_id = uuid4()
 
-    assert sent_by("cancel", FLOW).content == b'{"flow_id":"%s","rest_at_market":false}' % str(FLOW).encode()
-    assert sent_by("conclude", FLOW).content == b'{"flow_id":"%s","rest_at_market":true}' % str(FLOW).encode()
+    assert sent_by("execute", FLOW).content == b'{"flow_id":"%s","rest_at_market":false}' % str(FLOW).encode()
     assert sent_by("cancel_on", account_id, "BTC").content == (
         b'{"account_id":"%s","asset":"BTC","rest_at_market":false}' % str(account_id).encode()
     )

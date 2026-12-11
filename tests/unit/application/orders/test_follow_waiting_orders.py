@@ -16,7 +16,6 @@ from autotrading.application.orders.follow_flow_orders import FlowOrderFollowers
 from autotrading.application.orders.follow_waiting_orders import (
     FollowWaitingOrdersCommand,
     WaitingEnd,
-    WaitingOrderRuns,
 )
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution_shares import ExecutionShares
@@ -625,18 +624,3 @@ def test_an_order_of_a_flow_the_tenant_no_longer_has_is_concluded_without_a_noti
 
     assert bench.recorded(order).status is OrderStatus.FILLED
     assert bench.opened.told == []
-
-
-def test_the_flows_ask_their_runs_by_what_each_leaves(bench: Bench) -> None:
-    runs = WaitingOrderRuns(bench.use_case)
-
-    assert not runs.follow(ACCOUNT)
-    first = bench.opening()
-    assert runs.follow(ACCOUNT)
-    runs.conclude(FLOW)
-    assert [rest.size for rest in bench.exchange.sent] == [SIZE]
-    second = bench.opening()
-    runs.cancel(FLOW)
-
-    assert bench.exchange.limit_cancelled == [first.id, second.id]
-    assert len(bench.exchange.sent) == 1

@@ -75,7 +75,7 @@ class ReconcileOpenAccountsUseCase:
 
     def _reconcile_apart(self, account_id: UUID, flows: Sequence[Flow]) -> None:
         try:
-            followed = self._waiting.follow(account_id)
+            followed = self._waiting.execute(account_id)
             if followed or self._is_due(account_id):
                 self._reconcile_unless_running(account_id, flows)
         except AutotradingError as error:

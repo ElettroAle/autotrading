@@ -3,7 +3,8 @@ from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.notifications.notify_flow_event import NotifyFlowEventUseCase
-from autotrading.domain.notifications.notification import Amount, Notification, NotificationLine, execution_lines
+from autotrading.application.notifications.notify_position_opened import lines_of
+from autotrading.domain.notifications.notification import Amount, Notification
 
 
 class NotifyPositionClosedUseCase:
@@ -28,13 +29,7 @@ class NotifyPositionClosedUseCase:
         shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         amount = Amount(pnl, self._currency)
-        execution = self._execution_lines(shares)
+        execution = lines_of(shares, self._currency)
         self._notifier.execute(
             Notification.position_closed(flow_id, flow_name, asset, amount, reason, closed_at, execution)
         )
-
-    def _execution_lines(self, shares: tuple[Decimal, Decimal, Decimal] | None) -> tuple[NotificationLine, ...]:
-        if shares is None:
-            return ()
-        average_price, limit_size, market_size = shares
-        return execution_lines(Amount(average_price, self._currency), limit_size, market_size)

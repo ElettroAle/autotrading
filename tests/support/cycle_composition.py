@@ -40,6 +40,7 @@ from autotrading.application.flows.ports import (
     FlowLockPort,
     FlowOpeningsPort,
     FlowRepositoryPort,
+    FlowWaitingOrdersCancellationPort,
     LossReferencesPort,
     OpeningBlockedNoticePort,
     OpeningReducedNoticePort,
@@ -47,7 +48,6 @@ from autotrading.application.flows.ports import (
     OpeningsSuspensionPort,
     PastDecisionsPort,
     PlannedFlowsPort,
-    WaitingOrdersPort,
 )
 from autotrading.application.flows.read_cycle_flow import ReadCycleFlowUseCase
 from autotrading.application.flows.read_cycle_source import ReadCycleSourceUseCase
@@ -88,7 +88,7 @@ class TenantCyclePorts:
 
     flows: FlowRepositoryPort
     pause: AutomaticPausePort
-    waiting_orders: WaitingOrdersPort
+    waiting_orders: FlowWaitingOrdersCancellationPort
     start_cycle: StartCycleFlowUseCase
     end_cycle: EndCycleFlowUseCase
     record_executions: RecordAccountExecutionsUseCase

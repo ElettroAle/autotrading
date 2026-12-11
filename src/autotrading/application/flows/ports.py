@@ -344,18 +344,24 @@ class FlowWaitingOrdersPort(Protocol):
         ...
 
 
-class WaitingOrdersPort(Protocol):
-    """Bound to the tenant of the request: what the flows ask of their orders at limit still waiting on the exchange,
-    done by the orders context where the credentials are (R1.5.6, ADR
-    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti). Each operation holds the account with the exclusion of
-    its reconciliations: who calls it does not hold it.
+class FlowWaitingOrdersConclusionPort(Protocol):
+    """Bound to the tenant of the cycle: the orders at limit of a flow still waiting on the exchange, concluded by the
+    orders context where the credentials are (R1.5.6, ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    It holds the account with the exclusion of its reconciliations: who calls it does not hold it.
     """
 
-    def conclude(self, flow_id: UUID) -> None:
+    def execute(self, flow_id: UUID) -> None:
         """Concludes every waiting order of the flow as at its expiry: cancelled, what is left sent to the market."""
         ...
 
-    def cancel(self, flow_id: UUID) -> None:
+
+class FlowWaitingOrdersCancellationPort(Protocol):
+    """Bound to the tenant of the request: the orders at limit of a flow still waiting on the exchange, cancelled by
+    the orders context when the flow stops (R1.5.6, ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti). It
+    holds the account with the exclusion of its reconciliations: who calls it does not hold it.
+    """
+
+    def execute(self, flow_id: UUID) -> None:
         """Cancels every waiting order of the flow, with nothing sent to the market for what is left."""
         ...
 
@@ -366,7 +372,7 @@ class AccountWaitingOrdersPort(Protocol):
     reconciliations: who calls it does not hold it.
     """
 
-    def follow(self, account_id: UUID) -> bool:
+    def execute(self, account_id: UUID) -> bool:
         """Follows the orders waiting on the account; False when it had none, and then nothing was asked of the
         exchange.
         """
@@ -968,19 +974,6 @@ class ClosedPositionRepositoryPort(Protocol):
     def closed_within(self, flow_id: FlowId, window: TimeWindow) -> list[ClosedPosition]:
         """The closed positions of the flow whose closing falls in the window (R2.2.6)."""
         ...
-
-
-class ExecutionSharesPort(Protocol):
-    """How an order sent at limit was executed once concluded, as the orders context tells it (R1.5.6)."""
-
-    @property
-    def average_price(self) -> Decimal: ...
-
-    @property
-    def limit_size(self) -> Decimal: ...
-
-    @property
-    def market_size(self) -> Decimal: ...
 
 
 class PositionClosedNoticePort(Protocol):

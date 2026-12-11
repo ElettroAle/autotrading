@@ -6,8 +6,8 @@ from autotrading.application.flows.ports import (
     AlertResolutionPort,
     FlowAccountPorts,
     FlowRepositoryPort,
+    FlowWaitingOrdersCancellationPort,
     RunningVerificationsPort,
-    WaitingOrdersPort,
 )
 from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.flow import Flow
@@ -48,7 +48,7 @@ class ChangeFlowStatusUseCase:
         verifications: RunningVerificationsPort,
         accounts: FlowAccountPorts,
         alerts: AlertResolutionPort,
-        waiting: WaitingOrdersPort,
+        waiting: FlowWaitingOrdersCancellationPort,
     ) -> None:
         self._flows = flows
         self._verifications = verifications
@@ -62,7 +62,7 @@ class ChangeFlowStatusUseCase:
         if command.command is FlowAction.START:
             self._require_startable(current.status, flow)
         if command.command is FlowAction.PAUSE:
-            self._waiting.cancel(flow.id.value)
+            self._waiting.execute(flow.id.value)
         self._record_status(flow)
         if command.command is FlowAction.RESUME:
             self._alerts.resolve_flow_pause(flow.id)

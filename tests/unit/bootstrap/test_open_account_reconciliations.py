@@ -27,7 +27,7 @@ from autotrading.application.flows.reconcile_open_accounts import (
     OpenAccountReadings,
     ReconcileOpenAccountsCommand,
 )
-from autotrading.application.orders.follow_waiting_orders import WaitingOrderRuns
+from autotrading.application.orders.follow_account_waiting_orders import FollowAccountWaitingOrdersUseCase
 from autotrading.bootstrap import create_worker_application, reconcile_open_accounts
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -105,7 +105,7 @@ def test_the_check_of_a_tenant_reconciles_its_accounts_on_the_adapters_bound_to_
     assert isinstance(lock, SqlAlchemyAccountReconciliationLockAdapter)
     # The orders at limit waiting on the account are followed first, by the orders context (ADR
     # ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
-    assert isinstance(waiting, WaitingOrderRuns)
+    assert isinstance(waiting, FollowAccountWaitingOrdersUseCase)
     assert isinstance(reconciliation, AccountReconciliation)
     assert isinstance(reconciliation.reconcile_account, ReconcileAccountUseCase)
     assert RecordedReconciliation.executed == [ReconcileOpenAccountsCommand()]

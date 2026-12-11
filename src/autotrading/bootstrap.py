@@ -293,14 +293,17 @@ from autotrading.application.notifications.process_outbox import ProcessOutboxUs
 from autotrading.application.notifications.schedule_key_expiry_checks import ScheduleKeyExpiryChecksUseCase
 from autotrading.application.notifications.send_test_email import SendTestEmailUseCase
 from autotrading.application.notifications.send_test_notification import SendTestNotificationUseCase
+from autotrading.application.orders.cancel_flow_waiting_orders import CancelFlowWaitingOrdersUseCase
 from autotrading.application.orders.cancel_protections import CancelProtectionsUseCase
 from autotrading.application.orders.close_exchange_position import (
     CloseExchangePositionUseCase,
 )
 from autotrading.application.orders.close_flow_position import CloseFlowPositionUseCase
 from autotrading.application.orders.close_verification_position import CloseVerificationPositionUseCase
+from autotrading.application.orders.conclude_flow_waiting_orders import ConcludeFlowWaitingOrdersUseCase
 from autotrading.application.orders.execute_cycle_orders import ExecuteCycleOrdersUseCase
 from autotrading.application.orders.execute_flow_orders import ExecuteFlowOrdersUseCase, FlowOrderProtection
+from autotrading.application.orders.follow_account_waiting_orders import FollowAccountWaitingOrdersUseCase
 from autotrading.application.orders.follow_flow_orders import (
     FlowOrderFollowers,
     FollowFlowOrdersUseCase,
@@ -310,7 +313,6 @@ from autotrading.application.orders.follow_waiting_orders import (
     WaitingOrderActions,
     WaitingOrderGuards,
     WaitingOrderRecords,
-    WaitingOrderRuns,
 )
 from autotrading.application.orders.move_flow_stop import MoveFlowStopUseCase
 from autotrading.application.orders.open_position import OpenPositionUseCase
@@ -684,15 +686,15 @@ def cycle_of(
             )
         )
         check_risk = CheckRiskUseCase(markets)
-        waiting_orders = WaitingOrderRuns(
-            waiting_orders_of(engine, opener, (slippage, hyperliquid, simulation), notifications, tenant_id)
+        waiting_orders = waiting_orders_of(
+            engine, opener, (slippage, hyperliquid, simulation), notifications, tenant_id
         )
         loss_guard = GuardFlowLossUseCase(
             SqlAlchemyOpeningsSuspensionAdapter(engine, tenant_id),
             SqlAlchemyEquitySnapshotRepositoryAdapter(engine, tenant_id),
             ProcessMemoryOpeningsSuspendedNoticeAdapter(NotifyOpeningsSuspendedUseCase(notify_flow), notices),
             clock,
-            waiting_orders,
+            CancelFlowWaitingOrdersUseCase(waiting_orders),
         )
         reduced_notice = ProcessMemoryOpeningReducedNoticeAdapter(
             NotifyOpeningReducedUseCase(notify_flow, HYPERLIQUID_SETTLEMENT_CURRENCY), notices
@@ -729,7 +731,7 @@ def cycle_of(
         )
         steps = CycleSteps(
             start=StartCycleFlowUseCase(
-                waiting_orders,
+                ConcludeFlowWaitingOrdersUseCase(waiting_orders),
                 reconcile_for_cycle,
                 read_cycle_flow,
                 ReadRoundTripCostUseCase(accounts, opener, activity_readers),
@@ -975,7 +977,7 @@ def reconcile_open_accounts(
             (notify, NotifyPositionClosedUseCase(notify_flow, HYPERLIQUID_SETTLEMENT_CURRENCY)),
             (ReadAccountActivityUseCase(accounts, opener, activity_readers), record_executions, cancel_protections),
         ),
-        WaitingOrderRuns(waiting_orders_of(engine, opener, trading, notifications, tenant_id)),
+        FollowAccountWaitingOrdersUseCase(waiting_orders_of(engine, opener, trading, notifications, tenant_id)),
     ).execute(ReconcileOpenAccountsCommand())
 
 

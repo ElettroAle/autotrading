@@ -424,22 +424,3 @@ class FollowWaitingOrdersUseCase:
                 link.flow_id, flow_name, link.cycle_planned_at, told.orders, told.unprotected, reversals, shares
             )
         )
-
-
-@dataclass(frozen=True, slots=True)
-class WaitingOrderRuns:
-    """The runs the flows ask of their waiting orders, each a run of the use case: those of an account followed between
-    the cycles, those of a flow concluded as at their expiry before its cycle, or cancelled when the flow stops (ADR
-    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
-    """
-
-    orders: FollowWaitingOrdersUseCase
-
-    def follow(self, account_id: UUID) -> bool:
-        return self.orders.execute(FollowWaitingOrdersCommand(account_id=account_id)) > 0
-
-    def conclude(self, flow_id: UUID) -> None:
-        self.orders.execute(FollowWaitingOrdersCommand(flow_id=flow_id, end=WaitingEnd.AT_MARKET))
-
-    def cancel(self, flow_id: UUID) -> None:
-        self.orders.execute(FollowWaitingOrdersCommand(flow_id=flow_id, end=WaitingEnd.CANCELLED))

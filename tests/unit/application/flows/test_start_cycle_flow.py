@@ -24,7 +24,7 @@ class NeverReached:
 
 
 def test_the_waiting_orders_of_the_flow_are_concluded_before_its_account_is_reconciled() -> None:
-    bench, waiting, flow_id = Bench(), FakeWaitingOrdersAdapter(), uuid4()
+    bench, waiting, flow_id = Bench(), FakeWaitingOrdersAdapter(run="concludi"), uuid4()
     start = StartCycleFlowUseCase(
         waiting,
         bench.for_cycle,

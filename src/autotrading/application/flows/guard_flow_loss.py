@@ -2,10 +2,10 @@ from datetime import datetime
 
 from autotrading.application.flows.ports import (
     ClockPort,
+    FlowWaitingOrdersCancellationPort,
     LossReferencesPort,
     OpeningsSuspendedNoticePort,
     OpeningsSuspensionPort,
-    WaitingOrdersPort,
 )
 from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.loss_guard import LossGuard
@@ -28,7 +28,7 @@ class GuardFlowLossUseCase:
         references: LossReferencesPort,
         notices: OpeningsSuspendedNoticePort,
         clock: ClockPort,
-        waiting: WaitingOrdersPort,
+        waiting: FlowWaitingOrdersCancellationPort,
     ) -> None:
         self._openings = openings
         self._references = references
@@ -44,7 +44,7 @@ class GuardFlowLossUseCase:
         breach = self._breach(flow, status, now)
         if breach is None:
             return None
-        self._waiting.cancel(flow.flow.id.value)
+        self._waiting.execute(flow.flow.id.value)
         suspension = OpeningsSuspension(breach, now)
         self._openings.suspend(flow.flow.id.value, suspension)
         self._notices.execute(flow.flow.id.value, flow.flow.name.value, breach)

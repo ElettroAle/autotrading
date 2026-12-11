@@ -1,7 +1,11 @@
 import logging
 from dataclasses import dataclass
 
-from autotrading.application.flows.ports import AlertResolutionPort, FlowRepositoryPort, WaitingOrdersPort
+from autotrading.application.flows.ports import (
+    AlertResolutionPort,
+    FlowRepositoryPort,
+    FlowWaitingOrdersCancellationPort,
+)
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
 
@@ -19,14 +23,16 @@ class ArchiveFlowUseCase:
     the market (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     """
 
-    def __init__(self, flows: FlowRepositoryPort, alerts: AlertResolutionPort, waiting: WaitingOrdersPort) -> None:
+    def __init__(
+        self, flows: FlowRepositoryPort, alerts: AlertResolutionPort, waiting: FlowWaitingOrdersCancellationPort
+    ) -> None:
         self._flows = flows
         self._alerts = alerts
         self._waiting = waiting
 
     def execute(self, command: ArchiveFlowCommand) -> Flow:
         flow = self._flows.get(command.flow_id).archived()
-        self._waiting.cancel(flow.id.value)
+        self._waiting.execute(flow.id.value)
         self._flows.change_status(flow)
         self._alerts.resolve_flow_pause(flow.id)
         operations.info("flusso archiviato", extra={"flow_id": str(flow.id.value)})

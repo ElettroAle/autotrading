@@ -16,28 +16,33 @@ from autotrading.domain.errors import AutotradingError
 class FakeWaitingOrdersAdapter:
     """Every run asked, with what it named; a list shared with other fakes keeps the order of the events."""
 
-    def __init__(self, events: list[str] | None = None) -> None:
+    def __init__(self, events: list[str] | None = None, run: str = "annulla") -> None:
+        # What the fake does for the flows that ask it: it cancels, unless a test makes it conclude.
+        self._run = run
         self.asked: list[tuple[str, UUID, str | None]] = []
         self.events: list[str] = [] if events is None else events
-        # The accounts with orders waiting, as a check between the cycles finds them.
-        self.with_orders: set[UUID] = set()
 
-    def conclude(self, flow_id: UUID) -> None:
-        self._ask("concludi", flow_id)
-
-    def cancel(self, flow_id: UUID) -> None:
-        self._ask("annulla", flow_id)
+    def execute(self, flow_id: UUID) -> None:
+        self._ask(self._run, flow_id)
 
     def cancel_on(self, account_id: UUID, asset: str) -> None:
         self._ask("annulla", account_id, asset)
 
-    def follow(self, account_id: UUID) -> bool:
-        self._ask("segui", account_id)
-        return account_id in self.with_orders
-
     def _ask(self, run: str, owner: UUID, asset: str | None = None) -> None:
         self.asked.append((run, owner, asset))
         self.events.append(f"ordini in attesa: {run}")
+
+
+class FakeAccountWaitingOrdersAdapter:
+    """Who follows the orders waiting on an account between the cycles: the accounts asked, and those with orders."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, UUID, str | None]] = []
+        self.with_orders: set[UUID] = set()
+
+    def execute(self, account_id: UUID) -> bool:
+        self.asked.append(("segui", account_id, None))
+        return account_id in self.with_orders
 
 
 class FakeWorkerWaitingOrdersAdapter:
@@ -47,10 +52,7 @@ class FakeWorkerWaitingOrdersAdapter:
         self._worker = worker
         self.reachable = True
 
-    def conclude(self, flow_id: UUID) -> None:
-        self._end(FollowWaitingOrdersCommand(flow_id=flow_id, end=WaitingEnd.AT_MARKET), FlowExchangeUnavailableError)
-
-    def cancel(self, flow_id: UUID) -> None:
+    def execute(self, flow_id: UUID) -> None:
         self._end(FollowWaitingOrdersCommand(flow_id=flow_id, end=WaitingEnd.CANCELLED), FlowExchangeUnavailableError)
 
     def cancel_on(self, account_id: UUID, asset: str) -> None:
