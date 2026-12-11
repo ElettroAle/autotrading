@@ -21,6 +21,7 @@ from autotrading.application.flows.compare_flow_versions import CompareFlowVersi
 from autotrading.application.flows.create_flow import (
     ConsecutiveLossLimitRequest,
     CreateFlowCommand,
+    ExecutionRequest,
     MemoryRequest,
     SourceRequest,
     TrailingStopRequest,
@@ -41,6 +42,7 @@ from autotrading.application.flows.stop_flow import StopFlowCommand
 from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
@@ -120,6 +122,8 @@ class FlowCreationRequest(BaseModel):
     account_exposure_for_agent: bool = False
     # Missing: the agent does not see the cost of opening and closing a position (R5.5.6).
     fees_for_agent: bool = False
+    # Missing: at market. At limit, a null or missing wait takes 240 minutes, the cycle interval when shorter (R1.5.6).
+    execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
 
     def command(self) -> CreateFlowCommand:
         return CreateFlowCommand(
@@ -151,6 +155,7 @@ class FlowCreationRequest(BaseModel):
             consecutive_loss_limit=self.consecutive_loss_limit,
             account_exposure_for_agent=self.account_exposure_for_agent,
             fees_for_agent=self.fees_for_agent,
+            execution=self.execution,
         )
 
 
@@ -200,6 +205,8 @@ class FlowModificationRequest(BaseModel):
     account_exposure_for_agent: bool | None = None
     # Missing keeps the option in force (R5.5.6).
     fees_for_agent: bool | None = None
+    # Only the parts of the execution sent change; the limit chosen without a wait takes the default (R1.5.6).
+    execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
 
     def command(self, flow_id: UUID) -> ModifyFlowCommand:
         return ModifyFlowCommand(
@@ -242,6 +249,7 @@ class FlowModificationRequest(BaseModel):
             consecutive_loss_limit=self.consecutive_loss_limit,
             account_exposure_for_agent=self.account_exposure_for_agent,
             fees_for_agent=self.fees_for_agent,
+            execution=self.execution,
         )
 
     def _sent_as_null(self, field: str) -> bool:
@@ -333,6 +341,17 @@ class ConsecutiveLossLimitResponse(BaseModel):
         )
 
 
+class ExecutionResponse(BaseModel):
+    """How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6)."""
+
+    mode: ExecutionMode
+    limit_wait_minutes: int | None
+
+    @classmethod
+    def of(cls, configuration: FlowConfiguration) -> ExecutionResponse:
+        return cls(mode=configuration.execution, limit_wait_minutes=configuration.limit_wait_minutes)
+
+
 class PromptPlaceholderResponse(BaseModel):
     """A placeholder the system prompt may use, with what it stands for (R1.4.8)."""
 
@@ -392,6 +411,7 @@ class ConfigurationResponse(BaseModel):
     consecutive_loss_limit: ConsecutiveLossLimitResponse | None
     account_exposure_for_agent: bool
     fees_for_agent: bool
+    execution: ExecutionResponse
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> ConfigurationResponse:
@@ -423,6 +443,7 @@ class ConfigurationResponse(BaseModel):
             consecutive_loss_limit=ConsecutiveLossLimitResponse.of(configuration.consecutive_loss_limit),
             account_exposure_for_agent=configuration.account_exposure_for_agent,
             fees_for_agent=configuration.fees_for_agent,
+            execution=ExecutionResponse.of(configuration),
         )
 
 
@@ -479,6 +500,7 @@ class FlowResponse(BaseModel):
     consecutive_loss_limit: ConsecutiveLossLimitResponse | None
     account_exposure_for_agent: bool
     fees_for_agent: bool
+    execution: ExecutionResponse
     missing: list[str]
 
     @classmethod
@@ -516,6 +538,7 @@ class FlowResponse(BaseModel):
             consecutive_loss_limit=ConsecutiveLossLimitResponse.of(configuration.consecutive_loss_limit),
             account_exposure_for_agent=configuration.account_exposure_for_agent,
             fees_for_agent=configuration.fees_for_agent,
+            execution=ExecutionResponse.of(configuration),
             missing=list(flow.missing_before_start),
         )
 

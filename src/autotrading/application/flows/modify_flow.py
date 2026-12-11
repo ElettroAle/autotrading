@@ -6,6 +6,7 @@ from uuid import UUID
 
 from autotrading.application.flows.create_flow import (
     ConsecutiveLossLimitRequest,
+    ExecutionRequest,
     FlowChecks,
     MemoryRequest,
     SourceRequest,
@@ -90,6 +91,8 @@ class ModifyFlowCommand:
     account_exposure_for_agent: bool | None = None
     # Nothing sent keeps the option in force (R5.5.6).
     fees_for_agent: bool | None = None
+    # Nothing sent keeps the execution and its wait (R1.5.6).
+    execution: ExecutionRequest = field(default_factory=ExecutionRequest)
 
 
 class ModifyFlowUseCase:
@@ -168,12 +171,13 @@ class ModifyFlowUseCase:
         self._flows.add_version(modified)
 
     def _configuration(self, current: FlowConfiguration, command: ModifyFlowCommand) -> FlowConfiguration:
+        cycle_interval = (
+            current.cycle_interval if command.cycle_minutes is None else CycleInterval(command.cycle_minutes)
+        )
         return replace(
             current,
             assets=current.assets if command.assets is None else assets_of(command.assets),
-            cycle_interval=(
-                current.cycle_interval if command.cycle_minutes is None else CycleInterval(command.cycle_minutes)
-            ),
+            cycle_interval=cycle_interval,
             model=self._model(current.model, command),
             sources=current.sources if command.sources is None else self._sources(command.sources),
             instructions=current.instructions if command.instructions is None else command.instructions.strip(),
@@ -201,6 +205,7 @@ class ModifyFlowUseCase:
                 else command.account_exposure_for_agent
             ),
             fees_for_agent=current.fees_for_agent if command.fees_for_agent is None else command.fees_for_agent,
+            **command.execution.applied_to(current.execution, current.limit_wait_minutes, cycle_interval),
         )
 
     def _model(self, current: ModelSelection, command: ModifyFlowCommand) -> ModelSelection:

@@ -4,7 +4,12 @@ from decimal import Decimal
 
 import pytest
 
-from autotrading.application.flows.create_flow import ConsecutiveLossLimitRequest, MemoryRequest, SourceRequest
+from autotrading.application.flows.create_flow import (
+    ConsecutiveLossLimitRequest,
+    ExecutionRequest,
+    MemoryRequest,
+    SourceRequest,
+)
 from autotrading.application.flows.errors import FlowNameInUseError, InvalidFlowSettingError
 from autotrading.application.flows.export_flow_strategy import (
     ExportFlowStrategyCommand,
@@ -21,6 +26,7 @@ from autotrading.domain.flows.errors import (
     RepeatedSourceError,
     StrategyModelMissingError,
 )
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import FIRST_VERSION
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.flow_name import FlowName
@@ -187,3 +193,18 @@ def test_the_draft_of_a_strategy_keeps_the_option_of_the_fees() -> None:
     draft = Strategies().import_.execute(a_command(fees_for_agent=True))
 
     assert draft.configuration.fees_for_agent is True
+
+
+def test_the_draft_of_a_strategy_goes_at_market_unless_the_strategy_says_the_limit() -> None:
+    # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
+    plain = Strategies().import_.execute(a_command()).configuration
+    limit = Strategies().import_.execute(a_command(execution=ExecutionRequest(ExecutionMode.LIMIT, 45))).configuration
+
+    assert (plain.execution, plain.limit_wait_minutes) == (ExecutionMode.MARKET, None)
+    assert (limit.execution, limit.limit_wait_minutes) == (ExecutionMode.LIMIT, 45)
+
+
+def test_a_strategy_at_limit_without_a_wait_takes_the_default_within_its_cycle() -> None:
+    draft = Strategies().import_.execute(a_command(cycle_minutes=120, execution=ExecutionRequest(ExecutionMode.LIMIT)))
+
+    assert draft.configuration.limit_wait_minutes == 120

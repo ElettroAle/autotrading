@@ -7,6 +7,7 @@ from autotrading.adapters.inbound.mcp.formats import optional_amount, optional_t
 from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.flow import Flow
+from autotrading.domain.flows.flow_configuration import FlowConfiguration
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.selections import SourceSelection
@@ -66,6 +67,18 @@ class RiskLimitsView:
 
 
 @dataclass(frozen=True)
+class ExecutionView:
+    """How the orders of the agent go to the exchange; the wait is None at market (R1.5.6)."""
+
+    mode: str
+    limit_wait_minutes: int | None
+
+    @classmethod
+    def of(cls, configuration: FlowConfiguration) -> ExecutionView:
+        return cls(mode=configuration.execution.value, limit_wait_minutes=configuration.limit_wait_minutes)
+
+
+@dataclass(frozen=True)
 class FlowView:
     """A flow with the configuration version in force; a draft may have no account, capital or assets (ADR 0124)."""
 
@@ -97,6 +110,7 @@ class FlowView:
     consecutive_loss_limit: ConsecutiveLossLimit | None
     account_exposure_for_agent: bool
     fees_for_agent: bool
+    execution: ExecutionView
     missing: list[str]
 
     @classmethod
@@ -132,6 +146,7 @@ class FlowView:
             consecutive_loss_limit=configuration.consecutive_loss_limit,
             account_exposure_for_agent=configuration.account_exposure_for_agent,
             fees_for_agent=configuration.fees_for_agent,
+            execution=ExecutionView.of(configuration),
             missing=list(flow.missing_before_start),
         )
 

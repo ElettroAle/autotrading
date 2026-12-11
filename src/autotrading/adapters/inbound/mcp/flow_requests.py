@@ -11,6 +11,7 @@ from uuid import UUID
 from autotrading.application.flows.create_flow import (
     ConsecutiveLossLimitRequest,
     CreateFlowCommand,
+    ExecutionRequest,
     MemoryRequest,
     SourceRequest,
     TrailingStopRequest,
@@ -84,6 +85,7 @@ class _StrategyArguments(TypedDict):
     consecutive_loss_limit: ConsecutiveLossLimitRequest
     account_exposure_for_agent: bool
     fees_for_agent: bool
+    execution: ExecutionRequest
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -113,6 +115,8 @@ class FlowStrategy:
     consecutive_loss_limit: ConsecutiveLossLimitRequest = field(default_factory=ConsecutiveLossLimitRequest)
     account_exposure_for_agent: bool = False
     fees_for_agent: bool = False
+    # Not given: at market. At limit, no wait given takes 240 minutes, the cycle interval when shorter (R1.5.6).
+    execution: ExecutionRequest = field(default_factory=ExecutionRequest)
 
     def _strategy_arguments(self) -> _StrategyArguments:
         return _StrategyArguments(
@@ -139,6 +143,7 @@ class FlowStrategy:
             consecutive_loss_limit=self.consecutive_loss_limit,
             account_exposure_for_agent=self.account_exposure_for_agent,
             fees_for_agent=self.fees_for_agent,
+            execution=self.execution,
         )
 
 
@@ -209,6 +214,8 @@ class FlowModification:
     consecutive_loss_limit: ConsecutiveLossLimitRequest = field(default_factory=ConsecutiveLossLimitRequest)
     account_exposure_for_agent: bool | None = None
     fees_for_agent: bool | None = None
+    # Only the parts of the execution given change; the limit chosen without a wait takes the default (R1.5.6).
+    execution: ExecutionRequest = field(default_factory=ExecutionRequest)
     remove: list[RemovablePart] = field(default_factory=list)
 
     def command(self, flow_id: UUID) -> ModifyFlowCommand:
@@ -253,4 +260,5 @@ class FlowModification:
             consecutive_loss_limit=self.consecutive_loss_limit,
             account_exposure_for_agent=self.account_exposure_for_agent,
             fees_for_agent=self.fees_for_agent,
+            execution=self.execution,
         )

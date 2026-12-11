@@ -9,13 +9,20 @@ from autotrading.adapters.inbound.mcp.flow_requests import (
     StrategyImport,
 )
 from autotrading.adapters.inbound.mcp.reading_filters import ClosedPositionFilters, CycleFilters
-from autotrading.application.flows.create_flow import ConsecutiveLossLimitRequest, MemoryRequest, SourceRequest
+from autotrading.application.flows.create_flow import (
+    ConsecutiveLossLimitRequest,
+    ExecutionRequest,
+    MemoryRequest,
+    SourceRequest,
+)
 from autotrading.application.flows.ports import AdapterRequest
 from autotrading.domain.flows.closed_position_filter import ClosedPositionFilter
 from autotrading.domain.flows.cycle_filter import CycleFilter
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.openings_resume import OpeningsResume
 
+AT_LIMIT = ExecutionRequest(ExecutionMode.LIMIT, 45)
 SOURCE = SourceChoice("indicatori", [AdapterChoice("Hyperliquid", 2, {"rsi": 14, "medie": [9, 21]})])
 SOURCE_REQUEST = SourceRequest("indicatori", (AdapterRequest("Hyperliquid", 2, {"rsi": 14, "medie": (9, 21)}),))
 
@@ -165,3 +172,26 @@ def test_the_option_of_the_fees_reaches_every_command_as_given() -> None:
     assert StrategyImport(fees_for_agent=True).command("copia").fees_for_agent is True
     assert FlowModification(fees_for_agent=True).command(uuid4()).fees_for_agent is True
     assert FlowModification().command(uuid4()).fees_for_agent is None
+
+
+def test_the_execution_and_its_wait_reach_every_command_as_given() -> None:
+    # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
+    creation = FlowCreation(
+        account_id=uuid4(),
+        allocated_capital=Decimal(100),
+        name="alfa",
+        assets=["BTC"],
+        execution=AT_LIMIT,
+    )
+
+    assert creation.command().execution == AT_LIMIT
+    assert StrategyImport(execution=AT_LIMIT).command("copia").execution == AT_LIMIT
+    assert FlowModification(execution=AT_LIMIT).command(uuid4()).execution == AT_LIMIT
+    assert FlowModification().command(uuid4()).execution == ExecutionRequest()
+
+
+def test_a_tool_that_names_no_execution_leaves_it_to_the_use_case() -> None:
+    creation = FlowCreation(account_id=uuid4(), allocated_capital=Decimal(100), name="alfa", assets=["BTC"])
+
+    assert creation.command().execution == ExecutionRequest()
+    assert StrategyImport().command("copia").execution == ExecutionRequest()
