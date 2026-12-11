@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -10,6 +10,7 @@ from autotrading.application.flows.ports import (
     OpenPositionRecords,
 )
 from autotrading.domain.flows.account_activity import AccountActivity
+from autotrading.domain.flows.capital_change import CapitalChange
 from autotrading.domain.flows.exit_plan import ExitPlan
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
@@ -22,6 +23,16 @@ from autotrading.domain.flows.watched_position import WatchedPosition
 @dataclass(frozen=True, slots=True)
 class ReadFlowStateCommand:
     flow_id: FlowId
+
+
+@dataclass(frozen=True, slots=True)
+class AccountReadings:
+    """What the exchange shows now of the account of a flow, and the currency the amounts of a flow are in when its
+    account is not read (ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso).
+    """
+
+    activity: AccountActivityPort
+    settlement_currency: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,34 +59,49 @@ class ReadFlowStateUseCase:
     controllo-delle-riaperture-dopo-perdite-consecutive). The orders at limit of the flow still waiting on the exchange
     come with the state, and the margin of the openings among them is taken from its liquidity (R1.5.6, ADR
     ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+
+    A flow that does not hold its account, an archived one, has no open position: its account is not read and its
+    value comes from the totals of its ledger alone, whoever trades its assets now (ADR
+    conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso).
     """
 
     def __init__(
         self,
         flows: FlowRepositoryPort,
-        activity: AccountActivityPort,
+        account: AccountReadings,
         ledger: FlowLedgerPort,
         records: OpenPositionRecords,
         closings: ClosingReadings,
     ) -> None:
         self._flows = flows
-        self._activity = activity
+        self._account = account
         self._ledger = ledger
         self._records = records
         self._closings = closings
 
     def execute(self, command: ReadFlowStateCommand) -> FlowState:
         flow = self._flows.get(command.flow_id)
-        activity = self._activity.execute(flow.assigned_account_id)
-        totals = self._ledger.totals_of((flow.id,)).get(flow.id) or FlowTotals(flow.id)
-        changes = self._flows.capital_changes_of((flow.id,)).get(flow.id, ())
+        account_id = flow.assigned_account_id
+        if not flow.status.holds_account:
+            return self._off_account(flow)
+        activity = self._account.activity.execute(account_id)
         plans = self._exit_plans_of(flow, activity)
-        state = FlowState.attributed(flow, activity, totals, changes, plans)
+        state = FlowState.attributed(flow, activity, self._totals_of(flow), self._capital_changes_of(flow), plans)
         waiting = self._records.waiting_orders.waiting_of(flow.id)
         return state.watching(self._watched_of(flow)).blocking(self._reopening_blocks_of(flow)).waiting(waiting)
 
+    def _off_account(self, flow: Flow) -> FlowState:
+        currency = self._account.settlement_currency
+        return FlowState.off_account(flow, currency, self._totals_of(flow), self._capital_changes_of(flow))
+
+    def _totals_of(self, flow: Flow) -> FlowTotals:
+        return self._ledger.totals_of((flow.id,)).get(flow.id) or FlowTotals(flow.id)
+
+    def _capital_changes_of(self, flow: Flow) -> Sequence[CapitalChange]:
+        return self._flows.capital_changes_of((flow.id,)).get(flow.id, ())
+
     def _exit_plans_of(self, flow: Flow, activity: AccountActivity) -> dict[str, ExitPlan]:
-        held = flow.configuration.held(activity.positions, lambda position: position.asset)
+        held = flow.held(activity.positions, lambda position: position.asset)
         return {position.asset: self._plan_in_force(flow, position.asset) for position in held}
 
     def _plan_in_force(self, flow: Flow, asset: str) -> ExitPlan:

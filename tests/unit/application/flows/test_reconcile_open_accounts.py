@@ -3,14 +3,15 @@ riconciliazione-periodica-dei-conti-con-posizioni-aperte)."""
 
 import logging
 from datetime import timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
 
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.flow_status import FlowStatus
-from tests.support.account_reconciliations import ACCOUNT, OTHER_ACCOUNT, WARNING, Bench
-from tests.support.activity import READ_AT, an_activity
+from tests.support.account_reconciliations import ACCOUNT, INTERVAL, OTHER_ACCOUNT, WARNING, Bench
+from tests.support.activity import READ_AT, a_fill, an_activity
 
 
 @pytest.fixture
@@ -63,13 +64,72 @@ def test_an_account_never_read_is_left_to_the_cycle(bench: Bench) -> None:
     assert bench.activity.read == []
 
 
-def test_drafts_and_archived_flows_take_no_account(bench: Bench) -> None:
-    for status in (FlowStatus.DRAFT, FlowStatus.ARCHIVED):
-        bench.read_with(bench.flow("BTC", account_id=OTHER_ACCOUNT, status=status), "BTC")
+def test_a_draft_takes_no_account(bench: Bench) -> None:
+    bench.read_with(bench.flow("BTC", account_id=OTHER_ACCOUNT, status=FlowStatus.DRAFT), "BTC")
 
     bench.check()
 
     assert bench.activity.read == []
+    assert bench.waiting.asked == []
+
+
+def test_the_account_of_an_archived_flow_is_read_while_its_last_reading_had_open_positions(bench: Bench) -> None:
+    """ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso."""
+    flow, order = bench.flow("BTC", status=FlowStatus.ARCHIVED), uuid4()
+    bench.read_with(flow, "BTC")
+    bench.ledger.expect(flow.id, "BTC", Decimal(1))
+    bench.orders.add(order, ACCOUNT, flow.id)
+    closing = a_fill("BTC", order, realized_pnl=Decimal("28.75"), size=Decimal(-1), start_position=Decimal(1))
+    bench.activity.executions[ACCOUNT] = [closing]
+
+    bench.check()
+
+    assert bench.activity.read == [ACCOUNT]
+    totals = bench.ledger.totals[flow.id]
+    assert (totals.realized_pnl, totals.expected("BTC")) == (Decimal("28.75"), Decimal(0))
+
+
+def test_the_account_of_an_archived_flow_is_read_once_after_its_last_closing(bench: Bench) -> None:
+    """ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso."""
+    bench.read_with(bench.flow("BTC", status=FlowStatus.ARCHIVED), "BTC")
+    bench.check()
+    bench.clock.current += INTERVAL
+
+    bench.check()
+
+    assert bench.activity.read == [ACCOUNT]
+
+
+def test_the_account_of_an_archived_flow_without_open_positions_at_its_last_reading_is_not_read(bench: Bench) -> None:
+    """ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso."""
+    bench.read_with(bench.flow("BTC", status=FlowStatus.ARCHIVED))
+
+    bench.check()
+
+    assert bench.activity.read == []
+
+
+def test_an_archived_flow_and_the_flow_in_use_of_its_account_are_reconciled_together(bench: Bench) -> None:
+    archived = bench.flow("BTC", status=FlowStatus.ARCHIVED)
+    bench.flow("ETH")
+    bench.read_with(archived, "BTC")
+
+    bench.check()
+
+    assert bench.activity.read == [ACCOUNT]
+
+
+def test_a_removed_account_left_with_archived_flows_alone_is_passed_over_in_silence(
+    bench: Bench, caplog: pytest.LogCaptureFixture
+) -> None:
+    removed = bench.flow("BTC", account_id=uuid4(), status=FlowStatus.ARCHIVED)
+    bench.read_with(removed, "BTC")
+
+    with caplog.at_level(logging.WARNING, logger="autotrading.flows"):
+        bench.check()
+
+    assert bench.activity.read == []
+    assert WARNING not in caplog.messages
 
 
 def test_an_account_with_another_reconciliation_running_is_left_to_it(bench: Bench) -> None:
