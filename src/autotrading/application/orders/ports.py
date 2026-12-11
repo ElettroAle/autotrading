@@ -133,7 +133,7 @@ class WaitingOrderRepositoryPort(Protocol):
         """The orders waiting on the account, the first sent first."""
         ...
 
-    def of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
+    def waiting_of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
         """The orders waiting for the flow, the first sent first."""
         ...
 

@@ -231,7 +231,7 @@ class FollowWaitingOrdersUseCase:
 
     def _waiting(self, command: FollowWaitingOrdersCommand) -> tuple[WaitingOrder, ...]:
         if command.flow_id is not None:
-            orders = self._records.waiting.of_flow(command.flow_id)
+            orders = self._records.waiting.waiting_of_flow(command.flow_id)
         elif command.account_id is not None:
             orders = self._records.waiting.of_account(command.account_id)
         else:

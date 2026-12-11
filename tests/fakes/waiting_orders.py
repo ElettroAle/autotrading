@@ -36,7 +36,7 @@ class InMemoryWaitingOrderRepositoryAdapter:
     def of_account(self, account_id: UUID) -> tuple[WaitingOrder, ...]:
         return tuple(order for order in self._own() if order.account_id == account_id)
 
-    def of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
+    def waiting_of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
         return tuple(order for order in self._own() if order.flow_id == flow_id)
 
     def record_filled(self, order_id: ClientOrderId, filled_size: Decimal) -> None:

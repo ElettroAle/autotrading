@@ -20,7 +20,7 @@ SOURCES = Path(autotrading.__file__).resolve().parent
 APPLICATION = SOURCES / "application"
 MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "versions" / "0065_waiting_orders.py"
 LIMIT_ORDER_METHODS = ("place_limit_order", "limit_order_state", "cancel_limit_order")
-REPOSITORY_METHODS = ("add", "of_account", "of_flow", "record_filled", "remove")
+REPOSITORY_METHODS = ("add", "of_account", "waiting_of_flow", "record_filled", "remove")
 # The only modules of the application that name what puts an order on the book: the sending itself, the use case that
 # remembers the order, and the execution of the orders of a cycle that asks for it.
 PLACING = {"place_limit_order": {"orders/ports.py", "orders/sending.py"}}

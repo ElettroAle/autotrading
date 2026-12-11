@@ -68,9 +68,9 @@ def test_a_waiting_order_reads_back_whole_by_account_and_by_flow(database: Engin
     waiting.add(order)
 
     assert waiting.of_account(account_id) == (order,)
-    assert waiting.of_flow(flow_id.value) == (order,)
+    assert waiting.waiting_of_flow(flow_id.value) == (order,)
     assert waiting.of_account(uuid4()) == ()
-    assert waiting.of_flow(uuid4()) == ()
+    assert waiting.waiting_of_flow(uuid4()) == ()
 
 
 def test_an_order_of_a_user_without_a_flow_reads_back_whole(database: Engine) -> None:
@@ -130,7 +130,7 @@ def test_the_orders_of_a_tenant_are_invisible_and_untouchable_for_another(databa
     intruder.remove(order.id)
 
     assert intruder.of_account(account_id) == ()
-    assert intruder.of_flow(flow_id.value) == ()
+    assert intruder.waiting_of_flow(flow_id.value) == ()
     assert SqlAlchemyFlowWaitingOrdersAdapter(database, other_tenant).waiting_of(flow_id) == ()
     assert SqlAlchemyWaitingOrderRepositoryAdapter(database, tenant_id).of_account(account_id) == (order,)
 
@@ -206,7 +206,7 @@ def test_the_closing_of_a_reversal_carries_the_opening_that_follows_it(database:
 
     waiting.follow_with(closing.id, opening)
 
-    assert waiting.of_flow(flow_id.value) == (closing.followed_by(opening),)
+    assert waiting.waiting_of_flow(flow_id.value) == (closing.followed_by(opening),)
 
 
 def test_the_opening_that_follows_is_untouchable_for_another_tenant(database: Engine) -> None:
@@ -222,7 +222,7 @@ def test_the_opening_that_follows_is_untouchable_for_another_tenant(database: En
         closing.id, FlowOpening("BTC", Direction.SHORT, Decimal(180), 3, PROTECTION)
     )
 
-    assert owner.of_flow(flow_id.value) == (closing,)
+    assert owner.waiting_of_flow(flow_id.value) == (closing,)
 
 
 def test_the_name_of_a_flow_is_read_only_by_its_tenant(database: Engine) -> None:
