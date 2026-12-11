@@ -98,6 +98,7 @@ const FLOW: Flow = {
   consecutive_loss_limit: null,
   account_exposure_for_agent: false,
   fees_for_agent: false,
+  execution: { mode: 'market', limit_wait_minutes: null, default_limit_wait_minutes: 15 },
 };
 
 const CUSTOM: Flow = { ...FLOW, system_prompt: '{instructions}', system_prompt_is_default: false };
@@ -172,6 +173,7 @@ describe('creationRequestOf', () => {
       },
       account_exposure_for_agent: false,
       fees_for_agent: false,
+      execution: { mode: 'market', limit_wait_minutes: null },
     });
   });
 
@@ -435,6 +437,7 @@ describe('formValuesOf', () => {
       },
       account_exposure_for_agent: false,
       fees_for_agent: false,
+      execution: { mode: 'market', limit_wait_minutes: '15' },
     });
   });
 
@@ -871,6 +874,42 @@ describe('changesOf', () => {
     });
   });
 
+  // R1.5.7, ADR esecuzione-a-limite-nella-dashboard.
+  it('sends the limit with the wait typed, the default the API gives when untouched, none back at market', () => {
+    const atLimit: Flow = {
+      ...FLOW,
+      execution: { mode: 'limit', limit_wait_minutes: 10, default_limit_wait_minutes: 15 },
+    };
+    const chosen = { ...formValuesOf(FLOW).execution, mode: 'limit' as const };
+
+    expect(changesOf(FLOW, { ...formValuesOf(FLOW), execution: chosen })).toEqual({
+      settings: { execution: { mode: 'limit', limit_wait_minutes: 15 } },
+    });
+    expect(
+      changesOf(FLOW, {
+        ...formValuesOf(FLOW),
+        execution: { mode: 'limit', limit_wait_minutes: ' 5 ' },
+      }),
+    ).toEqual({ settings: { execution: { mode: 'limit', limit_wait_minutes: 5 } } });
+    expect(formValuesOf(atLimit).execution).toEqual({ mode: 'limit', limit_wait_minutes: '10' });
+    expect(
+      changesOf(atLimit, {
+        ...formValuesOf(atLimit),
+        execution: { mode: 'market', limit_wait_minutes: '10' },
+      }),
+    ).toEqual({ settings: { execution: { mode: 'market', limit_wait_minutes: null } } });
+  });
+
+  it('leaves a blank wait of a new flow at limit to the default of the API (R1.5.7)', () => {
+    expect(
+      creationRequestOf(filled({ execution: { mode: 'limit', limit_wait_minutes: '' } })).execution,
+    ).toEqual({ mode: 'limit', limit_wait_minutes: null });
+    expect(
+      creationRequestOf(filled({ execution: { mode: 'market', limit_wait_minutes: '30' } }))
+        .execution,
+    ).toEqual({ mode: 'market', limit_wait_minutes: null });
+  });
+
   it('sends a new name, trimmed, with the settings (ADR nome-del-flusso-modificabile)', () => {
     const values = { ...formValuesOf(FLOW), name: ' beta ', instructions: 'audace' };
 
@@ -917,6 +956,11 @@ describe('formFieldOf', () => {
   it('places a refusal of the memory on its decisions or its days', () => {
     expect(formFieldOf('memory.decisions')).toBe('memory.decisions');
     expect(formFieldOf('memory.days')).toBe('memory.days');
+  });
+
+  it('places a refusal of the execution on its choice or its wait (R1.5.7)', () => {
+    expect(formFieldOf('execution.mode')).toBe('execution.mode');
+    expect(formFieldOf('execution.limit_wait_minutes')).toBe('execution.limit_wait_minutes');
   });
 
   it('places a refusal of the stop that follows the price on its part (R5.5.1)', () => {

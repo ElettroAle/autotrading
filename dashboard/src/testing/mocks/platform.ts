@@ -118,6 +118,12 @@ export type FakeFlowExecution = {
 
 export const DEFAULT_EXECUTION: FakeFlowExecution = { mode: 'market', limit_wait_minutes: null };
 
+const DEFAULT_LIMIT_WAIT_MINUTES = 240;
+
+/** The wait a flow takes at limit when none is given: four hours, its cycle interval when shorter (R1.5.6). */
+export const defaultLimitWaitOf = (cycleMinutes: number): number =>
+  Math.min(DEFAULT_LIMIT_WAIT_MINUTES, cycleMinutes);
+
 /** The block of the reopenings after consecutive losses of a flow, null unless the user sets it (R5.5.2). */
 export type FakeConsecutiveLossLimit = {
   readonly max_consecutive_losses: number;
@@ -321,7 +327,7 @@ export type FakeFlowConfiguration = {
   consecutive_loss_limit: FakeConsecutiveLossLimit;
   account_exposure_for_agent: boolean;
   fees_for_agent: boolean;
-  execution: FakeFlowExecution;
+  execution: FakeFlowExecution & { readonly default_limit_wait_minutes: number };
 };
 
 /** The configuration of the flow in force, in the shape of the answers of the API. */
@@ -360,7 +366,10 @@ export const configurationOf = (flow: FakeFlow): FakeFlowConfiguration => ({
   consecutive_loss_limit: flow.consecutiveLossLimit,
   account_exposure_for_agent: flow.accountExposureForAgent,
   fees_for_agent: flow.feesForAgent,
-  execution: flow.execution,
+  execution: {
+    ...flow.execution,
+    default_limit_wait_minutes: defaultLimitWaitOf(flow.cycleMinutes),
+  },
 });
 
 export const emptyHistory = (): FakeFlowHistory => ({ closedPositions: [], modelCalls: [] });

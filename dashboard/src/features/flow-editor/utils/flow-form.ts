@@ -84,6 +84,14 @@ const consecutiveLossLimitValuesSchema = z.object({
   count_scope: z.enum(LOSS_COUNT_SCOPES),
 });
 
+export const EXECUTION_MODES = ['market', 'limit'] as const;
+
+// The wait as typed, blank for the default of the API; it counts only at limit (R1.5.7).
+const executionValuesSchema = z.object({
+  mode: z.enum(EXECUTION_MODES, "Scegli l'esecuzione"),
+  limit_wait_minutes: numberText,
+});
+
 export const flowFormSchema = z.object({
   name: z.string(),
   account_id: z.string(),
@@ -115,6 +123,7 @@ export const flowFormSchema = z.object({
   consecutive_loss_limit: consecutiveLossLimitValuesSchema,
   account_exposure_for_agent: z.boolean(),
   fees_for_agent: z.boolean(),
+  execution: executionValuesSchema,
 });
 
 export type FlowFormValues = z.infer<typeof flowFormSchema>;
@@ -123,6 +132,7 @@ export type AdapterValues = z.infer<typeof adapterValuesSchema>;
 type MemoryValues = z.infer<typeof memoryValuesSchema>;
 type TrailingStopValues = z.infer<typeof trailingStopValuesSchema>;
 type ConsecutiveLossLimitValues = z.infer<typeof consecutiveLossLimitValuesSchema>;
+type ExecutionValues = z.infer<typeof executionValuesSchema>;
 
 type AdapterRequest = {
   readonly name: string;
@@ -198,6 +208,8 @@ type SettingsRequest = {
   account_exposure_for_agent: boolean;
   // Off unless the user turns it on: the agent does not see the cost of a position (R5.5.6).
   fees_for_agent: boolean;
+  // At market the wait is left out; at limit a null wait takes the default of the API (R1.5.7).
+  execution: { mode: ExecutionValues['mode']; limit_wait_minutes: number | null };
 };
 
 export type CreationRequest = SettingsRequest & { name: string; allocated_capital?: string };
@@ -257,6 +269,7 @@ export const emptyFormValues = (): FlowFormValues => ({
   },
   account_exposure_for_agent: false,
   fees_for_agent: false,
+  execution: { mode: 'market', limit_wait_minutes: '' },
 });
 
 const decimalOf = (text: string): string => text.trim().replace(',', '.');
@@ -352,6 +365,12 @@ const consecutiveLossLimitOf = (
   };
 };
 
+const executionOf = (execution: ExecutionValues): SettingsRequest['execution'] => ({
+  mode: execution.mode,
+  limit_wait_minutes:
+    execution.mode === 'limit' ? numberOrNull(execution.limit_wait_minutes) : null,
+});
+
 const settingsOf = (values: FlowFormValues): SettingsRequest => ({
   account_id: values.account_id,
   assets: values.assets,
@@ -379,6 +398,7 @@ const settingsOf = (values: FlowFormValues): SettingsRequest => ({
   consecutive_loss_limit: consecutiveLossLimitOf(values.consecutive_loss_limit),
   account_exposure_for_agent: values.account_exposure_for_agent,
   fees_for_agent: values.fees_for_agent,
+  execution: executionOf(values.execution),
 });
 
 /** The whole configuration of a new flow (R1.1.1); a blank capital is left out, so the API names it as missing. */
@@ -477,6 +497,13 @@ export const formValuesOf = (flow: Flow): FlowFormValues => ({
   },
   account_exposure_for_agent: flow.account_exposure_for_agent,
   fees_for_agent: flow.fees_for_agent,
+  // At market the wait is ready with the default the API gives, shown once the limit is chosen (R1.5.7).
+  execution: {
+    mode: flow.execution.mode,
+    limit_wait_minutes: String(
+      flow.execution.limit_wait_minutes ?? flow.execution.default_limit_wait_minutes,
+    ),
+  },
 });
 
 const sameValue = (one: unknown, other: unknown): boolean =>
@@ -549,11 +576,16 @@ const CONSECUTIVE_LOSS_LIMIT_FIELDS: readonly Path<FlowFormValues>[] = [
   'consecutive_loss_limit.block_minutes',
   'consecutive_loss_limit.count_scope',
 ];
+const EXECUTION_FIELDS: readonly Path<FlowFormValues>[] = [
+  'execution.mode',
+  'execution.limit_wait_minutes',
+];
 const FORM_FIELDS = new Set<string>([
   ...Object.keys(flowFormSchema.shape),
   ...MEMORY_FIELDS,
   ...TRAILING_STOP_FIELDS,
   ...CONSECUTIVE_LOSS_LIMIT_FIELDS,
+  ...EXECUTION_FIELDS,
 ]);
 
 /** The field of the form a setting named by the API is typed in, when the form has it. */

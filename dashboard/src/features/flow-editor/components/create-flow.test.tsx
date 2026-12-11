@@ -268,7 +268,8 @@ describe('CreateFlow', () => {
       account_exposure_for_agent: false,
       // Left untouched, the agent does not see the cost of a position: the flow behaves as before (R5.5.6).
       fees_for_agent: false,
-      execution: { mode: 'market', limit_wait_minutes: null },
+      // Left untouched, every order goes at market: the flow behaves as before (R1.5.6).
+      execution: { mode: 'market', limit_wait_minutes: null, default_limit_wait_minutes: 30 },
     });
     const row = within(await screen.findByRole('list', { name: 'Flussi' })).getByRole('listitem');
     expect(row).toHaveTextContent('alfa');

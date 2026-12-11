@@ -5,6 +5,16 @@ Funzionalità: R1.5.7 Esecuzione a limite nella dashboard e negli strumenti MCP
   Voglio scegliere l'esecuzione di un flusso e vedere i suoi ordini in attesa
   Perché so in ogni momento che cosa il flusso ha chiesto all'exchange e che cosa ha ottenuto
 
+  Scenario: Scelta dell'esecuzione nella configurazione del flusso
+    Quando "anna" apre la configurazione di un flusso nella dashboard
+    Allora vede il campo "Esecuzione" con le scelte "A mercato" e "A limite"
+    E scegliendo "A limite" vede il campo "Tempo di attesa (minuti)" col valore predefinito
+    E ogni campo ha il pulsante di informazioni che ne spiega l'effetto
+
+  Scenario: Tempo di attesa rifiutato
+    Quando "anna" salva un tempo di attesa oltre l'intervallo del ciclo
+    Allora vede il motivo del rifiuto accanto al campo
+
   Scenario: Ordini in attesa nella pagina del flusso
     Dato che il flusso ha un'apertura long di BTC in attesa
     Quando "anna" apre la pagina del flusso
