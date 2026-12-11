@@ -1,6 +1,8 @@
 import base64
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -171,11 +173,23 @@ def test_gives_each_order_with_price_quantity_and_fee_of_its_executions(platform
         "requested_size": "0.02",
         "status": "eseguito",
         "origin": "flusso",
+        "limit_price": None,
         "executions": [
             {"executed_at": "2026-11-01T12:00:01Z", "price": "91000.5", "size": "0.015", "fee": "0.41"},
             {"executed_at": "2026-11-01T12:00:02Z", "price": "91001", "size": "0.005", "fee": "0.14"},
         ],
     }
+
+
+def test_an_order_sent_at_limit_shows_the_price_it_waited_at(platform: Platform, client_of: Client) -> None:
+    # R1.5.7, ADR esecuzione-a-limite-nella-dashboard: an order at market has no limit price.
+    row = an_order_row(FIRST)
+    at_limit = replace(row, entry=replace(row.entry, limit_price=Decimal("90000.50")))
+    history_of(platform, "anna").orders.append(at_limit)
+
+    response = client_of("anna").get("/history/orders", params={"account_id": str(ACCOUNT)})
+
+    assert response.json()["orders"][0]["limit_price"] == "90000.5"
 
 
 def test_the_next_page_starts_after_the_last_order_of_the_previous(platform: Platform, client_of: Client) -> None:

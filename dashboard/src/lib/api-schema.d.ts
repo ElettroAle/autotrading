@@ -3188,7 +3188,8 @@ export interface components {
         };
         /**
          * HistoryOrderResponse
-         * @description An order of the history with its outcome and its executions; `flow` is null for an order of no flow.
+         * @description An order of the history with its outcome and its executions; `flow` is null for an order of no flow, and
+         *     `limit_price` for an order sent at market (R1.5.7).
          */
         HistoryOrderResponse: {
             /**
@@ -3226,6 +3227,8 @@ export interface components {
             status: string;
             /** Origin */
             origin: string;
+            /** Limit Price */
+            limit_price: string | null;
             /** Executions */
             executions: components["schemas"]["OrderExecutionResponse"][];
         };

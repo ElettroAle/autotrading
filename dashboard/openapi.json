@@ -10506,6 +10506,17 @@
             "type": "string",
             "title": "Origin"
           },
+          "limit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Price"
+          },
           "executions": {
             "items": {
               "$ref": "#/components/schemas/OrderExecutionResponse"
@@ -10529,10 +10540,11 @@
           "requested_size",
           "status",
           "origin",
+          "limit_price",
           "executions"
         ],
         "title": "HistoryOrderResponse",
-        "description": "An order of the history with its outcome and its executions; `flow` is null for an order of no flow."
+        "description": "An order of the history with its outcome and its executions; `flow` is null for an order of no flow, and\n`limit_price` for an order sent at market (R1.5.7)."
       },
       "HistoryOrdersPageResponse": {
         "properties": {

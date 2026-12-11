@@ -91,6 +91,7 @@ class _OrderRow(TypedDict):
     requested_size: Decimal
     status: str
     origin: str
+    limit_price: Decimal | None
 
 
 class SqlAlchemyFlowHistoryAdapter:
@@ -267,6 +268,7 @@ def order_entry_of(columns: Row, executions: Sequence[OrderExecution]) -> OrderH
         status=OrderStatus[row["status"]].value,
         origin=OrderOrigin[row["origin"]].value,
         executions=tuple(executions),
+        limit_price=row["limit_price"],
     )
 
 
