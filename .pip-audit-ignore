@@ -1,0 +1,11 @@
+# Eccezioni temporanee del controllo vulnerabilità delle dipendenze Python (ADR eccezioni-delle-vulnerabilita-python-con-scadenza).
+# Ogni voce: un commento «Aggiunta il AAAA-MM-GG.» col motivo, poi l'id con exp: al più 14 giorni dopo.
+
+# Aggiunta il 2026-12-11. orjson 3.13.0 è l'ultima versione, nessuna correzione; arriva da LangGraph e langsmith.
+PYSEC-2026-4403 exp:2026-12-25
+# Aggiunta il 2026-12-11. orjson 3.13.0 è l'ultima versione, nessuna correzione; arriva da LangGraph e langsmith.
+PYSEC-2026-4404 exp:2026-12-25
+# Aggiunta il 2026-12-11. orjson 3.13.0 è l'ultima versione, nessuna correzione; arriva da LangGraph e langsmith.
+PYSEC-2026-4405 exp:2026-12-25
+# Aggiunta il 2026-12-11. orjson 3.13.0 è l'ultima versione, nessuna correzione; arriva da LangGraph e langsmith.
+PYSEC-2026-4406 exp:2026-12-25
