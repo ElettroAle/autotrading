@@ -33,7 +33,7 @@ from tests.fakes.protection_repository import ProtectionStore
 from tests.fakes.reconciliation_repository import InMemoryReconciliationRepositoryAdapter
 from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
-from tests.support.activity import CURRENCY, a_position, an_activity
+from tests.support.activity import CURRENCY, a_position, account_readings, an_activity
 from tests.support.closings import closing_readings
 from tests.support.flows import a_configuration, a_flow
 
@@ -70,7 +70,7 @@ class Bench:
         results = ReadFlowResultsUseCase(
             ReadFlowStateUseCase(
                 flows,
-                self.activity,
+                account_readings(self.activity),
                 self.ledger,
                 OpenPositionRecords(
                     InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),

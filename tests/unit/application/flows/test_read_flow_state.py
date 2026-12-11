@@ -13,6 +13,7 @@ from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.exit_plan import ExitPlan
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
+from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.ledger import FlowTotals
 from autotrading.domain.flows.reopening_block import ReopeningBlock
 from autotrading.domain.flows.trade_side import TradeSide
@@ -39,7 +40,7 @@ from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
-from tests.support.activity import a_position, an_activity
+from tests.support.activity import CURRENCY, a_position, account_readings, an_activity
 from tests.support.closings import NOW, a_closing, closing_readings
 from tests.support.flows import a_configuration, a_flow
 
@@ -62,7 +63,7 @@ class Bench:
         self.clock_readings: list[datetime] = []
         self.use_case = ReadFlowStateUseCase(
             InMemoryFlowRepositoryAdapter(self.store, TENANT),
-            self.activity,
+            account_readings(self.activity),
             self.ledger,
             OpenPositionRecords(
                 self.exit_plans,
@@ -318,3 +319,65 @@ def test_the_orders_waiting_for_another_flow_are_not_of_this_one(bench: Bench) -
 
     assert state.waiting_orders == ()
     assert state.available_liquidity == Decimal(500)
+
+
+def archived(bench: Bench, *assets: str) -> Flow:
+    flow = replace(bench.flow(*assets), status=FlowStatus.ARCHIVED)
+    bench.store.flows[-1] = flow
+    return flow
+
+
+def test_an_archived_flow_shows_no_position_of_the_flow_that_took_its_assets(bench: Bench) -> None:
+    """ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso."""
+    flow = archived(bench, "HYPE")
+    bench.flow("HYPE")
+    bench.ledger.totals[flow.id] = FlowTotals(flow.id, Decimal("-69.57"), Decimal(2))
+    taken = a_position("HYPE", margin=Decimal("479.55"), unrealized_pnl=Decimal("-20.36"))
+    bench.activity.activities[ACCOUNT] = an_activity(positions=(taken,))
+
+    state = bench.use_case.execute(ReadFlowStateCommand(flow.id))
+
+    assert state.positions == ()
+    assert (state.margin, state.unrealized_pnl) == (Decimal(0), Decimal(0))
+    assert state.total_value == Decimal("428.43")
+
+
+def test_the_account_of_an_archived_flow_is_not_read(bench: Bench) -> None:
+    """ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso."""
+    flow = archived(bench, "BTC")
+    bench.activity.reachable = False
+
+    state = bench.use_case.execute(ReadFlowStateCommand(flow.id))
+
+    assert bench.activity.read == []
+    assert state.currency == CURRENCY
+
+
+def test_an_archived_flow_keeps_the_changes_of_its_capital(bench: Bench) -> None:
+    flow = archived(bench, "BTC")
+    bench.store.capital_changes[flow.id] = [change_of(flow, 0)]
+
+    state = bench.use_case.execute(ReadFlowStateCommand(flow.id))
+
+    assert state.capital_changes == (change_of(flow, 0),)
+    assert state.cashed_profit == Decimal(10)
+
+
+def test_an_archived_flow_has_no_exit_plan_watched_position_block_nor_waiting_order(bench: Bench) -> None:
+    flow = archived(bench, "BTC")
+    bench.exit_plans.save(flow.id, "BTC", ExitPlan(stop=Decimal(1)))
+
+    state = bench.use_case.execute(ReadFlowStateCommand(flow.id))
+
+    assert (state.exit_plans, state.watched) == ({}, {})
+    assert (state.reopening_blocks, state.waiting_orders) == ((), ())
+    assert bench.clock_readings == []
+
+
+def test_a_flow_holding_its_account_is_read_on_the_exchange_in_its_currency(bench: Bench) -> None:
+    flow = bench.flow("BTC")
+
+    state = bench.use_case.execute(ReadFlowStateCommand(flow.id))
+
+    assert bench.activity.read == [ACCOUNT]
+    assert state.currency == CURRENCY

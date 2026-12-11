@@ -66,3 +66,17 @@ Funzionalità: R1.6.1 Stato del flusso attribuito dall'exchange
     Quando parte un ciclo del flusso "alfa" in cui l'agente apre "BTC" con quota 0,1 e leva 1
     Allora nessun ordine è inviato
     E i flussi "alfa" e "beta" sono in pausa con il motivo "registro delle esecuzioni incompleto"
+
+  Regola: dopo lo stop e l'archiviazione i totali del flusso contengono la chiusura entro l'intervallo di riconciliazione del conto (Bug 812)
+
+    Scenario: Il conto di un flusso archiviato viene riletto finché ha chiusure da registrare
+      Dato un flusso fermato e archiviato le cui posizioni erano aperte all'ultima lettura del conto
+      E l'intervallo di riconciliazione del conto è trascorso
+      Quando gira il controllo periodico dei conti
+      Allora il conto viene riconciliato
+      E l'esecuzione della chiusura entra nei totali del flusso
+
+    Scenario: Il conto di un flusso archiviato senza posizioni all'ultima lettura non viene letto
+      Dato un flusso archiviato senza posizioni aperte all'ultima lettura del conto
+      Quando gira il controllo periodico dei conti
+      Allora il conto non viene letto

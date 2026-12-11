@@ -69,15 +69,14 @@ class Bench:
         self.notices = Notices()
         flows = InMemoryFlowRepositoryAdapter(self.store, TENANT)
         thresholds = FakeAccountThresholdsAdapter({ACCOUNT: "principale", OTHER_ACCOUNT: "secondario"})
-        ledger = InMemoryFlowLedgerAdapter()
+        self.ledger = ledger = InMemoryFlowLedgerAdapter()
+        self.orders = InMemoryPlatformOrdersAdapter(ProtectionStore())
         reconcile_account = ReconcileAccountUseCase(
             flows,
             self.activity,
             self.readings,
             InMemoryClosedPositionsAdapter(),
-            RecordAccountExecutionsUseCase(
-                flows, self.activity, InMemoryPlatformOrdersAdapter(ProtectionStore()), ledger
-            ),
+            RecordAccountExecutionsUseCase(flows, self.activity, self.orders, ledger),
             ledger,
             InMemoryProtectionClosingsAdapter(),
             ReconciliationAlarmPorts(thresholds, thresholds, FakeReconciliationAlarmNoticeAdapter()),
