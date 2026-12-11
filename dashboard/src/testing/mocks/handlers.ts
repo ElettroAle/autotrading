@@ -42,6 +42,7 @@ import {
   fakePlatform,
   missingBeforeStartOf,
   type FakeFlowCommand,
+  type FakeFlowExecution,
   type FakeOpeningsResume,
   type FakeConfiguration,
   type FakeEquityPoint,
@@ -118,6 +119,7 @@ const configurationResponse = (configuration: FakeConfiguration) => ({
   consecutive_loss_limit: configuration.consecutiveLossLimit,
   account_exposure_for_agent: configuration.accountExposureForAgent,
   fees_for_agent: configuration.feesForAgent,
+  execution: configuration.execution,
 });
 
 // A search the API refuses answers 400 with its reason, as the errors of the domain do (ADR 0027).
@@ -243,7 +245,7 @@ const flowState = (user: FakeUser, flow: FakeFlow, request: Request) => ({
   summary: resultsSummaryOf(flow, request),
   openings_suspension: openingsSuspensionOf(user, flow),
   reopening_blocks: flow.reopeningBlocks,
-  waiting_orders: [],
+  waiting_orders: fakePlatform.waitingOrdersOf(flow.id),
 });
 
 // The API counts a position won or lost by its result after the fees, as the statistics do (R6.4.4).
@@ -421,6 +423,14 @@ const RESUME_LABELS: Readonly<Record<FakeOpeningsResume, string>> = {
   next_day: 'il giorno dopo',
 };
 
+const EXECUTION_LABELS: Readonly<Record<FakeFlowExecution['mode'], string>> = {
+  market: 'a mercato',
+  limit: 'a limite',
+};
+
+const minutesText = (minutes: number | null): string =>
+  minutes === null ? 'nessuno' : `${minutes} minuti`;
+
 // The parts the API compares, with the same names and texts (R1.1.3): the fake never compares in another way.
 const PARTS: [string, (configuration: FakeConfiguration) => string][] = [
   ['asset', (configuration) => configuration.assets.join(', ')],
@@ -440,6 +450,8 @@ const PARTS: [string, (configuration: FakeConfiguration) => string][] = [
   ],
   ['perdita massima dal picco', (configuration) => percentText(configuration.maxDrawdownPercent)],
   ['ripresa delle aperture', (configuration) => RESUME_LABELS[configuration.openingsResume]],
+  ['esecuzione', (configuration) => EXECUTION_LABELS[configuration.execution.mode]],
+  ['tempo di attesa', (configuration) => minutesText(configuration.execution.limit_wait_minutes)],
 ];
 
 const differences = (before: FakeConfiguration, after: FakeConfiguration) =>

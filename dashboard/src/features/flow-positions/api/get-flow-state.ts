@@ -19,15 +19,30 @@ const openPositionSchema = z.object({
   max_profit_reached: z.string().nullable(),
 });
 
+// An order at limit still waiting on the exchange: sizes and price as text, the side and the kind in the words of the
+// API (R1.5.6).
+const waitingOrderSchema = z.object({
+  asset: z.string(),
+  side: z.string(),
+  kind: z.string(),
+  price: z.string(),
+  size: z.string(),
+  filled_size: z.string(),
+  expires_at: z.string(),
+});
+
 const flowStateSchema = z.object({
   currency: z.string(),
   positions: z.array(openPositionSchema),
+  waiting_orders: z.array(waitingOrderSchema),
 });
 
 export type OpenPosition = z.infer<typeof openPositionSchema>;
+export type WaitingOrder = z.infer<typeof waitingOrderSchema>;
 
-/** The state of the flow read from the exchange at the request, with its open positions, their exit plans and the
- * largest profit each reached when the stop of the flow follows the price (R1.6.1, R3.1.1, R5.5.1).
+/** The state of the flow read from the exchange at the request, with its open positions, their exit plans, the
+ * largest profit each reached when the stop of the flow follows the price and its orders at limit still waiting
+ * (R1.6.1, R3.1.1, R5.5.1, R1.5.7).
  */
 export const useFlowState = (flowId: string) => {
   const api = useApiClient();

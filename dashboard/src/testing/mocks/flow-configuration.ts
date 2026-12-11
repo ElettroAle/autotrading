@@ -613,6 +613,7 @@ const nextVersionOf = (flow: FakeFlow, changes: Partial<FakeFlow>): FakeFlow => 
       consecutiveLossLimit: flow.consecutiveLossLimit,
       accountExposureForAgent: flow.accountExposureForAgent,
       feesForAgent: flow.feesForAgent,
+      execution: flow.execution,
     },
   });
   return flow;

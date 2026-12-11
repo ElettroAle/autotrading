@@ -268,6 +268,7 @@ describe('CreateFlow', () => {
       account_exposure_for_agent: false,
       // Left untouched, the agent does not see the cost of a position: the flow behaves as before (R5.5.6).
       fees_for_agent: false,
+      execution: { mode: 'market', limit_wait_minutes: null },
     });
     const row = within(await screen.findByRole('list', { name: 'Flussi' })).getByRole('listitem');
     expect(row).toHaveTextContent('alfa');
