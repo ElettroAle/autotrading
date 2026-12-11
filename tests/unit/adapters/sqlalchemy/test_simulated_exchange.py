@@ -243,4 +243,5 @@ def test_a_settled_fill_is_known_to_the_exchange_by_the_identifier_of_its_order(
     assert exchange_order_id_of(SettledFill(fill, stop.client_order_id), book) == "p1"
     assert exchange_order_id_of(SettledFill(fill, limit_id), book) == limit_id.hex
     liquidation = SettledFill(fill, None)
-    assert exchange_order_id_of(liquidation, book) != exchange_order_id_of(liquidation, book)
+    first, second = exchange_order_id_of(liquidation, book), exchange_order_id_of(liquidation, book)
+    assert first != second
