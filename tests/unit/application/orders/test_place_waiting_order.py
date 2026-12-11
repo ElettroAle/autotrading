@@ -102,6 +102,14 @@ def test_an_opening_is_put_on_the_book_at_the_best_price_of_its_side_and_remembe
     assert bench.orders.orders == []
 
 
+def test_the_order_goes_to_the_exchange_with_the_market_it_was_priced_on(bench: Bench) -> None:
+    # ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali: the exchange gets the book the price came from.
+    bench.use_case.execute(bench.command())
+
+    (market,) = bench.exchange.limit_priced_on
+    assert market.depth == BOOK
+
+
 def test_the_waiting_order_keeps_who_sent_it_its_leverage_its_protection_and_its_expiry(bench: Bench) -> None:
     placed = bench.use_case.execute(bench.command())
 
@@ -161,6 +169,7 @@ def test_an_order_refused_because_it_would_cross_the_book_is_put_back_once_at_th
     first, second = bench.exchange.limit_sent
     assert isinstance(placed, WaitingOrder)
     assert (first.price, second.price) == (Decimal(90000), Decimal(88000))
+    assert [market.depth for market in bench.exchange.limit_priced_on] == [BOOK, MOVED]
     assert second.size == Decimal("0.00227")
     assert first.id != second.id
     assert placed.order == second

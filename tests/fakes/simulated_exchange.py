@@ -1,4 +1,5 @@
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -33,11 +34,12 @@ from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_order import ActiveProtection, ProtectionOrder
 from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
-from autotrading.domain.orders.simulation.simulated_book import SimulatedBook, SimulatedProtection
+from autotrading.domain.orders.simulation.simulated_book import Settlement, SimulatedBook, SimulatedProtection
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.slippage import Slippage
+from autotrading.domain.orders.traded_range import TradedRange
 from autotrading.domain.orders.trading_access import TradingAccess
 from autotrading.domain.tenancy.tenant_id import TenantId
 
@@ -48,10 +50,6 @@ NOT_WAITING = "protezione non in attesa: eseguita o cancellata"
 STARTED_AT = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
 # A tenth of a percent: what the simulation moves every price against the order.
 SIMULATION_SLIPPAGE = Slippage.percent(Decimal("0.1"))
-
-
-# How the simulated exchange refuses an order at limit until it keeps a book of its own (R6.3.4).
-LIMIT_ORDERS_UNSUPPORTED_MESSAGE = "ordini a limite non accettati dall'exchange simulato"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +80,8 @@ class SimulatedExchangeStore:
     movements: list[RecordedMovement] = field(default_factory=list)
     # Every protection ever placed, by its client order id, with the identifier it was given.
     placed: dict[ClientOrderId, tuple[UUID, str]] = field(default_factory=dict)
+    # Every order at limit ever accepted, by its client order id, with its account.
+    limit_orders: dict[ClientOrderId, UUID] = field(default_factory=dict)
     now: datetime = STARTED_AT
 
 
@@ -172,36 +172,31 @@ class InMemorySimulatedExchangeAdapter:
 
     def place_market_order(self, access: TradingAccess, order: MarketOrder, market: Market) -> Execution:
         account_id = self._account_id(access)
-        try:
+        with _refused_as_by_the_exchange():
             after, fill = self._required(access).executed(self._execution, market, order, self._clock())
-        except (SimulatedOrderRefusedError, LeverageAboveMaximumError) as error:
-            raise ExchangeRejectedOrderError(str(error)) from error
         self._save(account_id, after)
         self._record(account_id, fill, order.id, order.id.hex)
         return Execution(fill.size, fill.price, fill.fee, fill.realized_pnl, fill.executed_at)
 
     def find_order(self, access: TradingAccess, order: MarketOrder) -> Execution | None:
+        return self._execution_of(self._account_id(access), order.id)
+
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder, market: Market) -> None:
         account_id = self._account_id(access)
-        fills = [r.fill for r in self.store.fills if r.account_id == account_id and r.client_order_id == order.id]
-        if not fills:
+        with _refused_as_by_the_exchange():
+            placed = self._required(access).with_limit_order(self._execution, market, order, self._clock())
+        self._save(account_id, placed)
+        self.store.limit_orders[order.id] = account_id
+
+    def limit_order_state(self, access: TradingAccess, order: LimitOrder) -> LimitOrderState | None:
+        account_id = self._account_id(access)
+        if self.store.limit_orders.get(order.id) != account_id:
             return None
-        size = sum((fill.size for fill in fills), Decimal(0))
-        return Execution(
-            size,
-            sum((fill.size * fill.price for fill in fills), Decimal(0)) / size,
-            sum((fill.fee for fill in fills), Decimal(0)),
-            sum((fill.realized_pnl for fill in fills), Decimal(0)),
-            max(fill.executed_at for fill in fills),
-        )
-
-    def place_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:  # noqa: ARG002 - refused whatever it asks
-        raise ExchangeRejectedOrderError(LIMIT_ORDERS_UNSUPPORTED_MESSAGE)
-
-    def limit_order_state(self, access: TradingAccess, order: LimitOrder) -> LimitOrderState | None:  # noqa: ARG002 - none ever waits
-        return None
+        resting = any(waiting.id == order.id for waiting in self._required(access).orders)
+        return LimitOrderState(self._execution_of(account_id, order.id), resting=resting)
 
     def cancel_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
-        """Nothing to cancel: no order at limit ever waits here."""
+        self._save(self._account_id(access), self._required(access).without_limit_order(order.id))
 
     def place(self, access: TradingAccess, order: ProtectionOrder) -> str:
         account_id = self._account_id(access)
@@ -225,20 +220,48 @@ class InMemorySimulatedExchangeAdapter:
     def active(self, access: TradingAccess, asset: str) -> tuple[ActiveProtection, ...]:
         return self._required(access).active(asset)
 
+    def watched_since(self) -> Mapping[str, datetime]:
+        since: dict[str, datetime] = {}
+        for book in self._books().values():
+            for coin, instant in book.watched_since().items():
+                since[coin] = min(instant, since.get(coin, instant))
+        return since
+
+    def execute_waiting(self, ranges: Mapping[str, TradedRange]) -> int:
+        return self._settle(lambda book: book.traded(self._execution, ranges, self._clock()))
+
     def open_coins(self) -> frozenset[str]:
         return frozenset(position.coin for book in self._books().values() for position in book.account.positions)
 
     def settle(self, markets: Mapping[str, Market]) -> int:
+        return self._settle(lambda book: book.settled(self._execution, markets, self._clock()))
+
+    def _settle(self, settle: Callable[[SimulatedBook], Settlement]) -> int:
         settled = 0
         for account_id, book in self._books().items():
-            settlement = book.settled(self._execution, markets, self._clock())
+            settlement = settle(book)
             self._save(account_id, settlement.book)
-            waiting = {p.order.client_order_id: p.order_id for p in book.protections}
+            given = {p.order.client_order_id: p.order_id for p in book.protections}
             for each in settlement.fills:
-                order_id = None if each.client_order_id is None else waiting[each.client_order_id]
+                order_id = (
+                    None if each.client_order_id is None else given.get(each.client_order_id, each.client_order_id.hex)
+                )
                 self._record(account_id, each.fill, each.client_order_id, order_id)
             settled += len(settlement.fills)
         return settled
+
+    def _execution_of(self, account_id: UUID, order_id: ClientOrderId) -> Execution | None:
+        fills = [r.fill for r in self.store.fills if r.account_id == account_id and r.client_order_id == order_id]
+        if not fills:
+            return None
+        size = sum((fill.size for fill in fills), Decimal(0))
+        return Execution(
+            size,
+            sum((fill.size * fill.price for fill in fills), Decimal(0)) / size,
+            sum((fill.fee for fill in fills), Decimal(0)),
+            sum((fill.realized_pnl for fill in fills), Decimal(0)),
+            max(fill.executed_at for fill in fills),
+        )
 
     def reference_fields(self) -> frozenset[str]:
         return frozenset()
@@ -341,6 +364,14 @@ class InMemorySimulatedExchangeAdapter:
     def _moved(self, account_id: UUID, amount: Decimal) -> None:
         movement_id = str(len(self.store.movements) + 1)
         self.store.movements.append(RecordedMovement(account_id, movement_id, amount, self._clock()))
+
+
+@contextmanager
+def _refused_as_by_the_exchange() -> Iterator[None]:
+    try:
+        yield
+    except (SimulatedOrderRefusedError, LeverageAboveMaximumError) as error:
+        raise ExchangeRejectedOrderError(str(error)) from error
 
 
 def _account_position_of(position: SimulatedPosition) -> AccountPosition:

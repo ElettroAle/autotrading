@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -31,7 +31,9 @@ from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.slippage import Slippage
+from autotrading.domain.orders.traded_range import TradedRange, TradedSpan
 from autotrading.domain.orders.trading_access import TradingAccess
+from tests.support.recorded_answers import RecordedInfoSdk, RecordedService
 
 BASE_URL = "https://api.hyperliquid-testnet.xyz"
 WALLET = EthereumAccount.create()
@@ -54,6 +56,34 @@ BOOK = {
         [{"px": "4000.6", "sz": "0.75", "n": 1}, {"px": "4001", "sz": "2", "n": 4}],
     ],
 }
+# Candles of one minute as the exchange gives them from 12:00:30 to 12:04:20: the one the first instant falls in comes
+# with them, and so does the one still open.
+NOON = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+NOON_MS = int(NOON.timestamp() * 1000)
+MINUTE_MS = 60_000
+
+
+def a_candle(minute: int, low: str, high: str) -> dict[str, Any]:
+    opens_at = NOON_MS + minute * MINUTE_MS
+    return {
+        "t": opens_at,
+        "T": opens_at + MINUTE_MS - 1,
+        "s": "BTC",
+        "i": "1m",
+        "l": low,
+        "h": high,
+        "c": low,
+        "v": "1",
+    }
+
+
+CANDLES = [
+    a_candle(0, "89000.0", "90500.0"),
+    a_candle(1, "89990.0", "90010.0"),
+    a_candle(2, "89950.0", "90030.0"),
+    a_candle(3, "89980.0", "90002.0"),
+    a_candle(4, "80000.0", "99000.0"),
+]
 OK = {"status": "ok", "response": {"type": "default"}}
 FILLED = {
     "status": "ok",
@@ -121,6 +151,7 @@ class FakeSdk(HyperliquidSdkAdapter):
     meta_answer: Any = field(default_factory=lambda: META)
     book_answer: Any = field(default_factory=lambda: BOOK)
     book_failure: Exception | None = None
+    candles_answer: Any = field(default_factory=lambda: CANDLES)
     state: Any = field(default_factory=lambda: STATE)
     failure: Exception | None = None
     calls: list[tuple[str, Any]] = field(default_factory=list)
@@ -149,6 +180,9 @@ class FakeSdk(HyperliquidSdkAdapter):
         if self.book_failure is not None:
             raise self.book_failure
         return self._answer("l2_snapshot", name, self.book_answer)
+
+    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> Any:
+        return self._answer("candles_snapshot", (name, interval, start, end), self.candles_answer)
 
     def update_leverage(self, leverage: int, coin: str, is_cross: bool) -> Any:
         return self._answer("update_leverage", (leverage, coin, is_cross), self.leverage_answer)
@@ -203,6 +237,7 @@ def test_the_market_carries_leverage_size_decimals_and_mid_price() -> None:
         price_significant_figures=5,
         price_decimals=2,
         taker_fee_rate=Decimal("0.00045"),
+        maker_fee_rate=Decimal("0.00015"),
     )
 
 
@@ -522,7 +557,7 @@ def test_a_limit_order_is_put_on_the_book_only_to_add_liquidity_with_its_price_a
     sdk = FakeSdk()
     order = a_limit_order()
 
-    adapter(sdk).place_limit_order(ACCESS, order)
+    adapter(sdk).place_limit_order(ACCESS, order, BTC_MARKET)
 
     assert calls_named(sdk, "order") == [("BTC", True, 0.0003, 99990.0, {"limit": {"tif": "Alo"}}, False, order.id.hex)]
     assert calls_named(sdk, "exchange") == [(WALLET.address, BASE_URL, ADDRESS, TIMEOUT_SECONDS)]
@@ -532,14 +567,16 @@ def test_a_limit_order_that_closes_sells_and_only_reduces_the_position() -> None
     sdk = FakeSdk()
     order = a_limit_order(reduce_only=True)
 
-    adapter(sdk).place_limit_order(ACCESS, order)
+    adapter(sdk).place_limit_order(ACCESS, order, BTC_MARKET)
 
     assert calls_named(sdk, "order") == [("BTC", False, 0.0003, 99990.0, {"limit": {"tif": "Alo"}}, True, order.id.hex)]
 
 
 def test_a_limit_order_that_would_cross_the_book_is_refused_with_the_message_of_the_exchange() -> None:
     with pytest.raises(ExchangeRejectedOrderError) as raised:
-        adapter(FakeSdk(limit_answer=answer([{"error": CROSSED}]))).place_limit_order(ACCESS, a_limit_order())
+        adapter(FakeSdk(limit_answer=answer([{"error": CROSSED}]))).place_limit_order(
+            ACCESS, a_limit_order(), BTC_MARKET
+        )
 
     assert raised.value.exchange_message == CROSSED
 
@@ -548,7 +585,7 @@ def test_a_limit_order_refused_as_a_whole_request_keeps_its_message() -> None:
     sdk = FakeSdk(limit_answer={"status": "err", "response": "Insufficient margin to place order."})
 
     with pytest.raises(ExchangeRejectedOrderError) as raised:
-        adapter(sdk).place_limit_order(ACCESS, a_limit_order())
+        adapter(sdk).place_limit_order(ACCESS, a_limit_order(), BTC_MARKET)
 
     assert raised.value.exchange_message == "Insufficient margin to place order."
 
@@ -556,12 +593,12 @@ def test_a_limit_order_refused_as_a_whole_request_keeps_its_message() -> None:
 @pytest.mark.parametrize("statuses", [[], [{"waitingForFill": {}}], ["success"]])
 def test_a_limit_order_answer_of_unexpected_shape_is_unavailable(statuses: list[Any]) -> None:
     with pytest.raises(OrderExchangeUnavailableError):
-        adapter(FakeSdk(limit_answer=answer(statuses))).place_limit_order(ACCESS, a_limit_order())
+        adapter(FakeSdk(limit_answer=answer(statuses))).place_limit_order(ACCESS, a_limit_order(), BTC_MARKET)
 
 
 def test_a_limit_order_without_answer_in_time_is_an_unavailable_exchange() -> None:
     with pytest.raises(OrderExchangeUnavailableError):
-        adapter(FakeSdk(failure=requests.Timeout())).place_limit_order(ACCESS, a_limit_order())
+        adapter(FakeSdk(failure=requests.Timeout())).place_limit_order(ACCESS, a_limit_order(), BTC_MARKET)
 
 
 def test_a_limit_order_still_on_the_book_without_fills_is_resting_with_nothing_executed() -> None:
@@ -633,3 +670,94 @@ def test_a_cancellation_refused_as_a_whole_request_keeps_its_message() -> None:
 def test_a_cancellation_the_exchange_does_not_answer_is_unavailable() -> None:
     with pytest.raises(OrderExchangeUnavailableError):
         adapter(FakeSdk(failure=ServerError(502, "bad gateway"))).cancel_limit_order(ACCESS, a_limit_order())
+
+
+SINCE = NOON + timedelta(seconds=30)
+NOW = NOON + timedelta(minutes=4, seconds=20)
+
+
+def test_the_real_trades_are_the_whole_candles_of_one_minute_after_the_instant() -> None:
+    # ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali.
+    sdk = FakeSdk()
+
+    traded = adapter(sdk).traded_range("BTC", SINCE, NOW)
+
+    assert traded == TradedRange(
+        (
+            TradedSpan(NOON + timedelta(minutes=1), Decimal("89990.0"), Decimal("90010.0")),
+            TradedSpan(NOON + timedelta(minutes=2), Decimal("89950.0"), Decimal("90030.0")),
+            TradedSpan(NOON + timedelta(minutes=3), Decimal("89980.0"), Decimal("90002.0")),
+        ),
+        NOON + timedelta(minutes=4),
+    )
+    assert calls_named(sdk, "candles_snapshot") == [("BTC", "1m", NOON_MS + 30_000, NOON_MS + 4 * MINUTE_MS + 20_000)]
+    assert calls_named(sdk, "exchange") == []
+
+
+def test_a_candle_that_opens_exactly_at_the_instant_counts_and_one_that_closes_exactly_now_is_whole() -> None:
+    traded = adapter(FakeSdk()).traded_range("BTC", NOON, NOON + timedelta(minutes=1))
+
+    assert traded == TradedRange(
+        (TradedSpan(NOON, Decimal("89000.0"), Decimal("90500.0")),), NOON + timedelta(minutes=1)
+    )
+
+
+def test_without_a_whole_candle_after_the_instant_the_reading_is_complete_only_up_to_the_instant() -> None:
+    traded = adapter(FakeSdk(candles_answer=CANDLES[:1])).traded_range("BTC", SINCE, NOW)
+
+    assert traded == TradedRange((), SINCE)
+    assert adapter(FakeSdk(candles_answer=[])).traded_range("BTC", SINCE, NOW) == TradedRange((), SINCE)
+
+
+@pytest.mark.parametrize(
+    "candles",
+    [
+        {"error": "unexpected"},
+        [{"t": NOON_MS + MINUTE_MS, "T": NOON_MS + 2 * MINUTE_MS - 1, "h": "90010.0"}],
+        [a_candle(1, "many", "90010.0")],
+        [a_candle(1, "90020.0", "90010.0")],
+    ],
+)
+def test_candles_of_unexpected_shape_are_trades_that_cannot_be_read(candles: Any) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(candles_answer=candles)).traded_range("BTC", SINCE, NOW)
+
+
+@pytest.mark.parametrize(
+    "failure", [ServerError(502, "bad gateway"), requests.Timeout(), requests.ConnectionError(), KeyError("DOGE")]
+)
+def test_trades_the_exchange_does_not_give_cannot_be_read(failure: Exception) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(failure=failure)).traded_range("BTC", SINCE, NOW)
+
+
+def test_a_refusal_of_the_exchange_for_the_trades_keeps_its_message() -> None:
+    refusal = ClientError(422, None, "Failed to deserialize the JSON body", None)
+
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(FakeSdk(failure=refusal)).traded_range("BTC", SINCE, NOW)
+
+    assert raised.value.exchange_message == "Failed to deserialize the JSON body"
+
+
+def test_the_real_trades_are_read_from_a_recorded_answer_of_the_public_mainnet() -> None:
+    """ADR fonti-provate-su-risposte-registrate: the candles of one minute as Hyperliquid mainnet answered them once,
+    with the candle the first instant falls in and the one still open at the instant of the request.
+    """
+    service = RecordedService("hyperliquid", "meta_mainnet", "candles_btc_1m_mainnet")
+    since = datetime.fromtimestamp(1_796_995_170, UTC)
+    now = datetime.fromtimestamp(1_796_995_494.123, UTC)
+    recorded = HyperliquidOrderExchangeAdapter(MAINNET_API_URL, RecordedInfoSdk(service))
+
+    traded = recorded.traded_range("BTC", since, now)
+
+    assert [span.starts_at for span in traded.spans] == [
+        datetime(2026, 12, 11, 13, minute, tzinfo=UTC) for minute in (20, 21, 22, 23)
+    ]
+    assert (min(span.low for span in traded.spans), max(span.high for span in traded.spans)) == (
+        Decimal(46742),
+        Decimal(46807),
+    )
+    assert traded.until == datetime(2026, 12, 11, 13, 24, tzinfo=UTC)
+    assert traded.went_beyond(Decimal(46750), is_buy=True, since=since)
+    assert not traded.went_beyond(Decimal(46807), is_buy=False, since=since)

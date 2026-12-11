@@ -54,3 +54,10 @@ def test_the_value_adds_the_unrealized_pnl_at_the_last_price_and_the_available_m
     assert account.unrealized_pnl == Decimal(-10)
     assert account.value == Decimal(990)
     assert account.available_margin == Decimal(940)
+
+
+def test_the_margin_the_orders_waiting_at_limit_commit_is_not_available() -> None:
+    account = SimulatedAccount(Decimal(1000), (a_position("BTC", "100"),), committed_margin=Decimal(180))
+
+    assert account.available_margin == Decimal(720)
+    assert account.value == Decimal(1000)

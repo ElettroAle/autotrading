@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import TypeGuard
 
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.held_position import HeldPosition
@@ -50,3 +51,8 @@ class SimulatedPosition:
         if self.direction is Direction.LONG:
             return price <= self.liquidation_price
         return price >= self.liquidation_price
+
+
+def reducible(held: SimulatedPosition | None, direction: Direction) -> TypeGuard[SimulatedPosition]:
+    """Whether an order that only reduces a position of the direction has one to reduce."""
+    return held is not None and held.direction is direction

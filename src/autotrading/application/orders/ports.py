@@ -21,6 +21,7 @@ from autotrading.domain.orders.placed_protection import PlacedProtection
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ActiveProtection, ProtectionOrder
 from autotrading.domain.orders.sealed_access import SealedAccess
+from autotrading.domain.orders.traded_range import TradedRange
 from autotrading.domain.orders.trading_access import TradingAccess
 from autotrading.domain.orders.waiting_order import WaitingOrder
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -93,9 +94,10 @@ class OrderExchangePort(Protocol):
         """The execution of an order looked up by its client order id, or None if the exchange has none."""
         ...
 
-    def place_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder, market: Market) -> None:
         """Puts on the book an order that waits at its price and is executed only by who takes the liquidity it adds
-        (R1.5.6).
+        (R1.5.6); the market is the one the use case read, with its order book, to price the order (ADR
+        ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
 
         Raises ExchangeRejectedOrderError with the message of the exchange when it refuses the order, also because its
         price would cross the book. Never retries.
@@ -234,10 +236,39 @@ class ExchangeConnection:
     protections: ProtectionExchangePort
 
 
+class TradedRangePort(Protocol):
+    """The real trades of an asset, read without the access of any account (R6.3.4, ADR
+    ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
+    """
+
+    def traded_range(self, coin: str, since: datetime, now: datetime) -> TradedRange:
+        """The lowest and the highest price the asset traded at over the whole stretches of time that start at the
+        instant or after it and are over now, and the instant up to which the reading is complete: the stretch the
+        instant falls in is left out, as it does not tell the trades before the instant from those after it.
+
+        Raises OrderExchangeUnavailableError when the trades cannot be read and ExchangeRejectedOrderError for an asset
+        the exchange does not trade.
+        """
+        ...
+
+
 class SimulatedSettlementPort(Protocol):
     """The accounts of the tenant on the simulated exchange, settled on the real prices (R6.3.2), bound to the tenant
     like every port of owned data.
     """
+
+    def watched_since(self) -> Mapping[str, datetime]:
+        """The assets with an order at limit waiting, whatever account holds it, each with the oldest instant up to
+        which its real trades were already looked at (R6.3.4).
+        """
+        ...
+
+    def execute_waiting(self, ranges: Mapping[str, TradedRange]) -> int:
+        """Executes the waiting orders the real trades given went beyond the price of, whole and at their price, and
+        remembers for the others up to where the trades were looked at; how many it executed. The orders of an asset
+        without trades given stay as they are (R6.3.4).
+        """
+        ...
 
     def open_coins(self) -> frozenset[str]:
         """The assets with a simulated position open, whatever account holds it."""

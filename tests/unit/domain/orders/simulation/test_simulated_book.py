@@ -1,20 +1,27 @@
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
 from autotrading.domain.orders.direction import Direction
-from autotrading.domain.orders.errors import UnknownSimulatedProtectionError
+from autotrading.domain.orders.errors import (
+    InsufficientMarginError,
+    LimitOrderWouldCrossBookError,
+    UnknownSimulatedProtectionError,
+)
+from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market import Market
+from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ProtectionOrder
 from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
-from autotrading.domain.orders.simulation.simulated_book import SimulatedBook, SimulatedProtection
+from autotrading.domain.orders.simulation.simulated_book import Settlement, SimulatedBook, SimulatedProtection
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.slippage import Slippage
+from autotrading.domain.orders.traded_range import TradedRange, TradedSpan
 
 AT = datetime(2026, 11, 22, 12, tzinfo=UTC)
 ENGINE = SimulatedExecution(Slippage(Decimal("0.001")))
@@ -135,3 +142,185 @@ def test_a_reset_of_a_short_buys_it_back() -> None:
 
     assert fill.is_buy
     assert fill.start_position == Decimal("-0.01")
+
+
+MINUTE = timedelta(minutes=1)
+NEXT_MINUTE = AT + MINUTE
+MAKER_FEE_RATE = Decimal("0.00015")
+BOOK = MarketDepth(bids=(DepthLevel(Decimal(90000), Decimal(1)),), asks=(DepthLevel(Decimal(90010), Decimal(1)),))
+
+
+def a_book_market(coin: str = "BTC") -> Market:
+    return replace(a_market(Decimal(90005), coin), depth=BOOK, maker_fee_rate=MAKER_FEE_RATE)
+
+
+def a_buy(price: str = "90000", coin: str = "BTC", size: str = "0.002") -> LimitOrder:
+    return LimitOrder(coin, Direction.LONG, Decimal(size), Decimal(price))
+
+
+def a_closing(price: str = "90010") -> LimitOrder:
+    return LimitOrder("BTC", Direction.LONG, Decimal("0.01"), Decimal(price), reduce_only=True)
+
+
+def traded(low: str, high: str, starts_at: datetime = NEXT_MINUTE) -> TradedRange:
+    return TradedRange((TradedSpan(starts_at, Decimal(low), Decimal(high)),), starts_at + MINUTE)
+
+
+def test_an_order_at_limit_waits_with_the_leverage_set_and_commits_its_margin() -> None:
+    order = a_buy()
+
+    book = a_book().with_leverage("BTC", 2).with_limit_order(ENGINE, a_book_market(), order, AT)
+
+    [waiting] = book.orders
+    assert (waiting.order, waiting.leverage, waiting.placed_at, waiting.watched_until) == (order, 2, AT, AT)
+    assert book.account.available_margin == Decimal(1000) - Decimal(90)
+    assert book.account.positions == ()
+
+
+def test_an_order_at_limit_the_engine_refuses_never_waits() -> None:
+    with pytest.raises(LimitOrderWouldCrossBookError):
+        a_book().with_limit_order(ENGINE, a_book_market(), a_buy("90010"), AT)
+
+
+def test_the_margin_of_a_second_order_counts_the_one_the_first_commits() -> None:
+    first = SimulatedBook(SimulatedAccount(Decimal(200))).with_limit_order(ENGINE, a_book_market(), a_buy(), AT)
+
+    with pytest.raises(InsufficientMarginError):
+        first.with_limit_order(ENGINE, a_book_market(), a_buy(), AT)
+
+
+def test_a_cancelled_order_waits_no_more_and_frees_its_margin() -> None:
+    order = a_buy()
+    book = a_book().with_limit_order(ENGINE, a_book_market(), order, AT)
+
+    cancelled = book.without_limit_order(order.id)
+
+    assert cancelled.orders == ()
+    assert cancelled.account.available_margin == Decimal(1000)
+    assert cancelled.without_limit_order(order.id) == cancelled
+
+
+def test_each_asset_with_waiting_orders_is_watched_since_the_oldest_instant_already_looked_at() -> None:
+    book = (
+        a_book()
+        .with_limit_order(ENGINE, a_book_market(), a_buy(), AT)
+        .with_limit_order(ENGINE, a_book_market(), a_buy("89990"), AT + MINUTE)
+        .with_limit_order(ENGINE, a_book_market("ETH"), a_buy(coin="ETH"), AT + 2 * MINUTE)
+    )
+
+    assert book.watched_since() == {"BTC": AT, "ETH": AT + 2 * MINUTE}
+    assert a_book().watched_since() == {}
+
+
+def test_a_real_trade_below_the_price_executes_a_buy_whole_at_its_price() -> None:
+    order = a_buy()
+    book = a_book().with_leverage("BTC", 2).with_limit_order(ENGINE, a_book_market(), order, AT)
+
+    settlement = book.traded(ENGINE, {"BTC": traded("89990", "90005")}, NEXT_MINUTE + MINUTE)
+
+    [settled] = settlement.fills
+    position = settlement.book.account.position_of("BTC")
+    assert (settled.client_order_id, settled.fill.size, settled.fill.price) == (order.id, order.size, order.price)
+    assert settled.fill.fee == order.value * MAKER_FEE_RATE
+    assert settled.fill.executed_at == NEXT_MINUTE + MINUTE
+    assert settlement.book.orders == ()
+    assert position is not None
+    assert position.margin == Decimal(90)
+    assert settlement.book.account.available_margin == Decimal(1000) - Decimal(90) - settled.fill.fee
+
+
+def test_a_real_trade_exactly_at_the_price_leaves_the_order_waiting_and_looked_at() -> None:
+    book = a_book().with_limit_order(ENGINE, a_book_market(), a_buy(), AT)
+
+    settlement = book.traded(ENGINE, {"BTC": traded("90000", "90005")}, NEXT_MINUTE + MINUTE)
+
+    [waiting] = settlement.book.orders
+    assert settlement.fills == ()
+    assert waiting.watched_until == NEXT_MINUTE + MINUTE
+    assert settlement.book.account.available_margin == Decimal(1000) - Decimal(180)
+
+
+def test_an_order_whose_asset_has_no_reading_stays_as_it_is() -> None:
+    book = a_book().with_limit_order(ENGINE, a_book_market(), a_buy(), AT)
+
+    settlement = book.traded(ENGINE, {"ETH": traded("1", "2")}, NEXT_MINUTE + MINUTE)
+
+    assert settlement == Settlement(book, ())
+
+
+def test_each_order_counts_only_the_trades_after_its_own_sending() -> None:
+    older, newer = a_buy(), a_buy("89995")
+    book = (
+        a_book()
+        .with_limit_order(ENGINE, a_book_market(), older, AT)
+        .with_limit_order(ENGINE, a_book_market(), newer, NEXT_MINUTE + timedelta(seconds=30))
+    )
+
+    settlement = book.traded(ENGINE, {"BTC": traded("89000", "90005")}, NEXT_MINUTE + MINUTE)
+
+    assert [settled.client_order_id for settled in settlement.fills] == [older.id]
+    assert [waiting.id for waiting in settlement.book.orders] == [newer.id]
+
+
+def test_a_closing_at_limit_executed_closes_the_position_and_leaves_its_protections_to_who_placed_them() -> None:
+    closing = a_closing()
+    book = a_book(a_long(), protections=(SimulatedProtection("1", STOP),)).with_limit_order(
+        ENGINE, a_book_market(), closing, AT
+    )
+
+    settlement = book.traded(ENGINE, {"BTC": traded("90000", "90020")}, NEXT_MINUTE + MINUTE)
+
+    [settled] = settlement.fills
+    assert settlement.book.account.positions == ()
+    assert settled.fill.realized_pnl == Decimal("0.01") * 10
+    assert [protection.order_id for protection in settlement.book.protections] == ["1"]
+
+
+def test_a_closing_at_limit_cancels_itself_when_a_protection_closes_its_position() -> None:
+    book = a_book(a_long(), protections=(SimulatedProtection("1", STOP),)).with_limit_order(
+        ENGINE, a_book_market(), a_closing(), AT
+    )
+
+    settlement = book.settled(ENGINE, {"BTC": a_market(Decimal(88000))}, AT)
+
+    assert settlement.book.account.positions == ()
+    assert settlement.book.orders == ()
+
+
+def test_a_closing_at_limit_cancels_itself_when_an_order_at_the_market_closes_its_position() -> None:
+    book = a_book(a_long()).with_limit_order(ENGINE, a_book_market(), a_closing(), AT)
+    closing = MarketOrder("BTC", Direction.LONG, Decimal("0.01"), Slippage.default(), reduce_only=True)
+
+    closed, _ = book.executed(ENGINE, a_market(), closing, AT)
+
+    assert closed.orders == ()
+
+
+def test_a_closing_at_limit_keeps_waiting_while_its_position_is_only_reduced() -> None:
+    book = a_book(a_long()).with_limit_order(ENGINE, a_book_market(), a_closing(), AT)
+    reducing = MarketOrder("BTC", Direction.LONG, Decimal("0.004"), Slippage.default(), reduce_only=True)
+
+    reduced, _ = book.executed(ENGINE, a_market(), reducing, AT)
+
+    assert [waiting.order.reduce_only for waiting in reduced.orders] == [True]
+
+
+def test_a_second_closing_at_limit_cancels_itself_when_the_first_closes_the_position() -> None:
+    first, second = a_closing(), a_closing("90020")
+    book = (
+        a_book(a_long())
+        .with_limit_order(ENGINE, a_book_market(), first, AT)
+        .with_limit_order(ENGINE, a_book_market(), second, AT)
+    )
+
+    settlement = book.traded(ENGINE, {"BTC": traded("90000", "90030")}, NEXT_MINUTE + MINUTE)
+
+    assert [settled.client_order_id for settled in settlement.fills] == [first.id]
+    assert settlement.book.orders == ()
+
+
+def test_a_reset_leaves_no_order_waiting() -> None:
+    book = a_book().with_limit_order(ENGINE, a_book_market(), a_buy(), AT)
+
+    assert book.reset(Decimal(500), AT).book.orders == ()
+    assert book.reset(Decimal(500), AT).book.account.available_margin == Decimal(500)

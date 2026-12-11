@@ -27,7 +27,7 @@ from autotrading.domain.orders.placed_protection import PlacedProtection
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ActiveProtection, ProtectionOrder
 from autotrading.domain.orders.rejection import Rejection
-from tests.fakes.order_exchange import FakeOrderExchangeAdapter
+from tests.fakes.order_exchange import FakeOrderExchangeAdapter, default_markets
 from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.protection_exchange import FakeProtectionExchangeAdapter
 from tests.support.exchange_connections import connection_of
@@ -191,21 +191,23 @@ def test_an_asset_without_a_position_has_no_protections_to_read() -> None:
 
 
 LIMIT = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90000))
+LIMIT_MARKET = default_markets()["BTC"]
 
 
 def test_the_first_placement_of_a_limit_order_never_asks_the_exchange_for_it() -> None:
     exchange = FakeOrderExchangeAdapter()
 
-    assert LimitOrderPlacing(exchange, ACCESS, LIMIT).attempt() is None
+    assert LimitOrderPlacing(exchange, ACCESS, LIMIT, LIMIT_MARKET).attempt() is None
 
     assert exchange.limit_sent == [LIMIT]
+    assert exchange.limit_priced_on == [LIMIT_MARKET]
     assert exchange.lookups == []
 
 
 def test_a_limit_order_the_exchange_already_has_is_not_placed_again() -> None:
     exchange = FakeOrderExchangeAdapter()
     exchange.lost_answers = 1
-    placing = LimitOrderPlacing(exchange, ACCESS, LIMIT)
+    placing = LimitOrderPlacing(exchange, ACCESS, LIMIT, LIMIT_MARKET)
     with pytest.raises(OrderExchangeUnavailableError):
         placing.attempt()
 
@@ -218,7 +220,7 @@ def test_a_limit_order_the_exchange_already_has_is_not_placed_again() -> None:
 def test_a_limit_order_the_exchange_does_not_know_is_placed_again_with_the_same_client_order_id() -> None:
     exchange = FakeOrderExchangeAdapter()
     exchange.unreached_sendings = 1
-    placing = LimitOrderPlacing(exchange, ACCESS, LIMIT)
+    placing = LimitOrderPlacing(exchange, ACCESS, LIMIT, LIMIT_MARKET)
     with pytest.raises(OrderExchangeUnavailableError):
         placing.attempt()
 
@@ -232,7 +234,7 @@ def test_a_limit_order_the_exchange_refuses_is_an_outcome_never_tried_again() ->
     exchange = FakeOrderExchangeAdapter()
     exchange.limit_rejections = ["Insufficient margin"]
 
-    assert LimitOrderPlacing(exchange, ACCESS, LIMIT).attempt() == Rejection.of("Insufficient margin")
+    assert LimitOrderPlacing(exchange, ACCESS, LIMIT, LIMIT_MARKET).attempt() == Rejection.of("Insufficient margin")
 
     assert exchange.limit_sent == [LIMIT]
 

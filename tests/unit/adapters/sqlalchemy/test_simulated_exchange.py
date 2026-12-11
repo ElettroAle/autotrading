@@ -4,21 +4,25 @@ The queries, the row level security and the restart are proven by the integratio
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import cast
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine
 
 from autotrading.adapters.outbound.sqlalchemy.simulated_exchange import (
-    LIMIT_ORDERS_UNSUPPORTED_MESSAGE,
     NETWORK_NAME,
     SqlAlchemySimulatedExchangeAdapter,
     _FillRow,
+    _LimitOrderRow,
     _MovementRow,
     account_position_of,
     cycle_position_of,
+    exchange_order_id_of,
     execution_of,
     ledger_execution_of,
+    limit_order_of,
+    limit_order_row_of,
     movement_of,
     position_of,
     position_row_of,
@@ -40,7 +44,12 @@ from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_kind import ProtectionKind
+from autotrading.domain.orders.protection_order import ProtectionOrder
+from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
+from autotrading.domain.orders.simulation.simulated_book import SettledFill, SimulatedBook, SimulatedProtection
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
+from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
+from autotrading.domain.orders.simulation.simulated_limit_order import SimulatedLimitOrder
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.trading_access import TradingAccess
@@ -195,15 +204,44 @@ def test_an_account_reached_by_credentials_alone_is_refused_before_any_query() -
         adapter().transfers(AccountReference({"account_address": "0xaddr"}), TimeWindow())
 
 
-def test_an_order_at_limit_is_refused_with_a_message_of_the_exchange_and_never_waits() -> None:
-    """ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma: no order at limit on the simulated exchange yet."""
-    access = TradingAccess("simulato", {"account_id": str(uuid4())})
+def test_an_order_at_limit_of_an_account_reached_by_credentials_alone_is_refused_before_any_query() -> None:
     order = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90000))
-    simulated = adapter()
 
-    with pytest.raises(ExchangeRejectedOrderError) as raised:
-        simulated.place_limit_order(access, order)
+    with pytest.raises(ExchangeRejectedOrderError):
+        adapter().limit_order_state(TradingAccess("simulato", {"account_address": "0xaddr"}), order)
 
-    assert raised.value.exchange_message == LIMIT_ORDERS_UNSUPPORTED_MESSAGE
-    assert simulated.limit_order_state(access, order) is None
-    simulated.cancel_limit_order(access, order)
+
+def test_an_order_at_limit_is_saved_whole_and_reads_back_the_same() -> None:
+    # R6.3.4, ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali.
+    order = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90010), reduce_only=True)
+    waiting = SimulatedLimitOrder(order, 2, Decimal("0.00015"), 40, AT, LATER)
+
+    row = limit_order_row_of(waiting)
+
+    assert row == {
+        "client_order_id": order.id.value,
+        "coin": "BTC",
+        "direction": "long",
+        "size": Decimal("0.002"),
+        "price": Decimal(90010),
+        "reduce_only": True,
+        "leverage": 2,
+        "fee_rate": Decimal("0.00015"),
+        "max_leverage": 40,
+        "placed_at": AT,
+        "watched_until": LATER,
+    }
+    assert limit_order_of(cast("_LimitOrderRow", row)) == waiting
+
+
+def test_a_settled_fill_is_known_to_the_exchange_by_the_identifier_of_its_order() -> None:
+    stop = ProtectionOrder("BTC", ProtectionKind.STOP_LOSS, Direction.LONG, Decimal(88000))
+    book = SimulatedBook(SimulatedAccount(Decimal(1000)), protections=(SimulatedProtection("p1", stop),))
+    limit_id = ClientOrderId.new()
+    fill = SimulatedFill("BTC", True, Decimal("0.002"), Decimal(90000), Decimal(0), Decimal(0), Decimal(0), False, AT)
+
+    assert exchange_order_id_of(SettledFill(fill, stop.client_order_id), book) == "p1"
+    assert exchange_order_id_of(SettledFill(fill, limit_id), book) == limit_id.hex
+    liquidation = SettledFill(fill, None)
+    first, second = exchange_order_id_of(liquidation, book), exchange_order_id_of(liquidation, book)
+    assert first != second

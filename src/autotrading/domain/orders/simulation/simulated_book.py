@@ -7,13 +7,16 @@ from types import MappingProxyType
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import UnknownSimulatedProtectionError
+from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_order import ActiveProtection, ProtectionOrder
 from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
+from autotrading.domain.orders.simulation.simulated_limit_order import SimulatedLimitOrder
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
+from autotrading.domain.orders.traded_range import TradedRange
 
 DEFAULT_LEVERAGE = 1
 
@@ -32,7 +35,9 @@ class SimulatedProtection:
 
 @dataclass(frozen=True, slots=True)
 class SettledFill:
-    """A fill the settlement made on the real prices: of a protection, with its client order id, or a liquidation."""
+    """A fill the settlement made on the real prices: of a protection or of an order at limit, with its client order
+    id, or a liquidation.
+    """
 
     fill: SimulatedFill
     client_order_id: ClientOrderId | None
@@ -55,16 +60,20 @@ class Reset:
 
 @dataclass(frozen=True, slots=True)
 class SimulatedBook:
-    """Everything the simulated exchange keeps of one account: the virtual account, the leverage set on each asset and
-    the protections waiting for their price (R6.3.2).
+    """Everything the simulated exchange keeps of one account: the virtual account, the leverage set on each asset, the
+    protections waiting for their price (R6.3.2) and the orders at limit waiting at theirs, the first sent first
+    (R6.3.4). The account always shows the margin those orders commit.
     """
 
     account: SimulatedAccount
     leverages: Mapping[str, int] = field(default_factory=dict)
     protections: tuple[SimulatedProtection, ...] = ()
+    orders: tuple[SimulatedLimitOrder, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "leverages", MappingProxyType(dict(self.leverages)))
+        committed = sum((waiting.committed_margin for waiting in self.orders), Decimal(0))
+        object.__setattr__(self, "account", replace(self.account, committed_margin=committed))
 
     def with_leverage(self, coin: str, leverage: int) -> SimulatedBook:
         return replace(self, leverages={**self.leverages, coin: leverage})
@@ -78,7 +87,41 @@ class SimulatedBook:
         self, engine: SimulatedExecution, market: Market, order: MarketOrder, at: datetime
     ) -> tuple[SimulatedBook, SimulatedFill]:
         trade = engine.market_order(self.account, market, order, self.leverage_of(order.coin), at)
-        return replace(self, account=_marked(trade.account, market)), trade.fill
+        return replace(self, account=_marked(trade.account, market))._with_reducible_orders(), trade.fill
+
+    def with_limit_order(
+        self, engine: SimulatedExecution, market: Market, order: LimitOrder, at: datetime
+    ) -> SimulatedBook:
+        """The order waiting at its price from the instant on, its margin committed. Raises as the engine does for an
+        order the real exchange would refuse.
+        """
+        waiting = engine.limit_order(self.account, market, order, self.leverage_of(order.coin), at)
+        return replace(self, orders=(*self.orders, waiting))
+
+    def without_limit_order(self, order_id: ClientOrderId) -> SimulatedBook:
+        """An order that waits no more, its margin free again; one not waiting is cancelled already."""
+        return replace(self, orders=tuple(waiting for waiting in self.orders if waiting.id != order_id))
+
+    def watched_since(self) -> Mapping[str, datetime]:
+        """Each asset with an order waiting, with the oldest instant up to which its real trades were looked at."""
+        since: dict[str, datetime] = {}
+        for waiting in self.orders:
+            since[waiting.coin] = min(waiting.watched_until, since.get(waiting.coin, waiting.watched_until))
+        return since
+
+    def traded(self, engine: SimulatedExecution, ranges: Mapping[str, TradedRange], at: datetime) -> Settlement:
+        """Each waiting order on the real trades given for its asset: executed whole at its price when a trade went
+        beyond it, else looked at up to where the reading is complete. An order whose asset has no reading stays as it
+        is, and is read again from the same instant.
+        """
+        book: SimulatedBook = self
+        fills: tuple[SettledFill, ...] = ()
+        for waiting in self.orders:
+            traded = ranges.get(waiting.coin)
+            if traded is not None and book._waits(waiting.id):
+                book, filled = book._traded_order(engine, waiting, traded, at)
+                fills = (*fills, *filled)
+        return Settlement(book, fills)
 
     def with_protection(self, protection: SimulatedProtection) -> SimulatedBook:
         return replace(self, protections=(*self.protections, protection))
@@ -136,7 +179,31 @@ class SimulatedBook:
 
     def _closed(self, account: SimulatedAccount, coin: str) -> SimulatedBook:
         kept = tuple(protection for protection in self.protections if protection.order.asset != coin)
-        return replace(self, account=account, protections=kept)
+        return replace(self, account=account, protections=kept)._with_reducible_orders()
+
+    def _traded_order(
+        self, engine: SimulatedExecution, waiting: SimulatedLimitOrder, traded: TradedRange, at: datetime
+    ) -> tuple[SimulatedBook, tuple[SettledFill, ...]]:
+        if not waiting.reached_by(traded):
+            watched = tuple(held.watched(traded) if held.id == waiting.id else held for held in self.orders)
+            return replace(self, orders=watched), ()
+        rest = self.without_limit_order(waiting.id)
+        trade = engine.limit_fill(rest.account, waiting, at)
+        return replace(rest, account=trade.account)._with_reducible_orders(), (SettledFill(trade.fill, waiting.id),)
+
+    def _waits(self, order_id: ClientOrderId) -> bool:
+        return any(waiting.id == order_id for waiting in self.orders)
+
+    def _with_reducible_orders(self) -> SimulatedBook:
+        """An order that only reduces a position cancels itself once the position is gone: closed by a protection, a
+        liquidation, an order at the market or another order at limit (R6.3.4).
+        """
+        kept = tuple(
+            waiting
+            for waiting in self.orders
+            if not waiting.has_nothing_to_reduce(self.account.position_of(waiting.coin))
+        )
+        return replace(self, orders=kept)
 
 
 def _closed_at_mark(position: SimulatedPosition, at: datetime) -> SimulatedFill:
