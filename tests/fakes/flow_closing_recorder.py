@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from autotrading.domain.orders.execution import Execution
-from autotrading.domain.orders.execution_shares import ExecutionShares
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,7 +16,7 @@ class RecordedFlowClosing:
     fill: Execution
     unprotected: bool
     reversing: bool
-    shares: ExecutionShares | None
+    shares: tuple[Decimal, Decimal, Decimal] | None
 
 
 class FakeFlowClosingRecorderAdapter:
@@ -34,6 +34,6 @@ class FakeFlowClosingRecorderAdapter:
         *,
         unprotected: bool,
         reversing: bool,
-        shares: ExecutionShares | None = None,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         self.closings.append(RecordedFlowClosing(flow_id, cycle, asset, fill, unprotected, reversing, shares))

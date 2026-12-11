@@ -18,7 +18,6 @@ from autotrading.application.orders.follow_waiting_orders import (
     WaitingEnd,
 )
 from autotrading.domain.orders.direction import Direction
-from autotrading.domain.orders.execution_shares import ExecutionShares
 from autotrading.domain.orders.flow_link import FlowLink
 from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.held_position import HeldPosition
@@ -214,7 +213,7 @@ def test_an_opening_executed_for_the_whole_gets_the_protection_of_its_plan_and_i
         (ProtectionKind.TAKE_PROFIT, Decimal(99000)),
     }
     assert bench.opened.told == [("aperta", FLOW, "Alfa", "BTC", "long", 2, SIZE * LIMIT_PRICE)]
-    assert bench.opened.shares == [ExecutionShares(LIMIT_PRICE, SIZE, Decimal(0))]
+    assert bench.opened.shares == [(LIMIT_PRICE, SIZE, Decimal(0))]
 
 
 def test_the_first_partial_execution_of_an_opening_is_protected_and_remembered(bench: Bench) -> None:
@@ -295,7 +294,7 @@ def test_the_notice_of_an_order_concluded_in_two_parts_tells_its_average_price_a
     bench.follow()
 
     assert bench.opened.told == [("aperta", FLOW, "Alfa", "BTC", "long", 2, HALF * LIMIT_PRICE + HALF * MARKET_PRICE)]
-    assert bench.opened.shares == [ExecutionShares(Decimal(90050), HALF, HALF)]
+    assert bench.opened.shares == [(Decimal(90050), HALF, HALF)]
 
 
 def test_an_order_never_executed_goes_to_the_market_for_the_whole_at_its_expiry(bench: Bench) -> None:
@@ -310,7 +309,7 @@ def test_an_order_never_executed_goes_to_the_market_for_the_whole_at_its_expiry(
     assert bench.recorded(order).status is OrderStatus.CANCELLED
     # Measured on the price the market executed at: the stop of the plan lies beyond the default one from there.
     assert bench.stops() == [Decimal("81090.0")]
-    assert bench.opened.shares == [ExecutionShares(MARKET_PRICE, Decimal(0), SIZE)]
+    assert bench.opened.shares == [(MARKET_PRICE, Decimal(0), SIZE)]
 
 
 def test_what_is_left_of_an_opening_below_the_minimum_of_the_exchange_is_not_sent(bench: Bench) -> None:
@@ -325,7 +324,7 @@ def test_what_is_left_of_an_opening_below_the_minimum_of_the_exchange_is_not_sen
     assert bench.exchange.sent == []
     assert bench.position_size() == executed
     assert bench.waiting() == []
-    assert bench.opened.shares == [ExecutionShares(LIMIT_PRICE, executed, Decimal(0))]
+    assert bench.opened.shares == [(LIMIT_PRICE, executed, Decimal(0))]
 
 
 def test_an_opening_the_market_refuses_at_its_expiry_is_told_as_refused(bench: Bench) -> None:
@@ -350,7 +349,7 @@ def test_an_order_taken_off_the_book_before_its_expiry_is_concluded_with_nothing
 
     assert bench.exchange.sent == []
     assert bench.waiting() == []
-    assert bench.opened.shares == [ExecutionShares(LIMIT_PRICE, HALF, Decimal(0))]
+    assert bench.opened.shares == [(LIMIT_PRICE, HALF, Decimal(0))]
     assert bench.stops() == [Decimal(81000)]
 
 
@@ -381,7 +380,7 @@ def test_a_closing_executed_for_the_whole_is_recorded_and_leaves_no_protection(b
     (closing,) = bench.closings.closings
     assert (closing.flow_id, closing.cycle, closing.asset, closing.fill) == (FLOW, SENT_AT, "BTC", recorded.execution)
     assert (closing.unprotected, closing.reversing) == (False, False)
-    assert closing.shares == ExecutionShares(Decimal(90010), SIZE, Decimal(0))
+    assert closing.shares == (Decimal(90010), SIZE, Decimal(0))
     assert bench.waiting() == []
 
 
@@ -427,7 +426,7 @@ def test_at_the_expiry_of_a_closing_the_market_closes_the_whole_position_left(be
     assert closing.fill.filled_size == SIZE
     assert closing.fill.realized_pnl == REALIZED_ON_CLOSE * 2
     assert closing.shares is not None
-    assert (closing.shares.limit_size, closing.shares.market_size) == (Decimal("0.00195"), Decimal("0.00005"))
+    assert closing.shares[1:] == (Decimal("0.00195"), Decimal("0.00005"))
 
 
 def test_a_closing_whose_position_is_gone_is_cancelled_and_concluded_with_nothing_else(bench: Bench) -> None:
@@ -543,7 +542,7 @@ def test_a_run_asked_to_cancel_sends_nothing_to_the_market_and_keeps_what_was_ex
     assert bench.waiting() == []
     assert bench.position_size() == HALF
     assert bench.stops() == [Decimal(81000)]
-    assert bench.opened.shares == [ExecutionShares(LIMIT_PRICE, HALF, Decimal(0))]
+    assert bench.opened.shares == [(LIMIT_PRICE, HALF, Decimal(0))]
 
 
 def test_a_closing_cancelled_in_part_is_recorded_among_the_orders_and_not_in_the_history(bench: Bench) -> None:

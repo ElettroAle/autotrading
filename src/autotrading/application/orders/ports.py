@@ -9,7 +9,6 @@ from uuid import UUID
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.execution import Execution
-from autotrading.domain.orders.execution_shares import ExecutionShares
 from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
@@ -398,7 +397,7 @@ class PositionOpenedNoticePort(Protocol):
         direction: str,
         leverage: int,
         value: Decimal,
-        shares: ExecutionShares | None = None,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         """Tells the user the flow opened a position, with the value the exchange executed (R1.8.2); for an order sent
         at limit, with its average price and what was executed at limit and at the market price (R1.5.6).
@@ -416,7 +415,7 @@ class FlowClosingRecorderPort(Protocol):
         *,
         unprotected: bool,
         reversing: bool,
-        shares: ExecutionShares | None = None,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         """Records in the history of the flow a position an order of its cycle closed (R1.7.2): unprotected when it
         closed because the exchange refused its stop loss (R3.1.2), reversing when the agent closed it to open the

@@ -23,7 +23,6 @@ from autotrading.application.flows.ports import (
     PositionClosedNoticePort,
 )
 from autotrading.application.orders.ports import OrderRejectedNoticePort, PositionOpenedNoticePort
-from autotrading.domain.orders.execution_shares import ExecutionShares
 from tests.fakes.opening_blocked_notices import FakeOpeningBlockedNoticeAdapter
 from tests.fakes.opening_reduced_notices import FakeOpeningReducedNoticeAdapter
 from tests.fakes.openings_suspended_notices import FakeOpeningsSuspendedNoticeAdapter
@@ -142,7 +141,6 @@ def test_every_composition_holds_the_notices_of_its_own_cycle() -> None:
     assert isinstance(first, ProcessMemoryCycleNoticesAdapter)
 
 
-SHARES = ExecutionShares(Decimal(90050), Decimal("0.001"), Decimal("0.001"))
 TOLD = (Decimal(90050), Decimal("0.001"), Decimal("0.001"))
 
 
@@ -150,11 +148,11 @@ def test_an_opening_sent_at_limit_leaves_with_how_it_was_executed() -> None:
     notices, opened = ProcessMemoryCycleNoticesAdapter(), FakePositionOpenedNoticeAdapter()
 
     ProcessMemoryPositionOpenedNoticeAdapter(opened, notices).execute(
-        FLOW, "alfa", "BTC", "long", 2, Decimal(180), SHARES
+        FLOW, "alfa", "BTC", "long", 2, Decimal(180), TOLD
     )
     notices.release()
 
-    assert opened.shares == [SHARES]
+    assert opened.shares == [TOLD]
 
 
 def test_a_closing_sent_at_limit_leaves_with_how_it_was_executed() -> None:

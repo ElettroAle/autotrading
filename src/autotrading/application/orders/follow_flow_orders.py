@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.orders.ports import (
@@ -65,7 +66,7 @@ class FollowFlowOrdersUseCase:
                 execution,
                 unprotected=order.id in command.unprotected,
                 reversing=market_order.coin in command.reversals,
-                shares=command.shares.get(order.id),
+                shares=_told_shares(command, order),
             )
             return
         self._followers.openings.execute(
@@ -75,5 +76,13 @@ class FollowFlowOrdersUseCase:
             market_order.direction.value,
             order.request.leverage,
             execution.value,
-            command.shares.get(order.id),
+            _told_shares(command, order),
         )
+
+
+def _told_shares(command: FollowFlowOrdersCommand, order: Order) -> tuple[Decimal, Decimal, Decimal] | None:
+    """The shares of the order in the form they have outside this context: the followers know no type of it."""
+    shares = command.shares.get(order.id)
+    if shares is None:
+        return None
+    return shares.parts()

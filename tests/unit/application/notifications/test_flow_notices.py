@@ -28,7 +28,6 @@ from autotrading.domain.notifications.flow_status import (
     RecordedEquity,
 )
 from autotrading.domain.notifications.notification import Amount, Notification
-from autotrading.domain.orders.execution_shares import ExecutionShares
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.alert_repository import InMemoryAlertRepositoryAdapter
 from tests.fakes.flow_status import FakeFlowStatusAdapter
@@ -223,8 +222,7 @@ def test_an_alarm_of_reconciliation_is_told_with_the_balances_in_the_settlement_
     ]
 
 
-EXECUTED_IN_TWO_PARTS = ExecutionShares(Decimal(90050), Decimal("0.001"), Decimal("0.001"))
-AS_TOLD_BY_THE_FLOWS = (Decimal(90050), Decimal("0.001"), Decimal("0.001"))
+EXECUTED_IN_TWO_PARTS = (Decimal(90050), Decimal("0.001"), Decimal("0.001"))
 
 
 def test_an_opening_sent_at_limit_is_told_with_its_average_price_and_its_two_shares() -> None:
@@ -244,7 +242,7 @@ def test_a_closing_sent_at_limit_is_told_with_its_average_price_and_its_two_shar
     notifier = Notifier()
 
     NotifyPositionClosedUseCase(of_flow(notifier), "USDC").execute(
-        FLOW_ID, "alfa", "BTC", Decimal("1.5"), "decisione dell'agente", CLOSED_AT, AS_TOLD_BY_THE_FLOWS
+        FLOW_ID, "alfa", "BTC", Decimal("1.5"), "decisione dell'agente", CLOSED_AT, EXECUTED_IN_TWO_PARTS
     )
 
     assert texts(notifier) == [

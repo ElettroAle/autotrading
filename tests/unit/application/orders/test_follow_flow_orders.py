@@ -48,7 +48,7 @@ class Openings:
         direction: str,
         leverage: int,
         value: Decimal,
-        shares: ExecutionShares | None = None,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         told = () if shares is None else (shares,)
         self._recorded.events.append(("aperto", flow_id, flow_name, asset, direction, leverage, value, *told))
@@ -67,7 +67,7 @@ class Closings:
         *,
         unprotected: bool,
         reversing: bool,
-        shares: ExecutionShares | None = None,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         event = ("chiuso senza stop loss",) if unprotected else ("chiuso per invertire",) if reversing else ("chiuso",)
         told = () if shares is None else (shares,)
@@ -147,4 +147,4 @@ def test_an_order_sent_at_limit_is_told_with_how_it_was_executed() -> None:
 
     FollowFlowOrdersUseCase(followers).execute(command)
 
-    assert [event[-1] for event in recorded.events] == [SHARES, SHARES]
+    assert [event[-1] for event in recorded.events] == [SHARES.parts(), SHARES.parts()]

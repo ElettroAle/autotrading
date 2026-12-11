@@ -25,6 +25,12 @@ def test_an_order_never_executed_at_its_price_went_to_the_market_for_the_whole()
     assert ExecutionShares.of(None, AT_MARKET) == ExecutionShares(Decimal(90100), Decimal(0), Decimal("0.001"))
 
 
+def test_the_parts_of_the_shares_are_the_average_price_then_what_went_at_limit_and_at_the_market_price() -> None:
+    shares = ExecutionShares(Decimal(90050), Decimal("0.001"), Decimal("0.002"))
+
+    assert shares.parts() == (Decimal(90050), Decimal("0.001"), Decimal("0.002"))
+
+
 def test_an_order_the_exchange_executed_nothing_of_has_no_shares() -> None:
     assert ExecutionShares.of(None, None) is None
     assert executed_whole(None, None) is None

@@ -13,7 +13,6 @@ from autotrading.application.flows.ports import (
     PositionClosedNoticePort,
 )
 from autotrading.application.orders.ports import OrderRejectedNoticePort, PositionOpenedNoticePort
-from autotrading.domain.orders.execution_shares import ExecutionShares
 
 type _Delivery = Callable[[], None]
 
@@ -58,7 +57,7 @@ class ProcessMemoryPositionOpenedNoticeAdapter(PositionOpenedNoticePort):
         direction: str,
         leverage: int,
         value: Decimal,
-        shares: ExecutionShares | None = None,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         self._notices.hold(
             lambda: self._decorated.execute(flow_id, flow_name, asset, direction, leverage, value, shares)
