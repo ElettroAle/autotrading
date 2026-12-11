@@ -127,6 +127,8 @@ def test_a_created_flow_answers_stopped_with_its_whole_configuration(client_of: 
         "consecutive_loss_limit": None,
         "account_exposure_for_agent": False,
         "fees_for_agent": False,
+        "execution": "market",
+        "limit_wait_minutes": None,
         "missing": [],
     }
     assert [(source["name"], source["adapters"][0]["weight"]) for source in sources] == [("notizie", 7)]
@@ -1029,3 +1031,43 @@ def test_the_option_of_the_fees_is_created_off_turned_on_and_kept(client_of: Cli
     assert anna.get(f"/flows/{flow_id}/versions/1/differences/2").json() == [
         {"part": "commissioni nel contesto dell'agente", "before": "no", "after": "sì"},
     ]
+
+
+def test_the_execution_is_created_at_market_and_changed_to_limit_with_its_wait(
+    client_of: Client, platform: Platform
+) -> None:
+    # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
+    anna = client_of("anna")
+    flow_id = anna.post("/flows", json=a_request(platform, "anna", cycle_minutes=1440)).json()["id"]
+
+    at_limit = anna.patch(f"/flows/{flow_id}", json={"execution": "limit"}).json()
+    shorter = anna.patch(f"/flows/{flow_id}", json={"limit_wait_minutes": 30}).json()
+    first = anna.get(f"/flows/{flow_id}/versions/1").json()
+
+    assert (first["execution"], first["limit_wait_minutes"]) == ("market", None)
+    assert (at_limit["version"], at_limit["execution"], at_limit["limit_wait_minutes"]) == (2, "limit", 240)
+    assert (shorter["execution"], shorter["limit_wait_minutes"]) == ("limit", 30)
+    assert anna.get(f"/flows/{flow_id}/versions/1/differences/2").json() == [
+        {"part": "esecuzione", "before": "a mercato", "after": "a limite"},
+        {"part": "tempo di attesa", "before": "nessuno", "after": "240 minuti"},
+    ]
+
+
+def test_a_flow_is_created_at_limit_with_the_wait_given(client_of: Client, platform: Platform) -> None:
+    request = a_request(platform, "anna", cycle_minutes=60, execution="limit", limit_wait_minutes=45)
+
+    created = client_of("anna").post("/flows", json=request).json()
+
+    assert (created["execution"], created["limit_wait_minutes"]) == ("limit", 45)
+
+
+def test_a_wait_longer_than_the_cycle_is_refused_beside_its_field(client_of: Client, platform: Platform) -> None:
+    anna = client_of("anna")
+    flow_id = anna.post("/flows", json=a_request(platform, "anna", cycle_minutes=60)).json()["id"]
+
+    refused = anna.patch(f"/flows/{flow_id}", json={"execution": "limit", "limit_wait_minutes": 61})
+
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "il tempo di attesa non supera l'intervallo del ciclo: 60 minuti"
+    assert refused.json()["field"] == "limit_wait_minutes"
+    assert anna.get(f"/flows/{flow_id}").json()["version"] == 1

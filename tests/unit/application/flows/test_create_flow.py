@@ -29,8 +29,10 @@ from autotrading.domain.flows.errors import (
     CapitalAboveFreeCapitalError,
     CycleIntervalOutOfRangeError,
     FlowNameRequiredError,
+    LimitWaitAboveCycleIntervalError,
     MaxLeverageRequiredError,
 )
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.free_capital import FreeCapital
@@ -435,3 +437,36 @@ def test_a_new_flow_gives_its_agent_no_fees_unless_asked() -> None:
 
     assert plain.fees_for_agent is False
     assert shown.configuration.fees_for_agent is True
+
+
+def test_a_new_flow_goes_at_market_without_a_wait_unless_asked() -> None:
+    # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
+    flows = Flows()
+
+    plain = flows.create.execute(flows.command()).configuration
+    ignored = flows.create.execute(flows.command(name="beta", assets=("SOL",), limit_wait_minutes=30)).configuration
+
+    assert (plain.execution, plain.limit_wait_minutes) == (ExecutionMode.MARKET, None)
+    assert (ignored.execution, ignored.limit_wait_minutes) == (ExecutionMode.MARKET, None)
+
+
+@pytest.mark.parametrize(("cycle_minutes", "given", "wait"), [(1440, None, 240), (60, None, 60), (1440, 30, 30)])
+def test_a_new_flow_at_limit_takes_the_wait_given_or_the_default_within_its_cycle(
+    cycle_minutes: int, given: int | None, wait: int
+) -> None:
+    flows = Flows()
+    command = flows.command(cycle_minutes=cycle_minutes, execution=ExecutionMode.LIMIT, limit_wait_minutes=given)
+
+    configuration = flows.create.execute(command).configuration
+
+    assert (configuration.execution, configuration.limit_wait_minutes) == (ExecutionMode.LIMIT, wait)
+
+
+def test_a_new_flow_with_a_wait_longer_than_its_cycle_is_refused_and_not_saved() -> None:
+    flows = Flows()
+    command = flows.command(cycle_minutes=60, execution=ExecutionMode.LIMIT, limit_wait_minutes=61)
+
+    with pytest.raises(LimitWaitAboveCycleIntervalError, match=r": 60 minuti$"):
+        flows.create.execute(command)
+
+    assert flows.repository.list() == []

@@ -262,6 +262,23 @@ def test_the_option_of_the_fees_is_that_of_the_api() -> None:
     assert flows.read("get_flow", {"flow_id": flows.flow_id})["fees_for_agent"] is True
 
 
+def test_the_execution_and_its_wait_are_those_of_the_api() -> None:
+    # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
+    flows = Flows()
+    created = flows.read("get_flow", {"flow_id": flows.flow_id})
+    modified = flows.mcp.call_as(
+        "anna",
+        "modify_flow",
+        {"flow_id": flows.flow_id, "modification": {"execution": "limit", "limit_wait_minutes": 10}},
+    )
+    assert not modified.is_error, body_of(modified)
+    read = flows.read("get_flow", {"flow_id": flows.flow_id})
+
+    assert (created["execution"], created["limit_wait_minutes"]) == ("market", None)
+    assert (body_of(modified)["execution"], body_of(modified)["limit_wait_minutes"]) == ("limit", 10)
+    assert (read["execution"], read["limit_wait_minutes"]) == ("limit", 10)
+
+
 class Ledger:
     """A flow of anna with rows in its ledger and a simulated account with a long, read by the server and the API."""
 

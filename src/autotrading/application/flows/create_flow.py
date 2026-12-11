@@ -18,6 +18,7 @@ from autotrading.application.flows.tradable_assets import require_tradable
 from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import FIRST_VERSION, Flow
 from autotrading.domain.flows.flow_configuration import FlowConfiguration, assets_of
 from autotrading.domain.flows.flow_memory import FlowMemory
@@ -203,6 +204,9 @@ class CreateFlowCommand:
     account_exposure_for_agent: bool = False
     # Nothing given: the agent does not see the cost of opening and closing a position (R5.5.6).
     fees_for_agent: bool = False
+    # Nothing given: at market. At limit, no wait given takes four hours, the cycle interval when shorter (R1.5.6).
+    execution: ExecutionMode = ExecutionMode.MARKET
+    limit_wait_minutes: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,10 +246,11 @@ class CreateFlowUseCase:
             raise FlowNameInUseError
 
     def _configuration(self, command: CreateFlowCommand) -> FlowConfiguration:
+        cycle_interval = CycleInterval.of(command.cycle_minutes)
         return FlowConfiguration(
             version=FIRST_VERSION,
             assets=assets_of(command.assets),
-            cycle_interval=CycleInterval.of(command.cycle_minutes),
+            cycle_interval=cycle_interval,
             model=self._checks.models.execute(command.model, command.model_parameters),
             sources=tuple(self._source(request) for request in command.sources),
             instructions=command.instructions.strip(),
@@ -272,6 +277,8 @@ class CreateFlowUseCase:
             consecutive_loss_limit=command.consecutive_loss_limit.applied_to(None),
             account_exposure_for_agent=command.account_exposure_for_agent,
             fees_for_agent=command.fees_for_agent,
+            execution=command.execution,
+            limit_wait_minutes=command.execution.wait_minutes(command.limit_wait_minutes, cycle_interval),
         )
 
     def _source(self, request: SourceRequest) -> SourceSelection:

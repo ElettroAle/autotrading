@@ -7337,6 +7337,20 @@
           "fees_for_agent": {
             "type": "boolean",
             "title": "Fees For Agent"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "limit_wait_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Wait Minutes"
           }
         },
         "type": "object",
@@ -7364,7 +7378,9 @@
           "trailing_stop",
           "consecutive_loss_limit",
           "account_exposure_for_agent",
-          "fees_for_agent"
+          "fees_for_agent",
+          "execution",
+          "limit_wait_minutes"
         ],
         "title": "ConfigurationResponse",
         "description": "One configuration version of a flow."
@@ -8200,6 +8216,15 @@
         ],
         "title": "ExchangeResponse"
       },
+      "ExecutionMode": {
+        "type": "string",
+        "enum": [
+          "market",
+          "limit"
+        ],
+        "title": "ExecutionMode",
+        "description": "How the openings and closings the agent decides go to the exchange (R1.5.6).\n\nAt market unless the user chooses otherwise. At limit the order waits at its price for the wait of the flow, whole\nminutes that never exceed the cycle interval: the next cycle would decide on a position still to form (ADR\nesecuzione-a-limite-nella-configurazione-del-flusso)."
+      },
       "ExpirySource": {
         "type": "string",
         "enum": [
@@ -8598,6 +8623,21 @@
             "type": "boolean",
             "title": "Fees For Agent",
             "default": false
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionMode",
+            "default": "market"
+          },
+          "limit_wait_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Wait Minutes"
           }
         },
         "type": "object",
@@ -9113,6 +9153,27 @@
               }
             ],
             "title": "Fees For Agent"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit_wait_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Wait Minutes"
           }
         },
         "type": "object",
@@ -9643,6 +9704,20 @@
             "type": "boolean",
             "title": "Fees For Agent"
           },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "limit_wait_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Wait Minutes"
+          },
           "missing": {
             "items": {
               "type": "string"
@@ -9681,6 +9756,8 @@
           "consecutive_loss_limit",
           "account_exposure_for_agent",
           "fees_for_agent",
+          "execution",
+          "limit_wait_minutes",
           "missing"
         ],
         "title": "FlowResponse",
@@ -12963,6 +13040,21 @@
             "type": "boolean",
             "title": "Fees For Agent",
             "default": false
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionMode",
+            "default": "market"
+          },
+          "limit_wait_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Wait Minutes"
           }
         },
         "type": "object",
@@ -13118,6 +13210,21 @@
             "type": "boolean",
             "title": "Fees For Agent",
             "default": false
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionMode",
+            "default": "market"
+          },
+          "limit_wait_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Wait Minutes"
           }
         },
         "type": "object",

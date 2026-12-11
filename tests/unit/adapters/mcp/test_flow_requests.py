@@ -13,6 +13,7 @@ from autotrading.application.flows.create_flow import ConsecutiveLossLimitReques
 from autotrading.application.flows.ports import AdapterRequest
 from autotrading.domain.flows.closed_position_filter import ClosedPositionFilter
 from autotrading.domain.flows.cycle_filter import CycleFilter
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.openings_resume import OpeningsResume
 
@@ -165,3 +166,30 @@ def test_the_option_of_the_fees_reaches_every_command_as_given() -> None:
     assert StrategyImport(fees_for_agent=True).command("copia").fees_for_agent is True
     assert FlowModification(fees_for_agent=True).command(uuid4()).fees_for_agent is True
     assert FlowModification().command(uuid4()).fees_for_agent is None
+
+
+def test_the_execution_and_its_wait_reach_every_command_as_given() -> None:
+    # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
+    creation = FlowCreation(
+        account_id=uuid4(),
+        allocated_capital=Decimal(100),
+        name="alfa",
+        assets=["BTC"],
+        execution=ExecutionMode.LIMIT,
+        limit_wait_minutes=45,
+    )
+    imported = StrategyImport(execution=ExecutionMode.LIMIT, limit_wait_minutes=45).command("copia")
+    modified = FlowModification(execution=ExecutionMode.LIMIT, limit_wait_minutes=45).command(uuid4())
+    untouched = FlowModification().command(uuid4())
+
+    assert (creation.command().execution, creation.command().limit_wait_minutes) == (ExecutionMode.LIMIT, 45)
+    assert (imported.execution, imported.limit_wait_minutes) == (ExecutionMode.LIMIT, 45)
+    assert (modified.execution, modified.limit_wait_minutes) == (ExecutionMode.LIMIT, 45)
+    assert (untouched.execution, untouched.limit_wait_minutes) == (None, None)
+
+
+def test_a_flow_goes_at_market_unless_the_tool_says_otherwise() -> None:
+    creation = FlowCreation(account_id=uuid4(), allocated_capital=Decimal(100), name="alfa", assets=["BTC"])
+
+    assert (creation.command().execution, creation.command().limit_wait_minutes) == (ExecutionMode.MARKET, None)
+    assert StrategyImport().command("copia").execution is ExecutionMode.MARKET

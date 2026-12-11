@@ -17,6 +17,7 @@ from autotrading.application.flows.ports import AccountActivityPort, FlowReposit
 from autotrading.application.flows.tradable_assets import require_tradable
 from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_configuration import FlowConfiguration, assets_of
 from autotrading.domain.flows.flow_id import FlowId
@@ -90,6 +91,10 @@ class ModifyFlowCommand:
     account_exposure_for_agent: bool | None = None
     # Nothing sent keeps the option in force (R5.5.6).
     fees_for_agent: bool | None = None
+    # Nothing sent keeps the execution and its wait; the limit chosen without a wait takes the default, and the market
+    # leaves none (R1.5.6).
+    execution: ExecutionMode | None = None
+    limit_wait_minutes: int | None = None
 
 
 class ModifyFlowUseCase:
@@ -168,12 +173,14 @@ class ModifyFlowUseCase:
         self._flows.add_version(modified)
 
     def _configuration(self, current: FlowConfiguration, command: ModifyFlowCommand) -> FlowConfiguration:
+        cycle_interval = (
+            current.cycle_interval if command.cycle_minutes is None else CycleInterval(command.cycle_minutes)
+        )
+        execution = current.execution if command.execution is None else command.execution
         return replace(
             current,
             assets=current.assets if command.assets is None else assets_of(command.assets),
-            cycle_interval=(
-                current.cycle_interval if command.cycle_minutes is None else CycleInterval(command.cycle_minutes)
-            ),
+            cycle_interval=cycle_interval,
             model=self._model(current.model, command),
             sources=current.sources if command.sources is None else self._sources(command.sources),
             instructions=current.instructions if command.instructions is None else command.instructions.strip(),
@@ -201,6 +208,8 @@ class ModifyFlowUseCase:
                 else command.account_exposure_for_agent
             ),
             fees_for_agent=current.fees_for_agent if command.fees_for_agent is None else command.fees_for_agent,
+            execution=execution,
+            limit_wait_minutes=execution.wait_minutes(_limit_wait(current, command), cycle_interval),
         )
 
     def _model(self, current: ModelSelection, command: ModifyFlowCommand) -> ModelSelection:
@@ -238,6 +247,10 @@ def _renamed_alone(flow: Flow, changed: Flow) -> bool:
 
 def _assignment_of(flow: Flow) -> tuple[UUID | None, Decimal | None, tuple[str, ...]]:
     return flow.account_id, flow.configuration.allocated_capital, flow.configuration.assets
+
+
+def _limit_wait(current: FlowConfiguration, command: ModifyFlowCommand) -> int | None:
+    return current.limit_wait_minutes if command.limit_wait_minutes is None else command.limit_wait_minutes
 
 
 def _system_prompt(current: str | None, command: ModifyFlowCommand) -> str | None:

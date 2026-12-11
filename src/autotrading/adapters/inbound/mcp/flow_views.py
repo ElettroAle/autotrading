@@ -97,6 +97,9 @@ class FlowView:
     consecutive_loss_limit: ConsecutiveLossLimit | None
     account_exposure_for_agent: bool
     fees_for_agent: bool
+    execution: str
+    # None at market: only an execution at limit has a wait (R1.5.6).
+    limit_wait_minutes: int | None
     missing: list[str]
 
     @classmethod
@@ -132,6 +135,8 @@ class FlowView:
             consecutive_loss_limit=configuration.consecutive_loss_limit,
             account_exposure_for_agent=configuration.account_exposure_for_agent,
             fees_for_agent=configuration.fees_for_agent,
+            execution=configuration.execution.value,
+            limit_wait_minutes=configuration.limit_wait_minutes,
             missing=list(flow.missing_before_start),
         )
 

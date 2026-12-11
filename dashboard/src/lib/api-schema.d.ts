@@ -2097,6 +2097,9 @@ export interface components {
             account_exposure_for_agent: boolean;
             /** Fees For Agent */
             fees_for_agent: boolean;
+            execution: components["schemas"]["ExecutionMode"];
+            /** Limit Wait Minutes */
+            limit_wait_minutes: number | null;
         };
         /**
          * ConsecutiveLossLimitRequest
@@ -2414,6 +2417,16 @@ export interface components {
             virtual_balance: boolean;
         };
         /**
+         * ExecutionMode
+         * @description How the openings and closings the agent decides go to the exchange (R1.5.6).
+         *
+         *     At market unless the user chooses otherwise. At limit the order waits at its price for the wait of the flow, whole
+         *     minutes that never exceed the cycle interval: the next cycle would decide on a position still to form (ADR
+         *     esecuzione-a-limite-nella-configurazione-del-flusso).
+         * @enum {string}
+         */
+        ExecutionMode: "market" | "limit";
+        /**
          * ExpirySource
          * @description Who gave the day a key stops working, the same names for every key (R6.2.2).
          * @enum {string}
@@ -2562,6 +2575,10 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
+            /** @default market */
+            execution: components["schemas"]["ExecutionMode"];
+            /** Limit Wait Minutes */
+            limit_wait_minutes?: number | null;
         };
         /**
          * FlowEmergencyOutcomeResponse
@@ -2725,6 +2742,9 @@ export interface components {
             account_exposure_for_agent?: boolean | null;
             /** Fees For Agent */
             fees_for_agent?: boolean | null;
+            execution?: components["schemas"]["ExecutionMode"] | null;
+            /** Limit Wait Minutes */
+            limit_wait_minutes?: number | null;
         };
         /**
          * FlowOverviewResponse
@@ -2888,6 +2908,9 @@ export interface components {
             account_exposure_for_agent: boolean;
             /** Fees For Agent */
             fees_for_agent: boolean;
+            execution: components["schemas"]["ExecutionMode"];
+            /** Limit Wait Minutes */
+            limit_wait_minutes: number | null;
             /** Missing */
             missing: string[];
         };
@@ -4125,6 +4148,10 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
+            /** @default market */
+            execution: components["schemas"]["ExecutionMode"];
+            /** Limit Wait Minutes */
+            limit_wait_minutes?: number | null;
         };
         /**
          * StrategyBody
@@ -4178,6 +4205,10 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
+            /** @default market */
+            execution: components["schemas"]["ExecutionMode"];
+            /** Limit Wait Minutes */
+            limit_wait_minutes?: number | null;
         };
         /**
          * StrategyDocument

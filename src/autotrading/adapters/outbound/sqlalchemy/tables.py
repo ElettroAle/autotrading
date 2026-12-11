@@ -208,6 +208,10 @@ flow_versions = Table(
     Column("tenant_id", Uuid, nullable=False),
     Column("configuration", JSON, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    # How the orders of the agent go to the exchange and, at limit only, the minutes an order waits (R1.5.6, ADR
+    # esecuzione-a-limite-nella-configurazione-del-flusso).
+    Column("execution", Text, nullable=False, server_default="market"),
+    Column("limit_wait_minutes", Integer),
     ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
 )
 

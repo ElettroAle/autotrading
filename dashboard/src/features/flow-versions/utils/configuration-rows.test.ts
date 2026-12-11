@@ -104,6 +104,9 @@ const PARTS_OF_FIELD = {
   memory: ['memoria'],
   account_exposure_for_agent: ["esposizione del conto nel contesto dell'agente"],
   fees_for_agent: ["commissioni nel contesto dell'agente"],
+  // The page of a version shows the execution and its wait with R1.5.7: until then the API alone compares them.
+  execution: [],
+  limit_wait_minutes: [],
 } as const satisfies Record<
   keyof components['schemas']['ConfigurationResponse'],
   readonly string[]

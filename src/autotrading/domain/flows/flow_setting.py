@@ -39,3 +39,5 @@ class FlowSetting(StrEnum):
     ACCOUNT_EXPOSURE_FOR_AGENT = "account_exposure_for_agent"
     # A switch, never refused, like the one before (R5.5.6).
     FEES_FOR_AGENT = "fees_for_agent"
+    EXECUTION = "execution"
+    LIMIT_WAIT = "limit_wait_minutes"
