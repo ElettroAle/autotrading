@@ -87,14 +87,14 @@ class PlaceWaitingOrderUseCase:
         if carried is not None:
             return carried
         exchange = supported_exchange(self._exchanges, command.access.exchange)
-        order = self._priced(command)
+        order, market = self._priced(command)
         refusal = self._leverage_refusal(exchange, command)
         if refusal is not None:
             return self._rejected(order, refusal)
-        rejection = self._placed(exchange, command, order)
+        rejection = self._placed(exchange, command, order, market)
         if rejection is not None and rejection.crossed_book:
-            order = self._priced(command)
-            rejection = self._placed(exchange, command, order)
+            order, market = self._priced(command)
+            rejection = self._placed(exchange, command, order, market)
         if rejection is not None:
             return self._rejected(order, rejection)
         return order
@@ -117,12 +117,14 @@ class PlaceWaitingOrderUseCase:
         self._waiting.follow_with(closing.id, opening)
         return closing.followed_by(opening)
 
-    def _priced(self, command: PlaceWaitingOrderCommand) -> WaitingOrder:
-        """The order on the book read now: every pricing is a new order, with its own identifier."""
+    def _priced(self, command: PlaceWaitingOrderCommand) -> tuple[WaitingOrder, Market]:
+        """The order on the book read now, with the market it is priced on: every pricing is a new order, with its own
+        identifier.
+        """
         placement, market = command.placement, command.market()
         if not placement.reduce_only:
             market.require_leverage(command.leverage)
-        return WaitingOrder(
+        order = WaitingOrder(
             command.account_id,
             command.source,
             command.leverage,
@@ -130,6 +132,7 @@ class PlaceWaitingOrderUseCase:
             command.expires_at or self._clock.now() + timedelta(minutes=command.wait_minutes),
             command.protection,
         )
+        return order, market
 
     @staticmethod
     def _leverage_refusal(exchange: ExchangeConnection, command: PlaceWaitingOrderCommand) -> Rejection | None:
@@ -143,11 +146,13 @@ class PlaceWaitingOrderUseCase:
         )
 
     def _placed(
-        self, exchange: ExchangeConnection, command: PlaceWaitingOrderCommand, order: WaitingOrder
+        self, exchange: ExchangeConnection, command: PlaceWaitingOrderCommand, order: WaitingOrder, market: Market
     ) -> Rejection | None:
-        """The order remembered, then put on the book; forgotten again when the exchange refuses it."""
+        """The order remembered, then put on the book with the market it was priced on; forgotten again when the
+        exchange refuses it.
+        """
         self._waiting.add(order)
-        placing = LimitOrderPlacing(exchange.account, command.access, order.order)
+        placing = LimitOrderPlacing(exchange.account, command.access, order.order, market)
         rejection = command.calls.run(order.order.coin, placing.attempt)
         if rejection is not None:
             self._waiting.remove(order.id)

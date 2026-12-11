@@ -1303,7 +1303,8 @@ def worker_cycles(
     markets: tuple[HyperliquidAdaptersOfInstallation, SimulatedExecution],
 ) -> CyclePolling:
     """Each round plans the cycles of the flows, records the actual price beside every expired forecast (R1.3.5), and
-    settles the simulated positions on the real prices (R6.3.2)."""
+    settles the simulated orders at limit on the real trades (R6.3.4) and the simulated positions on the real prices
+    (R6.3.2)."""
     hyperliquid, simulation = markets
     *_, (real_orders, _), prices, _ = hyperliquid
     clock = system_clock_adapters()
@@ -1316,6 +1317,7 @@ def worker_cycles(
     )
     settle_simulated_positions = SettleSimulatedPositionsUseCase(
         real_orders,
+        real_orders,
         SqlAlchemyTenantRepositoryAdapter(engine),
         lambda tenant_id: SqlAlchemySimulatedExchangeAdapter(engine, tenant_id, simulation, HYPERLIQUID_TAKER_FEE_RATE),
     )
@@ -1323,6 +1325,6 @@ def worker_cycles(
     def plan_round() -> None:
         plan.execute()
         record_actual_prices.execute(RecordActualPricesCommand(clock.now()))
-        settle_simulated_positions.execute(SettleSimulatedPositionsCommand())
+        settle_simulated_positions.execute(SettleSimulatedPositionsCommand(clock.now()))
 
     return CyclePolling(plan_round)

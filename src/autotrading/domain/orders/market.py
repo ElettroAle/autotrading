@@ -28,6 +28,8 @@ class Market:
     taker_fee_rate: Decimal = Decimal(0)
     # The order book, only on a market read to send an order at the market price (R6.3.3).
     depth: MarketDepth | None = None
+    # The share of the value of an order taken by the exchange when it waits on the book and adds liquidity (R6.3.4).
+    maker_fee_rate: Decimal = Decimal(0)
 
     def __post_init__(self) -> None:
         if (
@@ -36,6 +38,7 @@ class Market:
             or self.mid_price <= 0
             or self.min_order_value < 0
             or self.taker_fee_rate < 0
+            or self.maker_fee_rate < 0
         ):
             raise InvalidMarketError(self.coin)
 

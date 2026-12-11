@@ -784,6 +784,30 @@ simulated_protections = Table(
     Column("closed_at", DateTime(timezone=True)),
 )
 
+# The orders at limit of the simulated exchange (R6.3.4, ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
+simulated_limit_orders = Table(
+    "simulated_limit_orders",
+    metadata,
+    Column("client_order_id", Uuid, primary_key=True),
+    Column("tenant_id", Uuid, ForeignKey("tenants.id"), nullable=False),
+    Column("account_id", Uuid, ForeignKey("simulated_accounts.account_id"), nullable=False),
+    Column("coin", Text, nullable=False),
+    Column("direction", Text, nullable=False),
+    Column("size", Numeric, nullable=False),
+    Column("price", Numeric, nullable=False),
+    Column("reduce_only", Boolean, nullable=False),
+    Column("leverage", Integer, nullable=False),
+    Column("fee_rate", Numeric, nullable=False),
+    Column("max_leverage", Integer, nullable=False),
+    Column("placed_at", DateTime(timezone=True), nullable=False),
+    # Up to where the real trades were already looked at: it never moves when their reading fails.
+    Column("watched_until", DateTime(timezone=True), nullable=False),
+    # Set once the order stops waiting: executed, cancelled, or gone with the position it only reduced.
+    Column("closed_at", DateTime(timezone=True)),
+    CheckConstraint("size > 0 AND price > 0", name="simulated_limit_orders_size_and_price_positive"),
+    Index("simulated_limit_orders_waiting", "tenant_id", "account_id", postgresql_where=text("closed_at IS NULL")),
+)
+
 simulated_fills = Table(
     "simulated_fills",
     metadata,

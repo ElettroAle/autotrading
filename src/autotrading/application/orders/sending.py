@@ -111,13 +111,14 @@ class LimitOrderPlacing:
 
     An attempt that failed may have reached the exchange: before the order goes again the exchange is asked for it by
     its client order id, and an order it knows is never placed twice. A refusal is an outcome, never tried again
-    (R0.3.3).
+    (R0.3.3). The order goes with the market it was priced on.
     """
 
-    def __init__(self, exchange: OrderExchangePort, access: TradingAccess, order: LimitOrder) -> None:
+    def __init__(self, exchange: OrderExchangePort, access: TradingAccess, order: LimitOrder, market: Market) -> None:
         self._exchange = exchange
         self._access = access
         self._order = order
+        self._market = market
         self._tried = False
 
     def attempt(self) -> Rejection | None:
@@ -126,7 +127,7 @@ class LimitOrderPlacing:
             return None
         self._tried = True
         try:
-            self._exchange.place_limit_order(self._access, self._order)
+            self._exchange.place_limit_order(self._access, self._order, self._market)
         except ExchangeRejectedOrderError as error:
             return Rejection.of(error.exchange_message)
         return None

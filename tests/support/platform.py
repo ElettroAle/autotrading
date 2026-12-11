@@ -180,6 +180,7 @@ from tests.fakes.source_credentials import (
 )
 from tests.fakes.source_trials import FakeSourceTrialAdapter
 from tests.fakes.tenant_repository import InMemoryTenantRepositoryAdapter
+from tests.fakes.traded_range import FakeTradedRangeAdapter
 from tests.fakes.verification import FakeVerificationAdapter
 from tests.fakes.verification_run_repository import InMemoryVerificationRunRepositoryAdapter
 from tests.fakes.waiting_order_runs import FakeWorkerWaitingOrdersAdapter
@@ -229,7 +230,8 @@ class Platform:
         self.exchanges = {HYPERLIQUID: FakeExchangeAdapter()}
         self.vault: SealedVault = {}
         self.worker_reachable = True
-        self.order_exchange = FakeOrderExchangeAdapter()
+        # The exchange of the orders and the real trades the simulated one executes its orders at limit on (R6.3.4).
+        self.order_exchange, self.real_trades = FakeOrderExchangeAdapter(), FakeTradedRangeAdapter()
         self.orders: dict[TenantId, InMemoryOrderRepositoryAdapter] = {}
         self.slippage = Slippage.default()
         self.runs: dict[TenantId, InMemoryVerificationRunRepositoryAdapter] = {}

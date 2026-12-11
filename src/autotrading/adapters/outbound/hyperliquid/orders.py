@@ -22,6 +22,7 @@ from autotrading.adapters.outbound.hyperliquid.exchange import (
     TIMEOUT_SECONDS,
     HyperliquidSdkAdapter,
 )
+from autotrading.adapters.outbound.hyperliquid.market_data import _Candle
 from autotrading.adapters.outbound.hyperliquid.user_state import _ClearinghouseState
 from autotrading.application.orders.errors import (
     ExchangeRejectedOrderError,
@@ -29,7 +30,7 @@ from autotrading.application.orders.errors import (
     OrderNotAcknowledgedError,
 )
 from autotrading.domain.orders.direction import Direction
-from autotrading.domain.orders.errors import InvalidMarketDepthError
+from autotrading.domain.orders.errors import InvalidMarketDepthError, InvalidTradedRangeError
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
@@ -37,6 +38,7 @@ from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
+from autotrading.domain.orders.traded_range import TradedRange, TradedSpan
 from autotrading.domain.orders.trading_access import TradingAccess
 
 UNKNOWN_ASSET = "Unknown asset"
@@ -46,12 +48,18 @@ PRICE_SIGNIFICANT_FIGURES = 5
 MAX_PRICE_DECIMALS = 6
 # The fee of an order at the market price on a perpetual for an account without volume discounts (base tier).
 BASE_TAKER_FEE_RATE = Decimal("0.00045")
+# The fee of an order that waits on the book of a perpetual and adds liquidity, for the same account (base tier).
+BASE_MAKER_FEE_RATE = Decimal("0.00015")
 SHAPE_ERRORS = (KeyError, TypeError, ValueError, IndexError, ArithmeticError)
 # An order at limit that is executed only by who takes the liquidity it adds: the exchange refuses it when its price
 # would match at once (R1.5.6).
 ADD_LIQUIDITY_ONLY = "Alo"
 # The status of an order still waiting on the book, among those the exchange tells of an order looked up.
 OPEN = "open"
+# The real trades are read from the candles of one minute, the finest the exchange keeps (ADR
+# ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
+ONE_MINUTE = "1m"
+MILLISECONDS = 1000
 
 
 class _Filled(TypedDict):
@@ -122,6 +130,9 @@ class HyperliquidOrderExchangeAdapter:
     the exchange does not confirm in 10 seconds is reported as not acknowledged, and looked up by `cloid` (R0.3.3).
     An order at limit goes on the book only to add liquidity, and is read and cancelled by its `cloid` (R1.5.6, ADR
     ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+
+    The real trades of an asset are its public candles of one minute, read without credentials (R6.3.4, ADR
+    ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
     """
 
     def __init__(
@@ -148,6 +159,12 @@ class HyperliquidOrderExchangeAdapter:
     def order_market(self, coin: str) -> Market:
         market = self.market(coin)
         return replace(market, depth=_depth_of(self._order_book(coin)))
+
+    def traded_range(self, coin: str, since: datetime, now: datetime) -> TradedRange:
+        with _translated(None), _named_by_the_client():
+            info = self._sdk.info(self._base_url, self._timeout)
+            candles = info.candles_snapshot(coin, ONE_MINUTE, _milliseconds(since), _milliseconds(now))
+        return _traded_range_of(candles, since, now)
 
     def position(self, access: TradingAccess, coin: str) -> HeldPosition | None:
         with _translated(access):
@@ -181,7 +198,12 @@ class HyperliquidOrderExchangeAdapter:
         oid = _oid_of(status)
         return None if oid is None else self._execution(access, oid)
 
-    def place_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+    def place_limit_order(
+        self,
+        access: TradingAccess,
+        order: LimitOrder,
+        market: Market,  # noqa: ARG002 - Hyperliquid accepts or refuses the order on its own book
+    ) -> None:
         with _translated(access):
             response = self._exchange(access).order(
                 order.coin,
@@ -211,13 +233,8 @@ class HyperliquidOrderExchangeAdapter:
         _require_ok(response, access)
 
     def _order_book(self, coin: str) -> object:
-        with _translated(None):
-            info = self._sdk.info(self._base_url, self._timeout)
-            try:
-                return info.l2_snapshot(coin)
-            except KeyError as error:
-                # The client names an asset from the metadata it keeps, which may be older than a listing just read.
-                raise OrderExchangeUnavailableError from error
+        with _translated(None), _named_by_the_client():
+            return self._sdk.info(self._base_url, self._timeout).l2_snapshot(coin)
 
     def _exchange(self, access: TradingAccess) -> Exchange:
         return self._sdk.exchange(_wallet_of(access), self._base_url, _field(access, ACCOUNT_ADDRESS), self._timeout)
@@ -249,6 +266,15 @@ def _translated(
     except requests.Timeout as error:
         raise on_timeout from error
     except (ServerError, requests.RequestException) as error:
+        raise OrderExchangeUnavailableError from error
+
+
+@contextmanager
+def _named_by_the_client() -> Iterator[None]:
+    try:
+        yield
+    except KeyError as error:
+        # The client names an asset from the metadata it keeps, which may be older than a listing just read.
         raise OrderExchangeUnavailableError from error
 
 
@@ -288,6 +314,7 @@ def _market_of(coin: str, universe: Sequence[Mapping[str, object]], mids: Mappin
             price_significant_figures=PRICE_SIGNIFICANT_FIGURES,
             price_decimals=MAX_PRICE_DECIMALS - decimals,
             taker_fee_rate=BASE_TAKER_FEE_RATE,
+            maker_fee_rate=BASE_MAKER_FEE_RATE,
         )
     except SHAPE_ERRORS as error:
         raise OrderExchangeUnavailableError from error
@@ -304,6 +331,33 @@ def _depth_of(answer: object) -> MarketDepth:
 
 def _levels_of(levels: Sequence[_BookLevel]) -> tuple[DepthLevel, ...]:
     return tuple(DepthLevel(_decimal(level["px"]), _decimal(level["sz"])) for level in levels)
+
+
+def _traded_range_of(answer: object, since: datetime, now: datetime) -> TradedRange:
+    """The candles that open at the instant or after it and are closed now: the one the instant falls in mixes the
+    trades before it with those after, the one still open is not whole yet. The reading is complete up to where the last
+    of them closes.
+    """
+    candles = cast("list[_Candle]", answer)
+    try:
+        whole = [candle for candle in candles if _opens_at(candle) >= since and _closes_at(candle) <= now]
+        spans = tuple(TradedSpan(_opens_at(candle), _decimal(candle["l"]), _decimal(candle["h"])) for candle in whole)
+        return TradedRange(spans, max((_closes_at(candle) for candle in whole), default=since))
+    except (*SHAPE_ERRORS, InvalidTradedRangeError) as error:
+        raise OrderExchangeUnavailableError from error
+
+
+def _opens_at(candle: _Candle) -> datetime:
+    return datetime.fromtimestamp(int(candle["t"]) / MILLISECONDS, UTC)
+
+
+def _closes_at(candle: _Candle) -> datetime:
+    """The instant the next candle opens at: the exchange names the last millisecond of the candle."""
+    return datetime.fromtimestamp((int(candle["T"]) + 1) / MILLISECONDS, UTC)
+
+
+def _milliseconds(instant: datetime) -> int:
+    return int(instant.timestamp() * MILLISECONDS)
 
 
 def _held_position_of(answer: object, coin: str) -> HeldPosition | None:

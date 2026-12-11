@@ -129,6 +129,12 @@ def test_a_negative_fee_rate_is_refused() -> None:
 
 def test_a_market_without_a_declared_fee_takes_none() -> None:
     assert BTC.taker_fee_rate == 0
+    assert BTC.maker_fee_rate == 0
+
+
+def test_a_negative_fee_rate_of_who_adds_liquidity_is_refused() -> None:
+    with pytest.raises(InvalidMarketError):
+        Market("BTC", 40, 5, Decimal(1), Decimal(10), maker_fee_rate=Decimal(-1))
 
 
 def test_a_market_read_without_the_order_book_has_no_depth() -> None:

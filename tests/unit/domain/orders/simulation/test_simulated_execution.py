@@ -8,17 +8,21 @@ from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import (
     InsufficientMarginError,
     LeverageAboveMaximumError,
+    LimitOrderWouldCrossBookError,
     OrderBelowMinimumValueError,
     OrderSizeOffStepError,
     ReduceOnlyWithoutPositionError,
 )
+from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ProtectionOrder
+from autotrading.domain.orders.rejection import Rejection
 from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
+from autotrading.domain.orders.simulation.simulated_limit_order import SimulatedLimitOrder
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.slippage import Slippage
 
@@ -323,3 +327,141 @@ def test_a_closing_larger_than_the_position_is_priced_on_the_size_it_executes() 
 
     assert trade.fill.size == Decimal("0.002")
     assert trade.fill.price == Decimal(89990)
+
+
+MAKER_FEE_RATE = Decimal("0.00015")
+BOOK = MarketDepth(bids=(DepthLevel(Decimal(90000), Decimal(1)),), asks=(DepthLevel(Decimal(90010), Decimal(1)),))
+
+
+def a_book_market(depth: MarketDepth | None = BOOK) -> Market:
+    return replace(a_market(Decimal(90005)), depth=depth, maker_fee_rate=MAKER_FEE_RATE)
+
+
+def a_limit(
+    price: str = "90000", direction: Direction = Direction.LONG, size: str = "0.002", *, reduce_only: bool = False
+) -> LimitOrder:
+    return LimitOrder("BTC", direction, Decimal(size), Decimal(price), reduce_only=reduce_only)
+
+
+def a_waiting(order: LimitOrder, leverage: int = 2) -> SimulatedLimitOrder:
+    return SimulatedLimitOrder(order, leverage, MAKER_FEE_RATE, 40, AT, AT)
+
+
+def test_an_order_at_limit_waits_from_the_instant_it_is_sent_with_the_rules_of_its_market() -> None:
+    order = a_limit()
+
+    waiting = ENGINE.limit_order(an_account(), a_book_market(), order, 2, AT)
+
+    assert waiting == SimulatedLimitOrder(order, 2, MAKER_FEE_RATE, 40, AT, AT)
+
+
+@pytest.mark.parametrize(
+    ("direction", "price"),
+    [(Direction.LONG, "90010"), (Direction.LONG, "90020"), (Direction.SHORT, "90000"), (Direction.SHORT, "89990")],
+)
+def test_an_order_at_limit_that_would_cross_the_book_is_refused_as_the_real_exchange_refuses_it(
+    direction: Direction, price: str
+) -> None:
+    with pytest.raises(LimitOrderWouldCrossBookError) as refused:
+        ENGINE.limit_order(an_account(), a_book_market(), a_limit(price, direction), 2, AT)
+
+    assert Rejection.of(str(refused.value)).crossed_book
+    assert (refused.value.coin, refused.value.best_bid, refused.value.best_ask) == (
+        "BTC",
+        Decimal(90000),
+        Decimal(90010),
+    )
+
+
+@pytest.mark.parametrize(("direction", "price"), [(Direction.LONG, "90009"), (Direction.SHORT, "90001")])
+def test_an_order_at_limit_inside_the_spread_waits(direction: Direction, price: str) -> None:
+    assert ENGINE.limit_order(an_account(), a_book_market(), a_limit(price, direction), 2, AT).order.price == Decimal(
+        price
+    )
+
+
+@pytest.mark.parametrize("depth", [None, MarketDepth((), ())])
+def test_an_order_at_limit_on_a_market_without_levels_crosses_nothing(depth: MarketDepth | None) -> None:
+    waiting = ENGINE.limit_order(an_account(), a_book_market(depth), a_limit("95000"), 2, AT)
+
+    assert waiting.order.price == Decimal(95000)
+
+
+def test_an_order_at_limit_respects_the_rules_of_the_market() -> None:
+    with pytest.raises(LeverageAboveMaximumError):
+        ENGINE.limit_order(an_account(), a_book_market(), a_limit(), 41, AT)
+    with pytest.raises(OrderSizeOffStepError):
+        ENGINE.limit_order(an_account(), a_book_market(), a_limit(size="0.000001"), 2, AT)
+    with pytest.raises(OrderBelowMinimumValueError):
+        ENGINE.limit_order(an_account(), a_book_market(), a_limit(size="0.0001"), 2, AT)
+
+
+def test_an_order_at_limit_whose_margin_the_account_does_not_have_is_refused() -> None:
+    with pytest.raises(InsufficientMarginError):
+        ENGINE.limit_order(an_account(balance=Decimal(89)), a_book_market(), a_limit(), 2, AT)
+
+    assert ENGINE.limit_order(an_account(balance=Decimal(90)), a_book_market(), a_limit(), 2, AT).committed_margin == 90
+
+
+def test_an_order_at_limit_that_only_reduces_needs_its_position_and_no_minimum_value() -> None:
+    closing = a_limit("90010", size="0.0001", reduce_only=True)
+
+    with pytest.raises(ReduceOnlyWithoutPositionError):
+        ENGINE.limit_order(an_account(), a_book_market(), closing, 2, AT)
+
+    assert ENGINE.limit_order(an_account(a_long()), a_book_market(), closing, 2, AT).committed_margin == 0
+
+
+def test_an_order_at_limit_executes_whole_at_its_price_with_the_fee_of_who_adds_liquidity() -> None:
+    trade = ENGINE.limit_fill(an_account(), a_waiting(a_limit()), AT)
+
+    position = trade.account.position_of("BTC")
+    assert (trade.fill.size, trade.fill.price, trade.fill.is_buy) == (Decimal("0.002"), Decimal(90000), True)
+    assert trade.fill.fee == Decimal("0.002") * Decimal(90000) * MAKER_FEE_RATE
+    assert trade.account.balance == Decimal(1000) - trade.fill.fee
+    assert position is not None
+    assert (position.margin, position.leverage, position.entry_price) == (Decimal(90), 2, Decimal(90000))
+    assert position.maintenance_rate == Decimal(1) / 80
+
+
+def test_an_order_at_limit_executes_even_when_its_fee_leaves_no_margin_available() -> None:
+    trade = ENGINE.limit_fill(an_account(balance=Decimal(90)), a_waiting(a_limit()), AT)
+
+    assert trade.account.available_margin < 0
+    assert trade.account.position_of("BTC") is not None
+
+
+def test_a_closing_at_limit_realizes_the_pnl_at_its_price_and_opens_nothing() -> None:
+    closing = a_limit("91000", size="0.00222", reduce_only=True)
+
+    trade = ENGINE.limit_fill(an_account(a_long()), a_waiting(closing), AT)
+
+    assert trade.account.positions == ()
+    assert trade.fill.realized_pnl == Decimal("0.00222") * 1000
+    assert not trade.fill.is_buy
+    assert trade.fill.start_position == Decimal("0.00222")
+
+
+def test_a_closing_at_limit_larger_than_the_position_closes_only_the_position() -> None:
+    closing = a_limit("91000", size="0.005", reduce_only=True)
+
+    trade = ENGINE.limit_fill(an_account(a_long()), a_waiting(closing), AT)
+
+    assert trade.fill.size == Decimal("0.00222")
+    assert trade.account.positions == ()
+
+
+def test_a_closing_at_limit_without_its_position_executes_nothing() -> None:
+    with pytest.raises(ReduceOnlyWithoutPositionError):
+        ENGINE.limit_fill(an_account(), a_waiting(a_limit("91000", reduce_only=True)), AT)
+
+
+def test_a_sell_at_limit_against_a_long_closes_it_and_opens_the_rest_short() -> None:
+    selling = a_limit("91000", Direction.SHORT, "0.003")
+
+    trade = ENGINE.limit_fill(an_account(a_long()), a_waiting(selling), AT)
+
+    position = trade.account.position_of("BTC")
+    assert position is not None
+    assert (position.direction, position.size) == (Direction.SHORT, Decimal("0.00078"))
+    assert trade.fill.realized_pnl == Decimal("0.00222") * 1000

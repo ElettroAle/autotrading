@@ -41,6 +41,11 @@ class InvalidMarketDepthError(DomainError):
         self.reason = reason
 
 
+class InvalidTradedRangeError(DomainError):
+    def __init__(self) -> None:
+        super().__init__("prezzi scambiati non validi")
+
+
 class NoLimitPriceError(DomainError):
     """The order book read for an order at limit has no price on the side the order would wait on (R1.5.6)."""
 
@@ -105,6 +110,18 @@ class ReduceOnlyWithoutPositionError(SimulatedOrderRefusedError):
     def __init__(self, coin: str) -> None:
         super().__init__(f"nessuna posizione da ridurre su {coin}")
         self.coin = coin
+
+
+class LimitOrderWouldCrossBookError(SimulatedOrderRefusedError):
+    """An order at limit whose price would be executed at once against the book: refused with the words of the real
+    exchange, which the refusal is recognized by (R6.3.4).
+    """
+
+    def __init__(self, coin: str, best_bid: Decimal | None, best_ask: Decimal | None) -> None:
+        super().__init__(f"Post only order would have immediately matched, bbo was {best_bid}@{best_ask}. asset={coin}")
+        self.coin = coin
+        self.best_bid = best_bid
+        self.best_ask = best_ask
 
 
 class UnknownSimulatedProtectionError(SimulatedOrderRefusedError):

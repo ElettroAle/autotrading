@@ -12,11 +12,13 @@ class SimulatedAccount:
 
     The balance is what the account holds without the unrealized PnL: the fees, the realized PnL and the movements move
     it. The value of the account adds the unrealized PnL at the last price read, as an exchange shows it; the margin of
-    the open positions is part of that value and not available to new ones.
+    the open positions is part of that value and not available to new ones, and neither is the margin the orders
+    waiting at limit commit (R6.3.4), which the book that holds them keeps here.
     """
 
     balance: Decimal
     positions: tuple[SimulatedPosition, ...] = ()
+    committed_margin: Decimal = ZERO
 
     @property
     def unrealized_pnl(self) -> Decimal:
@@ -28,7 +30,7 @@ class SimulatedAccount:
 
     @property
     def available_margin(self) -> Decimal:
-        return self.value - sum((position.margin for position in self.positions), ZERO)
+        return self.value - sum((position.margin for position in self.positions), ZERO) - self.committed_margin
 
     def position_of(self, coin: str) -> SimulatedPosition | None:
         return next((position for position in self.positions if position.coin == coin), None)

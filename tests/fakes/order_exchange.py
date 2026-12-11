@@ -80,6 +80,8 @@ class FakeOrderExchangeAdapter:
         self.realized_on_close = REALIZED_ON_CLOSE
         # The orders at limit every sending asked to put on the book, those still on it, and those taken off it.
         self.limit_sent: list[LimitOrder] = []
+        # The market each order at limit was put on the book with, as the use case read it to price the order.
+        self.limit_priced_on: list[Market] = []
         self.resting: dict[ClientOrderId, LimitOrder] = {}
         self.limit_cancelled: list[ClientOrderId] = []
         # The refusals of the next orders at limit, the first for the first, each with its message.
@@ -149,9 +151,10 @@ class FakeOrderExchangeAdapter:
         self.lookups.append(order.id)
         return self.executions.get(order.id)
 
-    def place_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder, market: Market) -> None:
         self.signers.append(access)
         self.limit_sent.append(order)
+        self.limit_priced_on.append(market)
         self._require_reachable()
         if self.unreached_sendings > 0:
             self.unreached_sendings -= 1
