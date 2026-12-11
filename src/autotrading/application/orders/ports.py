@@ -1,4 +1,5 @@
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -8,6 +9,7 @@ from uuid import UUID
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
@@ -130,7 +132,7 @@ class WaitingOrderRepositoryPort(Protocol):
         """The orders waiting on the account, the first sent first."""
         ...
 
-    def of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
+    def waiting_of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
         """The orders waiting for the flow, the first sent first."""
         ...
 
@@ -138,8 +140,46 @@ class WaitingOrderRepositoryPort(Protocol):
         """What the exchange executed of the order so far, read from it."""
         ...
 
+    def follow_with(self, order_id: ClientOrderId, opening: FlowOpening) -> None:
+        """The opening on the opposite side that follows the closing of a reversal once it is executed (ADR
+        ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+        """
+        ...
+
     def remove(self, order_id: ClientOrderId) -> None:
         """Forgets an order that waits no longer: concluded, or never accepted by the exchange."""
+        ...
+
+
+class WaitingOrdersExclusionPort(Protocol):
+    """Holds an account while its waiting orders are followed, with the exclusion its reconciliations hold it with: who
+    follows an order and the cycle that reconciles the account never work on it together (ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    """
+
+    def hold(self, account_id: UUID) -> AbstractContextManager[None]:
+        """Waits for whoever holds the account, then holds it until the block ends."""
+        ...
+
+
+class WaitingOrdersCancellationPort(Protocol):
+    """Bound to the tenant of the request: asks the worker, the only service that holds the key, to cancel the orders at
+    limit waiting on an asset of an account, with nothing sent to the market (R1.5.6, ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    """
+
+    def cancel_on(self, account_id: UUID, asset: str) -> None:
+        """Raises OrderWorkerUnavailableError when the worker cannot do it now."""
+        ...
+
+
+class OrderFlowNamePort(Protocol):
+    """The name of a flow of the tenant, as the notices of its orders tell it; bound to the tenant like every port of
+    owned data.
+    """
+
+    def flow_name(self, flow_id: UUID) -> str | None:
+        """None for a flow the tenant does not have."""
         ...
 
 
@@ -350,19 +390,37 @@ class OrderRejectedNoticePort(Protocol):
 
 class PositionOpenedNoticePort(Protocol):
     def execute(  # noqa: PLR0913, PLR0917 - the flow, by its id and name, and the position it opened
-        self, flow_id: UUID, flow_name: str, asset: str, direction: str, leverage: int, value: Decimal
+        self,
+        flow_id: UUID,
+        flow_name: str,
+        asset: str,
+        direction: str,
+        leverage: int,
+        value: Decimal,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
-        """Tells the user the flow opened a position, with the value the exchange executed (R1.8.2)."""
+        """Tells the user the flow opened a position, with the value the exchange executed (R1.8.2); for an order sent
+        at limit, with its average price and what was executed at limit and at the market price (R1.5.6).
+        """
         ...
 
 
 class FlowClosingRecorderPort(Protocol):
-    def execute(  # noqa: PLR0913 - the closing and the two marks of why it happened
-        self, flow_id: UUID, cycle: datetime, asset: str, fill: Execution, *, unprotected: bool, reversing: bool
+    def execute(  # noqa: PLR0913 - the closing, the two marks of why it happened and how it was executed
+        self,
+        flow_id: UUID,
+        cycle: datetime,
+        asset: str,
+        fill: Execution,
+        *,
+        unprotected: bool,
+        reversing: bool,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         """Records in the history of the flow a position an order of its cycle closed (R1.7.2): unprotected when it
         closed because the exchange refused its stop loss (R3.1.2), reversing when the agent closed it to open the
-        opposite side (R1.4.10).
+        opposite side (R1.4.10); for an order sent at limit, with what was executed at limit and at the market price
+        (R1.5.6).
         """
         ...
 

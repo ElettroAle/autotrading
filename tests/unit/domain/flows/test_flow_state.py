@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -288,3 +289,13 @@ def test_the_assets_with_an_opening_waiting_are_told_apart_from_the_closings() -
     state = FlowState.attributed(flow, an_activity(), totals_of(flow)).waiting((waiting_opening(), closing))
 
     assert state.waiting_openings == frozenset({"BTC"})
+
+
+def test_the_assets_a_closing_waits_on_are_told_apart_from_those_of_the_openings() -> None:
+    flow = flow_on("BTC")
+    closing = replace(waiting_opening(), opening=False)
+    state = FlowState.attributed(flow, an_activity(), totals_of(flow)).waiting((closing,))
+
+    assert state.waiting_closings == frozenset({"BTC"})
+    assert state.waiting_openings == frozenset()
+    assert state.waiting_margin == Decimal(0)

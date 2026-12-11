@@ -1,7 +1,8 @@
 """R1.5.6: a flow chooses how its openings and closings go to the exchange, at market or at limit with a wait (ADR
 esecuzione-a-limite-nella-configurazione-del-flusso), and an order at limit waits on the exchange, remembered by the
 platform (ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma); the steps are shared by every file of the
-requirement.
+requirement. The orders left waiting are concluded by the periodic check of the accounts, by the cycles and by the
+events of the flow (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
 """
 
 import json
@@ -13,34 +14,61 @@ import pytest
 from pytest_bdd import given, parsers, then, when
 
 from autotrading.adapters.inbound.api.flow_state import FlowStateResponse
+from autotrading.application.flows.archive_flow import ArchiveFlowCommand
+from autotrading.application.flows.change_flow_status import ChangeFlowStatusCommand
+from autotrading.application.flows.close_in_emergency import CloseInEmergencyCommand
 from autotrading.application.flows.create_flow import ExecutionRequest
+from autotrading.application.flows.guard_flow_loss import GuardFlowLossUseCase
+from autotrading.application.flows.read_cycle_flow import ReadCycleFlowCommand
 from autotrading.application.flows.read_flow_results import ReadFlowResultsCommand
+from autotrading.application.flows.reconcile_open_accounts import ReconcileOpenAccountsCommand
+from autotrading.application.flows.stop_flow import StopFlowCommand
+from autotrading.application.orders.close_position import ClosePositionCommand
 from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.cycle_record import CycleOutcome
 from autotrading.domain.flows.cycle_step import CycleStep
+from autotrading.domain.flows.emergency_closing import EmergencyScope
+from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow
+from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_status import FlowStatus
+from autotrading.domain.flows.ledger import Execution as LedgerExecution
+from autotrading.domain.flows.ledger import FlowTotals
 from autotrading.domain.flows.trailing_stop import TrailingStop
+from autotrading.domain.notifications.chat_id import ChatId
+from autotrading.domain.notifications.linked_chat import LinkedChat
+from autotrading.domain.notifications.notification import Amount
+from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
-from autotrading.domain.orders.order import OrderOrigin, OrderSource, OrderStatus
+from autotrading.domain.orders.market_order import MarketOrder
+from autotrading.domain.orders.order import Order, OrderOrigin, OrderSource, OrderStatus
 from autotrading.domain.orders.protection_kind import ProtectionKind
+from autotrading.domain.orders.protection_order import ProtectionOrder
+from autotrading.domain.orders.protection_request import ProtectionRequest
 from autotrading.domain.orders.rejection import RejectionReason
+from autotrading.domain.orders.trading_access import TradingAccess
 from autotrading.domain.orders.waiting_order import WAITING, WaitingOrder
+from autotrading.domain.tenancy.user_id import UserId
+from tests.fakes.equity_snapshots import InMemoryEquitySnapshotRepositoryAdapter
+from tests.fakes.linked_chat_repository import InMemoryLinkedChatRepositoryAdapter
+from tests.fakes.order_exchange import LIMIT_FEE, FakeOrderExchangeAdapter
 from tests.support.activity import a_fill, an_activity
 from tests.support.flow_cycles import FlowCycles, at
 from tests.support.flow_steps import provider_key_registered, valid_command
 from tests.support.flows import account_id_of, scenario_catalog
 from tests.support.lifecycle_steps import *  # noqa: F403 - the steps of the life of a flow, shared by the features
 from tests.support.lifecycle_steps import Lifecycle, flow_named, modify, put_in_status
-from tests.support.platform import Platform
+from tests.support.platform import HYPERLIQUID, Platform
 from tests.support.steps import quoted
-from tests.support.steps_r3_1_2 import Protection
+from tests.support.steps_r3_1_2 import Protection, plan_of
 from tests.support.steps_r5_5_1 import TrailingStops
-from tests.support.steps_r5_5_3 import StopInForce
+from tests.support.steps_r5_5_3 import StopInForce, _position_of
 
 # The flows a scenario adds beside the one of the background: each on an account of its own, so the capital and the
 # asset of the first stay taken.
@@ -453,16 +481,17 @@ def available_liquidity(execution: LimitExecutionSteps, amount: str) -> None:
 
 
 @then("i limiti di esposizione del flusso contano l'apertura in attesa come una posizione aperta")
-def waiting_counts_as_open(lifecycle: Lifecycle, cycles: LimitCycles) -> None:
-    (flow,) = [flow.name.value for flow in cycles.platform.flows.flows]
-    sent_before = list(cycles.platform.order_exchange.limit_sent)
-
-    cycles.approve_opening(flow, "long", "BTC")
-
-    assert lifecycle.error is None
-    assert "apertura in attesa su BTC" in cycles.risk_notes(flow)
-    assert cycles.platform.order_exchange.limit_sent == sent_before
-    assert len(cycles.waiting()) == 1
+def waiting_counts_as_open(platform: Platform, lifecycle: Lifecycle, cycles: LimitCycles) -> None:
+    """The state the risk check starts from, read with the order on the book: a cycle of the flow itself concludes its
+    waiting orders before it reads anything (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    """
+    (flow,) = cycles.platform.flows.flows
+    (waiting,) = cycles.waiting()
+    results = platform.use_cases_of(lifecycle.user).read_flow_results.execute(ReadFlowResultsCommand(flow.id.value))
+    state = results.state
+    assert state.waiting_openings == frozenset({"BTC"})
+    assert state.waiting_value == waiting.unfilled_size * waiting.order.price
+    assert state.waiting_margin == state.waiting_value / waiting.leverage
 
 
 @then(
@@ -502,6 +531,708 @@ def sent_at_market(cycles: LimitCycles) -> None:
     assert (recorded.id, recorded.status, recorded.request.limit_price) == (sent.id, OrderStatus.FILLED, None)
     assert platform.order_exchange.limit_sent == []
     assert cycles.waiting() == []
+
+
+# The orders at limit concluded (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti)
+
+# The wait of the orders the scenarios put on the book themselves, the stop and the target of the plan of the agent,
+# and a size the exchange would not take alone, worth less than its minimum.
+WAIT = timedelta(minutes=240)
+PLAN_STOP, PLAN_TARGET = "85000", "99000"
+REST_BELOW_MINIMUM = Decimal("0.0001")
+# The flow accepts a loss of 5% in a day; it started the day worth its capital and lost 6% of it since.
+DAILY_LOSS_PERCENT = Decimal(5)
+LOSS = Decimal(60)
+POSITION_CLOSED, POSITION_LEFT = "chiusa", "aperta"
+# The chat the user of the scenarios linked.
+CHAT = ChatId(1560)
+
+
+@dataclass
+class WaitingOrders:
+    """The orders at limit of the flow of the scenario still on the book, the account they wait on as the exchange
+    shows it, and the checks of the worker that conclude them."""
+
+    cycles: LimitCycles
+    lifecycle: Lifecycle
+    execution: LimitExecutionSteps
+    name: str = "Alfa"
+    # The order the scenario follows, the market orders sent before it started, and whether the flow already held.
+    followed: WaitingOrder | None = None
+    sent_before: int = 0
+    held: bool = False
+    fate: str = ""
+
+    @property
+    def platform(self) -> Platform:
+        return self.cycles.platform
+
+    @property
+    def exchange(self) -> FakeOrderExchangeAdapter:
+        return self.platform.order_exchange
+
+    @property
+    def flow(self) -> Flow:
+        return flow_named(self.platform, self.lifecycle.user, self.name)
+
+    @property
+    def address(self) -> str:
+        return self.cycles.trailing.protection.address(self.name)
+
+    @property
+    def access(self) -> TradingAccess:
+        return TradingAccess(HYPERLIQUID, self.cycles.flow_cycles.credentials_of(self.name).values)
+
+    def watch_account(self) -> None:
+        """The account shows every execution at the market price as soon as the exchange did it."""
+        self.exchange.observers.append(self._published_at_market)
+
+    def _published_at_market(self, access: TradingAccess, order: MarketOrder, execution: Execution) -> None:  # noqa: ARG002 - one account
+        self.publish(order, execution)
+        self.show_account()
+
+    def publish(self, order: MarketOrder | LimitOrder, execution: Execution) -> None:
+        """What the exchange shows of a closing it executed: its execution, with the client order id of the order."""
+        if not order.reduce_only:
+            return
+        signed = execution.filled_size if order.is_buy else -execution.filled_size
+        published = self.platform.activity_reader.executions.setdefault(self.address, [])
+        fill = LedgerExecution(
+            fill_id=f"{order.id.value}-{len(published)}",
+            exchange_order_id=str(order.id.value),
+            order_id=order.id.value,
+            asset=order.coin,
+            size=signed,
+            price=execution.average_price,
+            fee=execution.fee,
+            realized_pnl=execution.realized_pnl,
+            start_position=-signed,
+            liquidation=False,
+            executed_at=self.cycles.flow_cycles.clock.now(),
+        )
+        published.append(fill)
+
+    def show_account(self) -> None:
+        """The position of the flow as the exchange holds it now, shown to the worker and to the API."""
+        held = self.position()
+        if held is not None:
+            self.cycles.trailing.stops.show(self.name, _position_of(held))
+            return
+        self.platform.activity_reader.activities[self.address] = an_activity()
+        self.platform.account_activity.activities[self.flow.assigned_account_id] = an_activity()
+        self.platform.ledger.expect(self.flow.id, "BTC", Decimal(0))
+
+    def position(self) -> HeldPosition | None:
+        return self.exchange.positions.get((self.address, "BTC"))
+
+    def stop_loss(self) -> ProtectionOrder:
+        return self.cycles.trailing.protection.protection(self.name, "BTC", ProtectionKind.STOP_LOSS)
+
+    def at_limit(self) -> None:
+        set_mode(self.platform, self.lifecycle, self.name, ExecutionMode.LIMIT)
+        if "BTC" not in self.exchange.depths:
+            assert self.execution.book is not None
+            self.cycles.show_book(self.execution.book)
+
+    def put_opening(self, size: Decimal, stop: Decimal | None = None) -> WaitingOrder:
+        """An opening long of the size, put on the book at the best price to buy at as a cycle of the flow leaves it."""
+        assert self.execution.book is not None
+        self.at_limit()
+        now = self.cycles.flow_cycles.clock.now()
+        source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(self.flow.id.value, now, "BTC"))
+        limit = LimitOrder("BTC", Direction.LONG, size, self.execution.book.bid)
+        protection = ProtectionRequest(stop, None, self.flow.configuration.protection_defaults.stop_loss_percent, None)
+        order = WaitingOrder(self.flow.assigned_account_id, source, LEVERAGE, limit, now + WAIT, protection)
+        self.platform.waiting_orders.orders.append((self.flow.tenant_id, order))
+        self.exchange.resting[order.id] = limit
+        self.exchange.limit_sent.append(limit)
+        return self.follow(order)
+
+    def follow(self, order: WaitingOrder) -> WaitingOrder:
+        self.followed = order
+        self.sent_before = len(self.exchange.sent)
+        return order
+
+    def the_order(self) -> WaitingOrder:
+        assert self.followed is not None
+        return self.followed
+
+    def decide(self, decision: dict[str, object]) -> None:
+        """A cycle of the flow whose agent decides so, at the next instant of the scenario."""
+        flow_cycles = self.cycles.flow_cycles
+        flow_cycles.model.text = json.dumps({"decisioni": [decision]})
+        self.next_cycle()
+        flow_cycles.model.text = NO_DECISIONS
+
+    def next_cycle(self) -> None:
+        self.show_account()
+        clock = next(self.cycles.trailing.cycles) if self.held else self.cycles.clocks.pop(0)
+        self.cycles.flow_cycles.run(self.name, clock)
+
+    def hold_long(self, size: Decimal | None = None) -> None:
+        """A long the flow opened at the market price, with its stop loss on the exchange, before it went at limit."""
+        assert self.exchange.depths.pop("BTC")
+        self.cycles.trailing.open(self.name, "long", "BTC", "90005")
+        self.held = True
+        if size is not None:
+            self.cycles.trailing.resize(self.name, "BTC", size)
+        self.at_limit()
+
+    def close_at_limit(self) -> WaitingOrder:
+        self.at_limit()
+        self.sent_before = len(self.exchange.sent)
+        self.decide({"asset": "BTC", "azione": "chiudi", "confidenza": 70, "ragionamento": "obiettivo raggiunto"})
+        (closing,) = self.cycles.waiting()
+        return self.follow(closing)
+
+    def reverse_at_limit(self) -> WaitingOrder:
+        self.at_limit()
+        self.sent_before = len(self.exchange.sent)
+        decision: dict[str, object] = {
+            "asset": "BTC",
+            "azione": "inverti",
+            "direzione": None,
+            "quota": QUOTA,
+            "leva": LEVERAGE,
+            "obiettivo": None,
+            "stop": None,
+            "invalidazione": None,
+            "togli_obiettivo": False,
+            "confidenza": 70,
+            "ragionamento": "la direzione cambia",
+        }
+        self.decide(decision)
+        (closing,) = self.cycles.waiting()
+        return self.follow(closing)
+
+    def executed(self, size: Decimal) -> None:
+        """The exchange executes the order up to the size, and the next check of the worker finds it."""
+        self.take(size)
+        self.check()
+
+    def take(self, size: Decimal) -> None:
+        """Someone takes the order on the book up to the size: the exchange shows what was taken now."""
+        order = self.the_order().order
+        before = self.exchange.executions.get(order.id)
+        self.exchange.fill_limit(order, size, self.access)
+        taken = size if before is None else size - before.filled_size
+        self.publish(order, replace(self.exchange.executions[order.id], filled_size=taken))
+
+    def check(self) -> None:
+        """The periodic check of the accounts of the worker: the waiting orders first, then the reconciliation."""
+        self.show_account()
+        self.cycles.flow_cycles.open_accounts_of(self.flow.tenant_id).execute(ReconcileOpenAccountsCommand())
+
+    def wait_passes(self) -> None:
+        self.cycles.flow_cycles.clock.current = self.the_order().expires_at + timedelta(minutes=1)
+        self.check()
+
+    def sent_to_market(self) -> list[MarketOrder]:
+        """The orders at the market price sent since the scenario started following its order."""
+        return self.exchange.sent[self.sent_before :]
+
+    def recorded(self, order_id: ClientOrderId) -> Order:
+        (order,) = [
+            order for orders in self.platform.orders.values() for order in orders.orders if order.id == order_id
+        ]
+        return order
+
+    def openings_told(self) -> list[str]:
+        """The notifications of an opening the chat of the user received."""
+        return [text for text in self.platform.messenger.received_by(self.chat()) if "posizione aperta" in text]
+
+    def chat(self) -> ChatId:
+        """The chat the user linked: the notifications of the flow reach it."""
+        tenant_id = self.flow.tenant_id
+        chats = InMemoryLinkedChatRepositoryAdapter(self.platform.chats, tenant_id)
+        linked = chats.get()
+        if linked is None:
+            linked = LinkedChat(tenant_id, CHAT)
+            chats.link(linked)
+        return linked.chat_id
+
+    def lose_beyond_daily_limit(self) -> None:
+        """The flow accepts a loss of 5% in a day, started the day worth its capital and is worth 6% less now."""
+        flow_cycles, flow = self.cycles.flow_cycles, self.flow
+        flow_cycles.reconfigure(
+            self.name, lambda configuration: replace(configuration, max_daily_loss_percent=DAILY_LOSS_PERCENT)
+        )
+        capital = flow.configuration.allocated_capital
+        assert capital is not None
+        midnight = flow_cycles.clock.now().replace(hour=0, minute=0)
+        snapshot = EquitySnapshot(flow.id.value, midnight, capital, Decimal(0), Decimal(0), Decimal(0), Decimal(0))
+        InMemoryEquitySnapshotRepositoryAdapter(flow_cycles.equity_snapshots, flow.tenant_id).record(snapshot)
+        totals = self.platform.ledger.totals
+        totals[flow.id] = replace(totals.get(flow.id, FlowTotals(flow.id)), realized_pnl=-LOSS)
+
+    def suspend_for_loss(self) -> None:
+        """The guard of the losses of a cycle, as the worker composes it, on the flow with its order still on the book:
+        a cycle concludes the waiting orders of its flow when it starts, so the guard meets one only if that left it.
+        """
+        self.lose_beyond_daily_limit()
+        self.show_account()
+        flow_cycles, flow = self.cycles.flow_cycles, self.flow
+        ports = flow_cycles.ports_of(flow.tenant_id)
+        guard = GuardFlowLossUseCase(
+            ports.openings_suspensions,
+            ports.loss_references,
+            ports.openings_suspended_notice,
+            flow_cycles.clock,
+            ports.waiting_orders,
+        )
+        command = ReadCycleFlowCommand(flow.id, flow_cycles.anchor_of(flow), reconciled=False)
+        assert guard.execute(ports.read_cycle_flow.execute(command)) is not None
+
+
+@pytest.fixture
+def waiting_orders(cycles: LimitCycles, lifecycle: Lifecycle, execution: LimitExecutionSteps) -> WaitingOrders:
+    orders = WaitingOrders(cycles, lifecycle, execution)
+    orders.watch_account()
+    return orders
+
+
+@given(
+    parsers.re(
+        r'^che "(?P<name>[^"]+)" ha un\'apertura long di (?P<size>[\d,]+) BTC in attesa'
+        r"(?: con stop a (?P<stop>\d+) USDC| mai eseguita)?$"
+    )
+)
+def opening_of_size_waiting(waiting_orders: WaitingOrders, name: str, size: str, stop: str | None) -> None:
+    waiting_orders.name = name
+    waiting_orders.chat()
+    waiting_orders.put_opening(_decimal(size), None if stop is None else Decimal(stop))
+
+
+@given(quoted('che "{name}" ha un\'apertura long di BTC in attesa'))
+def opening_with_plan_waiting(waiting_orders: WaitingOrders, name: str) -> None:
+    """A cycle of the flow at limit whose agent opens with the stop and the target of its plan."""
+    waiting_orders.name = name
+    waiting_orders.chat()
+    waiting_orders.at_limit()
+    waiting_orders.cycles.trailing.protection.open(name, "long", "BTC", plan_of(PLAN_TARGET, PLAN_STOP))
+    (order,) = waiting_orders.cycles.waiting()
+    waiting_orders.follow(order)
+
+
+@given(quoted('che "{name}" ha un\'apertura di BTC in attesa'))
+def opening_waiting(waiting_orders: WaitingOrders, name: str) -> None:
+    waiting_orders.name = name
+    waiting_orders.at_limit()
+    waiting_orders.cycles.approve_opening(name, "long", "BTC")
+    (order,) = waiting_orders.cycles.waiting()
+    waiting_orders.follow(order)
+
+
+@given(quoted('che "{name}" ha un\'apertura di BTC in attesa eseguita in parte'))
+def opening_waiting_partly_executed(waiting_orders: WaitingOrders, name: str) -> None:
+    opening_waiting(waiting_orders, name)
+    order = waiting_orders.the_order().order
+    waiting_orders.executed(order.size - REST_BELOW_MINIMUM * 10)
+    held = waiting_orders.position()
+    assert held is not None
+    assert 0 < held.size < order.size
+    assert waiting_orders.stop_loss()
+
+
+@given(quoted("che l'exchange ne ha eseguito {size} BTC"))
+def exchange_executed_part(waiting_orders: WaitingOrders, size: str) -> None:
+    waiting_orders.executed(_decimal(size))
+
+
+@given(quoted("che \"{name}\" ha un'apertura long in attesa il cui resto vale meno del minimo dell'exchange"))
+def opening_with_rest_below_minimum(waiting_orders: WaitingOrders, name: str) -> None:
+    waiting_orders.name = name
+    order = waiting_orders.put_opening(Decimal("0.002"))
+    waiting_orders.executed(order.order.size - REST_BELOW_MINIMUM)
+    assert waiting_orders.exchange.markets["BTC"].below_minimum(REST_BELOW_MINIMUM)
+
+
+@given(quoted('che "{name}" ha esecuzione "{mode}" e un long di {size} BTC con stop loss sull\'exchange'))
+def flow_at_limit_holding_size(waiting_orders: WaitingOrders, name: str, mode: str, size: str) -> None:
+    assert mode_of(mode) is ExecutionMode.LIMIT
+    waiting_orders.name = name
+    waiting_orders.hold_long(_decimal(size))
+    assert waiting_orders.stop_loss()
+
+
+@given(
+    parsers.re(
+        r'^che "(?P<name>[^"]+)" ha una chiusura di un long di (?:(?P<size>[\d,]+) )?BTC in attesa'
+        r"(?:, eseguita per (?P<filled>[\d,]+) BTC)?$"
+    )
+)
+def closing_waiting(waiting_orders: WaitingOrders, name: str, size: str | None, filled: str | None) -> None:
+    waiting_orders.name = name
+    waiting_orders.hold_long(None if size is None else _decimal(size))
+    closing = waiting_orders.close_at_limit()
+    assert not closing.is_opening
+    if filled is not None:
+        waiting_orders.executed(_decimal(filled))
+
+
+@given(
+    parsers.re(
+        r'^che "(?P<name>[^"]+)" ha un\'apertura long di (?P<size>[\d,]+) BTC conclusa con (?P<limit>[\d,]+) BTC a '
+        r"limite e (?P<market>[\d,]+) BTC a mercato$"
+    )
+)
+def opening_in_two_parts(waiting_orders: WaitingOrders, name: str, *, size: str, limit: str, market: str) -> None:
+    assert _decimal(limit) + _decimal(market) == _decimal(size)
+    waiting_orders.name = name
+    waiting_orders.chat()
+    waiting_orders.put_opening(_decimal(size))
+    waiting_orders.take(_decimal(limit))
+
+
+@when("l'exchange esegue l'ordine per intero")
+@when("l'exchange esegue il resto dell'ordine")
+def exchange_executes_whole(waiting_orders: WaitingOrders) -> None:
+    waiting_orders.executed(waiting_orders.the_order().order.size)
+
+
+@when(quoted("l'exchange esegue {size} BTC dell'ordine"))
+def exchange_executes_size(waiting_orders: WaitingOrders, size: str) -> None:
+    waiting_orders.executed(_decimal(size))
+
+
+@when("passa il tempo di attesa")
+@when("l'ordine si conclude")
+def wait_passes(waiting_orders: WaitingOrders) -> None:
+    waiting_orders.wait_passes()
+
+
+@when(quoted('un ciclo di "{name}" approva la chiusura di BTC'))
+def cycle_approves_closing(waiting_orders: WaitingOrders, name: str) -> None:
+    waiting_orders.name = name
+    waiting_orders.close_at_limit()
+
+
+@when(quoted('un ciclo di "{name}" approva l\'inversione di BTC'))
+def cycle_approves_reversal(waiting_orders: WaitingOrders, name: str) -> None:
+    waiting_orders.name = name
+    waiting_orders.held = True
+    waiting_orders.reverse_at_limit()
+
+
+@when("lo stop loss della posizione la chiude per intero")
+def stop_loss_closes_position(waiting_orders: WaitingOrders) -> None:
+    platform, address = waiting_orders.platform, waiting_orders.address
+    held = platform.order_exchange.positions.pop((address, "BTC"))
+    executed = platform.protection_exchange.execute(address, "BTC", ProtectionKind.STOP_LOSS)
+    pnl = (executed.trigger_price - held.entry_price) * held.size
+    now = waiting_orders.cycles.flow_cycles.clock.now()
+    fill = a_fill("BTC", executed.client_order_id.value, realized_pnl=pnl, executed_at=now, fill_id="stop")
+    platform.activity_reader.executions.setdefault(address, []).append(fill)
+    waiting_orders.check()
+
+
+@when(quoted('parte un ciclo di "{name}", pianificato o a richiesta'))
+def cycle_starts(waiting_orders: WaitingOrders, name: str) -> None:
+    waiting_orders.name = name
+    waiting_orders.next_cycle()
+
+
+@when(quoted('"{user}" ferma il flusso'))
+def user_stops_flow(waiting_orders: WaitingOrders, user: str) -> None:
+    flow = waiting_orders.flow
+    waiting_orders.platform.use_cases_of(user).stop_flow.execute(StopFlowCommand(flow.id, UserId(f"oid-{user}")))
+    waiting_orders.fate = POSITION_CLOSED
+
+
+@when(quoted('"{user}" mette in pausa il flusso'))
+def user_pauses_flow(waiting_orders: WaitingOrders, user: str) -> None:
+    command = ChangeFlowStatusCommand(waiting_orders.flow.id, FlowAction.PAUSE)
+    waiting_orders.platform.use_cases_of(user).change_flow_status.execute(command)
+    waiting_orders.fate = POSITION_LEFT
+
+
+@when(quoted('"{user}" archivia il flusso'))
+def user_archives_flow(waiting_orders: WaitingOrders, user: str) -> None:
+    # Only a stopped flow is archived: this one stopped while its order could not be taken off the book.
+    flows = waiting_orders.platform.flows.flows
+    index = flows.index(waiting_orders.flow)
+    flows[index] = replace(flows[index], status=FlowStatus.STOPPED)
+    waiting_orders.platform.use_cases_of(user).archive_flow.execute(ArchiveFlowCommand(waiting_orders.flow.id))
+    waiting_orders.fate = POSITION_LEFT
+
+
+@when(quoted('"{user}" chiude a mano la posizione di BTC'))
+def user_closes_by_hand(waiting_orders: WaitingOrders, user: str) -> None:
+    command = ClosePositionCommand(waiting_orders.flow.assigned_account_id, "BTC", UserId(f"oid-{user}"))
+    waiting_orders.platform.use_cases_of(user).close_position.execute(command)
+    waiting_orders.fate = POSITION_CLOSED
+
+
+@when("scatta la chiusura di emergenza del conto")
+def emergency_closing_of_account(waiting_orders: WaitingOrders) -> None:
+    user = waiting_orders.lifecycle.user
+    scope = EmergencyScope(account_id=waiting_orders.flow.assigned_account_id)
+    command = CloseInEmergencyCommand(scope, UserId(f"oid-{user}"))
+    waiting_orders.platform.use_cases_of(user).close_in_emergency.execute(command)
+    waiting_orders.fate = POSITION_CLOSED
+
+
+@when("le aperture del flusso sono sospese per perdita")
+def openings_suspended_for_loss(waiting_orders: WaitingOrders) -> None:
+    waiting_orders.suspend_for_loss()
+    results = waiting_orders.platform.use_cases_of(waiting_orders.lifecycle.user).read_flow_results
+    assert results.execute(ReadFlowResultsCommand(waiting_orders.flow.id.value)).openings_suspension is not None
+    waiting_orders.fate = POSITION_LEFT
+
+
+@then("l'ordine è registrato con prezzo, quantità e commissioni letti dall'exchange")
+def order_recorded_as_read(waiting_orders: WaitingOrders) -> None:
+    order = waiting_orders.the_order()
+    read = waiting_orders.exchange.executions[order.id]
+    recorded = waiting_orders.recorded(order.id)
+    assert recorded.status is OrderStatus.FILLED
+    assert recorded.execution == read
+    assert (read.average_price, read.filled_size, read.fee) == (order.order.price, order.order.size, LIMIT_FEE)
+    assert waiting_orders.cycles.waiting() == []
+
+
+@then("la posizione porta stop loss e take profit del piano sulla quantità eseguita")
+def protected_with_plan(waiting_orders: WaitingOrders) -> None:
+    protection = waiting_orders.cycles.trailing.protection
+    placed = {order.kind: order.trigger_price for order in protection.protections(waiting_orders.name, "BTC")}
+    assert placed == {
+        ProtectionKind.STOP_LOSS: Decimal(PLAN_STOP),
+        ProtectionKind.TAKE_PROFIT: Decimal(PLAN_TARGET),
+    }
+    held = waiting_orders.position()
+    assert held is not None
+    assert held.size == waiting_orders.the_order().order.size
+
+
+@then(quoted('"{user}" riceve la notifica dell\'apertura'))
+def opening_told(waiting_orders: WaitingOrders, user: str) -> None:
+    assert waiting_orders.lifecycle.user == user
+    (text,) = waiting_orders.openings_told()
+    assert "Asset: BTC" in text
+
+
+@then(quoted("la posizione porta uno stop loss a {price} USDC su {size} BTC"))
+def stop_loss_on_size(waiting_orders: WaitingOrders, price: str, size: str) -> None:
+    assert waiting_orders.stop_loss().trigger_price == Decimal(price)
+    held = waiting_orders.position()
+    assert held is not None
+    assert held.size == _decimal(size)
+    assert len(waiting_orders.cycles.waiting()) == 1
+
+
+@then(quoted("lo stop loss copre {size} BTC"))
+def stop_loss_covers_size(waiting_orders: WaitingOrders, size: str) -> None:
+    """The stop loss of the exchange closes the whole position, whatever it grew to: one only, on the size held."""
+    assert waiting_orders.stop_loss()
+    held = waiting_orders.position()
+    assert held is not None
+    assert held.size == _decimal(size)
+
+
+@then("lo stop loss copre l'intera posizione")
+def stop_loss_covers_position(waiting_orders: WaitingOrders) -> None:
+    stop_loss_covers_size(waiting_orders, str(waiting_orders.the_order().order.size))
+
+
+@then("l'ordine a limite è annullato")
+def limit_order_cancelled(waiting_orders: WaitingOrders) -> None:
+    order = waiting_orders.the_order()
+    assert waiting_orders.exchange.limit_cancelled == [order.id]
+    assert order.id not in waiting_orders.exchange.resting
+    assert waiting_orders.cycles.waiting() == []
+
+
+@then(quoted("un ordine a mercato compra {size} BTC"))
+def market_order_buys(waiting_orders: WaitingOrders, size: str) -> None:
+    (sent,) = waiting_orders.sent_to_market()
+    assert (sent.coin, sent.is_buy, sent.size, sent.reduce_only) == ("BTC", True, _decimal(size), False)
+
+
+@then("nessun ordine a mercato è inviato")
+def no_market_order(waiting_orders: WaitingOrders) -> None:
+    assert waiting_orders.sent_to_market() == []
+
+
+@then("la posizione resta della quantità eseguita")
+def position_of_executed_size(waiting_orders: WaitingOrders) -> None:
+    held = waiting_orders.position()
+    assert held is not None
+    assert held.size == waiting_orders.the_order().order.size - REST_BELOW_MINIMUM
+    assert waiting_orders.stop_loss()
+
+
+@then(
+    parsers.re(
+        r"^sull'exchange c'è un ordine di vendita a limite di (?P<size>[\d,]+) BTC al prezzo (?P<price>\d+) USDC che "
+        r"può solo ridurre la posizione$"
+    )
+)
+def reducing_limit_order_on_exchange(waiting_orders: WaitingOrders, size: str, price: str) -> None:
+    (order,) = waiting_orders.exchange.resting.values()
+    assert (order.coin, order.is_buy, order.size, order.price) == ("BTC", False, _decimal(size), Decimal(price))
+    assert order.reduce_only
+    assert waiting_orders.sent_to_market() == []
+
+
+@then("lo stop loss resta sull'exchange finché la posizione non è chiusa per intero")
+def stop_loss_stays(waiting_orders: WaitingOrders) -> None:
+    order = waiting_orders.the_order()
+    assert waiting_orders.stop_loss()
+    waiting_orders.executed(order.order.size / 2)
+    assert waiting_orders.stop_loss()
+    assert len(waiting_orders.cycles.waiting()) == 1
+
+
+@then("la chiusura è registrata con l'esito letto dall'exchange")
+def closing_recorded_as_read(waiting_orders: WaitingOrders) -> None:
+    order = waiting_orders.the_order()
+    read = waiting_orders.exchange.executions[order.id]
+    recorded = waiting_orders.recorded(order.id)
+    assert (recorded.status, recorded.execution) == (OrderStatus.FILLED, read)
+    (closed,) = waiting_orders.platform.closed_positions.positions
+    assert (closed.asset, closed.reason, closed.closing.price) == ("BTC", CloseReason.AGENT, order.order.price)
+    assert waiting_orders.position() is None
+
+
+@then("nessuna protezione resta sull'exchange")
+def no_protection_left_on_exchange(waiting_orders: WaitingOrders) -> None:
+    assert waiting_orders.cycles.trailing.protection.protections(waiting_orders.name, "BTC") == ()
+
+
+@then("un ordine a mercato chiude il resto della posizione, qualunque sia il suo valore")
+def market_order_closes_rest(waiting_orders: WaitingOrders) -> None:
+    order = waiting_orders.the_order()
+    rest = order.order.size - waiting_orders.exchange.executions[order.id].filled_size
+    (sent,) = waiting_orders.sent_to_market()
+    assert (sent.coin, sent.is_buy, sent.size, sent.reduce_only) == ("BTC", False, rest, True)
+    assert waiting_orders.position() is None
+    (closed,) = waiting_orders.platform.closed_positions.positions
+    assert (closed.asset, closed.reason) == ("BTC", CloseReason.AGENT)
+
+
+@then("la chiusura è registrata come chiusura per stop loss")
+def closing_recorded_as_stop_loss(waiting_orders: WaitingOrders) -> None:
+    (closed,) = waiting_orders.platform.closed_positions.positions
+    assert (closed.asset, closed.reason) == ("BTC", CloseReason.STOP_LOSS)
+    assert waiting_orders.sent_to_market() == []
+
+
+@then("la chiusura del long è messa a limite")
+def closing_of_long_at_limit(waiting_orders: WaitingOrders) -> None:
+    closing = waiting_orders.the_order()
+    assert list(waiting_orders.exchange.resting.values()) == [closing.order]
+    assert (closing.order.is_buy, closing.order.reduce_only, closing.is_opening) == (False, True, False)
+    assert waiting_orders.sent_to_market() == []
+
+
+@then("l'apertura dello short è messa a limite solo quando la chiusura è eseguita per intero")
+def short_opening_after_closing(waiting_orders: WaitingOrders) -> None:
+    (closing,) = waiting_orders.cycles.waiting()
+    following = closing.following
+    assert following is not None
+    assert (following.asset, following.direction) == ("BTC", Direction.SHORT)
+    waiting_orders.executed(closing.order.size / 2)
+    assert list(waiting_orders.exchange.resting.values()) == [closing.order]
+
+    waiting_orders.executed(closing.order.size)
+
+    (opening,) = waiting_orders.cycles.waiting()
+    assert list(waiting_orders.exchange.resting.values()) == [opening.order]
+    assert (opening.order.is_buy, opening.order.reduce_only, opening.is_opening) == (False, False, True)
+    assert waiting_orders.sent_to_market() == []
+
+
+@then("l'apertura scade allo stesso momento della chiusura")
+def opening_expires_with_closing(waiting_orders: WaitingOrders) -> None:
+    (opening,) = waiting_orders.cycles.waiting()
+    assert opening.expires_at == waiting_orders.the_order().expires_at
+
+
+@then("se alla scadenza la chiusura non è completa, il resto si chiude a mercato e lo short si apre a mercato")
+def incomplete_reversal_goes_to_market() -> None:
+    """The same reversal on a platform of its own, where nobody takes the closing before its wait ends."""
+    platform, lifecycle, execution = Platform(), Lifecycle(), LimitExecutionSteps()
+    platform.model_catalog = scenario_catalog()
+    flow_cycles = FlowCycles(platform)
+    cycles = LimitCycles(flow_cycles, TrailingStops(StopInForce(Protection(flow_cycles))))
+    orders = WaitingOrders(cycles, lifecycle, execution)
+    orders.watch_account()
+    active_flow(platform, lifecycle, cycles, "anna", orders.name, minutes="1440", capital="1000", stop="10")
+    best_prices(execution, cycles, "BTC", "90000", "90010")
+    flow_at_limit_holding(platform, lifecycle, cycles, orders.name, ExecutionMode.LIMIT.label)
+    cycle_approves_reversal(orders, orders.name)
+    closing, held = orders.the_order(), orders.position()
+    assert held is not None
+
+    orders.wait_passes()
+
+    close, open_short = orders.sent_to_market()
+    assert orders.exchange.limit_cancelled == [closing.id]
+    assert (close.is_buy, close.size, close.reduce_only) == (False, held.size, True)
+    assert (open_short.is_buy, open_short.reduce_only) == (False, False)
+    short = orders.position()
+    assert short is not None
+    assert short.direction is Direction.SHORT
+    assert orders.cycles.waiting() == []
+
+
+@then(quoted('prima della raccolta dei dati ogni ordine in attesa di "{name}" è concluso come alla scadenza'))
+def concluded_before_the_data(waiting_orders: WaitingOrders, name: str) -> None:
+    order = waiting_orders.the_order()
+    assert waiting_orders.name == name
+    assert waiting_orders.exchange.limit_cancelled == [order.id]
+    (sent,) = waiting_orders.sent_to_market()
+    assert (sent.is_buy, sent.size, sent.reduce_only) == (True, order.order.size, False)
+    assert waiting_orders.cycles.waiting() == []
+    assert waiting_orders.recorded(sent.id).status is OrderStatus.FILLED
+
+
+@then("l'agente decide su posizioni senza ordini in attesa")
+def agent_decides_without_waiting_orders(waiting_orders: WaitingOrders) -> None:
+    """The agent finds the position the order concluded at the market left, and nothing still on the book."""
+    record = waiting_orders.cycles.flow_cycles.last_record(waiting_orders.name)
+    assert record.outcome is CycleOutcome.COMPLETED, record
+    state = waiting_orders.cycles.flow_cycles.context()["stato_del_flusso"]
+    assert isinstance(state, dict)
+    assert [held["asset"] for held in state["posizioni_aperte"]] == ["BTC"]
+    assert waiting_orders.exchange.resting == {}
+
+
+@then("l'ordine a limite è annullato senza ordine a mercato per il resto")
+def cancelled_without_market_order(waiting_orders: WaitingOrders) -> None:
+    order = waiting_orders.the_order()
+    assert waiting_orders.exchange.limit_cancelled == [order.id]
+    assert waiting_orders.cycles.waiting() == []
+    assert [sent for sent in waiting_orders.sent_to_market() if not sent.reduce_only] == []
+    assert waiting_orders.recorded(order.id).status is OrderStatus.PARTIALLY_FILLED
+
+
+@then("la parte eseguita segue la sorte delle posizioni del flusso in quell'evento")
+def executed_part_follows_positions(waiting_orders: WaitingOrders) -> None:
+    held = waiting_orders.position()
+    if waiting_orders.fate == POSITION_CLOSED:
+        assert held is None
+        (closing,) = waiting_orders.sent_to_market()
+        assert closing.reduce_only
+        return
+    assert waiting_orders.fate == POSITION_LEFT
+    assert held is not None
+    assert held.size == waiting_orders.exchange.executions[waiting_orders.the_order().id].filled_size
+    assert waiting_orders.stop_loss()
+    assert waiting_orders.sent_to_market() == []
+
+
+@then("la notifica dell'apertura riporta il prezzo medio, la quantità eseguita a limite e quella a mercato")
+def opening_told_with_its_shares(waiting_orders: WaitingOrders) -> None:
+    order = waiting_orders.the_order()
+    at_limit = waiting_orders.exchange.executions[order.id]
+    (at_market,) = [waiting_orders.exchange.executions[sent.id] for sent in waiting_orders.sent_to_market()]
+    whole = at_limit.joined_with(at_market)
+    (text,) = waiting_orders.openings_told()
+    lines = text.splitlines()
+    assert f"Prezzo medio: {Amount(whole.average_price, 'USDC')}" in lines
+    assert "Eseguito a limite: 0,001" in lines
+    assert "Eseguito a mercato: 0,001" in lines
 
 
 def _decimal(text: str) -> Decimal:

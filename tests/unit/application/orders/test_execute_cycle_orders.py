@@ -245,7 +245,7 @@ def test_a_closing_after_a_refused_stop_loss_is_followed_as_unprotected(bench: B
     opened, closed = bench.told.events
     assert opened[:3] == (FLOW_ID, "Trend BTC", "BTC")
     assert closed[:3] == (FLOW_ID, PLANNED_AT, "BTC")
-    assert closed[-2:] == (True, False)
+    assert closed[-3:] == (True, False, None)
 
 
 def test_the_closing_of_a_reversal_is_followed_as_reversing(bench: Bench) -> None:
@@ -255,7 +255,7 @@ def test_the_closing_of_a_reversal_is_followed_as_reversing(bench: Bench) -> Non
 
     [closed] = bench.told.events
     assert closed[:3] == (FLOW_ID, PLANNED_AT, "ETH")
-    assert closed[-2:] == (False, True)
+    assert closed[-3:] == (False, True, None)
 
 
 def test_an_update_replaces_the_stop_loss_within_the_default_stop_of_the_flow(bench: Bench) -> None:

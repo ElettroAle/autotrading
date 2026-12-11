@@ -29,6 +29,7 @@ from tests.fakes.emergency_closing_notices import FakeEmergencyClosingNoticeAdap
 from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepositoryAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryAutomaticPauseAdapter, InMemoryFlowRepositoryAdapter
 from tests.fakes.position_closed_notices import FakePositionClosedNoticeAdapter
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.flows import a_configuration, a_flow
 from tests.support.position_closings import NOTHING_TO_CLOSE, ClosingAnswer, closed_by, refused
 
@@ -92,6 +93,7 @@ class Emergency:
                 InMemoryClosedPositionRepositoryAdapter(self.closed, self.tenant_id),
                 self.closing_notices,
                 InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), self.tenant_id),
+                FakeWaitingOrdersAdapter(),
             )
         )
         self.use_case = CloseInEmergencyUseCase(

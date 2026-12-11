@@ -1,7 +1,11 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from autotrading.application.orders.ports import ManualClosingRecorderPort, PositionClosingPort
+from autotrading.application.orders.ports import (
+    ManualClosingRecorderPort,
+    PositionClosingPort,
+    WaitingOrdersCancellationPort,
+)
 from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.tenancy.user_id import UserId
 
@@ -19,15 +23,25 @@ class ClosePositionUseCase:
     The worker holds the credentials and checks, under row level security, that the account belongs to the tenant:
     an account of another tenant is not found before anything is opened (ADR 0023). What the exchange executed then
     enters the history of the flow that trades the asset (ADR 0061).
+
+    The orders at limit still waiting on the asset are cancelled before, with nothing sent to the market: what they
+    executed closes with the position (R1.5.6, ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     """
 
-    def __init__(self, closing: PositionClosingPort, history: ManualClosingRecorderPort) -> None:
+    def __init__(
+        self,
+        closing: PositionClosingPort,
+        history: ManualClosingRecorderPort,
+        waiting: WaitingOrdersCancellationPort,
+    ) -> None:
         self._closing = closing
         self._history = history
+        self._waiting = waiting
 
     def execute(self, command: ClosePositionCommand) -> OrderOutcome:
         coin = command.coin.strip()
         # A manual command closes for no flow: what it executes is of the flow holding the asset (ADR 0063).
+        self._waiting.cancel_on(command.account_id, coin)
         outcome = self._closing.close(command.account_id, coin, command.user_id, None)
         self._history.execute(command.account_id, coin, outcome)
         return outcome

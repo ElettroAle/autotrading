@@ -666,6 +666,10 @@ waiting_orders = Table(
     Column("protection_target", Numeric),
     Column("default_stop_percent", Numeric),
     Column("default_take_profit_percent", Numeric),
+    # The opening on the opposite side that follows the closing of a reversal: its protection is in the columns above,
+    # which a closing does not use for itself (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    Column("following_value", Numeric),
+    Column("following_leverage", Integer),
     Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     ForeignKeyConstraint(["account_id", "tenant_id"], ["accounts.id", "accounts.tenant_id"]),
     ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),

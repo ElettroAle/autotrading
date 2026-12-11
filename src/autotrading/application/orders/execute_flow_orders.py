@@ -36,7 +36,8 @@ operations = logging.getLogger("autotrading.orders")
 class ExecuteFlowOrdersCommand:
     """The orders a cycle of a flow got through the risk check, for the account of the flow, and how the flow sends
     the openings and the closings of its agent: at limit, waiting so many minutes, or at the market price when it has
-    no wait (R1.5.6).
+    no wait (R1.5.6). An order at limit that follows another waits until the instant the wait of that one ends (ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     """
 
     account_id: UUID
@@ -44,6 +45,7 @@ class ExecuteFlowOrdersCommand:
     planned_at: datetime
     orders: tuple[FlowOrder, ...]
     limit_wait_minutes: int | None = None
+    limit_expires_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,6 +227,7 @@ class ExecuteFlowOrdersUseCase:
             at_limit.protection,
             sending.calls,
             self._book_of(sending, at_limit.placement.coin),
+            sending.command.limit_expires_at,
         )
         placed = self._waiting.execute(command)
         if isinstance(placed, Order):

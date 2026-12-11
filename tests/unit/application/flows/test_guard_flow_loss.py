@@ -17,6 +17,7 @@ from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.equity_snapshots import EquitySnapshotStore, InMemoryEquitySnapshotRepositoryAdapter
 from tests.fakes.flow_repository import FlowStore
 from tests.fakes.openings_suspension import InMemoryOpeningsSuspensionAdapter
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.flows import a_configuration, a_flow
 
 TENANT = TenantId.new()
@@ -44,7 +45,8 @@ class World:
         self.clock = FakeClockAdapter(NOW)
         self.notices: list[tuple[str, str]] = []
         self.flows_told: list[UUID] = []
-        self.use_case = GuardFlowLossUseCase(self.openings, self.equities, self, self.clock)
+        self.waiting = FakeWaitingOrdersAdapter()
+        self.use_case = GuardFlowLossUseCase(self.openings, self.equities, self, self.clock, self.waiting)
 
     def execute(self, flow_id: UUID, flow_name: str, reason: str) -> None:
         self.notices.append((flow_name, reason))
@@ -190,3 +192,22 @@ def test_profits_cashed_out_after_the_references_are_not_a_loss() -> None:
 
     assert not world.guarded("1000", cashed="150")
     assert world.notices == []
+
+
+def test_the_waiting_orders_of_the_flow_are_cancelled_when_its_openings_are_suspended() -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti."""
+    world = World()
+    world.recorded(MIDNIGHT, "1000")
+
+    assert world.guarded("940")
+
+    assert world.waiting.asked == [("annulla", world.flow.id.value, None)]
+
+
+def test_losses_within_the_thresholds_cancel_no_waiting_order() -> None:
+    world = World()
+    world.recorded(MIDNIGHT, "1000")
+
+    world.guarded("990")
+
+    assert world.waiting.asked == []

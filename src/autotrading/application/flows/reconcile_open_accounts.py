@@ -6,6 +6,7 @@ from uuid import UUID
 from autotrading.application.flows.ports import (
     AccountReconciliationIntervalPort,
     AccountReconciliationLockPort,
+    AccountWaitingOrdersPort,
     ClockPort,
     FlowRepositoryPort,
     ReconciliationRepositoryPort,
@@ -38,6 +39,10 @@ class ReconcileOpenAccountsUseCase:
     riconciliazione-periodica-dei-conti-con-posizioni-aperte): a stop loss, a take profit, a liquidation or a closing
     outside the platform enters the history without waiting for the next cycle.
 
+    The orders at limit waiting on the account are followed first, and an account that had some is due at every check,
+    whatever its interval: what they executed enters the ledger at once (R1.5.6, ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+
     The account is held without waiting, apart from the flows: an account with another reconciliation running is left
     to it, and a cycle planned meanwhile starts. An exchange that does not answer leaves the account for the next check,
     and an error on one account leaves the others going: no flow is paused from here.
@@ -49,11 +54,13 @@ class ReconcileOpenAccountsUseCase:
         due: OpenAccountReadings,
         lock: AccountReconciliationLockPort,
         reconciliation: AccountReconciliation,
+        waiting: AccountWaitingOrdersPort,
     ) -> None:
         self._flows = flows
         self._due = due
         self._lock = lock
         self._reconciliation = reconciliation
+        self._waiting = waiting
 
     def execute(self, command: ReconcileOpenAccountsCommand) -> None:  # noqa: ARG002 - a check carries no data
         for account_id, flows in self._flows_by_account().items():
@@ -68,7 +75,8 @@ class ReconcileOpenAccountsUseCase:
 
     def _reconcile_apart(self, account_id: UUID, flows: Sequence[Flow]) -> None:
         try:
-            if self._is_due(account_id):
+            followed = self._waiting.execute(account_id)
+            if followed or self._is_due(account_id):
                 self._reconcile_unless_running(account_id, flows)
         except AutotradingError as error:
             operations.warning(

@@ -2,6 +2,7 @@ from datetime import datetime
 
 from autotrading.application.flows.ports import (
     ClockPort,
+    FlowWaitingOrdersCancellationPort,
     LossReferencesPort,
     OpeningsSuspendedNoticePort,
     OpeningsSuspensionPort,
@@ -16,7 +17,9 @@ class GuardFlowLossUseCase:
 
     A suspension ended on its own the next day is lifted first, at its midnight; openings still suspended stay so
     without a new notice. Otherwise the value read now is measured from the recorded equities: the first threshold
-    passed suspends the openings and tells the user once (ADR perdita-massima-sui-valori-di-equity-registrati).
+    passed suspends the openings and tells the user once (ADR perdita-massima-sui-valori-di-equity-registrati). The
+    orders at limit of the flow still waiting are cancelled before the suspension: nothing of them opens after it (ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     """
 
     def __init__(
@@ -25,11 +28,13 @@ class GuardFlowLossUseCase:
         references: LossReferencesPort,
         notices: OpeningsSuspendedNoticePort,
         clock: ClockPort,
+        waiting: FlowWaitingOrdersCancellationPort,
     ) -> None:
         self._openings = openings
         self._references = references
         self._notices = notices
         self._clock = clock
+        self._waiting = waiting
 
     def execute(self, flow: CycleFlow) -> OpeningsSuspension | None:
         now = self._clock.now()
@@ -39,6 +44,7 @@ class GuardFlowLossUseCase:
         breach = self._breach(flow, status, now)
         if breach is None:
             return None
+        self._waiting.execute(flow.flow.id.value)
         suspension = OpeningsSuspension(breach, now)
         self._openings.suspend(flow.flow.id.value, suspension)
         self._notices.execute(flow.flow.id.value, flow.flow.name.value, breach)

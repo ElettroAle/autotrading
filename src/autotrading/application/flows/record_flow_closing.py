@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.flows.ports import (
@@ -36,7 +37,7 @@ class RecordFlowClosingUseCase:
         self._notice = notice
         self._exit_plans = exit_plans
 
-    def execute(  # noqa: PLR0913 - the closing and the two marks of why it happened
+    def execute(  # noqa: PLR0913 - the closing, the two marks of why it happened and how it was executed
         self,
         flow_id: UUID,
         cycle: datetime,
@@ -45,6 +46,7 @@ class RecordFlowClosingUseCase:
         *,
         unprotected: bool = False,
         reversing: bool = False,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         flow = self._flows.get(FlowId(flow_id))
         self._exit_plans.remove(flow.id, asset)
@@ -52,13 +54,15 @@ class RecordFlowClosingUseCase:
         opening = self._openings.last_opening(flow.id, asset)
         if opening is None:
             self._notice.execute(
-                flow.id.value, flow.name.value, asset, fill.realized_pnl, reason.value, fill.executed_at
+                flow.id.value, flow.name.value, asset, fill.realized_pnl, reason.value, fill.executed_at, shares
             )
             return
         closing = ClosingFill(fill.average_price, fill.executed_at, fill.fee, fill.realized_pnl)
         position = opening.closed(flow, asset, closing, reason, cycle=cycle)
         self._closed_positions.add(position)
-        self._notice.execute(flow.id.value, flow.name.value, asset, position.pnl, reason.value, position.closing.at)
+        self._notice.execute(
+            flow.id.value, flow.name.value, asset, position.pnl, reason.value, position.closing.at, shares
+        )
 
 
 def _reason_of(*, unprotected: bool, reversing: bool) -> CloseReason:

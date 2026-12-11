@@ -16,6 +16,7 @@ from autotrading.application.orders.sending import RetriedCalls
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import LeverageAboveMaximumError, NoLimitPriceError
 from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitPlacement
 from autotrading.domain.orders.margin_mode import MarginMode
@@ -238,3 +239,63 @@ def test_a_book_without_a_price_on_the_side_of_the_order_sends_nothing(bench: Be
         bench.use_case.execute(bench.command())
 
     assert bench.exchange.limit_sent == []
+
+
+def a_waiting_closing(bench: Bench) -> WaitingOrder:
+    """The closing of a long the flow has waiting on the book."""
+    bench.exchange.hold(ACCESS, HeldPosition("BTC", Direction.LONG, Decimal("0.002"), 2, Decimal(90000)))
+    held = bench.exchange.positions[ACCESS.value("account_address"), "BTC"]
+    closing = bench.use_case.execute(bench.command(LimitPlacement.closing(held)))
+    assert isinstance(closing, WaitingOrder)
+    return closing
+
+
+SHORT = LimitPlacement.opening("BTC", Direction.SHORT, Decimal(180))
+
+
+def test_the_opening_of_a_reversal_is_handed_to_the_closing_still_waiting_and_not_sent(bench: Bench) -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti: the closing carries the opening to do after."""
+    closing = a_waiting_closing(bench)
+
+    carried = bench.use_case.execute(bench.command(SHORT, leverage=3))
+
+    following = FlowOpening("BTC", Direction.SHORT, Decimal(180), 3, PROTECTION)
+    assert carried == closing.followed_by(following)
+    assert bench.waiting() == [closing.followed_by(following)]
+    assert bench.exchange.limit_sent == [closing.order]
+
+
+def test_an_opening_on_another_asset_is_sent_whatever_closing_waits(bench: Bench) -> None:
+    closing = a_waiting_closing(bench)
+    bench.exchange.depths["ETH"] = BOOK
+
+    placed = bench.use_case.execute(bench.command(LimitPlacement.opening("ETH", Direction.LONG, Decimal(200))))
+
+    assert isinstance(placed, WaitingOrder)
+    assert bench.waiting() == [closing, placed]
+
+
+def test_an_opening_of_another_flow_is_sent_whatever_closing_waits(bench: Bench) -> None:
+    closing = a_waiting_closing(bench)
+    other = OrderSource(OrderOrigin.FLOW, flow=FlowLink(uuid4(), SENT_AT, "BTC"))
+
+    placed = bench.use_case.execute(replace(bench.command(SHORT), source=other))
+
+    assert isinstance(placed, WaitingOrder)
+    assert bench.waiting() == [closing, placed]
+
+
+def test_an_order_that_follows_another_shares_the_end_of_its_wait(bench: Bench) -> None:
+    expires_at = SENT_AT + timedelta(minutes=17)
+
+    placed = bench.use_case.execute(replace(bench.command(), expires_at=expires_at))
+
+    assert isinstance(placed, WaitingOrder)
+    assert placed.expires_at == expires_at
+
+
+def test_only_an_opening_with_its_protection_is_an_opening_to_carry(bench: Bench) -> None:
+    held = HeldPosition("BTC", Direction.LONG, Decimal("0.002"), 2, Decimal(90000))
+
+    assert bench.command().opening == FlowOpening("BTC", Direction.LONG, Decimal(200), 2, PROTECTION)
+    assert bench.command(LimitPlacement.closing(held)).opening is None

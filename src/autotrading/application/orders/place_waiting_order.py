@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from autotrading.application.orders.ports import (
@@ -10,6 +10,7 @@ from autotrading.application.orders.ports import (
     WaitingOrderRepositoryPort,
 )
 from autotrading.application.orders.sending import LimitOrderPlacing, RetriedCalls, leverage_refusal, supported_exchange
+from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.limit_order import LimitPlacement
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.order import Order, OrderSource
@@ -23,7 +24,9 @@ from autotrading.domain.orders.waiting_order import WaitingOrder
 @dataclass(frozen=True, slots=True)
 class PlaceWaitingOrderCommand:
     """An opening or a closing a flow sends at limit: what to put on the book, for whom, with the leverage of its
-    position, the minutes it waits and, for an opening, the protection its executions get (R1.5.6).
+    position, the minutes it waits and, for an opening, the protection its executions get (R1.5.6). An order that
+    follows another shares the end of its wait instead of starting one of its own (ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
 
     The market of the asset with its order book comes from who sends the order, read anew at every call: the order
     book is asked only where an order is about to be sent (ADR
@@ -39,6 +42,15 @@ class PlaceWaitingOrderCommand:
     protection: ProtectionRequest | None
     calls: RetriedCalls
     market: Callable[[], Market]
+    expires_at: datetime | None = None
+
+    @property
+    def opening(self) -> FlowOpening | None:
+        """The opening the order is, with the protection of its executions; none for a closing."""
+        placement = self.placement
+        if placement.reduce_only or self.protection is None:
+            return None
+        return FlowOpening(placement.coin, placement.direction, placement.amount, self.leverage, self.protection)
 
 
 class PlaceWaitingOrderUseCase:
@@ -51,6 +63,9 @@ class PlaceWaitingOrderUseCase:
     as the outcome of the order and nothing goes to the market. The readings and the sending are retried after a
     temporary error, the order going again only when the exchange does not know it (ADR
     errori-temporanei-ritentati-in-ogni-passo-del-ciclo).
+
+    The opening of a reversal whose closing still waits on the book is not sent: the closing carries it, and it goes
+    once the position is closed (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     """
 
     def __init__(
@@ -68,6 +83,9 @@ class PlaceWaitingOrderUseCase:
         self._clock = clock
 
     def execute(self, command: PlaceWaitingOrderCommand) -> WaitingOrder | Order:
+        carried = self._carried_by_closing(command)
+        if carried is not None:
+            return carried
         exchange = supported_exchange(self._exchanges, command.access.exchange)
         order = self._priced(command)
         refusal = self._leverage_refusal(exchange, command)
@@ -81,6 +99,24 @@ class PlaceWaitingOrderUseCase:
             return self._rejected(order, rejection)
         return order
 
+    def _carried_by_closing(self, command: PlaceWaitingOrderCommand) -> WaitingOrder | None:
+        """The closing of the flow still waiting on the asset, with the opening to send after it; None when the opening
+        follows no closing.
+        """
+        opening, flow_id = command.opening, command.source.flow_id
+        if opening is None or flow_id is None:
+            return None
+        closings = (
+            order
+            for order in self._waiting.of_account(command.account_id)
+            if order.source.flow_id == flow_id and not order.is_opening and order.order.coin == opening.asset
+        )
+        closing = next(closings, None)
+        if closing is None:
+            return None
+        self._waiting.follow_with(closing.id, opening)
+        return closing.followed_by(opening)
+
     def _priced(self, command: PlaceWaitingOrderCommand) -> WaitingOrder:
         """The order on the book read now: every pricing is a new order, with its own identifier."""
         placement, market = command.placement, command.market()
@@ -91,7 +127,7 @@ class PlaceWaitingOrderUseCase:
             command.source,
             command.leverage,
             placement.order_on(market),
-            self._clock.now() + timedelta(minutes=command.wait_minutes),
+            command.expires_at or self._clock.now() + timedelta(minutes=command.wait_minutes),
             command.protection,
         )
 

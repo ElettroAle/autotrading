@@ -147,3 +147,8 @@ def test_the_size_at_a_price_is_the_value_at_that_price_rounded_down_to_the_step
 
 def test_the_size_at_a_price_is_rounded_up_when_rounding_down_would_fall_below_the_minimum() -> None:
     assert BTC.size_at(Decimal(10), Decimal(60123)) == Decimal("0.00017")
+
+
+def test_a_size_worth_less_than_the_minimum_of_the_exchange_is_below_it() -> None:
+    assert BTC.below_minimum(Decimal("0.00009"))
+    assert not BTC.below_minimum(Decimal("0.0001"))

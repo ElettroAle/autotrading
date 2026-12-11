@@ -19,6 +19,7 @@ from tests.fakes.closed_position_repository import ClosedPositionStore, InMemory
 from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepositoryAdapter
 from tests.fakes.position_closed_notices import FakePositionClosedNoticeAdapter
 from tests.fakes.running_cycle import FakeRunningCycleAdapter
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.flows import a_configuration, a_flow
 from tests.support.position_closings import NOTHING_TO_CLOSE, ClosingAnswer, closed_by, refused
 
@@ -48,6 +49,7 @@ def closings_of(
     answers: dict[str, ClosingAnswer],
     reason: CloseReason = CloseReason.EMERGENCY,
     notices: FakePositionClosedNoticeAdapter | None = None,
+    waiting: FakeWaitingOrdersAdapter | None = None,
 ) -> tuple[FlowClosings, ClosedPositionStore]:
     flow = a_flow(
         TENANT, status=FlowStatus.ACTIVE, account_id=uuid4(), configuration=a_configuration(assets=tuple(answers))
@@ -60,6 +62,7 @@ def closings_of(
         InMemoryClosedPositionRepositoryAdapter(store, TENANT),
         notices or FakePositionClosedNoticeAdapter(),
         InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),
+        waiting or FakeWaitingOrdersAdapter(),
     )
     command = CloseFlowPositionsCommand(flow, USER, reason)
     return CloseFlowPositionsUseCase(ports).execute(command), store
@@ -118,8 +121,19 @@ def test_each_closing_carries_the_flow_it_closes_and_the_user_who_asked() -> Non
         InMemoryClosedPositionRepositoryAdapter(ClosedPositionStore(), TENANT),
         FakePositionClosedNoticeAdapter(),
         InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),
+        FakeWaitingOrdersAdapter(),
     )
 
     CloseFlowPositionsUseCase(ports).execute(CloseFlowPositionsCommand(flow, USER, CloseReason.FLOW_STOP))
 
     assert positions.asked == [PositionToClose(flow.assigned_account_id, "BTC", USER, flow.id.value)]
+
+
+def test_the_orders_at_limit_of_the_flow_still_waiting_are_cancelled_with_its_positions() -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti."""
+    waiting = FakeWaitingOrdersAdapter()
+
+    closings_of({"BTC": closed_by(FILL)}, waiting=waiting)
+
+    [(run, _flow_id, asset)] = waiting.asked
+    assert (run, asset) == ("annulla", None)

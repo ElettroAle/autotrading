@@ -64,24 +64,31 @@ class CycleFlow:
     def _funds(self) -> CycleFunds:
         return CycleFunds(self.attributed, self.account.available_margin)
 
-    def risk_state(self, *, loss_suspension: OpeningsSuspension | None = None) -> RiskState:
+    def risk_state(
+        self, *, loss_suspension: OpeningsSuspension | None = None, closing: frozenset[str] = frozenset()
+    ) -> RiskState:
         """The margin of the open positions is the one the exchange declares, as in the liquidity (ADR 0067); their
         value is at the mark price (R3.2.1). The openings are suspended by what the guard of the losses found (R3.2.2)
         or by an alarm of reconciliation on the account (R3.3.1), and blocked on a side after consecutive losses
         (R5.5.2) or beyond the limit of the account (R5.5.5). What is left to execute of an opening at limit still
-        waiting counts with the open positions (R1.5.6).
+        waiting counts with the open positions (R1.5.6). The positions on the assets named as closing are left out,
+        with their margin back in the liquidity: the state as it is once the closing waiting at limit on each is
+        executed, which the opening of a reversal is checked on (ADR
+        ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
         """
         attributed = self.attributed
         suspension = self.openings_suspension(loss_suspension)
+        staying = tuple(position for position in attributed.positions if position.asset not in closing)
+        freed_margin = attributed.margin - sum((position.margin for position in staying), Decimal(0))
         return RiskState(
             currency=self.account.currency,
             funds=attributed.funds,
-            available_liquidity=self.available_liquidity,
-            open_positions=frozendict({position.asset: position.side for position in self.positions}),
-            open_margin=attributed.margin + attributed.waiting_margin,
-            open_value=sum(
-                (position.size * position.mark_price for position in attributed.positions), attributed.waiting_value
+            available_liquidity=self.available_liquidity + freed_margin,
+            open_positions=frozendict(
+                {position.asset: position.side for position in self.positions if position.asset not in closing}
             ),
+            open_margin=attributed.margin - freed_margin + attributed.waiting_margin,
+            open_value=sum((position.size * position.mark_price for position in staying), attributed.waiting_value),
             openings_suspended=None if suspension is None else suspension.blocked_reason,
             trailing_stops=frozendict(self._trailing_stops()),
             reopening_blocks=attributed.reopening_blocks,

@@ -175,7 +175,11 @@ from autotrading.application.notifications.set_mail_server import SetMailServerU
 from autotrading.application.notifications.set_notification_email import SetNotificationEmailUseCase
 from autotrading.application.notifications.unlink_chat import UnlinkChatUseCase
 from autotrading.application.orders.close_position import ClosePositionUseCase
-from autotrading.application.orders.ports import ManualClosingRecorderPort, PositionClosingPort
+from autotrading.application.orders.ports import (
+    ManualClosingRecorderPort,
+    PositionClosingPort,
+    WaitingOrdersCancellationPort,
+)
 from autotrading.application.sources.configure_source_adapter import ConfigureSourceAdapterUseCase
 from autotrading.application.sources.get_source import GetSourceUseCase
 from autotrading.application.sources.list_source_credentials import ListSourceCredentialsUseCase
@@ -207,6 +211,8 @@ class TenantPorts:
     virtual_balances: Mapping[str, VirtualBalancePort]
     account_state: AccountStatePort
     position_closing: PositionClosingPort
+    # The orders at limit waiting on an asset, cancelled by the worker before a manual closing (R1.5.6).
+    waiting_cancellation: WaitingOrdersCancellationPort
     manual_closings: ManualClosingRecorderPort
     verification: VerificationPort
     # The sources with the adapters the installation composes (R4.1.1).
@@ -419,9 +425,11 @@ class TenantUseCases:
                 ports.flows,
                 ports.account_removal,
                 StopFlowUseCase(ports.flows, CloseFlowPositionsUseCase(ports.closing_ports), ports.alert_resolution),
-                ArchiveFlowUseCase(ports.flows, ports.alert_resolution),
+                ArchiveFlowUseCase(ports.flows, ports.alert_resolution, ports.closing_ports.waiting),
             ),
-            close_position=ClosePositionUseCase(ports.position_closing, ports.manual_closings),
+            close_position=ClosePositionUseCase(
+                ports.position_closing, ports.manual_closings, ports.waiting_cancellation
+            ),
             run_verification=RunVerificationUseCase(ports.verification),
             list_sources=ports.sources,
             list_source_offers=source_offers,
@@ -488,9 +496,13 @@ class TenantUseCases:
             list_flow_versions=ListFlowVersionsUseCase(ports.flows),
             compare_flow_versions=CompareFlowVersionsUseCase(ports.flows),
             change_flow_status=ChangeFlowStatusUseCase(
-                ports.flows, ports.running_verifications, ports.flow_checks.accounts, ports.alert_resolution
+                ports.flows,
+                ports.running_verifications,
+                ports.flow_checks.accounts,
+                ports.alert_resolution,
+                ports.closing_ports.waiting,
             ),
-            archive_flow=ArchiveFlowUseCase(ports.flows, ports.alert_resolution),
+            archive_flow=ArchiveFlowUseCase(ports.flows, ports.alert_resolution, ports.closing_ports.waiting),
             stop_flow=StopFlowUseCase(
                 ports.flows, CloseFlowPositionsUseCase(ports.closing_ports), ports.alert_resolution
             ),

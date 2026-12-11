@@ -26,6 +26,7 @@ from autotrading.application.flows.read_account_activity import ReadAccountActiv
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
 from autotrading.application.flows.read_account_transfers import ReadAccountTransfersUseCase
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
+from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
 from autotrading.application.flows.record_manual_closing import RecordManualClosingUseCase
 from autotrading.application.flows.run_cycle_on_demand import CycleRun, RunCycleOnDemandCommand, RunCycleOnDemandUseCase
 from autotrading.application.flows.select_model import SelectModelUseCase
@@ -37,13 +38,17 @@ from autotrading.application.notifications.link_chat import LinkChatUseCase
 from autotrading.application.notifications.notify import NotifyUseCase
 from autotrading.application.notifications.notify_flow_event import NotifyFlowEventUseCase
 from autotrading.application.notifications.notify_flow_paused import NotifyFlowPausedUseCase
+from autotrading.application.notifications.notify_order_rejected import NotifyOrderRejectedUseCase
 from autotrading.application.notifications.notify_position_closed import NotifyPositionClosedUseCase
+from autotrading.application.notifications.notify_position_opened import NotifyPositionOpenedUseCase
 from autotrading.application.notifications.ports import BotMessage, LinkStores
 from autotrading.application.notifications.send_test_email import SendTestEmailUseCase
 from autotrading.application.notifications.send_test_notification import SendTestNotificationUseCase
 from autotrading.application.orders.cancel_protections import CancelProtectionsUseCase
 from autotrading.application.orders.close_exchange_position import CloseExchangePositionUseCase
 from autotrading.application.orders.close_flow_position import CloseFlowPositionUseCase
+from autotrading.application.orders.follow_flow_orders import FlowOrderFollowers
+from autotrading.application.orders.follow_waiting_orders import FollowWaitingOrdersUseCase
 from autotrading.application.orders.open_position import OpenPositionUseCase
 from autotrading.application.orders.open_trading_access import OpenTradingAccessUseCase
 from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderUseCase
@@ -88,7 +93,12 @@ from tests.fakes.channel_preferences_repository import (
 from tests.fakes.closed_position_repository import ClosedPositionStore, InMemoryClosedPositionRepositoryAdapter
 from tests.fakes.credential_opener import FakeCredentialOpenerAdapter
 from tests.fakes.credential_sealer import FakeCredentialSealerAdapter, SealedVault
-from tests.fakes.cycles import FakeClockAdapter, InMemoryCycleHistoryAdapter, InMemoryCycleRepositoryAdapter
+from tests.fakes.cycles import (
+    FakeClockAdapter,
+    InMemoryAccountReconciliationLockAdapter,
+    InMemoryCycleHistoryAdapter,
+    InMemoryCycleRepositoryAdapter,
+)
 from tests.fakes.email_test import FakeEmailTestAdapter
 from tests.fakes.emergency_closing_log import InMemoryEmergencyClosingLogAdapter
 from tests.fakes.equity_snapshots import EquitySnapshotStore, InMemoryEquitySnapshotRepositoryAdapter
@@ -172,6 +182,7 @@ from tests.fakes.source_trials import FakeSourceTrialAdapter
 from tests.fakes.tenant_repository import InMemoryTenantRepositoryAdapter
 from tests.fakes.verification import FakeVerificationAdapter
 from tests.fakes.verification_run_repository import InMemoryVerificationRunRepositoryAdapter
+from tests.fakes.waiting_order_runs import FakeWorkerWaitingOrdersAdapter
 from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
 from tests.support.activity import an_activity
@@ -184,6 +195,7 @@ from tests.support.notifications import notification_inbox, notification_routes
 from tests.support.openings import OpeningRegister
 from tests.support.procedure_orders import procedure_orders
 from tests.support.source_selections import platform_systems
+from tests.support.waiting_orders import WaitingOrdersWorker
 
 HYPERLIQUID = "Hyperliquid"
 STARTED_AT = datetime(2026, 11, 10, 11, 59, 59, tzinfo=UTC)
@@ -260,10 +272,13 @@ class Platform:
         # watches for the stop that follows the price (R5.5.1).
         self.protection_exchange = FakeProtectionExchangeAdapter()
         # The orders at limit waiting on the exchange, which the platform remembers until they are concluded (R1.5.6).
-        self.protections, self.watched_positions, self.waiting_orders = (
+        # One lock per account, apart from the flows: who follows its orders at limit and who reconciles it never work
+        # on it together.
+        self.protections, self.watched_positions, self.waiting_orders, self.account_locks = (
             ProtectionStore(),
             WatchedPositionStore(),
-            WaitingOrderStore(),
+            WaitingOrderStore(self.flow_name_of),
+            InMemoryAccountReconciliationLockAdapter(),
         )
         # The orders every tenant recorded are those the ledger reads, as the real adapter reads them from the table.
         self.platform_orders = InMemoryPlatformOrdersAdapter(
@@ -371,8 +386,16 @@ class Platform:
             NotifyFlowEventUseCase(self.worker_for(tenant_id).notify, self.flow_status), HYPERLIQUID_SETTLEMENT_CURRENCY
         )
         exit_plans = InMemoryExitPlanRepositoryAdapter(self.exit_plans, tenant_id)
+        waiting_orders = FakeWorkerWaitingOrdersAdapter(lambda: self.worker_for(tenant_id).follow_waiting_orders)
+        waiting_orders.reachable = self.worker_reachable
         closing_ports = ClosingPorts(
-            self.running_cycles, flow_positions, flow_openings, closed_positions, closing_notice, exit_plans
+            self.running_cycles,
+            flow_positions,
+            flow_openings,
+            closed_positions,
+            closing_notice,
+            exit_plans,
+            waiting_orders,
         )
         sources = ListSourcesUseCase(self.source_systems)
         source_credentials = InMemorySourceCredentialsRepositoryAdapter(self.source_credentials, tenant_id)
@@ -385,6 +408,7 @@ class Platform:
             virtual_balances=simulated,
             account_state=account_state,
             position_closing=position_closing,
+            waiting_cancellation=waiting_orders,
             manual_closings=RecordManualClosingUseCase(
                 flows, flow_openings, closed_positions, closing_notice, exit_plans
             ),
@@ -504,6 +528,7 @@ class Platform:
         )
         open_position = OpenPositionUseCase(access, order_exchanges, orders, self.slippage)
         return WorkerUseCases(
+            follow_waiting_orders=self.waiting_orders_of(tenant_id),
             read_exchange_state=read_exchange_state,
             close_exchange_position=close_exchange_position,
             run_exchange_verification=RunExchangeVerificationUseCase(
@@ -613,6 +638,41 @@ class Platform:
             self.messenger,
         )
         AnswerBotMessagesUseCase(inbox, self.link_chat(), test_notification).execute()
+
+    def flow_name_of(self, flow_id: UUID) -> str | None:
+        """The name of a flow, as the notices of its orders concluded read it."""
+        return next((flow.name.value for flow in self.flows.flows if flow.id.value == flow_id), None)
+
+    def waiting_orders_of(self, tenant_id: TenantId) -> FollowWaitingOrdersUseCase:
+        """Who follows the orders at limit of a tenant still waiting, as the worker composes it for the periodic check,
+        for the cycles and for the events of the API: what it concludes is told at once (R1.5.6, ADR
+        ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti)."""
+        accounts = InMemoryAccountRepositoryAdapter(self.accounts, tenant_id)
+        flows = InMemoryFlowRepositoryAdapter(self.flows, tenant_id)
+        notify_flow = NotifyFlowEventUseCase(self.notify_for(tenant_id), self.flow_status)
+        worker = WaitingOrdersWorker(
+            OpenTradingAccessUseCase(accounts, self.credential_opener()),
+            self.order_connections(tenant_id),
+            self.orders_of(tenant_id),
+            InMemoryProtectionRepositoryAdapter(self.protections, tenant_id),
+            InMemoryWaitingOrderRepositoryAdapter(self.waiting_orders, tenant_id),
+            self.slippage,
+            self.worker_clock,
+            self.account_locks,
+        )
+        return worker.follow_with(
+            FlowOrderFollowers(
+                NotifyOrderRejectedUseCase(notify_flow),
+                NotifyPositionOpenedUseCase(notify_flow, HYPERLIQUID_SETTLEMENT_CURRENCY),
+                RecordFlowClosingUseCase(
+                    flows,
+                    InMemoryFlowOpeningsAdapter(self.orders_of(tenant_id)),
+                    InMemoryClosedPositionRepositoryAdapter(self.closed_positions, tenant_id),
+                    NotifyPositionClosedUseCase(notify_flow, HYPERLIQUID_SETTLEMENT_CURRENCY),
+                    InMemoryExitPlanRepositoryAdapter(self.exit_plans, tenant_id),
+                ),
+            )
+        )
 
     def place_waiting_orders(
         self, tenant_id: TenantId, connections: Mapping[str, ExchangeConnection]

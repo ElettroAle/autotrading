@@ -958,3 +958,17 @@ def test_the_outcomes_joined_keep_the_orders_left_waiting(
     outcome = use_case.execute(at_limit(account_id, BTC, ETH))
 
     assert [order.order.coin for order in outcome.waiting] == ["BTC", "ETH"]
+
+
+def test_an_order_at_limit_that_follows_another_waits_until_the_instant_it_is_given(
+    use_case: ExecuteFlowOrdersUseCase, exchange: FakeOrderExchangeAdapter, account_id: UUID
+) -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti: the opening of a reversal expires with its
+    closing."""
+    exchange.depths["BTC"] = ORDER_BOOK
+    expires_at = PLANNED_AT + timedelta(minutes=17)
+    command = ExecuteFlowOrdersCommand(account_id, FLOW_ID, PLANNED_AT, (BTC,), 17, expires_at)
+
+    (waiting_order,) = use_case.execute(command).waiting
+
+    assert waiting_order.expires_at == expires_at

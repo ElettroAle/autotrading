@@ -39,6 +39,7 @@ from tests.fakes.ledger_recording import FakeLedgerRecordingAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
 from tests.fakes.position_closed_notices import FakePositionClosedNoticeAdapter
 from tests.fakes.protection_repository import ProtectionStore
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
 from tests.support.activity import a_fill, a_position, an_activity
@@ -125,6 +126,7 @@ class Bench:
                 InMemoryClosedPositionRepositoryAdapter(self.closed, self.tenant_id),
                 FakePositionClosedNoticeAdapter(),
                 self.exit_plans,
+                FakeWaitingOrdersAdapter(),
             )
         )
         self.recording = FakeLedgerRecordingAdapter(
