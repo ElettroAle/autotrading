@@ -9,7 +9,12 @@ from autotrading.adapters.inbound.mcp.flow_requests import (
     StrategyImport,
 )
 from autotrading.adapters.inbound.mcp.reading_filters import ClosedPositionFilters, CycleFilters
-from autotrading.application.flows.create_flow import ConsecutiveLossLimitRequest, MemoryRequest, SourceRequest
+from autotrading.application.flows.create_flow import (
+    ConsecutiveLossLimitRequest,
+    ExecutionRequest,
+    MemoryRequest,
+    SourceRequest,
+)
 from autotrading.application.flows.ports import AdapterRequest
 from autotrading.domain.flows.closed_position_filter import ClosedPositionFilter
 from autotrading.domain.flows.cycle_filter import CycleFilter
@@ -17,6 +22,7 @@ from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.openings_resume import OpeningsResume
 
+AT_LIMIT = ExecutionRequest(ExecutionMode.LIMIT, 45)
 SOURCE = SourceChoice("indicatori", [AdapterChoice("Hyperliquid", 2, {"rsi": 14, "medie": [9, 21]})])
 SOURCE_REQUEST = SourceRequest("indicatori", (AdapterRequest("Hyperliquid", 2, {"rsi": 14, "medie": (9, 21)}),))
 
@@ -175,21 +181,17 @@ def test_the_execution_and_its_wait_reach_every_command_as_given() -> None:
         allocated_capital=Decimal(100),
         name="alfa",
         assets=["BTC"],
-        execution=ExecutionMode.LIMIT,
-        limit_wait_minutes=45,
+        execution=AT_LIMIT,
     )
-    imported = StrategyImport(execution=ExecutionMode.LIMIT, limit_wait_minutes=45).command("copia")
-    modified = FlowModification(execution=ExecutionMode.LIMIT, limit_wait_minutes=45).command(uuid4())
-    untouched = FlowModification().command(uuid4())
 
-    assert (creation.command().execution, creation.command().limit_wait_minutes) == (ExecutionMode.LIMIT, 45)
-    assert (imported.execution, imported.limit_wait_minutes) == (ExecutionMode.LIMIT, 45)
-    assert (modified.execution, modified.limit_wait_minutes) == (ExecutionMode.LIMIT, 45)
-    assert (untouched.execution, untouched.limit_wait_minutes) == (None, None)
+    assert creation.command().execution == AT_LIMIT
+    assert StrategyImport(execution=AT_LIMIT).command("copia").execution == AT_LIMIT
+    assert FlowModification(execution=AT_LIMIT).command(uuid4()).execution == AT_LIMIT
+    assert FlowModification().command(uuid4()).execution == ExecutionRequest()
 
 
-def test_a_flow_goes_at_market_unless_the_tool_says_otherwise() -> None:
+def test_a_tool_that_names_no_execution_leaves_it_to_the_use_case() -> None:
     creation = FlowCreation(account_id=uuid4(), allocated_capital=Decimal(100), name="alfa", assets=["BTC"])
 
-    assert (creation.command().execution, creation.command().limit_wait_minutes) == (ExecutionMode.MARKET, None)
-    assert StrategyImport().command("copia").execution is ExecutionMode.MARKET
+    assert creation.command().execution == ExecutionRequest()
+    assert StrategyImport().command("copia").execution == ExecutionRequest()

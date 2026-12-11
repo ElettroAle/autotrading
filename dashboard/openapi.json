@@ -7339,18 +7339,7 @@
             "title": "Fees For Agent"
           },
           "execution": {
-            "$ref": "#/components/schemas/ExecutionMode"
-          },
-          "limit_wait_minutes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit Wait Minutes"
+            "$ref": "#/components/schemas/ExecutionResponse"
           }
         },
         "type": "object",
@@ -7379,8 +7368,7 @@
           "consecutive_loss_limit",
           "account_exposure_for_agent",
           "fees_for_agent",
-          "execution",
-          "limit_wait_minutes"
+          "execution"
         ],
         "title": "ConfigurationResponse",
         "description": "One configuration version of a flow."
@@ -8225,6 +8213,59 @@
         "title": "ExecutionMode",
         "description": "How the openings and closings the agent decides go to the exchange (R1.5.6).\n\nAt market unless the user chooses otherwise. At limit the order waits at its price for the wait of the flow, whole\nminutes that never exceed the cycle interval: the next cycle would decide on a position still to form (ADR\nesecuzione-a-limite-nella-configurazione-del-flusso)."
       },
+      "ExecutionRequest": {
+        "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit_wait_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Wait Minutes"
+          }
+        },
+        "type": "object",
+        "title": "ExecutionRequest",
+        "description": "How the orders of the agent go to the exchange, as the user gives it; a part not given keeps the value it has,\nat market for a new flow (R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso).\n\nThe limit chosen without a wait takes four hours, the cycle interval when shorter; at market the wait is left out."
+      },
+      "ExecutionResponse": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ExecutionMode"
+          },
+          "limit_wait_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Wait Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "limit_wait_minutes"
+        ],
+        "title": "ExecutionResponse",
+        "description": "How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6)."
+      },
       "ExpirySource": {
         "type": "string",
         "enum": [
@@ -8625,19 +8666,7 @@
             "default": false
           },
           "execution": {
-            "$ref": "#/components/schemas/ExecutionMode",
-            "default": "market"
-          },
-          "limit_wait_minutes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit Wait Minutes"
+            "$ref": "#/components/schemas/ExecutionRequest"
           }
         },
         "type": "object",
@@ -9155,25 +9184,7 @@
             "title": "Fees For Agent"
           },
           "execution": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExecutionMode"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "limit_wait_minutes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit Wait Minutes"
+            "$ref": "#/components/schemas/ExecutionRequest"
           }
         },
         "type": "object",
@@ -9705,18 +9716,7 @@
             "title": "Fees For Agent"
           },
           "execution": {
-            "$ref": "#/components/schemas/ExecutionMode"
-          },
-          "limit_wait_minutes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit Wait Minutes"
+            "$ref": "#/components/schemas/ExecutionResponse"
           },
           "missing": {
             "items": {
@@ -9757,7 +9757,6 @@
           "account_exposure_for_agent",
           "fees_for_agent",
           "execution",
-          "limit_wait_minutes",
           "missing"
         ],
         "title": "FlowResponse",
@@ -13095,19 +13094,7 @@
             "default": false
           },
           "execution": {
-            "$ref": "#/components/schemas/ExecutionMode",
-            "default": "market"
-          },
-          "limit_wait_minutes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit Wait Minutes"
+            "$ref": "#/components/schemas/ExecutionRequest"
           }
         },
         "type": "object",
@@ -13265,19 +13252,7 @@
             "default": false
           },
           "execution": {
-            "$ref": "#/components/schemas/ExecutionMode",
-            "default": "market"
-          },
-          "limit_wait_minutes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Limit Wait Minutes"
+            "$ref": "#/components/schemas/ExecutionRequest"
           }
         },
         "type": "object",

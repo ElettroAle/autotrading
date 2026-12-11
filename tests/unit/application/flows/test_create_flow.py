@@ -9,6 +9,7 @@ from autotrading.application.flows.create_flow import (
     ConsecutiveLossLimitRequest,
     CreateFlowCommand,
     CreateFlowUseCase,
+    ExecutionRequest,
     FlowChecks,
     MemoryRequest,
     SourceRequest,
@@ -444,7 +445,9 @@ def test_a_new_flow_goes_at_market_without_a_wait_unless_asked() -> None:
     flows = Flows()
 
     plain = flows.create.execute(flows.command()).configuration
-    ignored = flows.create.execute(flows.command(name="beta", assets=("SOL",), limit_wait_minutes=30)).configuration
+    ignored = flows.create.execute(
+        flows.command(name="beta", assets=("SOL",), execution=ExecutionRequest(limit_wait_minutes=30))
+    ).configuration
 
     assert (plain.execution, plain.limit_wait_minutes) == (ExecutionMode.MARKET, None)
     assert (ignored.execution, ignored.limit_wait_minutes) == (ExecutionMode.MARKET, None)
@@ -455,7 +458,7 @@ def test_a_new_flow_at_limit_takes_the_wait_given_or_the_default_within_its_cycl
     cycle_minutes: int, given: int | None, wait: int
 ) -> None:
     flows = Flows()
-    command = flows.command(cycle_minutes=cycle_minutes, execution=ExecutionMode.LIMIT, limit_wait_minutes=given)
+    command = flows.command(cycle_minutes=cycle_minutes, execution=ExecutionRequest(ExecutionMode.LIMIT, given))
 
     configuration = flows.create.execute(command).configuration
 
@@ -464,7 +467,7 @@ def test_a_new_flow_at_limit_takes_the_wait_given_or_the_default_within_its_cycl
 
 def test_a_new_flow_with_a_wait_longer_than_its_cycle_is_refused_and_not_saved() -> None:
     flows = Flows()
-    command = flows.command(cycle_minutes=60, execution=ExecutionMode.LIMIT, limit_wait_minutes=61)
+    command = flows.command(cycle_minutes=60, execution=ExecutionRequest(ExecutionMode.LIMIT, 61))
 
     with pytest.raises(LimitWaitAboveCycleIntervalError, match=r": 60 minuti$"):
         flows.create.execute(command)

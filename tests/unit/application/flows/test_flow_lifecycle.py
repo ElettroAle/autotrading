@@ -10,6 +10,7 @@ from autotrading.application.flows.change_flow_status import ChangeFlowStatusCom
 from autotrading.application.flows.compare_flow_versions import CompareFlowVersionsCommand, CompareFlowVersionsUseCase
 from autotrading.application.flows.create_flow import (
     ConsecutiveLossLimitRequest,
+    ExecutionRequest,
     FlowChecks,
     MemoryRequest,
     SourceRequest,
@@ -875,7 +876,9 @@ def test_the_execution_at_limit_changes_in_a_new_version_with_the_default_wait(f
     flow = flows.saved()
     flows.modify.execute(ModifyFlowCommand(flow.id, cycle_minutes=1440))
 
-    at_limit = flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionMode.LIMIT)).configuration
+    at_limit = flows.modify.execute(
+        ModifyFlowCommand(flow.id, execution=ExecutionRequest(ExecutionMode.LIMIT))
+    ).configuration
     kept = flows.modify.execute(ModifyFlowCommand(flow.id, instructions="audace")).configuration
 
     assert (at_limit.version, at_limit.execution, at_limit.limit_wait_minutes) == (3, ExecutionMode.LIMIT, 240)
@@ -885,27 +888,37 @@ def test_the_execution_at_limit_changes_in_a_new_version_with_the_default_wait(f
 def test_the_default_wait_of_a_modified_flow_stays_within_its_cycle(flows: Flows) -> None:
     flow = flows.saved()
 
-    modified = flows.modify.execute(ModifyFlowCommand(flow.id, cycle_minutes=60, execution=ExecutionMode.LIMIT))
+    modified = flows.modify.execute(
+        ModifyFlowCommand(flow.id, cycle_minutes=60, execution=ExecutionRequest(ExecutionMode.LIMIT))
+    )
 
     assert modified.configuration.limit_wait_minutes == 60
 
 
 def test_the_wait_changes_alone_and_is_kept_when_the_limit_is_chosen_again(flows: Flows) -> None:
     flow = flows.saved()
-    flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionMode.LIMIT, limit_wait_minutes=10))
+    flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionRequest(ExecutionMode.LIMIT, 10)))
 
-    shorter = flows.modify.execute(ModifyFlowCommand(flow.id, limit_wait_minutes=5)).configuration
-    again = flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionMode.LIMIT)).configuration
+    shorter = flows.modify.execute(
+        ModifyFlowCommand(flow.id, execution=ExecutionRequest(limit_wait_minutes=5))
+    ).configuration
+    again = flows.modify.execute(
+        ModifyFlowCommand(flow.id, execution=ExecutionRequest(ExecutionMode.LIMIT))
+    ).configuration
 
     assert (shorter.limit_wait_minutes, again.limit_wait_minutes) == (5, 5)
 
 
 def test_a_flow_back_at_market_loses_its_wait(flows: Flows) -> None:
     flow = flows.saved()
-    flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionMode.LIMIT))
+    flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionRequest(ExecutionMode.LIMIT)))
 
-    market = flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionMode.MARKET)).configuration
-    ignored = flows.modify.execute(ModifyFlowCommand(flow.id, limit_wait_minutes=5, instructions="audace"))
+    market = flows.modify.execute(
+        ModifyFlowCommand(flow.id, execution=ExecutionRequest(ExecutionMode.MARKET))
+    ).configuration
+    ignored = flows.modify.execute(
+        ModifyFlowCommand(flow.id, execution=ExecutionRequest(limit_wait_minutes=5), instructions="audace")
+    )
 
     assert (market.execution, market.limit_wait_minutes) == (ExecutionMode.MARKET, None)
     assert ignored.configuration.limit_wait_minutes is None
@@ -920,14 +933,14 @@ def test_a_wait_out_of_range_is_refused_and_the_version_in_force_stays(
     flow = flows.saved()
 
     with pytest.raises(error):
-        flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionMode.LIMIT, limit_wait_minutes=minutes))
+        flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionRequest(ExecutionMode.LIMIT, minutes)))
 
     assert flows.repository.get(flow.id).configuration == flow.configuration
 
 
 def test_a_cycle_shorter_than_the_wait_in_force_is_refused(flows: Flows) -> None:
     flow = flows.saved()
-    flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionMode.LIMIT, limit_wait_minutes=15))
+    flows.modify.execute(ModifyFlowCommand(flow.id, execution=ExecutionRequest(ExecutionMode.LIMIT, 15)))
 
     with pytest.raises(
         LimitWaitAboveCycleIntervalError, match=r"^il tempo di attesa non supera l'intervallo del ciclo: 5 minuti$"

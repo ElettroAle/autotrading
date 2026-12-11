@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from autotrading.adapters.inbound.api.source_parameters import ParameterBody, parameters_body, parameters_of
 from autotrading.application.flows.create_flow import (
     ConsecutiveLossLimitRequest,
+    ExecutionRequest,
     MemoryRequest,
     SourceRequest,
     TrailingStopRequest,
@@ -15,7 +16,6 @@ from autotrading.application.flows.create_flow import (
 from autotrading.application.flows.import_flow_strategy import ImportFlowStrategyCommand
 from autotrading.application.flows.ports import AdapterRequest
 from autotrading.domain.errors import AutotradingError
-from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_strategy import FlowStrategy
 from autotrading.domain.flows.openings_resume import OpeningsResume
 
@@ -124,9 +124,8 @@ class StrategyBody(BaseModel):
     account_exposure_for_agent: bool = False
     # Missing in the files written before it: the option off (R5.5.6).
     fees_for_agent: bool = False
-    # Missing in the files written before them: at market, without a wait (R1.5.6).
-    execution: ExecutionMode = ExecutionMode.MARKET
-    limit_wait_minutes: int | None = None
+    # Missing in the files written before it: at market, without a wait (R1.5.6).
+    execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
 
 
 class StrategyDocument(BaseModel):
@@ -182,8 +181,7 @@ class StrategyDocument(BaseModel):
                 consecutive_loss_limit=ConsecutiveLossLimitRequest.of(strategy.consecutive_loss_limit),
                 account_exposure_for_agent=strategy.account_exposure_for_agent,
                 fees_for_agent=strategy.fees_for_agent,
-                execution=strategy.execution,
-                limit_wait_minutes=strategy.limit_wait_minutes,
+                execution=ExecutionRequest(strategy.execution, strategy.limit_wait_minutes),
             ),
         )
 
@@ -218,7 +216,6 @@ class StrategyDocument(BaseModel):
             account_exposure_for_agent=strategy.account_exposure_for_agent,
             fees_for_agent=strategy.fees_for_agent,
             execution=strategy.execution,
-            limit_wait_minutes=strategy.limit_wait_minutes,
         )
 
     def _require_supported(self) -> None:
