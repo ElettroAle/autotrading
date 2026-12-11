@@ -21,6 +21,7 @@ from autotrading.domain.flows.memory_entry import AssetMemory
 from autotrading.domain.flows.recorded_decision import RecordedDecision
 from autotrading.domain.flows.selections import ActiveSource
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
+from autotrading.domain.orders.waiting_order import WAITING, WaitingOrder
 
 
 class JsonCycleJournalAdapter:
@@ -45,7 +46,9 @@ class JsonCycleJournalAdapter:
             return _orders_document(result)
         if step is CycleStep.COLLECT_SOURCES and isinstance(result, list):
             return {"fonti": [_reading_document(reading) for reading in result if isinstance(reading, SourceReading)]}
-        return {"risultato": json_document(result)}
+        return {
+            "risultato": _executions_document(result) if step is CycleStep.ORDER_EXECUTION else json_document(result)
+        }
 
     def call_cost(self, decision: object) -> CallCost | None:
         if not isinstance(decision, CycleDecisions):
@@ -148,7 +151,24 @@ def _orders_document(result: RiskReview[object] | ReversedExecutions[object]) ->
     """The orders the risk check approved, or those the cycle executed with the openings of its reversals (R1.4.10)."""
     if isinstance(result, RiskReview):
         return {"esiti": json_document(result.outcomes), "ordini_approvati": len(result.orders)}
-    return {"risultato": json_document(result.executions), "inversioni": json_document(result.reversals)}
+    return {"risultato": _executions_document(result.executions), "inversioni": json_document(result.reversals)}
+
+
+def _executions_document(executions: object) -> object:
+    """What the execution of the orders left, each as it is; an order at limit still on the book is told as waiting,
+    beside its price and its expiry (R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+    """
+    if not isinstance(executions, tuple):
+        return json_document(executions)
+    return [
+        {**_fields_document(each), "stato": WAITING} if isinstance(each, WaitingOrder) else json_document(each)
+        for each in executions
+    ]
+
+
+def _fields_document(order: WaitingOrder) -> Mapping[str, object]:
+    document = json_document(order)
+    return document if isinstance(document, Mapping) else {}
 
 
 def _invalidation_of(decision: AgentDecisionPort) -> str | None:

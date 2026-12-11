@@ -3,7 +3,7 @@ the protection of the positions of the flow (R3.1.2)."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -13,22 +13,27 @@ from autotrading.application.orders.cancel_protections import CancelProtectionsU
 from autotrading.application.orders.execute_cycle_orders import ExecuteCycleOrdersUseCase
 from autotrading.application.orders.execute_flow_orders import ExecuteFlowOrdersUseCase, FlowOrderProtection
 from autotrading.application.orders.follow_flow_orders import FlowOrderFollowers, FollowFlowOrdersUseCase
+from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderUseCase
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionUseCase
 from autotrading.application.orders.protect_open_positions import ProtectOpenPositionsUseCase
 from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.order import Order
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_note import ProtectionNote
 from autotrading.domain.orders.slippage import Slippage
+from autotrading.domain.orders.waiting_order import WaitingOrder
+from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
 from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.protection_exchange import FakeProtectionExchangeAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.trading_access import TENANT, AccountsUnavailableError, FakeTradingAccessAdapter
+from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
 from tests.support.trading import HYPERLIQUID, new_access
@@ -83,6 +88,7 @@ class CycleOrders:
     assets: tuple[str, ...]
     default_stop_loss_percent: Decimal
     default_take_profit_percent: Decimal | None
+    limit_wait_minutes: int | None = None
 
 
 class Told:
@@ -110,6 +116,7 @@ class Bench:
     told: Told = field(default_factory=Told)
     account_id: UUID = field(default_factory=uuid4)
     waits: FakePauseAdapter = field(default_factory=FakePauseAdapter)
+    waiting: WaitingOrderStore = field(default_factory=WaitingOrderStore)
 
     def __post_init__(self) -> None:
         self.accesses.accesses[self.account_id] = new_access()
@@ -127,6 +134,13 @@ class Bench:
             slippage,
             FlowOrderProtection(protect, cancel, update),
             unlimited_retry(self.waits),
+            PlaceWaitingOrderUseCase(
+                exchanges,
+                InMemoryWaitingOrderRepositoryAdapter(self.waiting, TENANT),
+                self.orders,
+                slippage,
+                FakeClockAdapter(PLANNED_AT),
+            ),
         )
         protect_open = ProtectOpenPositionsUseCase(access, exchanges, self.protections, unlimited_retry(self.waits))
         return ExecuteCycleOrdersUseCase(execute, self.told.follow(), protect_open)
@@ -135,9 +149,11 @@ class Bench:
         position = HeldPosition(asset, Direction.LONG, Decimal("0.5"), 4, entry_price)
         self.exchange.hold(self.accesses.accesses[self.account_id], position)
 
-    def cycle(self, *orders: Opening | Closing | Update, take_profit: Decimal | None = None) -> CycleOrders:
+    def cycle(
+        self, *orders: Opening | Closing | Update, take_profit: Decimal | None = None, wait: int | None = None
+    ) -> CycleOrders:
         return CycleOrders(
-            self.account_id, FLOW_ID, "Trend BTC", PLANNED_AT, orders, ("BTC", "ETH"), Decimal(5), take_profit
+            self.account_id, FLOW_ID, "Trend BTC", PLANNED_AT, orders, ("BTC", "ETH"), Decimal(5), take_profit, wait
         )
 
 
@@ -339,3 +355,20 @@ def test_an_access_to_the_account_that_fails_once_is_opened_again_before_the_pro
 
     assert len(bench.protection_exchange.placed) == 1
     assert failed_attempts(sent) == [(None, 1, AccountsUnavailableError.__name__)]
+
+
+def test_an_opening_of_a_flow_at_limit_comes_back_waiting_with_the_wait_of_the_flow(bench: Bench) -> None:
+    """R1.5.6: the cycle ends with the order on the book, without an order at the market and without a protection."""
+    bench.exchange.depths["BTC"] = MarketDepth(
+        bids=(DepthLevel(Decimal(90000), Decimal(1)),), asks=(DepthLevel(Decimal(90010), Decimal(1)),)
+    )
+
+    (waiting,) = bench.use_case().execute(bench.cycle(Opening("BTC", "long", Decimal(200), 2), wait=240))
+
+    assert isinstance(waiting, WaitingOrder)
+    assert (waiting.order.price, waiting.expires_at) == (Decimal(90000), PLANNED_AT + timedelta(minutes=240))
+    assert bench.exchange.sent == []
+    assert bench.orders.orders == []
+    assert bench.protection_exchange.placed == []
+    assert bench.told.events == []
+    assert [order for _, order in bench.waiting.orders] == [waiting]

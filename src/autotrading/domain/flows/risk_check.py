@@ -46,6 +46,8 @@ class RiskState:
     for each position whose stop follows the price bounds the stop of an update (R5.5.1). A block after consecutive
     losses stops the openings on its side, on its asset or on every asset of the flow (R5.5.2). With a limit on the
     account, the exposure of every flow of the account on each side is what an opening adds its value to (R5.5.5).
+    An opening at limit still waiting counts as an open position: its margin and its value are in those of the open
+    positions, and its asset takes no other opening (R1.5.6).
     """
 
     currency: str
@@ -59,6 +61,7 @@ class RiskState:
     reopening_blocks: tuple[ReopeningBlock, ...] = ()
     account_exposure: AccountExposure = field(default_factory=AccountExposure)
     account_exposure_limit: AccountExposureLimit | None = None
+    waiting_openings: frozenset[str] = frozenset()
 
     @property
     def open_assets(self) -> frozenset[str]:
@@ -239,13 +242,23 @@ class RiskCheck:
         if total_limit is not None and total_limit.exhausted:
             return BlockedDecision.opening(intent.asset, f"{total_limit.reason} esaurita")
         sizing = _within_total_exposure(sizing, total_limit)
-        if intent.asset in self._state.open_assets:
-            return BlockedDecision(intent.asset, f"posizione già aperta su {intent.asset}")
+        taken = self._taken(intent.asset)
+        if taken is not None:
+            return BlockedDecision(intent.asset, taken)
         if sizing.margin > self._liquidity:
             return self._short_of_liquidity(intent.asset)
         if sizing.value < limits.min_order_value:
             return self._at_minimum(intent, sizing, limits)
         return _approved(intent, sizing, limits)
+
+    def _taken(self, asset: str) -> str | None:
+        """Why the asset takes no other opening: a position is open on it, or an opening at limit waits on it, which
+        counts as one (R1.5.6)."""
+        if asset in self._state.open_assets:
+            return f"posizione già aperta su {asset}"
+        if asset in self._state.waiting_openings:
+            return f"apertura in attesa su {asset}"
+        return None
 
     def _within_leverage(self, intent: OpenIntent, limits: AssetLimits) -> _Sizing:
         """The margin stays the same: a lower leverage gives a smaller position (R1.5.2)."""

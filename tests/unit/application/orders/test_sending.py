@@ -8,12 +8,21 @@ from uuid import uuid4
 import pytest
 
 from autotrading.application.orders.errors import OrderExchangeUnavailableError
-from autotrading.application.orders.sending import ProtectionPlacing, RetriedCalls, cancel_protection, held_protections
+from autotrading.application.orders.sending import (
+    LimitOrderPlacing,
+    ProtectionPlacing,
+    RetriedCalls,
+    cancel_protection,
+    held_protections,
+    leverage_refusal,
+)
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.held_protections import HeldProtections
+from autotrading.domain.orders.limit_order import LimitOrder
+from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.placed_protection import PlacedProtection
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ActiveProtection, ProtectionOrder
@@ -179,3 +188,65 @@ def test_an_asset_without_a_position_has_no_protections_to_read() -> None:
     protections.reachable = False
 
     assert held_protections(connection_of(FakeOrderExchangeAdapter(), protections), ACCESS, "BTC") is None
+
+
+LIMIT = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90000))
+
+
+def test_the_first_placement_of_a_limit_order_never_asks_the_exchange_for_it() -> None:
+    exchange = FakeOrderExchangeAdapter()
+
+    assert LimitOrderPlacing(exchange, ACCESS, LIMIT).attempt() is None
+
+    assert exchange.limit_sent == [LIMIT]
+    assert exchange.lookups == []
+
+
+def test_a_limit_order_the_exchange_already_has_is_not_placed_again() -> None:
+    exchange = FakeOrderExchangeAdapter()
+    exchange.lost_answers = 1
+    placing = LimitOrderPlacing(exchange, ACCESS, LIMIT)
+    with pytest.raises(OrderExchangeUnavailableError):
+        placing.attempt()
+
+    assert placing.attempt() is None
+
+    assert exchange.limit_sent == [LIMIT]
+    assert exchange.lookups == [LIMIT.id]
+
+
+def test_a_limit_order_the_exchange_does_not_know_is_placed_again_with_the_same_client_order_id() -> None:
+    exchange = FakeOrderExchangeAdapter()
+    exchange.unreached_sendings = 1
+    placing = LimitOrderPlacing(exchange, ACCESS, LIMIT)
+    with pytest.raises(OrderExchangeUnavailableError):
+        placing.attempt()
+
+    assert placing.attempt() is None
+
+    assert exchange.limit_sent == [LIMIT, LIMIT]
+    assert LIMIT.id in exchange.resting
+
+
+def test_a_limit_order_the_exchange_refuses_is_an_outcome_never_tried_again() -> None:
+    exchange = FakeOrderExchangeAdapter()
+    exchange.limit_rejections = ["Insufficient margin"]
+
+    assert LimitOrderPlacing(exchange, ACCESS, LIMIT).attempt() == Rejection.of("Insufficient margin")
+
+    assert exchange.limit_sent == [LIMIT]
+
+
+def test_a_leverage_the_exchange_refuses_is_a_refusal_with_its_message() -> None:
+    exchange = FakeOrderExchangeAdapter()
+    exchange.leverage_rejection = "Cannot set leverage"
+
+    assert leverage_refusal(exchange, ACCESS, "BTC", 3) == Rejection.of("Cannot set leverage")
+
+
+def test_a_leverage_the_exchange_accepts_is_set_with_isolated_margin_and_is_no_refusal() -> None:
+    exchange = FakeOrderExchangeAdapter()
+
+    assert leverage_refusal(exchange, ACCESS, "BTC", 3) is None
+
+    assert exchange.margins[ACCESS.value("account_address"), "BTC"] is MarginMode.ISOLATED

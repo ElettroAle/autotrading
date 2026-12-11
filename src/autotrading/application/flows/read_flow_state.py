@@ -45,7 +45,9 @@ class ReadFlowStateUseCase:
     whose stop follows the price, the only one the platform watches (R5.5.1, ADR
     massimo-profitto-raggiunto-nello-stato-della-posizione). The blocks of the openings after consecutive losses in
     force now come only for a flow with the limit, the only one whose closings are read (R5.5.2, ADR
-    controllo-delle-riaperture-dopo-perdite-consecutive).
+    controllo-delle-riaperture-dopo-perdite-consecutive). The orders at limit of the flow still waiting on the exchange
+    come with the state, and the margin of the openings among them is taken from its liquidity (R1.5.6, ADR
+    ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
     """
 
     def __init__(
@@ -69,7 +71,8 @@ class ReadFlowStateUseCase:
         changes = self._flows.capital_changes_of((flow.id,)).get(flow.id, ())
         plans = self._exit_plans_of(flow, activity)
         state = FlowState.attributed(flow, activity, totals, changes, plans)
-        return state.watching(self._watched_of(flow)).blocking(self._reopening_blocks_of(flow))
+        waiting = self._records.waiting_orders.waiting_of(flow.id)
+        return state.watching(self._watched_of(flow)).blocking(self._reopening_blocks_of(flow)).waiting(waiting)
 
     def _exit_plans_of(self, flow: Flow, activity: AccountActivity) -> dict[str, ExitPlan]:
         held = flow.configuration.held(activity.positions, lambda position: position.asset)

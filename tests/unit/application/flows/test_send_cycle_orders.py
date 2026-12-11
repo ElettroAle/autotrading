@@ -12,6 +12,7 @@ from autotrading.domain.flows.closed_position import PositionEnd
 from autotrading.domain.flows.cycle_account import CycleAccount
 from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.cycle_order import CycleOrder, CycleOrders
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.exit_plan import ExitPlan, ExitPlanChange
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_state import FlowState
@@ -21,13 +22,20 @@ from autotrading.domain.flows.stop_outcome import PositionOpening
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.flows.watched_position import TrailingStopNote, WatchedPosition
 from autotrading.domain.orders.client_order_id import ClientOrderId
+from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.limit_order import LimitOrder
+from autotrading.domain.orders.order import OrderOrigin, OrderSource
 from autotrading.domain.orders.placed_protection import PlacedProtection
 from autotrading.domain.orders.protection_kind import ProtectionKind
+from autotrading.domain.orders.waiting_order import WaitingOrder
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepositoryAdapter
 from tests.fakes.flow_protection_levels import InMemoryFlowProtectionLevelsAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
+from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
 from tests.support.flows import a_configuration, a_flow
 
@@ -85,6 +93,7 @@ class Bench:
         flows.flows.append(FLOW)
         self.protections = ProtectionStore()
         self.watched = WatchedPositionStore()
+        self.waiting = WaitingOrderStore()
         self.use_case = SendCycleOrdersUseCase(
             self.execution,
             self.openings,
@@ -93,6 +102,7 @@ class Bench:
                 self.exit_plans,
                 InMemoryFlowProtectionLevelsAdapter(self.protections, TENANT),
                 InMemoryWatchedPositionsAdapter(self.watched, flows, TENANT),
+                InMemoryFlowWaitingOrdersAdapter(self.waiting, TENANT),
             ),
         )
 
@@ -259,3 +269,33 @@ def test_the_cycle_after_a_move_of_the_stop_the_exchange_refused_records_it_once
     assert first == ("inviato", TrailingStopNote("BTC", "stop BTC non aggiornato, Trigger rejected"))
     assert second == ("inviato",)
     assert bench.watched.positions[TENANT, FLOW.id, "BTC"] == refused.told()
+
+
+def test_an_opening_left_waiting_at_limit_keeps_its_exit_plan_for_when_it_is_executed() -> None:
+    bench = Bench(executed=frozenset())
+    opening = ApprovedOpening("BTC", TradeSide.LONG, Decimal(100), 2, (), PLAN)
+    source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(FLOW.id.value, PLANNED_AT, "BTC"))
+    limit = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(60000))
+    bench.waiting.orders.append((TENANT, WaitingOrder(FLOW.assigned_account_id, source, 2, limit, PLANNED_AT)))
+
+    bench.use_case.execute(FLOW.id.value, PLANNED_AT, [CycleOrder(CYCLE_FLOW, opening)])
+
+    assert bench.exit_plans.current(FLOW.id, "BTC") == PLAN
+
+
+def test_the_wait_at_limit_of_the_flow_goes_to_the_execution_with_its_orders() -> None:
+    bench = Bench()
+    configuration = replace(FLOW.configuration, execution=ExecutionMode.LIMIT, limit_wait_minutes=10)
+    at_limit = replace(CYCLE_FLOW, flow=replace(FLOW, configuration=configuration))
+
+    bench.use_case.execute(FLOW.id.value, PLANNED_AT, [CycleOrder(at_limit, ApprovedClose("ETH"))])
+
+    assert [cycle.limit_wait_minutes for cycle in bench.execution.cycles] == [10]
+
+
+def test_a_flow_at_the_market_hands_over_no_wait() -> None:
+    bench = Bench()
+
+    bench.use_case.execute(FLOW.id.value, PLANNED_AT, [CycleOrder(CYCLE_FLOW, ApprovedClose("ETH"))])
+
+    assert [cycle.limit_wait_minutes for cycle in bench.execution.cycles] == [None]

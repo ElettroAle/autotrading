@@ -5,11 +5,11 @@ from datetime import datetime
 from uuid import UUID
 
 from autotrading.application.orders.cancel_protections import CancelProtectionsCommand, CancelProtectionsUseCase
-from autotrading.application.orders.errors import ExchangeRejectedOrderError
 from autotrading.application.orders.open_trading_access import OpenTradingAccessCommand, OpenTradingAccessUseCase
+from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderCommand, PlaceWaitingOrderUseCase
 from autotrading.application.orders.ports import ExchangeConnection, OrderRepositoryPort, SendingRetryPort
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionCommand, ProtectFlowPositionUseCase
-from autotrading.application.orders.sending import OrderSending, RetriedCalls, supported_exchange
+from autotrading.application.orders.sending import OrderSending, RetriedCalls, leverage_refusal, supported_exchange
 from autotrading.application.orders.update_flow_protection import (
     UpdateFlowProtectionCommand,
     UpdateFlowProtectionUseCase,
@@ -19,39 +19,46 @@ from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
 from autotrading.domain.orders.flow_link import FlowLink
 from autotrading.domain.orders.flow_order import FlowClosing, FlowOpening, FlowOrder, FlowUpdate, in_sending_order
-from autotrading.domain.orders.margin_mode import MarginMode
+from autotrading.domain.orders.limit_order import LimitPlacement
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.order import Order, OrderOrigin, OrderRequest, OrderSource
 from autotrading.domain.orders.protection_note import ProtectionNote
-from autotrading.domain.orders.rejection import Rejection
+from autotrading.domain.orders.protection_request import ProtectionRequest
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.trading_access import TradingAccess
+from autotrading.domain.orders.waiting_order import WaitingOrder
 
 operations = logging.getLogger("autotrading.orders")
 
 
 @dataclass(frozen=True, slots=True)
 class ExecuteFlowOrdersCommand:
-    """The orders a cycle of a flow got through the risk check, for the account of the flow."""
+    """The orders a cycle of a flow got through the risk check, for the account of the flow, and how the flow sends
+    the openings and the closings of its agent: at limit, waiting so many minutes, or at the market price when it has
+    no wait (R1.5.6).
+    """
 
     account_id: UUID
     flow_id: UUID
     planned_at: datetime
     orders: tuple[FlowOrder, ...]
+    limit_wait_minutes: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class FlowOrdersOutcome:
     """The orders sent, in their sending order, the notes of the protection of the positions opened, the closings
-    of the positions the exchange would not protect (R3.1.2), and the attempts that failed before an order went through
-    (ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo).
+    of the positions the exchange would not protect (R3.1.2), the attempts that failed before an order went through
+    (ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo), and the orders at limit left waiting on the exchange
+    when the cycle ends (R1.5.6).
     """
 
     orders: tuple[Order, ...] = ()
     notes: tuple[ProtectionNote, ...] = ()
     unprotected: frozenset[ClientOrderId] = frozenset()
     failed_attempts: tuple[FailedOrderAttempt, ...] = ()
+    waiting: tuple[WaitingOrder, ...] = ()
 
     @classmethod
     def joined(cls, outcomes: list[FlowOrdersOutcome]) -> FlowOrdersOutcome:
@@ -59,6 +66,7 @@ class FlowOrdersOutcome:
             orders=tuple(order for outcome in outcomes for order in outcome.orders),
             notes=tuple(note for outcome in outcomes for note in outcome.notes),
             unprotected=frozenset(order_id for outcome in outcomes for order_id in outcome.unprotected),
+            waiting=tuple(order for outcome in outcomes for order in outcome.waiting),
         )
 
 
@@ -87,6 +95,17 @@ class _Sending:
         return OrderRequest(self.command.account_id, self.source(order), leverage, market_order)
 
 
+@dataclass(frozen=True, slots=True)
+class _AtLimit:
+    """What an order of the agent puts on the book: the leverage of its position and, for an opening, the protection
+    its executions get.
+    """
+
+    placement: LimitPlacement
+    leverage: int
+    protection: ProtectionRequest | None = None
+
+
 class ExecuteFlowOrdersUseCase:
     """Sends the orders of a cycle on the account of the flow: the closings first, then the openings (R1.5.5).
 
@@ -99,6 +118,9 @@ class ExecuteFlowOrdersUseCase:
     An exchange that does not answer within the attempts stops the next orders and fails the cycle (R1.2.3).
     An executed opening gets its protection on the exchange, an executed closing leaves none behind (R3.1.2); an
     update replaces the protection of its position (R3.1.3).
+    For a flow that sends at limit an opening and a closing become an order waiting on the book, without protection
+    until the exchange executes it and with the protections of the position left where they are; the updates do not
+    change (R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
     """
 
     def __init__(  # noqa: PLR0913, PLR0917 - the exchanges and the record of the orders, their protection and retry
@@ -109,6 +131,7 @@ class ExecuteFlowOrdersUseCase:
         slippage: Slippage,
         protection: FlowOrderProtection,
         retry: SendingRetryPort,
+        waiting: PlaceWaitingOrderUseCase,
     ) -> None:
         self._access = access
         self._exchanges = exchanges
@@ -116,6 +139,7 @@ class ExecuteFlowOrdersUseCase:
         self._slippage = slippage
         self._protection = protection
         self._retry = retry
+        self._waiting = waiting
 
     def execute(self, command: ExecuteFlowOrdersCommand) -> FlowOrdersOutcome:
         if not command.orders:
@@ -151,6 +175,10 @@ class ExecuteFlowOrdersUseCase:
             # Closed on the exchange meanwhile, by a liquidation or by hand: there is nothing left to close.
             operations.info("nessuna posizione da chiudere", extra={"coin": closing.asset})
             return FlowOrdersOutcome()
+        wait = sending.command.limit_wait_minutes
+        if wait is not None:
+            at_limit = _AtLimit(LimitPlacement.closing(position), position.leverage)
+            return self._put_waiting(sending, closing, wait, at_limit)
         request = sending.request(closing, position.leverage, position.closing_order(self._slippage))
         market = self._retried(sending, closing.asset, lambda: sending.exchange.market.order_market(closing.asset))
         order = self._recorded(self._sent(sending, request, market))
@@ -161,19 +189,51 @@ class ExecuteFlowOrdersUseCase:
         return FlowOrdersOutcome((order,))
 
     def _opened(self, sending: _Sending, opening: FlowOpening) -> FlowOrdersOutcome:
+        wait = sending.command.limit_wait_minutes
+        if wait is not None:
+            placement = LimitPlacement.opening(opening.asset, opening.direction, opening.value)
+            return self._put_waiting(sending, opening, wait, _AtLimit(placement, opening.leverage, opening.protection))
         market = self._retried(sending, opening.asset, lambda: sending.exchange.market.order_market(opening.asset))
         market.require_leverage(opening.leverage)
         market_order = MarketOrder.opening(
             opening.asset, opening.direction, market.size_for(opening.value), self._slippage
         )
         request = sending.request(opening, opening.leverage, market_order)
-        refusal = self._retried(sending, opening.asset, lambda: _leverage_refusal(sending, opening))
+        refusal = self._retried(
+            sending,
+            opening.asset,
+            lambda: leverage_refusal(sending.exchange.account, sending.access, opening.asset, opening.leverage),
+        )
         if refusal is not None:
             return FlowOrdersOutcome((self._recorded(Order.rejected(request, refusal)),))
         order = self._recorded(self._sent(sending, request, market))
         if order.execution is None:
             return FlowOrdersOutcome((order,))
         return self._protected(sending, opening, order, (order.execution, market))
+
+    def _put_waiting(
+        self, sending: _Sending, order: FlowOpening | FlowClosing, wait_minutes: int, at_limit: _AtLimit
+    ) -> FlowOrdersOutcome:
+        """The order at limit left on the book, or the refusal of the exchange recorded as its outcome (R1.5.6)."""
+        command = PlaceWaitingOrderCommand(
+            sending.access,
+            sending.command.account_id,
+            sending.source(order),
+            at_limit.leverage,
+            at_limit.placement,
+            wait_minutes,
+            at_limit.protection,
+            sending.calls,
+            self._book_of(sending, at_limit.placement.coin),
+        )
+        placed = self._waiting.execute(command)
+        if isinstance(placed, Order):
+            return FlowOrdersOutcome((placed,))
+        return FlowOrdersOutcome(waiting=(placed,))
+
+    def _book_of(self, sending: _Sending, asset: str) -> Callable[[], Market]:
+        """The market of the asset with its order book, read from the exchange at every call."""
+        return lambda: self._retried(sending, asset, lambda: sending.exchange.market.order_market(asset))
 
     def _sent(self, sending: _Sending, request: OrderRequest, market: Market) -> Order:
         attempt = OrderSending(sending.exchange.account, sending.access, request, market).attempt
@@ -206,14 +266,3 @@ class ExecuteFlowOrdersUseCase:
             return FlowOrdersOutcome((order,), protection.notes)
         closing = protection.closing
         return FlowOrdersOutcome((order, closing), protection.notes, frozenset({closing.id}))
-
-
-def _leverage_refusal(sending: _Sending, opening: FlowOpening) -> Rejection | None:
-    """The leverage the exchange refused is an outcome of the order, not an error to retry."""
-    try:
-        sending.exchange.account.set_leverage(
-            sending.access, opening.asset, opening.leverage, MarginMode.per_position()
-        )
-    except ExchangeRejectedOrderError as error:
-        return Rejection.of(error.exchange_message)
-    return None

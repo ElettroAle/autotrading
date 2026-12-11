@@ -11,6 +11,7 @@ from autotrading.application.orders.errors import (
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import MarketDepth
@@ -47,6 +48,8 @@ class FakeOrderExchangeAdapter:
         # The order book of each asset, read only with the market of an order, and the assets it was read for.
         self.depths: dict[str, MarketDepth] = {}
         self.order_market_readings: list[str] = []
+        # The books an asset shows after each reading of its market for an order, the first after the first.
+        self.moved_depths: dict[str, list[MarketDepth]] = {}
         # The market each order was sent with, as the use case read it before.
         self.priced_on: list[Market] = []
         self.lookups: list[ClientOrderId] = []
@@ -73,6 +76,12 @@ class FakeOrderExchangeAdapter:
         self.lost_answers = 0
         # The PnL every closing realizes, when a scenario fixes it.
         self.realized_on_close = REALIZED_ON_CLOSE
+        # The orders at limit every sending asked to put on the book, those still on it, and those taken off it.
+        self.limit_sent: list[LimitOrder] = []
+        self.resting: dict[ClientOrderId, LimitOrder] = {}
+        self.limit_cancelled: list[ClientOrderId] = []
+        # The refusals of the next orders at limit, the first for the first, each with its message.
+        self.limit_rejections: list[str] = []
         # Who hears every execution, as the account of the address shows it after the order.
         self.observers: list[Callable[[TradingAccess, MarketOrder, Execution], None]] = []
 
@@ -96,7 +105,10 @@ class FakeOrderExchangeAdapter:
 
     def order_market(self, coin: str) -> Market:
         self.order_market_readings.append(coin)
-        return replace(self.market(coin), depth=self.depths.get(coin))
+        market = replace(self.market(coin), depth=self.depths.get(coin))
+        if self.moved_depths.get(coin):
+            self.depths[coin] = self.moved_depths[coin].pop(0)
+        return market
 
     def set_leverage(self, access: TradingAccess, coin: str, leverage: int, margin: MarginMode) -> None:
         self._require_reachable()
@@ -134,6 +146,41 @@ class FakeOrderExchangeAdapter:
         self.signers.append(access)
         self.lookups.append(order.id)
         return self.executions.get(order.id)
+
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        self.signers.append(access)
+        self.limit_sent.append(order)
+        self._require_reachable()
+        if self.unreached_sendings > 0:
+            self.unreached_sendings -= 1
+            raise OrderExchangeUnavailableError
+        if self.lost_answers > 0:
+            self.lost_answers -= 1
+            self.resting[order.id] = order
+            raise OrderExchangeUnavailableError
+        if self.limit_rejections:
+            raise ExchangeRejectedOrderError(self.limit_rejections.pop(0))
+        self.resting[order.id] = order
+
+    def limit_order_state(self, access: TradingAccess, order: LimitOrder) -> LimitOrderState | None:
+        self.signers.append(access)
+        self.lookups.append(order.id)
+        execution = self.executions.get(order.id)
+        if execution is None and order.id not in self.resting and order.id not in self.limit_cancelled:
+            return None
+        return LimitOrderState(execution, resting=order.id in self.resting)
+
+    def cancel_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        self.signers.append(access)
+        self._require_reachable()
+        if self.resting.pop(order.id, None) is not None:
+            self.limit_cancelled.append(order.id)
+
+    def fill_limit(self, order: LimitOrder, size: Decimal) -> None:
+        """Someone takes the size from the order on the book, at its price: what is left of it keeps waiting."""
+        self.executions[order.id] = Execution(size, order.price, Decimal(0), Decimal(0), EXECUTED_AT)
+        if size >= order.size:
+            del self.resting[order.id]
 
     def _execute(self, access: TradingAccess, order: MarketOrder) -> Execution:
         price = self.markets[order.coin].mid_price * PRICE_IMPACT

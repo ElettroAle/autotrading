@@ -106,6 +106,8 @@ orders = Table(
     Column("flow_id", Uuid),
     Column("cycle_planned_at", DateTime(timezone=True)),
     Column("decision_asset", Text),
+    # The price an order sent at limit waited at; none for an order at the market price (R1.5.6).
+    Column("limit_price", Numeric),
     ForeignKeyConstraint(
         ["account_id", "tenant_id"], ["accounts.id", "accounts.tenant_id"], name="orders_account_of_tenant"
     ),
@@ -634,6 +636,37 @@ flow_protections = Table(
     Column("exchange_order_id", Text, nullable=False),
     Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("removed_at", DateTime(timezone=True)),
+    ForeignKeyConstraint(["account_id", "tenant_id"], ["accounts.id", "accounts.tenant_id"]),
+    ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
+)
+
+# The orders at limit the platform has waiting on the exchange: who sent each, what the exchange does not keep of it and
+# what it executed so far; a concluded order leaves the table and is recorded among the orders (R1.5.6, ADR
+# ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+waiting_orders = Table(
+    "waiting_orders",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("tenant_id", Uuid, nullable=False),
+    Column("account_id", Uuid, nullable=False),
+    Column("origin", Text, nullable=False),
+    Column("user_id", Text),
+    Column("flow_id", Uuid),
+    Column("cycle_planned_at", DateTime(timezone=True)),
+    Column("decision_asset", Text),
+    Column("coin", Text, nullable=False),
+    Column("direction", Text, nullable=False),
+    Column("reduce_only", Boolean, nullable=False),
+    Column("leverage", Integer, nullable=False),
+    Column("size", Numeric, nullable=False),
+    Column("price", Numeric, nullable=False),
+    Column("filled_size", Numeric, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("protection_stop", Numeric),
+    Column("protection_target", Numeric),
+    Column("default_stop_percent", Numeric),
+    Column("default_take_profit_percent", Numeric),
+    Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     ForeignKeyConstraint(["account_id", "tenant_id"], ["accounts.id", "accounts.tenant_id"]),
     ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
 )

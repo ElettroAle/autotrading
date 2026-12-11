@@ -47,4 +47,5 @@ def _row_of(order: Order, tenant_id: TenantId) -> dict[str, object]:
         "flow_id": source.flow_id,
         "cycle_planned_at": None if link is None else link.cycle_planned_at,
         "decision_asset": None if link is None else link.decision_asset,
+        "limit_price": request.limit_price,
     }

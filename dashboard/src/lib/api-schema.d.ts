@@ -2939,8 +2939,9 @@ export interface components {
         /**
          * FlowStateResponse
          * @description The state of a flow attributed from the exchange at the request (R1.6.1), with its results in the period asked
-         *     for (R6.4.2), why its openings are suspended, null when they are not (R3.3.2), and the openings blocked on a side
-         *     after consecutive losses, none without the limit (R5.5.2); amounts as strings (ADR 0018).
+         *     for (R6.4.2), why its openings are suspended, null when they are not (R3.3.2), the openings blocked on a side
+         *     after consecutive losses, none without the limit (R5.5.2), and its orders at limit still waiting, whose margin is
+         *     out of the available liquidity (R1.5.6); amounts as strings (ADR 0018).
          */
         FlowStateResponse: {
             /**
@@ -2972,6 +2973,8 @@ export interface components {
             openings_suspension: components["schemas"]["OpeningsSuspensionResponse"] | null;
             /** Reopening Blocks */
             reopening_blocks: components["schemas"]["ReopeningBlockResponse"][];
+            /** Waiting Orders */
+            waiting_orders: components["schemas"]["FlowWaitingOrderResponse"][];
         };
         /**
          * FlowStatisticsResponse
@@ -3000,6 +3003,30 @@ export interface components {
             model_calls_without_cost: number;
             /** Return Percent */
             return_percent: string | null;
+        };
+        /**
+         * FlowWaitingOrderResponse
+         * @description An order at limit of the flow still waiting on the exchange: what it buys or sells, whether it opens or closes a
+         *     position, at which price, how much of it the exchange executed so far and when its wait expires (R1.5.6).
+         */
+        FlowWaitingOrderResponse: {
+            /** Asset */
+            asset: string;
+            /** Side */
+            side: string;
+            /** Kind */
+            kind: string;
+            /** Price */
+            price: string;
+            /** Size */
+            size: string;
+            /** Filled Size */
+            filled_size: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /**
          * ForecastAccuracyResponse

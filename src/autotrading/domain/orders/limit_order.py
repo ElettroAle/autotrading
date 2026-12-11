@@ -1,0 +1,68 @@
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from autotrading.domain.orders.client_order_id import ClientOrderId
+from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.market import Market
+
+
+@dataclass(frozen=True, slots=True)
+class LimitOrder:
+    """An order that waits on the book at its price, as it is sent to the exchange: it never chases the book and is
+    executed only by who takes the liquidity it adds (R1.5.6).
+    """
+
+    coin: str
+    direction: Direction
+    size: Decimal
+    price: Decimal
+    reduce_only: bool = False
+    id: ClientOrderId = field(default_factory=ClientOrderId.new)
+
+    @property
+    def is_buy(self) -> bool:
+        return self.direction.buys(reduce_only=self.reduce_only)
+
+    @property
+    def value(self) -> Decimal:
+        return self.size * self.price
+
+
+@dataclass(frozen=True, slots=True)
+class LimitOrderState:
+    """An order at limit as the exchange shows it now: what it executed of it so far, if anything, and whether the rest
+    still waits on the book (R1.5.6).
+    """
+
+    execution: Execution | None
+    resting: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LimitPlacement:
+    """What a flow puts on the book before its price is read: an opening, measured by its value, or the closing of a
+    whole position, measured by its size. The order comes from the market read at the moment it is sent, and again
+    when it is put back (R1.5.6).
+    """
+
+    coin: str
+    direction: Direction
+    amount: Decimal
+    reduce_only: bool
+
+    @classmethod
+    def opening(cls, coin: str, direction: Direction, value: Decimal) -> LimitPlacement:
+        return cls(coin, direction, value, reduce_only=False)
+
+    @classmethod
+    def closing(cls, position: HeldPosition) -> LimitPlacement:
+        """The whole position, reduce only: the order can never open the opposite side."""
+        return cls(position.coin, position.direction, position.size, reduce_only=True)
+
+    def order_on(self, market: Market) -> LimitOrder:
+        """The order at the best price of its own side of the book; an opening is sized on that price."""
+        price = market.limit_price(is_buy=self.direction.buys(reduce_only=self.reduce_only))
+        size = self.amount if self.reduce_only else market.size_at(self.amount, price)
+        return LimitOrder(self.coin, self.direction, size, price, reduce_only=self.reduce_only)

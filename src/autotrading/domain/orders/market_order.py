@@ -23,5 +23,4 @@ class MarketOrder:
 
     @property
     def is_buy(self) -> bool:
-        # Opening a long buys and closing it sells; the other way round for a short.
-        return (self.direction is Direction.LONG) != self.reduce_only
+        return self.direction.buys(reduce_only=self.reduce_only)

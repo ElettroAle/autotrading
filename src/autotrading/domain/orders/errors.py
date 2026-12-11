@@ -41,6 +41,14 @@ class InvalidMarketDepthError(DomainError):
         self.reason = reason
 
 
+class NoLimitPriceError(DomainError):
+    """The order book read for an order at limit has no price on the side the order would wait on (R1.5.6)."""
+
+    def __init__(self, coin: str) -> None:
+        super().__init__(f"nessun prezzo nel libro ordini di {coin} per un ordine a limite")
+        self.coin = coin
+
+
 class EmptyExecutionError(DomainError):
     def __init__(self) -> None:
         super().__init__("esecuzione senza dimensione eseguita")

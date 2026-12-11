@@ -9905,6 +9905,13 @@
             },
             "type": "array",
             "title": "Reopening Blocks"
+          },
+          "waiting_orders": {
+            "items": {
+              "$ref": "#/components/schemas/FlowWaitingOrderResponse"
+            },
+            "type": "array",
+            "title": "Waiting Orders"
           }
         },
         "type": "object",
@@ -9922,10 +9929,11 @@
           "positions",
           "summary",
           "openings_suspension",
-          "reopening_blocks"
+          "reopening_blocks",
+          "waiting_orders"
         ],
         "title": "FlowStateResponse",
-        "description": "The state of a flow attributed from the exchange at the request (R1.6.1), with its results in the period asked\nfor (R6.4.2), why its openings are suspended, null when they are not (R3.3.2), and the openings blocked on a side\nafter consecutive losses, none without the limit (R5.5.2); amounts as strings (ADR 0018)."
+        "description": "The state of a flow attributed from the exchange at the request (R1.6.1), with its results in the period asked\nfor (R6.4.2), why its openings are suspended, null when they are not (R3.3.2), the openings blocked on a side\nafter consecutive losses, none without the limit (R5.5.2), and its orders at limit still waiting, whose margin is\nout of the available liquidity (R1.5.6); amounts as strings (ADR 0018)."
       },
       "FlowStatisticsResponse": {
         "properties": {
@@ -10013,6 +10021,51 @@
         ],
         "title": "FlowStatisticsResponse",
         "description": "The statistics of a flow over a period (R2.2.6): amounts as text (ADR 0018), win rate and return of the period\nin percent with two decimals, null when nothing is available (ADR 0122, ADR\nrendimento-del-periodo-nelle-statistiche)."
+      },
+      "FlowWaitingOrderResponse": {
+        "properties": {
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "filled_size": {
+            "type": "string",
+            "title": "Filled Size"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset",
+          "side",
+          "kind",
+          "price",
+          "size",
+          "filled_size",
+          "expires_at"
+        ],
+        "title": "FlowWaitingOrderResponse",
+        "description": "An order at limit of the flow still waiting on the exchange: what it buys or sells, whether it opens or closes a\nposition, at which price, how much of it the exchange executed so far and when its wait expires (R1.5.6)."
       },
       "ForecastAccuracyResponse": {
         "properties": {

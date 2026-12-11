@@ -39,6 +39,7 @@ from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import LeverageAboveMaximumError, SimulatedOrderRefusedError
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
@@ -57,6 +58,9 @@ NETWORK_NAME = "simulato"
 SETTLEMENT_CURRENCY = "USDC"
 UNKNOWN_ACCOUNT_MESSAGE = "conto simulato sconosciuto"
 UNKNOWN_PROTECTION_MESSAGE = "protezione non in attesa: eseguita o cancellata"
+# Until the simulated exchange keeps a book of its own orders (R6.3.4), an order at limit is refused as an exchange
+# refuses an order (ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+LIMIT_ORDERS_UNSUPPORTED_MESSAGE = "ordini a limite non accettati dall'exchange simulato"
 
 
 class _AccountRow(TypedDict):
@@ -225,6 +229,15 @@ class SqlAlchemySimulatedExchangeAdapter:
         with self._transaction() as connection:
             rows = [cast("_FillRow", row) for row in connection.execute(query).mappings()]
         return execution_of(rows)
+
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:  # noqa: ARG002 - refused whatever it asks
+        raise ExchangeRejectedOrderError(LIMIT_ORDERS_UNSUPPORTED_MESSAGE)
+
+    def limit_order_state(self, access: TradingAccess, order: LimitOrder) -> LimitOrderState | None:  # noqa: ARG002 - none ever waits
+        return None
+
+    def cancel_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        """Nothing to cancel: no order at limit ever waits here."""
 
     def place(self, access: TradingAccess, order: ProtectionOrder) -> str:
         order_id = uuid4().hex

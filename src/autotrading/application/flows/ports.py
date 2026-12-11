@@ -67,6 +67,7 @@ from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.stop_outcome import PositionOpening
 from autotrading.domain.flows.unattributable import UnattributableItem
 from autotrading.domain.flows.unattributable_page import UnattributableCursor, UnattributableFilter, UnattributablePage
+from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 from autotrading.domain.flows.watched_position import WatchedPosition
 from autotrading.domain.sources.source_catalog import SourceCatalog
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -333,15 +334,27 @@ class WatchedPositionsPort(Protocol):
         ...
 
 
+class FlowWaitingOrdersPort(Protocol):
+    """Bound to the tenant of the request: the orders at limit of a flow still waiting on the exchange, from those the
+    orders context remembers (R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+    """
+
+    def waiting_of(self, flow_id: FlowId) -> tuple[FlowWaitingOrder, ...]:
+        """The first sent first; none for a flow with nothing waiting."""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class OpenPositionRecords:
     """What the platform records of the open positions of a flow beside the exchange: the exit plan of the agent, the
-    protections it placed and, for a flow whose stop follows the price, the position as it watches it.
+    protections it placed, for a flow whose stop follows the price the position as it watches it, and the orders at
+    limit still waiting to open or close one (R1.5.6).
     """
 
     exit_plans: ExitPlanRepositoryPort
     protection_levels: FlowProtectionLevelsPort
     watched: WatchedPositionsPort
+    waiting_orders: FlowWaitingOrdersPort
 
 
 @dataclass(frozen=True, slots=True)

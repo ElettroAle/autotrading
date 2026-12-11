@@ -6,8 +6,10 @@ from typing import Protocol
 from uuid import UUID
 
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
@@ -18,6 +20,7 @@ from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ActiveProtection, ProtectionOrder
 from autotrading.domain.orders.sealed_access import SealedAccess
 from autotrading.domain.orders.trading_access import TradingAccess
+from autotrading.domain.orders.waiting_order import WaitingOrder
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
 
@@ -86,6 +89,57 @@ class OrderExchangePort(Protocol):
 
     def find_order(self, access: TradingAccess, order: MarketOrder) -> Execution | None:
         """The execution of an order looked up by its client order id, or None if the exchange has none."""
+        ...
+
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        """Puts on the book an order that waits at its price and is executed only by who takes the liquidity it adds
+        (R1.5.6).
+
+        Raises ExchangeRejectedOrderError with the message of the exchange when it refuses the order, also because its
+        price would cross the book. Never retries.
+        """
+        ...
+
+    def limit_order_state(self, access: TradingAccess, order: LimitOrder) -> LimitOrderState | None:
+        """What the exchange executed so far of an order at limit looked up by its client order id, and whether the
+        rest still waits on the book; None if the exchange does not know the order.
+        """
+        ...
+
+    def cancel_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        """Takes off the book what is left of an order at limit; an order the exchange no longer has counts as
+        cancelled.
+        """
+        ...
+
+
+class OrderClockPort(Protocol):
+    def now(self) -> datetime:
+        """The instant an order at limit is sent at: its wait expires from it (R1.5.6)."""
+        ...
+
+
+class WaitingOrderRepositoryPort(Protocol):
+    """The orders at limit the platform has waiting on the exchange for the tenant, bound to it like every port of
+    owned data (ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+    """
+
+    def add(self, order: WaitingOrder) -> None: ...
+
+    def of_account(self, account_id: UUID) -> tuple[WaitingOrder, ...]:
+        """The orders waiting on the account, the first sent first."""
+        ...
+
+    def of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
+        """The orders waiting for the flow, the first sent first."""
+        ...
+
+    def record_filled(self, order_id: ClientOrderId, filled_size: Decimal) -> None:
+        """What the exchange executed of the order so far, read from it."""
+        ...
+
+    def remove(self, order_id: ClientOrderId) -> None:
+        """Forgets an order that waits no longer: concluded, or never accepted by the exchange."""
         ...
 
 
@@ -363,3 +417,10 @@ class CycleOrdersPort(Protocol):
 
     @property
     def default_take_profit_percent(self) -> Decimal | None: ...
+
+    @property
+    def limit_wait_minutes(self) -> int | None:
+        """The minutes an opening or a closing of the agent waits at limit; None for a flow that sends at the market
+        price (R1.5.6).
+        """
+        ...

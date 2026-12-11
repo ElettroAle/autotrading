@@ -1,6 +1,6 @@
 """The platform as the scenarios see it: the use cases of a tenant built on the fake adapters, as bootstrap does."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from secrets import token_hex
 from uuid import UUID
@@ -46,6 +46,7 @@ from autotrading.application.orders.close_exchange_position import CloseExchange
 from autotrading.application.orders.close_flow_position import CloseFlowPositionUseCase
 from autotrading.application.orders.open_position import OpenPositionUseCase
 from autotrading.application.orders.open_trading_access import OpenTradingAccessUseCase
+from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderUseCase
 from autotrading.application.orders.ports import ExchangeConnection
 from autotrading.application.orders.read_market import ReadMarketUseCase
 from autotrading.application.sources.list_sources import ListSourcesUseCase
@@ -106,6 +107,7 @@ from tests.fakes.flow_repository import (
     InMemoryFlowTimingAdapter,
 )
 from tests.fakes.flow_status import FakeFlowStatusAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
 from tests.fakes.key_expiries import (
     InMemoryKeyExpiriesAdapter,
@@ -170,6 +172,7 @@ from tests.fakes.source_trials import FakeSourceTrialAdapter
 from tests.fakes.tenant_repository import InMemoryTenantRepositoryAdapter
 from tests.fakes.verification import FakeVerificationAdapter
 from tests.fakes.verification_run_repository import InMemoryVerificationRunRepositoryAdapter
+from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
 from tests.support.activity import an_activity
 from tests.support.credentials import hyperliquid_credentials
@@ -256,10 +259,17 @@ class Platform:
         # The stop loss and take profit on the exchange and those the platform recorded (R3.1.2), and the positions it
         # watches for the stop that follows the price (R5.5.1).
         self.protection_exchange = FakeProtectionExchangeAdapter()
-        self.protections, self.watched_positions = ProtectionStore(), WatchedPositionStore()
+        # The orders at limit waiting on the exchange, which the platform remembers until they are concluded (R1.5.6).
+        self.protections, self.watched_positions, self.waiting_orders = (
+            ProtectionStore(),
+            WatchedPositionStore(),
+            WaitingOrderStore(),
+        )
         # The orders every tenant recorded are those the ledger reads, as the real adapter reads them from the table.
         self.platform_orders = InMemoryPlatformOrdersAdapter(
-            self.protections, lambda: [order for orders in self.orders.values() for order in orders.orders]
+            self.protections,
+            lambda: [order for orders in self.orders.values() for order in orders.orders],
+            self.waiting_orders,
         )
         self.ledger = InMemoryFlowLedgerAdapter()
         self.now = STARTED_AT
@@ -426,6 +436,7 @@ class Platform:
             exit_plans=exit_plans,
             protection_levels=InMemoryFlowProtectionLevelsAdapter(self.protections, tenant_id),
             watched_positions=InMemoryWatchedPositionsAdapter(self.watched_positions, self.flows, tenant_id),
+            waiting_orders=InMemoryFlowWaitingOrdersAdapter(self.waiting_orders, tenant_id),
             cycle_history=InMemoryCycleHistoryAdapter(self.cycles, self.flows, tenant_id),
             decision_history=InMemoryCycleHistoryAdapter(self.cycles, self.flows, tenant_id),
             flow_directory=flows,
@@ -602,6 +613,18 @@ class Platform:
             self.messenger,
         )
         AnswerBotMessagesUseCase(inbox, self.link_chat(), test_notification).execute()
+
+    def place_waiting_orders(
+        self, tenant_id: TenantId, connections: Mapping[str, ExchangeConnection]
+    ) -> PlaceWaitingOrderUseCase:
+        """What puts the orders at limit of a tenant on the exchange and remembers them, on the clock of the worker."""
+        return PlaceWaitingOrderUseCase(
+            connections,
+            InMemoryWaitingOrderRepositoryAdapter(self.waiting_orders, tenant_id),
+            self.orders_of(tenant_id),
+            self.slippage,
+            self.worker_clock,
+        )
 
     def orders_of(self, tenant_id: TenantId) -> InMemoryOrderRepositoryAdapter:
         return self.orders.setdefault(tenant_id, InMemoryOrderRepositoryAdapter())

@@ -30,11 +30,13 @@ from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepo
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_protection_levels import InMemoryFlowProtectionLevelsAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
 from tests.fakes.protection_closings import InMemoryProtectionClosingsAdapter
 from tests.fakes.protection_repository import ProtectionStore
 from tests.fakes.reconciliation_alarm_notices import FakeReconciliationAlarmNoticeAdapter
 from tests.fakes.reconciliation_repository import InMemoryReconciliationRepositoryAdapter
+from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
 from tests.support.activity import a_fill, a_position, an_activity
 from tests.support.closings import closing_readings
@@ -99,6 +101,7 @@ class Bench:
                     InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),
                     InMemoryFlowProtectionLevelsAdapter(ProtectionStore(), TENANT),
                     InMemoryWatchedPositionsAdapter(WatchedPositionStore(), FlowStore(), TENANT),
+                    InMemoryFlowWaitingOrdersAdapter(WaitingOrderStore(), TENANT),
                 ),
                 closing_readings(TENANT),
             ),

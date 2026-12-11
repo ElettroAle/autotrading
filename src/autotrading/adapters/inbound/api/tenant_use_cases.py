@@ -87,6 +87,7 @@ from autotrading.application.flows.ports import (
     FlowRepositoryPort,
     FlowSummaryPort,
     FlowTimingPort,
+    FlowWaitingOrdersPort,
     HistoricalClosedPositionsPort,
     HistoricalCyclesPort,
     HistoricalOrdersPort,
@@ -249,6 +250,8 @@ class TenantPorts:
     protection_levels: FlowProtectionLevelsPort
     # The positions watched for the stop that follows the price, with the largest profit each reached (R5.5.1).
     watched_positions: WatchedPositionsPort
+    # The orders at limit of a flow still waiting on the exchange, which its state lists (R1.5.6).
+    waiting_orders: FlowWaitingOrdersPort
     cycle_history: CycleHistoryPort
     decision_history: DecisionHistoryPort
     flow_directory: FlowDirectoryPort
@@ -392,7 +395,9 @@ class TenantUseCases:
             ports.flows,
             ports.account_activity,
             ports.flow_ledger,
-            OpenPositionRecords(ports.exit_plans, ports.protection_levels, ports.watched_positions),
+            OpenPositionRecords(
+                ports.exit_plans, ports.protection_levels, ports.watched_positions, ports.waiting_orders
+            ),
             ClosingReadings(ports.closed_positions, ports.clock),
         )
         return cls(

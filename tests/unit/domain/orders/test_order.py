@@ -85,3 +85,15 @@ def test_an_order_cannot_come_from_a_cycle_and_close_a_flow_at_once() -> None:
         OrderSource(OrderOrigin.FLOW, flow=link, closing_flow_id=uuid4())
 
     assert str(raised.value) == "un ordine del ciclo non chiude un flusso fuori dal ciclo"
+
+
+def test_an_order_at_limit_cancelled_without_executions_is_cancelled() -> None:
+    order = Order.cancelled(REQUEST)
+
+    assert order.status is OrderStatus.CANCELLED
+    assert order.status.value == "annullato"
+    assert (order.execution, order.rejection) == (None, None)
+
+
+def test_a_request_at_the_market_price_has_no_limit_price() -> None:
+    assert REQUEST.limit_price is None

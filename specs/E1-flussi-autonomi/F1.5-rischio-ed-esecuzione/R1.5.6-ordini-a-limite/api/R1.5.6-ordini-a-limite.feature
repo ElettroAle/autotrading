@@ -43,3 +43,14 @@ Funzionalità: R1.5.6 Ordini a limite per le aperture e le chiusure di un flusso
     Dato che "Alfa" ha esecuzione "a limite" con tempo di attesa 240 minuti
     Quando "anna" porta il ciclo di "Alfa" a 60 minuti senza cambiare il tempo di attesa
     Allora la modifica è rifiutata con il motivo "il tempo di attesa non supera l'intervallo del ciclo: 60 minuti"
+
+  Scenario: Il margine di un'apertura in attesa è impegnato
+    Dato che "Alfa" ha un'apertura in attesa con margine 100 USDC, mai eseguita
+    Quando si legge lo stato di "Alfa"
+    Allora la liquidità disponibile è 900 USDC
+    E i limiti di esposizione del flusso contano l'apertura in attesa come una posizione aperta
+
+  Scenario: Gli ordini in attesa nello stato del flusso
+    Dato che "Alfa" ha un'apertura long di 0,002 BTC in attesa a 90000 USDC, eseguita per 0,001 BTC
+    Quando "anna" legge lo stato di "Alfa"
+    Allora lo stato elenca l'ordine in attesa con asset, lato, apertura o chiusura, prezzo, quantità, quantità eseguita e scadenza
