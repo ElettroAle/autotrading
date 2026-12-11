@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, Connection, Engine, delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
+from autotrading.adapters.outbound.sqlalchemy.order_repository import source_columns
 from autotrading.adapters.outbound.sqlalchemy.tables import waiting_orders
 from autotrading.application.tenancy.errors import CrossTenantAccessError
 from autotrading.domain.orders.client_order_id import ClientOrderId
@@ -94,17 +95,11 @@ class SqlAlchemyWaitingOrderRepositoryAdapter:
 
 def row_of(order: WaitingOrder, tenant_id: TenantId) -> dict[str, object]:
     limit, source, protection = order.order, order.source, order.protection
-    link = source.flow
     return {
         "id": order.id.value,
         "tenant_id": tenant_id.value,
         "account_id": order.account_id,
-        "origin": source.origin.name,
-        "user_id": source.user_id,
-        # The flow of a cycle, or the one a closing of a flow closes; only an order of a cycle has cycle and decision.
-        "flow_id": source.flow_id,
-        "cycle_planned_at": None if link is None else link.cycle_planned_at,
-        "decision_asset": None if link is None else link.decision_asset,
+        **source_columns(source),
         "coin": limit.coin,
         "direction": limit.direction.value,
         "reduce_only": limit.reduce_only,
