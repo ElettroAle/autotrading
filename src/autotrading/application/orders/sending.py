@@ -13,6 +13,8 @@ from autotrading.application.orders.ports import (
 )
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
 from autotrading.domain.orders.held_protections import HeldProtections
+from autotrading.domain.orders.limit_order import LimitOrder
+from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.order import Order, OrderRequest
 from autotrading.domain.orders.placed_protection import PlacedProtection
@@ -101,6 +103,44 @@ class ProtectionPlacing:
             return self._exchange.place(self._access, self._order)
         except ExchangeRejectedOrderError as error:
             return Rejection.of(error.exchange_message)
+
+
+class LimitOrderPlacing:
+    """One order at limit of a cycle put on the book until the exchange answers, always with the same client order id
+    (R1.5.6, ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo).
+
+    An attempt that failed may have reached the exchange: before the order goes again the exchange is asked for it by
+    its client order id, and an order it knows is never placed twice. A refusal is an outcome, never tried again
+    (R0.3.3).
+    """
+
+    def __init__(self, exchange: OrderExchangePort, access: TradingAccess, order: LimitOrder) -> None:
+        self._exchange = exchange
+        self._access = access
+        self._order = order
+        self._tried = False
+
+    def attempt(self) -> Rejection | None:
+        """The refusal of the exchange, or None when the order waits on its book."""
+        if self._tried and self._exchange.limit_order_state(self._access, self._order) is not None:
+            return None
+        self._tried = True
+        try:
+            self._exchange.place_limit_order(self._access, self._order)
+        except ExchangeRejectedOrderError as error:
+            return Rejection.of(error.exchange_message)
+        return None
+
+
+def leverage_refusal(exchange: OrderExchangePort, access: TradingAccess, coin: str, leverage: int) -> Rejection | None:
+    """Sets the leverage of an opening with isolated margin (ADR 0095): the leverage the exchange refused is an outcome
+    of the order, not an error to retry.
+    """
+    try:
+        exchange.set_leverage(access, coin, leverage, MarginMode.per_position())
+    except ExchangeRejectedOrderError as error:
+        return Rejection.of(error.exchange_message)
+    return None
 
 
 def held_protections(exchange: ExchangeConnection, access: TradingAccess, asset: str) -> HeldProtections | None:

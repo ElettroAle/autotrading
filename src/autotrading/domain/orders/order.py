@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
@@ -20,6 +21,8 @@ class OrderStatus(StrEnum):
     FILLED = "eseguito"
     PARTIALLY_FILLED = "eseguito in parte"
     REJECTED = "rifiutato"
+    # An order at limit cancelled before the exchange executed any of it (R1.5.6).
+    CANCELLED = "annullato"
     UNKNOWN = "esito sconosciuto"
 
 
@@ -51,12 +54,16 @@ class OrderSource:
 
 @dataclass(frozen=True, slots=True)
 class OrderRequest:
-    """What the platform asks of an account, before the exchange answers."""
+    """What the platform asks of an account, before the exchange answers.
+
+    An order sent at limit carries the price it waited at; an order at the market price has none (R1.5.6).
+    """
 
     account_id: UUID
     source: OrderSource
     leverage: int
     market_order: MarketOrder
+    limit_price: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +87,10 @@ class Order:
     @classmethod
     def unknown(cls, request: OrderRequest) -> Order:
         return cls(request, OrderStatus.UNKNOWN)
+
+    @classmethod
+    def cancelled(cls, request: OrderRequest) -> Order:
+        return cls(request, OrderStatus.CANCELLED)
 
     @property
     def id(self) -> ClientOrderId:

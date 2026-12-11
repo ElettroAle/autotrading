@@ -68,7 +68,8 @@ class CycleFlow:
         """The margin of the open positions is the one the exchange declares, as in the liquidity (ADR 0067); their
         value is at the mark price (R3.2.1). The openings are suspended by what the guard of the losses found (R3.2.2)
         or by an alarm of reconciliation on the account (R3.3.1), and blocked on a side after consecutive losses
-        (R5.5.2) or beyond the limit of the account (R5.5.5).
+        (R5.5.2) or beyond the limit of the account (R5.5.5). What is left to execute of an opening at limit still
+        waiting counts with the open positions (R1.5.6).
         """
         attributed = self.attributed
         suspension = self.openings_suspension(loss_suspension)
@@ -77,13 +78,16 @@ class CycleFlow:
             funds=attributed.funds,
             available_liquidity=self.available_liquidity,
             open_positions=frozendict({position.asset: position.side for position in self.positions}),
-            open_margin=attributed.margin,
-            open_value=sum((position.size * position.mark_price for position in attributed.positions), Decimal(0)),
+            open_margin=attributed.margin + attributed.waiting_margin,
+            open_value=sum(
+                (position.size * position.mark_price for position in attributed.positions), attributed.waiting_value
+            ),
             openings_suspended=None if suspension is None else suspension.blocked_reason,
             trailing_stops=frozendict(self._trailing_stops()),
             reopening_blocks=attributed.reopening_blocks,
             account_exposure=self.account_exposure.of_account,
             account_exposure_limit=self.account_exposure.limit,
+            waiting_openings=attributed.waiting_openings,
         )
 
     def _trailing_stops(self) -> dict[str, Decimal]:

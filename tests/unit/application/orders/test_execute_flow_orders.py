@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -12,6 +12,7 @@ from autotrading.application.orders.execute_flow_orders import (
     FlowOrderProtection,
     FlowOrdersOutcome,
 )
+from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderUseCase
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionUseCase
 from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
 from autotrading.domain.orders.direction import Direction
@@ -21,17 +22,20 @@ from autotrading.domain.orders.flow_link import FlowLink
 from autotrading.domain.orders.flow_order import FlowClosing, FlowOpening, FlowOrder, FlowUpdate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.margin_mode import MarginMode
+from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.order import OrderOrigin, OrderSource, OrderStatus
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_note import ProtectionNote
 from autotrading.domain.orders.protection_request import ProtectionRequest
 from autotrading.domain.orders.slippage import Slippage
+from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
 from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.protection_exchange import FakeProtectionExchangeAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
+from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
 from tests.support.trading import HYPERLIQUID, ORDER_BOOK, new_access
@@ -47,6 +51,11 @@ ETH = FlowOpening("ETH", Direction.LONG, Decimal(100), 2, DEFAULT_PROTECTION)
 @pytest.fixture
 def exchange() -> FakeOrderExchangeAdapter:
     return FakeOrderExchangeAdapter()
+
+
+@pytest.fixture
+def waiting() -> WaitingOrderStore:
+    return WaitingOrderStore()
 
 
 @pytest.fixture
@@ -89,8 +98,9 @@ def use_case(  # noqa: PLR0917 - the fakes behind the use case
     protection_exchange: FakeProtectionExchangeAdapter,
     protections: InMemoryProtectionRepositoryAdapter,
     waits: FakePauseAdapter,
+    waiting: WaitingOrderStore,
 ) -> ExecuteFlowOrdersUseCase:
-    return a_use_case(accesses, exchange, orders, (protection_exchange, protections), waits)
+    return a_use_case(accesses, exchange, orders, (protection_exchange, protections), waits, waiting=waiting)
 
 
 def a_use_case(
@@ -99,6 +109,8 @@ def a_use_case(
     orders: InMemoryOrderRepositoryAdapter,
     protection: tuple[FakeProtectionExchangeAdapter, InMemoryProtectionRepositoryAdapter],
     waits: FakePauseAdapter,
+    *,
+    waiting: WaitingOrderStore | None = None,
 ) -> ExecuteFlowOrdersUseCase:
     protections = protection[1]
     exchanges = {HYPERLIQUID: connection_of(exchange, protection[0])}
@@ -113,6 +125,13 @@ def a_use_case(
             UpdateFlowProtectionUseCase(exchanges, protections),
         ),
         unlimited_retry(waits),
+        PlaceWaitingOrderUseCase(
+            exchanges,
+            InMemoryWaitingOrderRepositoryAdapter(waiting or WaitingOrderStore(), TENANT),
+            orders,
+            SLIPPAGE,
+            FakeClockAdapter(PLANNED_AT),
+        ),
     )
 
 
@@ -813,3 +832,129 @@ def test_openings_and_closings_are_sent_with_the_market_read_with_its_order_book
 
     assert exchange.order_market_readings == ["ETH", "BTC"]
     assert [market.depth for market in exchange.priced_on] == [ORDER_BOOK, ORDER_BOOK]
+
+
+def at_limit(account_id: UUID, *orders: FlowOrder) -> ExecuteFlowOrdersCommand:
+    return ExecuteFlowOrdersCommand(account_id, FLOW_ID, PLANNED_AT, orders, limit_wait_minutes=240)
+
+
+def test_an_opening_at_limit_waits_on_the_book_without_an_order_at_the_market_and_without_protection(  # noqa: PLR0917
+    use_case: ExecuteFlowOrdersUseCase,
+    exchange: FakeOrderExchangeAdapter,
+    protection_exchange: FakeProtectionExchangeAdapter,
+    orders: InMemoryOrderRepositoryAdapter,
+    waiting: WaitingOrderStore,
+    account_id: UUID,
+) -> None:
+    exchange.depths["BTC"] = ORDER_BOOK
+
+    outcome = use_case.execute(at_limit(account_id, BTC))
+
+    (waiting_order,) = outcome.waiting
+    assert outcome.orders == ()
+    assert exchange.limit_sent == [waiting_order.order]
+    assert (waiting_order.order.price, waiting_order.order.is_buy) == (Decimal(100010), False)
+    assert waiting_order.source == OrderSource(OrderOrigin.FLOW, flow=FlowLink(FLOW_ID, PLANNED_AT, "BTC"))
+    assert (waiting_order.leverage, waiting_order.protection) == (3, DEFAULT_PROTECTION)
+    assert waiting_order.expires_at == PLANNED_AT + timedelta(minutes=240)
+    assert exchange.sent == []
+    assert orders.orders == []
+    assert protection_exchange.placed == []
+    assert [order for _, order in waiting.orders] == [waiting_order]
+
+
+def test_a_closing_at_limit_waits_reduce_only_and_leaves_the_protections_on_the_exchange(  # noqa: PLR0917 - fakes
+    use_case: ExecuteFlowOrdersUseCase,
+    exchange: FakeOrderExchangeAdapter,
+    accesses: FakeTradingAccessAdapter,
+    protection_exchange: FakeProtectionExchangeAdapter,
+    protections: InMemoryProtectionRepositoryAdapter,
+    account_id: UUID,
+) -> None:
+    exchange.depths["ETH"] = MarketDepth(
+        bids=(DepthLevel(Decimal(3999), Decimal(5)),), asks=(DepthLevel(Decimal(4001), Decimal(5)),)
+    )
+    use_case.execute(command(account_id, ETH))
+
+    outcome = use_case.execute(at_limit(account_id, FlowClosing("ETH")))
+
+    (waiting_order,) = outcome.waiting
+    held = exchange.positions[address(accesses, account_id), "ETH"]
+    assert (waiting_order.order.reduce_only, waiting_order.order.size) == (True, held.size)
+    assert (waiting_order.order.price, waiting_order.order.is_buy) == (Decimal(4001), False)
+    assert (waiting_order.leverage, waiting_order.protection) == (held.leverage, None)
+    assert [order.reduce_only for order in exchange.sent] == [False]
+    assert protection_exchange.cancelled == []
+    assert len(protections.placed(account_id, "ETH")) == 1
+
+
+def test_the_closing_of_a_reversal_at_limit_waits_like_any_closing(
+    use_case: ExecuteFlowOrdersUseCase,
+    exchange: FakeOrderExchangeAdapter,
+    accesses: FakeTradingAccessAdapter,
+    account_id: UUID,
+) -> None:
+    exchange.depths["ETH"] = ORDER_BOOK
+    hold_eth(exchange, accesses, account_id)
+
+    outcome = use_case.execute(at_limit(account_id, FlowClosing("ETH", reversing=True)))
+
+    assert [order.order.reduce_only for order in outcome.waiting] == [True]
+    assert exchange.sent == []
+
+
+def test_a_closing_at_limit_without_a_position_puts_nothing_on_the_book(
+    use_case: ExecuteFlowOrdersUseCase, exchange: FakeOrderExchangeAdapter, account_id: UUID
+) -> None:
+    outcome = use_case.execute(at_limit(account_id, FlowClosing("ETH")))
+
+    assert outcome == FlowOrdersOutcome()
+    assert exchange.limit_sent == []
+
+
+def test_an_order_at_limit_the_exchange_refuses_twice_is_a_recorded_refusal_and_the_next_orders_go_on(
+    use_case: ExecuteFlowOrdersUseCase,
+    exchange: FakeOrderExchangeAdapter,
+    orders: InMemoryOrderRepositoryAdapter,
+    account_id: UUID,
+) -> None:
+    exchange.depths.update({"BTC": ORDER_BOOK, "ETH": ORDER_BOOK})
+    crossed = "Post only order would have immediately matched, bbo was 99990@100010. asset=0"
+    exchange.limit_rejections = [crossed, crossed]
+
+    outcome = use_case.execute(at_limit(account_id, BTC, ETH))
+
+    (rejected,) = outcome.orders
+    assert (rejected.status, rejected.request.market_order.coin) == (OrderStatus.REJECTED, "BTC")
+    assert orders.orders == [rejected]
+    assert [order.order.coin for order in outcome.waiting] == ["ETH"]
+    assert exchange.sent == []
+
+
+def test_an_update_of_a_flow_at_limit_replaces_the_protection_as_at_the_market(
+    use_case: ExecuteFlowOrdersUseCase,
+    exchange: FakeOrderExchangeAdapter,
+    accesses: FakeTradingAccessAdapter,
+    protection_exchange: FakeProtectionExchangeAdapter,
+    account_id: UUID,
+) -> None:
+    use_case.execute(command(account_id, ETH))
+    update = FlowUpdate("ETH", ProtectionRequest(Decimal(3900), None, Decimal(5), None), remove_target=False)
+
+    outcome = use_case.execute(at_limit(account_id, update))
+
+    assert outcome.waiting == ()
+    assert exchange.limit_sent == []
+    assert [order.trigger_price for order in protection_exchange.of(address(accesses, account_id), "ETH")] == [
+        Decimal(3900)
+    ]
+
+
+def test_the_outcomes_joined_keep_the_orders_left_waiting(
+    use_case: ExecuteFlowOrdersUseCase, exchange: FakeOrderExchangeAdapter, account_id: UUID
+) -> None:
+    exchange.depths.update({"BTC": ORDER_BOOK, "ETH": ORDER_BOOK})
+
+    outcome = use_case.execute(at_limit(account_id, BTC, ETH))
+
+    assert [order.order.coin for order in outcome.waiting] == ["BTC", "ETH"]

@@ -49,7 +49,13 @@ def flow_orders(platform: Platform, tenant_id: TenantId) -> ExecuteFlowOrdersUse
         UpdateFlowProtectionUseCase(connections, protections),
     )
     return ExecuteFlowOrdersUseCase(
-        access, connections, orders, platform.slippage, protection, unlimited_retry(FakePauseAdapter())
+        access,
+        connections,
+        orders,
+        platform.slippage,
+        protection,
+        unlimited_retry(FakePauseAdapter()),
+        platform.place_waiting_orders(tenant_id, connections),
     )
 
 

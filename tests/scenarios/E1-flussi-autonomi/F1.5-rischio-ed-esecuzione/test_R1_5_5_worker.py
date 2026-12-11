@@ -11,6 +11,7 @@ from autotrading.application.orders.execute_flow_orders import (
     ExecuteFlowOrdersUseCase,
     FlowOrderProtection,
 )
+from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderUseCase
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionUseCase
 from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
 from autotrading.domain.orders.client_order_id import ClientOrderId
@@ -21,9 +22,11 @@ from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.order import Order, OrderOrigin, OrderStatus
 from autotrading.domain.orders.protection_request import ProtectionRequest
+from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.trading_access import TENANT
+from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
 from tests.support.steps import quoted
@@ -72,6 +75,13 @@ class FlowExecution:
             trading.slippage,
             protection,
             unlimited_retry(FakePauseAdapter()),
+            PlaceWaitingOrderUseCase(
+                exchanges,
+                InMemoryWaitingOrderRepositoryAdapter(WaitingOrderStore(), TENANT),
+                trading.orders,
+                trading.slippage,
+                FakeClockAdapter(self.cycle(cycle)),
+            ),
         )
         command = ExecuteFlowOrdersCommand(
             trading.accounts[self.account], self.flows[flow], self.cycle(cycle), tuple(self.approved)

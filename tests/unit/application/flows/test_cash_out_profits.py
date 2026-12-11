@@ -34,10 +34,12 @@ from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepo
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_protection_levels import InMemoryFlowProtectionLevelsAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.ledger_recording import FakeLedgerRecordingAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
 from tests.fakes.position_closed_notices import FakePositionClosedNoticeAdapter
 from tests.fakes.protection_repository import ProtectionStore
+from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
 from tests.support.activity import a_fill, a_position, an_activity
 from tests.support.closings import closing_readings
@@ -136,6 +138,7 @@ class Bench:
                 self.exit_plans,
                 InMemoryFlowProtectionLevelsAdapter(ProtectionStore(), self.tenant_id),
                 InMemoryWatchedPositionsAdapter(WatchedPositionStore(), FlowStore(), self.tenant_id),
+                InMemoryFlowWaitingOrdersAdapter(WaitingOrderStore(), self.tenant_id),
             ),
             closing_readings(self.tenant_id),
         )

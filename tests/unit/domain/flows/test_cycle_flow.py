@@ -21,6 +21,7 @@ from autotrading.domain.flows.round_trip_cost import RoundTripCost
 from autotrading.domain.flows.selections import ActiveSource, AdapterSelection, SourceSelection
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.flows.trailing_stop import TrailingStop
+from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 from autotrading.domain.flows.watched_position import WatchedPosition
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.support.flows import a_configuration, a_flow
@@ -281,3 +282,16 @@ def test_the_state_view_tells_the_round_trip_cost_only_when_read() -> None:
 
     assert read.state_view().round_trip_cost_percent == Decimal("0.09")
     assert cycle_flow(attributed()).state_view().round_trip_cost_percent is None
+
+
+def test_the_risk_counts_an_opening_still_waiting_as_an_open_position_of_the_flow() -> None:
+    waiting = FlowWaitingOrder(
+        "BTC", TradeSide.LONG, True, Decimal(100), Decimal(2), Decimal(0), 2, datetime(2026, 12, 11, tzinfo=UTC)
+    )
+    state = attributed(margin=Decimal(50)).waiting((waiting,))
+
+    risk = cycle_flow(state).risk_state()
+
+    assert (risk.open_margin, risk.open_value) == (Decimal(150), Decimal(312))
+    assert risk.available_liquidity == Decimal(350)
+    assert risk.waiting_openings == frozenset({"BTC"})

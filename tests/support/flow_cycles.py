@@ -129,6 +129,7 @@ from tests.fakes.flow_repository import (
     InMemoryFlowRepositoryAdapter,
     InMemoryFlowTimingAdapter,
 )
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
 from tests.fakes.key_expiries import InMemoryKeyExpiriesAdapter
 from tests.fakes.market_data import FakeMarketDataAdapter
@@ -286,7 +287,8 @@ class FlowCycles:
         protections = InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id)
         protection_levels = InMemoryFlowProtectionLevelsAdapter(platform.protections, tenant_id)
         watched = InMemoryWatchedPositionsAdapter(platform.watched_positions, platform.flows, tenant_id)
-        records = OpenPositionRecords(exit_plans, protection_levels, watched)
+        waiting = InMemoryFlowWaitingOrdersAdapter(platform.waiting_orders, tenant_id)
+        records = OpenPositionRecords(exit_plans, protection_levels, watched, waiting)
         order_exchanges = {HYPERLIQUID: connection_of(platform.order_exchange, platform.protection_exchange)}
         cancel_protections = platform.cancel_protections(tenant_id)
         record_executions = self.record_executions_of(tenant_id)
@@ -331,6 +333,7 @@ class FlowCycles:
                 UpdateFlowProtectionUseCase(order_exchanges, protections),
             ),
             retry,
+            platform.place_waiting_orders(tenant_id, order_exchanges),
         )
         follow_flow_orders = FollowFlowOrdersUseCase(
             FlowOrderFollowers(

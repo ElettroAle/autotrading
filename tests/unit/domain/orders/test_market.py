@@ -139,3 +139,11 @@ def test_a_market_read_for_an_order_carries_the_order_book() -> None:
     depth = MarketDepth(bids=(), asks=(DepthLevel(Decimal(100000), Decimal("0.001")),))
 
     assert replace(BTC, depth=depth).depth == depth
+
+
+def test_the_size_at_a_price_is_the_value_at_that_price_rounded_down_to_the_step() -> None:
+    assert BTC.size_at(Decimal(200), Decimal(90000)) == Decimal("0.00222")
+
+
+def test_the_size_at_a_price_is_rounded_up_when_rounding_down_would_fall_below_the_minimum() -> None:
+    assert BTC.size_at(Decimal(10), Decimal(60123)) == Decimal("0.00017")

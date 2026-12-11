@@ -32,6 +32,7 @@ from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import InvalidMarketDepthError
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
@@ -46,6 +47,11 @@ MAX_PRICE_DECIMALS = 6
 # The fee of an order at the market price on a perpetual for an account without volume discounts (base tier).
 BASE_TAKER_FEE_RATE = Decimal("0.00045")
 SHAPE_ERRORS = (KeyError, TypeError, ValueError, IndexError, ArithmeticError)
+# An order at limit that is executed only by who takes the liquidity it adds: the exchange refuses it when its price
+# would match at once (R1.5.6).
+ADD_LIQUIDITY_ONLY = "Alo"
+# The status of an order still waiting on the book, among those the exchange tells of an order looked up.
+OPEN = "open"
 
 
 class _Filled(TypedDict):
@@ -55,6 +61,7 @@ class _Filled(TypedDict):
 class _PlacedStatus(TypedDict, total=False):
     error: str
     filled: _Filled
+    resting: _Filled
 
 
 class _PlacedData(TypedDict):
@@ -78,6 +85,7 @@ class _QueriedOrderId(TypedDict):
 
 class _QueriedOrder(TypedDict):
     order: _QueriedOrderId
+    status: str
 
 
 class _QueriedStatus(TypedDict):
@@ -112,6 +120,8 @@ class HyperliquidOrderExchangeAdapter:
 
     The outcome is computed from the fills of the order, never from what was asked (R0.3.4). No retries: an order
     the exchange does not confirm in 10 seconds is reported as not acknowledged, and looked up by `cloid` (R0.3.3).
+    An order at limit goes on the book only to add liquidity, and is read and cancelled by its `cloid` (R1.5.6, ADR
+    ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
     """
 
     def __init__(
@@ -171,6 +181,35 @@ class HyperliquidOrderExchangeAdapter:
         oid = _oid_of(status)
         return None if oid is None else self._execution(access, oid)
 
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        with _translated(access):
+            response = self._exchange(access).order(
+                order.coin,
+                order.is_buy,
+                float(order.size),
+                float(order.price),
+                {"limit": {"tif": ADD_LIQUIDITY_ONLY}},
+                order.reduce_only,
+                _cloid_of(order),
+            )
+        _require_on_book(_placed_status(response, access))
+
+    def limit_order_state(self, access: TradingAccess, order: LimitOrder) -> LimitOrderState | None:
+        with _translated(access):
+            status = self._sdk.info(self._base_url, self._timeout).query_order_by_cloid(
+                _field(access, ACCOUNT_ADDRESS), _cloid_of(order)
+            )
+        oid = _oid_of(status)
+        if oid is None:
+            return None
+        return LimitOrderState(self._execution(access, oid), resting=_is_open(status))
+
+    def cancel_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        with _translated(access):
+            response = self._exchange(access).cancel_by_cloid(order.coin, _cloid_of(order))
+        # The refusal of the cancellation of one order says the exchange no longer has it: nothing is left to cancel.
+        _require_ok(response, access)
+
     def _order_book(self, coin: str) -> object:
         with _translated(None):
             info = self._sdk.info(self._base_url, self._timeout)
@@ -229,7 +268,7 @@ def _wallet_of(access: TradingAccess) -> LocalAccount:
     return wallet
 
 
-def _cloid_of(order: MarketOrder) -> Cloid:
+def _cloid_of(order: MarketOrder | LimitOrder) -> Cloid:
     return Cloid.from_str(order.id.hex)
 
 
@@ -288,16 +327,39 @@ def _require_ok(response: object, access: TradingAccess) -> None:
     raise ExchangeRejectedOrderError(access.redact(str(message)))
 
 
-def _filled_oid(response: object, access: TradingAccess) -> int:
+def _placed_status(response: object, access: TradingAccess) -> _PlacedStatus:
+    """What the exchange answered for the one order of a request; its refusal keeps the message of the exchange."""
     _require_ok(response, access)
     placed = cast("_PlacedResponse", response)
     try:
         status = placed["response"]["data"]["statuses"][0]
         if "error" in status:
             raise ExchangeRejectedOrderError(access.redact(str(status["error"])))
+    except SHAPE_ERRORS as error:
+        raise OrderExchangeUnavailableError from error
+    return status
+
+
+def _filled_oid(response: object, access: TradingAccess) -> int:
+    status = _placed_status(response, access)
+    try:
         return int(status["filled"]["oid"])
     except SHAPE_ERRORS as error:
         # A market order is immediate or cancel: it never rests, so any other answer is not one we understand.
+        raise OrderExchangeUnavailableError from error
+
+
+def _require_on_book(status: _PlacedStatus) -> None:
+    """An order at limit the exchange accepted waits on its book; any other answer is not one we understand."""
+    if "resting" not in status and "filled" not in status:
+        raise OrderExchangeUnavailableError
+
+
+def _is_open(answer: object) -> bool:
+    status = cast("_QueriedStatus", answer)
+    try:
+        return status["order"]["status"] == OPEN
+    except SHAPE_ERRORS as error:
         raise OrderExchangeUnavailableError from error
 
 

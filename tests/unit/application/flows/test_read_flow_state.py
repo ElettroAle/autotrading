@@ -17,10 +17,16 @@ from autotrading.domain.flows.ledger import FlowTotals
 from autotrading.domain.flows.reopening_block import ReopeningBlock
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.flows.trailing_stop import TrailingStop
+from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 from autotrading.domain.flows.watched_position import WatchedPosition
 from autotrading.domain.orders.client_order_id import ClientOrderId
+from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.limit_order import LimitOrder
+from autotrading.domain.orders.order import OrderOrigin, OrderSource
 from autotrading.domain.orders.placed_protection import PlacedProtection
 from autotrading.domain.orders.protection_kind import ProtectionKind
+from autotrading.domain.orders.waiting_order import WaitingOrder
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
 from tests.fakes.account_activity import FakeAccountActivityAdapter
@@ -29,7 +35,9 @@ from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepo
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_protection_levels import InMemoryFlowProtectionLevelsAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
+from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
 from tests.support.activity import a_position, an_activity
 from tests.support.closings import NOW, a_closing, closing_readings
@@ -48,6 +56,7 @@ class Bench:
         self.exit_plans = InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT)
         protections = ProtectionStore()
         self.watched = WatchedPositionStore()
+        self.waiting = WaitingOrderStore()
         self.protections = InMemoryProtectionRepositoryAdapter(protections, TENANT)
         self.closings = ClosedPositionStore()
         self.clock_readings: list[datetime] = []
@@ -59,6 +68,7 @@ class Bench:
                 self.exit_plans,
                 InMemoryFlowProtectionLevelsAdapter(protections, TENANT),
                 InMemoryWatchedPositionsAdapter(self.watched, self.store, TENANT),
+                InMemoryFlowWaitingOrdersAdapter(self.waiting, TENANT),
             ),
             closing_readings(TENANT, self.closings, self.clock),
         )
@@ -278,3 +288,33 @@ def test_a_flow_without_the_limit_reads_no_closing_and_has_no_block(bench: Bench
 
     assert state.reopening_blocks == ()
     assert bench.clock_readings == []
+
+
+def waiting_opening(flow: Flow, *, tenant_id: TenantId = TENANT) -> tuple[TenantId, WaitingOrder]:
+    source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(flow.id.value, NOW, "BTC"))
+    order = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90000))
+    return tenant_id, WaitingOrder(ACCOUNT, source, 2, order, NOW, filled_size=Decimal("0.001"))
+
+
+def test_the_state_lists_the_orders_of_the_flow_still_waiting_and_commits_their_margin(bench: Bench) -> None:
+    flow = bench.flow("BTC")
+    bench.activity.activities[ACCOUNT] = an_activity()
+    bench.waiting.orders.append(waiting_opening(flow))
+
+    state = bench.use_case.execute(ReadFlowStateCommand(flow.id))
+
+    assert state.waiting_orders == (
+        FlowWaitingOrder("BTC", TradeSide.LONG, True, Decimal(90000), Decimal("0.002"), Decimal("0.001"), 2, NOW),
+    )
+    assert state.available_liquidity == Decimal(455)
+
+
+def test_the_orders_waiting_for_another_flow_are_not_of_this_one(bench: Bench) -> None:
+    flow, other = bench.flow("BTC"), bench.flow("ETH")
+    bench.activity.activities[ACCOUNT] = an_activity()
+    bench.waiting.orders.append(waiting_opening(other))
+
+    state = bench.use_case.execute(ReadFlowStateCommand(flow.id))
+
+    assert state.waiting_orders == ()
+    assert state.available_liquidity == Decimal(500)

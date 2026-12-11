@@ -243,6 +243,7 @@ const flowState = (user: FakeUser, flow: FakeFlow, request: Request) => ({
   summary: resultsSummaryOf(flow, request),
   openings_suspension: openingsSuspensionOf(user, flow),
   reopening_blocks: flow.reopeningBlocks,
+  waiting_orders: [],
 });
 
 // The API counts a position won or lost by its result after the fees, as the statistics do (R6.4.4).

@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import create_engine
 
 from autotrading.adapters.outbound.sqlalchemy.simulated_exchange import (
+    LIMIT_ORDERS_UNSUPPORTED_MESSAGE,
     NETWORK_NAME,
     SqlAlchemySimulatedExchangeAdapter,
     _FillRow,
@@ -36,6 +37,7 @@ from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
@@ -191,3 +193,17 @@ def test_an_account_reached_by_credentials_alone_is_refused_before_any_query() -
         adapter().find_order(TradingAccess("simulato", {"account_address": "0xaddr"}), order)
     with pytest.raises(FlowCredentialsRefusedError):
         adapter().transfers(AccountReference({"account_address": "0xaddr"}), TimeWindow())
+
+
+def test_an_order_at_limit_is_refused_with_a_message_of_the_exchange_and_never_waits() -> None:
+    """ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma: no order at limit on the simulated exchange yet."""
+    access = TradingAccess("simulato", {"account_id": str(uuid4())})
+    order = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90000))
+    simulated = adapter()
+
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        simulated.place_limit_order(access, order)
+
+    assert raised.value.exchange_message == LIMIT_ORDERS_UNSUPPORTED_MESSAGE
+    assert simulated.limit_order_state(access, order) is None
+    simulated.cancel_limit_order(access, order)

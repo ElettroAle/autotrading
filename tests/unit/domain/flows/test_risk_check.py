@@ -45,6 +45,7 @@ def check(
     reopening_blocks: tuple[ReopeningBlock, ...] = (),
     account_exposure: AccountExposure | None = None,
     account_limit: AccountExposureLimit | None = None,
+    waiting_openings: frozenset[str] = frozenset(),
 ) -> RiskCheck:
     open_sides = open_sides or {}
     limits = RiskLimits(
@@ -65,6 +66,7 @@ def check(
         reopening_blocks=reopening_blocks,
         account_exposure=account_exposure or AccountExposure(),
         account_exposure_limit=account_limit,
+        waiting_openings=waiting_openings,
     )
     return RiskCheck(RiskPolicy(limits, bring_to_minimum, MinimumConfidence.optional(minimum_confidence)), state)
 
@@ -841,3 +843,15 @@ def test_without_a_limit_the_exposure_of_the_account_blocks_nothing() -> None:
     )
 
     assert approved(outcome).value == Decimal(200)
+
+
+def test_an_opening_on_an_asset_with_an_opening_still_waiting_is_blocked() -> None:
+    outcome = check(waiting_openings=frozenset({"BTC"})).outcome(opening("0.01", 1), EXCHANGE)
+
+    assert outcome == BlockedDecision("BTC", "apertura in attesa su BTC")
+
+
+def test_an_opening_waiting_on_another_asset_blocks_nothing() -> None:
+    outcome = check(waiting_openings=frozenset({"ETH"})).outcome(opening("0.01", 1), EXCHANGE)
+
+    assert isinstance(outcome, ApprovedOpening)

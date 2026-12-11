@@ -113,6 +113,7 @@ from autotrading.adapters.outbound.sqlalchemy.flow_protection_levels import SqlA
 from autotrading.adapters.outbound.sqlalchemy.flow_repository import SqlAlchemyFlowRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.flow_status import SqlAlchemyFlowStatusAdapter
 from autotrading.adapters.outbound.sqlalchemy.flow_timing import SqlAlchemyFlowTimingAdapter
+from autotrading.adapters.outbound.sqlalchemy.flow_waiting_orders import SqlAlchemyFlowWaitingOrdersAdapter
 from autotrading.adapters.outbound.sqlalchemy.forecast_repository import SqlAlchemyForecastRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.key_expiries import (
     SqlAlchemyKeyExpiriesAdapter,
@@ -155,6 +156,7 @@ from autotrading.adapters.outbound.sqlalchemy.verification_locks import SqlAlche
 from autotrading.adapters.outbound.sqlalchemy.verification_run_repository import (
     SqlAlchemyVerificationRunRepositoryAdapter,
 )
+from autotrading.adapters.outbound.sqlalchemy.waiting_order_repository import SqlAlchemyWaitingOrderRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.watched_positions import SqlAlchemyWatchedPositionsAdapter
 from autotrading.adapters.outbound.system_clock.composition import system_clock_adapters, system_clock_pause_adapters
 from autotrading.adapters.outbound.telegram.composition import telegram_adapters
@@ -308,6 +310,7 @@ from autotrading.application.orders.open_position import OpenPositionUseCase
 from autotrading.application.orders.open_trading_access import OpenTradingAccessUseCase
 from autotrading.application.orders.open_verification_position import OpenVerificationPositionUseCase
 from autotrading.application.orders.order_failures import FailureNames
+from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderUseCase
 from autotrading.application.orders.ports import ExchangeConnection
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionUseCase
 from autotrading.application.orders.protect_open_positions import ProtectOpenPositionsUseCase
@@ -459,6 +462,7 @@ def tenant_use_cases(
             exit_plans=exit_plans,
             protection_levels=SqlAlchemyFlowProtectionLevelsAdapter(engine, tenant_id),
             watched_positions=SqlAlchemyWatchedPositionsAdapter(engine, tenant_id),
+            waiting_orders=SqlAlchemyFlowWaitingOrdersAdapter(engine, tenant_id),
             cycle_history=cycle_history,
             decision_history=cycle_history,
             flow_directory=flows,
@@ -619,7 +623,9 @@ def cycle_of(
         protections = SqlAlchemyProtectionRepositoryAdapter(engine, tenant_id)
         protection_levels = SqlAlchemyFlowProtectionLevelsAdapter(engine, tenant_id)
         watched = SqlAlchemyWatchedPositionsAdapter(engine, tenant_id)
-        records = OpenPositionRecords(exit_plans, protection_levels, watched)
+        records = OpenPositionRecords(
+            exit_plans, protection_levels, watched, SqlAlchemyFlowWaitingOrdersAdapter(engine, tenant_id)
+        )
         cancel_protections = CancelProtectionsUseCase(access, order_exchanges, protections)
         record_executions = RecordAccountExecutionsUseCase(
             flows,
@@ -689,6 +695,13 @@ def cycle_of(
                         UpdateFlowProtectionUseCase(order_exchanges, protections),
                     ),
                     retry,
+                    PlaceWaitingOrderUseCase(
+                        order_exchanges,
+                        SqlAlchemyWaitingOrderRepositoryAdapter(engine, tenant_id),
+                        orders,
+                        slippage,
+                        clock,
+                    ),
                 ),
                 follow_flow_orders,
                 ProtectOpenPositionsUseCase(access, order_exchanges, protections, retry),

@@ -10,6 +10,7 @@ from autotrading.domain.flows.flow_state import FlowState, PositionMismatch
 from autotrading.domain.flows.ledger import FlowTotals
 from autotrading.domain.flows.reopening_block import ReopeningBlock
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
 from tests.support.activity import a_position, an_activity
@@ -240,3 +241,50 @@ def test_the_state_holds_no_block_of_the_openings_unless_given() -> None:
 
     assert state.reopening_blocks == ()
     assert state.blocking([block]).reopening_blocks == (block,)
+
+
+def waiting_opening(filled: str = "0") -> FlowWaitingOrder:
+    expires_at = datetime(2026, 12, 11, 14, 0, tzinfo=UTC)
+    return FlowWaitingOrder(
+        "BTC", TradeSide.LONG, True, Decimal(90000), Decimal("0.002"), Decimal(filled), 2, expires_at
+    )
+
+
+def test_the_margin_of_an_opening_still_waiting_is_taken_from_the_available_liquidity() -> None:
+    flow = flow_on("BTC")
+    state = FlowState.attributed(flow, an_activity(), totals_of(flow)).waiting((waiting_opening(),))
+
+    assert state.waiting_orders == (waiting_opening(),)
+    assert state.waiting_margin == Decimal(90)
+    assert state.available_liquidity == Decimal(410)
+
+
+def test_only_what_is_left_to_execute_of_a_waiting_opening_commits_margin() -> None:
+    flow = flow_on("BTC")
+    state = FlowState.attributed(flow, an_activity(), totals_of(flow)).waiting((waiting_opening("0.001"),))
+
+    assert (state.waiting_margin, state.waiting_value) == (Decimal(45), Decimal(90))
+
+
+def test_a_waiting_order_does_not_change_the_value_of_the_flow() -> None:
+    flow = flow_on("BTC")
+    state = FlowState.attributed(flow, an_activity(), totals_of(flow, realized_pnl=Decimal(40)))
+
+    assert state.waiting((waiting_opening(),)).total_value == state.total_value == Decimal(540)
+
+
+def test_a_flow_without_waiting_orders_commits_no_margin_beyond_its_positions() -> None:
+    flow = flow_on("BTC")
+    state = FlowState.attributed(flow, an_activity(), totals_of(flow))
+
+    assert (state.waiting_orders, state.waiting_margin, state.available_liquidity) == ((), Decimal(0), Decimal(500))
+
+
+def test_the_assets_with_an_opening_waiting_are_told_apart_from_the_closings() -> None:
+    flow = flow_on("BTC", "ETH")
+    closing = FlowWaitingOrder(
+        "ETH", TradeSide.LONG, False, Decimal(4000), Decimal(1), Decimal(0), 2, datetime(2026, 12, 11, tzinfo=UTC)
+    )
+    state = FlowState.attributed(flow, an_activity(), totals_of(flow)).waiting((waiting_opening(), closing))
+
+    assert state.waiting_openings == frozenset({"BTC"})

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import Decimal
 from uuid import uuid4
 
@@ -39,6 +40,7 @@ def test_a_row_carries_request_source_and_execution_read_from_the_exchange() -> 
         "flow_id": None,
         "cycle_planned_at": None,
         "decision_asset": None,
+        "limit_price": None,
     }
 
 
@@ -76,3 +78,10 @@ def test_a_row_of_a_closing_of_a_flow_carries_the_flow_it_closes_without_cycle_o
 
     assert (row["origin"], row["user_id"], row["reduce_only"]) == ("MANUAL", "oid-anna", True)
     assert (row["flow_id"], row["cycle_planned_at"], row["decision_asset"]) == (flow_id, None, None)
+
+
+def test_a_row_of_an_order_sent_at_limit_carries_the_price_it_waited_at() -> None:
+    order = an_executed_order(uuid4())
+    at_limit = replace(order, request=replace(order.request, limit_price=Decimal(90000)))
+
+    assert _row_of(at_limit, TenantId.new())["limit_price"] == Decimal(90000)

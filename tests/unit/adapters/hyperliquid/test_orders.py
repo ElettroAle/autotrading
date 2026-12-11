@@ -25,6 +25,7 @@ from autotrading.application.orders.errors import (
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
@@ -109,6 +110,10 @@ class FakeSdk(HyperliquidSdkAdapter):
 
     order_answer: Any = field(default_factory=lambda: FILLED)
     leverage_answer: Any = field(default_factory=lambda: OK)
+    limit_answer: Any = field(default_factory=lambda: answer([{"resting": {"oid": OID}}]))
+    cancel_answer: Any = field(
+        default_factory=lambda: {"status": "ok", "response": {"type": "cancel", "data": {"statuses": ["success"]}}}
+    )
     fills: Any = field(default_factory=lambda: FILLS)
     order_status: Any = field(
         default_factory=lambda: {"status": "order", "order": {"order": {"oid": OID}, "status": "filled"}}
@@ -154,6 +159,13 @@ class FakeSdk(HyperliquidSdkAdapter):
 
     def market_close(self, coin: str, size: float, px: None, slippage: float, cloid: object) -> Any:
         return self._answer("market_close", (coin, size, px, slippage, str(cloid)), self.order_answer)
+
+    def order(self, *arguments: Any) -> Any:
+        *sent, cloid = arguments
+        return self._answer("order", (*sent, str(cloid)), self.limit_answer)
+
+    def cancel_by_cloid(self, name: str, cloid: object) -> Any:
+        return self._answer("cancel_by_cloid", (name, str(cloid)), self.cancel_answer)
 
     def user_fills(self, address: str) -> Any:
         self.calls.append(("user_fills", address))
@@ -492,3 +504,132 @@ def test_an_access_without_a_field_of_the_exchange_is_refused_before_reaching_it
 
     assert raised.value.exchange_message == MISSING_FIELD_MESSAGE
     assert calls_named(sdk, "market_open") == []
+
+
+CROSSED = "Post only order would have immediately matched, bbo was 99990@100010. asset=0"
+GONE = "Order was never placed, already canceled, or filled."
+
+
+def a_limit_order(*, reduce_only: bool = False) -> LimitOrder:
+    return LimitOrder("BTC", Direction.LONG, Decimal("0.0003"), Decimal(99990), reduce_only=reduce_only)
+
+
+def queried(status: str) -> Any:
+    return {"status": "order", "order": {"order": {"oid": OID}, "status": status}}
+
+
+def test_a_limit_order_is_put_on_the_book_only_to_add_liquidity_with_its_price_and_its_cloid() -> None:
+    sdk = FakeSdk()
+    order = a_limit_order()
+
+    adapter(sdk).place_limit_order(ACCESS, order)
+
+    assert calls_named(sdk, "order") == [("BTC", True, 0.0003, 99990.0, {"limit": {"tif": "Alo"}}, False, order.id.hex)]
+    assert calls_named(sdk, "exchange") == [(WALLET.address, BASE_URL, ADDRESS, TIMEOUT_SECONDS)]
+
+
+def test_a_limit_order_that_closes_sells_and_only_reduces_the_position() -> None:
+    sdk = FakeSdk()
+    order = a_limit_order(reduce_only=True)
+
+    adapter(sdk).place_limit_order(ACCESS, order)
+
+    assert calls_named(sdk, "order") == [("BTC", False, 0.0003, 99990.0, {"limit": {"tif": "Alo"}}, True, order.id.hex)]
+
+
+def test_a_limit_order_that_would_cross_the_book_is_refused_with_the_message_of_the_exchange() -> None:
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(FakeSdk(limit_answer=answer([{"error": CROSSED}]))).place_limit_order(ACCESS, a_limit_order())
+
+    assert raised.value.exchange_message == CROSSED
+
+
+def test_a_limit_order_refused_as_a_whole_request_keeps_its_message() -> None:
+    sdk = FakeSdk(limit_answer={"status": "err", "response": "Insufficient margin to place order."})
+
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(sdk).place_limit_order(ACCESS, a_limit_order())
+
+    assert raised.value.exchange_message == "Insufficient margin to place order."
+
+
+@pytest.mark.parametrize("statuses", [[], [{"waitingForFill": {}}], ["success"]])
+def test_a_limit_order_answer_of_unexpected_shape_is_unavailable(statuses: list[Any]) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(limit_answer=answer(statuses))).place_limit_order(ACCESS, a_limit_order())
+
+
+def test_a_limit_order_without_answer_in_time_is_an_unavailable_exchange() -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(failure=requests.Timeout())).place_limit_order(ACCESS, a_limit_order())
+
+
+def test_a_limit_order_still_on_the_book_without_fills_is_resting_with_nothing_executed() -> None:
+    sdk = FakeSdk(fills=[], order_status=queried("open"))
+    order = a_limit_order()
+
+    state = adapter(sdk).limit_order_state(ACCESS, order)
+
+    assert state == LimitOrderState(None, resting=True)
+    assert calls_named(sdk, "query_order_by_cloid") == [(ADDRESS, order.id.hex)]
+
+
+def test_a_limit_order_executed_in_part_is_resting_with_what_its_fills_say() -> None:
+    state = adapter(FakeSdk(order_status=queried("open"))).limit_order_state(ACCESS, a_limit_order())
+
+    assert state is not None
+    assert state.resting
+    assert state.execution is not None
+    assert (state.execution.filled_size, state.execution.average_price, state.execution.fee) == (
+        Decimal("0.0003"),
+        Decimal(100010),
+        Decimal("0.0135"),
+    )
+
+
+@pytest.mark.parametrize("status", ["filled", "canceled", "badAloPxRejected"])
+def test_a_limit_order_no_longer_open_is_not_resting(status: str) -> None:
+    state = adapter(FakeSdk(fills=[], order_status=queried(status))).limit_order_state(ACCESS, a_limit_order())
+
+    assert state == LimitOrderState(None, resting=False)
+
+
+def test_a_limit_order_the_exchange_does_not_know_has_no_state() -> None:
+    sdk = FakeSdk(order_status={"status": "unknownOid"})
+
+    assert adapter(sdk).limit_order_state(ACCESS, a_limit_order()) is None
+
+
+@pytest.mark.parametrize("status", [{"status": "order"}, {"status": "order", "order": {"order": {"oid": OID}}}])
+def test_a_limit_order_status_of_unexpected_shape_is_unavailable(status: Any) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(order_status=status)).limit_order_state(ACCESS, a_limit_order())
+
+
+def test_a_limit_order_is_cancelled_by_its_cloid() -> None:
+    sdk = FakeSdk()
+    order = a_limit_order()
+
+    adapter(sdk).cancel_limit_order(ACCESS, order)
+
+    assert calls_named(sdk, "cancel_by_cloid") == [("BTC", order.id.hex)]
+
+
+def test_a_limit_order_the_exchange_no_longer_has_counts_as_cancelled() -> None:
+    gone = {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [{"error": GONE}]}}}
+
+    adapter(FakeSdk(cancel_answer=gone)).cancel_limit_order(ACCESS, a_limit_order())
+
+
+def test_a_cancellation_refused_as_a_whole_request_keeps_its_message() -> None:
+    sdk = FakeSdk(cancel_answer={"status": "err", "response": "User or API Wallet does not exist."})
+
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(sdk).cancel_limit_order(ACCESS, a_limit_order())
+
+    assert raised.value.exchange_message == "User or API Wallet does not exist."
+
+
+def test_a_cancellation_the_exchange_does_not_answer_is_unavailable() -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(failure=ServerError(502, "bad gateway"))).cancel_limit_order(ACCESS, a_limit_order())

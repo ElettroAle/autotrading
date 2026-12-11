@@ -5,6 +5,7 @@ from autotrading.domain.orders.errors import (
     InvalidLeverageError,
     InvalidMarketError,
     LeverageAboveMaximumError,
+    NoLimitPriceError,
     OrderSizeBelowStepError,
 )
 from autotrading.domain.orders.market_depth import MarketDepth
@@ -49,17 +50,30 @@ class Market:
             raise LeverageAboveMaximumError(self.coin, self.max_leverage)
 
     def size_for(self, value: Decimal) -> Decimal:
-        """The size worth `value` at the current price, rounded down to the step.
+        """The size worth `value` at the current price: what an order at the market price is sized on."""
+        return self.size_at(value, self.mid_price)
+
+    def size_at(self, value: Decimal, price: Decimal) -> Decimal:
+        """The size worth `value` at the price, rounded down to the step.
 
         A value that meets the exchange minimum is rounded up instead when rounding down would fall below it: the
         exchange would refuse an order the risk check approved (R1.5.5).
         """
-        size = (value / self.mid_price).quantize(self.size_step, rounding=ROUND_DOWN)
-        if value >= self.min_order_value and size * self.mid_price < self.min_order_value:
-            size = (value / self.mid_price).quantize(self.size_step, rounding=ROUND_UP)
+        size = (value / price).quantize(self.size_step, rounding=ROUND_DOWN)
+        if value >= self.min_order_value and size * price < self.min_order_value:
+            size = (value / price).quantize(self.size_step, rounding=ROUND_UP)
         if size <= 0:
             raise OrderSizeBelowStepError(self.coin, self.size_step)
         return size
+
+    def limit_price(self, *, is_buy: bool) -> Decimal:
+        """The price an order at limit waits at: the best of its own side of the book, the best bid for a buy and the
+        best ask for a sell, as the exchange admits it (R1.5.6).
+        """
+        best = None if self.depth is None else self.depth.best_price(is_buy=is_buy)
+        if best is None:
+            raise NoLimitPriceError(self.coin)
+        return self.rounded_price(best)
 
     def rounded_price(self, price: Decimal) -> Decimal:
         """The price to the nearest one the exchange admits for an order at a price: a stop loss, a take profit."""

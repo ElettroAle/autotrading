@@ -4,6 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any, cast
+from uuid import UUID
 
 from autotrading.adapters.outbound.json.cycle_journal import JsonCycleJournalAdapter
 from autotrading.application.agent.errors import ModelKeyMissingError, ModelUnavailableError
@@ -36,7 +38,12 @@ from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedD
 from autotrading.domain.flows.risk_outcome import BlockedDecision
 from autotrading.domain.flows.source_data import SourceData
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
+from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.limit_order import LimitOrder
+from autotrading.domain.orders.order import OrderOrigin, OrderSource
+from autotrading.domain.orders.waiting_order import WaitingOrder
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.support.flows import a_configuration, a_flow
 
@@ -367,3 +374,29 @@ def test_a_failed_attempt_of_the_access_to_the_account_has_no_asset_before_its_m
 
 def test_a_result_that_is_not_a_sequence_has_no_failed_attempts() -> None:
     assert JsonCycleJournalAdapter("dev").failed_attempts(CycleStep.RISK_CHECK, {"esiti": []}) == ()
+
+
+WAITING_OPENING = WaitingOrder(
+    UUID(int=7),
+    OrderSource(OrderOrigin.FLOW, flow=FlowLink(UUID(int=8), datetime(2026, 12, 11, 10, 15, tzinfo=UTC), "BTC")),
+    2,
+    LimitOrder("BTC", Direction.LONG, Decimal("0.00222"), Decimal(90000)),
+    datetime(2026, 12, 11, 14, 15, tzinfo=UTC),
+)
+
+
+def test_an_order_left_on_the_book_is_recorded_waiting_with_its_price_and_its_expiry() -> None:
+    """R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma."""
+    document = journal().describe(CycleStep.ORDER_EXECUTION, (WAITING_OPENING,))
+
+    (recorded,) = cast("list[dict[str, Any]]", document["risultato"])
+    assert recorded["stato"] == "in attesa"
+    assert recorded["expires_at"] == "2026-12-11T14:15:00+00:00"
+    assert (recorded["order"]["coin"], recorded["order"]["price"]) == ("BTC", "90000")
+
+
+def test_an_order_left_on_the_book_by_a_cycle_with_reversals_is_recorded_waiting_too() -> None:
+    document = journal().describe(CycleStep.ORDER_EXECUTION, ReversedExecutions((WAITING_OPENING,), ()))
+
+    (recorded,) = cast("list[dict[str, Any]]", document["risultato"])
+    assert recorded["stato"] == "in attesa"

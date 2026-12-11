@@ -27,6 +27,7 @@ from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.errors import LeverageAboveMaximumError, SimulatedOrderRefusedError
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
@@ -47,6 +48,10 @@ NOT_WAITING = "protezione non in attesa: eseguita o cancellata"
 STARTED_AT = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
 # A tenth of a percent: what the simulation moves every price against the order.
 SIMULATION_SLIPPAGE = Slippage.percent(Decimal("0.1"))
+
+
+# How the simulated exchange refuses an order at limit until it keeps a book of its own (R6.3.4).
+LIMIT_ORDERS_UNSUPPORTED_MESSAGE = "ordini a limite non accettati dall'exchange simulato"
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +193,15 @@ class InMemorySimulatedExchangeAdapter:
             sum((fill.realized_pnl for fill in fills), Decimal(0)),
             max(fill.executed_at for fill in fills),
         )
+
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:  # noqa: ARG002 - refused whatever it asks
+        raise ExchangeRejectedOrderError(LIMIT_ORDERS_UNSUPPORTED_MESSAGE)
+
+    def limit_order_state(self, access: TradingAccess, order: LimitOrder) -> LimitOrderState | None:  # noqa: ARG002 - none ever waits
+        return None
+
+    def cancel_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        """Nothing to cancel: no order at limit ever waits here."""
 
     def place(self, access: TradingAccess, order: ProtectionOrder) -> str:
         account_id = self._account_id(access)
