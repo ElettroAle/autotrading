@@ -44,7 +44,7 @@ from tests.fakes.reconciliation_repository import InMemoryReconciliationReposito
 from tests.fakes.unattributable_notices import FakeUnattributableAssetNoticeAdapter
 from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
-from tests.support.activity import READ_AT, an_activity
+from tests.support.activity import READ_AT, account_readings, an_activity
 from tests.support.closings import closing_readings
 from tests.support.flows import a_configuration, a_flow
 
@@ -82,7 +82,7 @@ class AttributionBench:
         self.record = RecordAccountExecutionsUseCase(flows, self.exchange, self.orders, self.ledger)
         self.read_state = ReadFlowStateUseCase(
             flows,
-            self.exchange,
+            account_readings(self.exchange),
             self.ledger,
             OpenPositionRecords(
                 InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),

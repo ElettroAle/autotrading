@@ -47,7 +47,11 @@ from autotrading.application.flows.read_account_executions import ReadAccountExe
 from autotrading.application.flows.read_cycle_account import ReadCycleAccountUseCase
 from autotrading.application.flows.read_cycle_flow import CycleAccountReadings, ReadCycleFlowUseCase
 from autotrading.application.flows.read_cycle_flow_state import ReadCycleFlowStateUseCase
-from autotrading.application.flows.read_flow_state import ClosingReadings, ReadFlowStateUseCase
+from autotrading.application.flows.read_flow_state import (
+    AccountReadings,
+    ClosingReadings,
+    ReadFlowStateUseCase,
+)
 from autotrading.application.flows.read_round_trip_cost import ReadRoundTripCostUseCase
 from autotrading.application.flows.reconcile_account import ReconcileAccountUseCase
 from autotrading.application.flows.reconcile_account_for_cycle import (
@@ -315,7 +319,7 @@ class FlowCycles:
             ReadCycleFlowStateUseCase(
                 ReadFlowStateUseCase(
                     flows,
-                    activity,
+                    AccountReadings(activity, HYPERLIQUID_SETTLEMENT_CURRENCY),
                     platform.ledger,
                     records,
                     ClosingReadings(closed_positions, self.clock.now),

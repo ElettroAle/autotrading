@@ -8,6 +8,7 @@ from autotrading.domain.flows.capital_change import CapitalChange, CapitalChange
 from autotrading.domain.flows.exit_plan import ExitPlan
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_state import FlowState, PositionMismatch
+from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.ledger import FlowTotals
 from autotrading.domain.flows.reopening_block import ReopeningBlock
 from autotrading.domain.flows.trade_side import TradeSide
@@ -299,3 +300,44 @@ def test_the_assets_a_closing_waits_on_are_told_apart_from_those_of_the_openings
     assert state.waiting_closings == frozenset({"BTC"})
     assert state.waiting_openings == frozenset()
     assert state.waiting_margin == Decimal(0)
+
+
+def archived_on(*assets: str, capital: Decimal = Decimal(500)) -> Flow:
+    return replace(flow_on(*assets, capital=capital), status=FlowStatus.ARCHIVED)
+
+
+def test_an_archived_flow_is_attributed_no_position_of_the_flow_that_took_its_assets() -> None:
+    """ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso."""
+    flow = archived_on("HYPE")
+    taken = a_position("HYPE", margin=Decimal("479.55"), unrealized_pnl=Decimal("-20.36"))
+
+    state = FlowState.attributed(flow, an_activity(positions=(taken,)), totals_of(flow, realized_pnl=Decimal(-40)))
+
+    assert state.positions == ()
+    assert (state.margin, state.unrealized_pnl) == (Decimal(0), Decimal(0))
+    assert state.total_value == Decimal(460)
+
+
+def test_the_state_of_a_flow_off_its_account_comes_from_the_totals_of_its_ledger_alone() -> None:
+    """ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso."""
+    flow = archived_on("BTC")
+    totals = FlowTotals(flow.id, Decimal("-69.57"), Decimal(2), Decimal(1), frozendict({"BTC": Decimal(0)}))
+    changes = cashed_out(flow, Decimal(10))
+
+    state = FlowState.off_account(flow, "USDC", totals, changes)
+
+    assert (state.flow_id, state.currency, state.allocated_capital) == (flow.id, "USDC", Decimal(500))
+    assert (state.positions, state.margin, state.unrealized_pnl) == ((), Decimal(0), Decimal(0))
+    assert (state.realized_pnl, state.fees, state.funding) == (Decimal("-69.57"), Decimal(2), Decimal(1))
+    assert state.expected_positions == {"BTC": Decimal(0)}
+    assert state.capital_changes == changes
+    assert state.total_value == state.available_liquidity == Decimal("419.43")
+
+
+def test_the_state_of_a_flow_off_its_account_has_no_change_of_capital_unless_given() -> None:
+    flow = archived_on("BTC")
+
+    state = FlowState.off_account(flow, "USDC", FlowTotals(flow.id))
+
+    assert state.capital_changes == ()
+    assert state.total_value == Decimal(500)

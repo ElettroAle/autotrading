@@ -51,7 +51,7 @@ from tests.fakes.protection_repository import ProtectionStore
 from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
-from tests.support.activity import a_fill, a_position, an_activity
+from tests.support.activity import a_fill, a_position, account_readings, an_activity
 from tests.support.closings import closing_readings
 from tests.support.flows import a_configuration, a_flow
 from tests.support.position_closings import NOTHING_TO_CLOSE, ClosingAnswer, closed_by, refused
@@ -137,7 +137,7 @@ class Flows:
             self.accounts.ports(),
             ReadFlowStateUseCase(
                 self.repository,
-                self.activity,
+                account_readings(self.activity),
                 self.ledger,
                 OpenPositionRecords(
                     self.exit_plans,
