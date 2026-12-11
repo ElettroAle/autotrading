@@ -42,7 +42,7 @@ from autotrading.application.flows.stop_flow import StopFlowCommand
 from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
-from autotrading.domain.flows.execution_mode import ExecutionMode
+from autotrading.domain.flows.execution_mode import ExecutionMode, default_limit_wait_minutes
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
@@ -342,14 +342,23 @@ class ConsecutiveLossLimitResponse(BaseModel):
 
 
 class ExecutionResponse(BaseModel):
-    """How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6)."""
+    """How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6).
+
+    The default wait is the one the version would take at limit without a wait given: who configures the flow reads it
+    before choosing the limit (R1.5.7, ADR esecuzione-a-limite-nella-dashboard).
+    """
 
     mode: ExecutionMode
     limit_wait_minutes: int | None
+    default_limit_wait_minutes: int
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> ExecutionResponse:
-        return cls(mode=configuration.execution, limit_wait_minutes=configuration.limit_wait_minutes)
+        return cls(
+            mode=configuration.execution,
+            limit_wait_minutes=configuration.limit_wait_minutes,
+            default_limit_wait_minutes=default_limit_wait_minutes(configuration.cycle_interval),
+        )
 
 
 class PromptPlaceholderResponse(BaseModel):

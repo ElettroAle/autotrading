@@ -121,7 +121,9 @@ class OrderExecutionResponse(BaseModel):
 
 
 class HistoryOrderResponse(BaseModel):
-    """An order of the history with its outcome and its executions; `flow` is null for an order of no flow."""
+    """An order of the history with its outcome and its executions; `flow` is null for an order of no flow, and
+    `limit_price` for an order sent at market (R1.5.7).
+    """
 
     id: UUID
     created_at: datetime
@@ -136,6 +138,7 @@ class HistoryOrderResponse(BaseModel):
     requested_size: str
     status: str
     origin: str
+    limit_price: str | None
     executions: list[OrderExecutionResponse]
 
     @classmethod
@@ -154,6 +157,7 @@ class HistoryOrderResponse(BaseModel):
             requested_size=amount_text(entry.requested_size),
             status=entry.status,
             origin=entry.origin,
+            limit_price=None if entry.limit_price is None else amount_text(entry.limit_price),
             executions=[OrderExecutionResponse.of(execution) for execution in entry.executions],
         )
 

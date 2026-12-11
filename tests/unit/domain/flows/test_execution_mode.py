@@ -10,7 +10,7 @@ from autotrading.domain.flows.errors import (
     LimitWaitRequiredError,
     LimitWaitWithoutLimitExecutionError,
 )
-from autotrading.domain.flows.execution_mode import ExecutionMode
+from autotrading.domain.flows.execution_mode import ExecutionMode, default_limit_wait_minutes
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
 from autotrading.domain.flows.flow_strategy import FlowStrategy
 from tests.support.flows import a_configuration
@@ -40,6 +40,11 @@ def test_an_execution_at_limit_without_a_wait_takes_240_minutes() -> None:
 @pytest.mark.parametrize(("cycle_minutes", "wait"), [(60, 60), (240, 240), (239, 239), (241, 240)])
 def test_the_default_wait_never_exceeds_the_cycle_interval(cycle_minutes: int, wait: int) -> None:
     assert ExecutionMode.LIMIT.wait_minutes(None, CycleInterval(cycle_minutes)) == wait
+
+
+@pytest.mark.parametrize(("cycle_minutes", "wait"), [(60, 60), (1440, 240)])
+def test_the_default_wait_of_a_cycle_interval_is_known_before_the_limit(cycle_minutes: int, wait: int) -> None:
+    assert default_limit_wait_minutes(CycleInterval(cycle_minutes)) == wait
 
 
 def test_an_execution_at_limit_keeps_the_wait_given() -> None:

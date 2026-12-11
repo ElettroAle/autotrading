@@ -223,6 +223,27 @@ describe('HistoryView', () => {
     expect(second).toHaveTextContent('1 esecuzione');
   });
 
+  // ADR esecuzione-a-limite-nella-dashboard: an order concluded partly at limit and partly at market is two orders,
+  // each with what it executed; the dashboard sums nothing (R1.5.7).
+  it('tells how each order was executed: at limit with its price, or at market', async () => {
+    records().orders.push(
+      aHistoryOrder(ALFA, 'BTC', dayOf(2), [anExecution(dayOf(2), '90010', '0.001', '0.04')]),
+      aHistoryOrder(
+        ALFA,
+        'BTC',
+        dayOf(1),
+        [anExecution(dayOf(1), '90000', '0.001', '0.01')],
+        '90000',
+      ),
+    );
+    await renderApp({ account: 'anna', url: '/history?tab=orders' });
+
+    const orders = await screen.findByRole('table', { name: 'Ordini' });
+    const rowWith = (execution: RegExp) => within(orders).getByRole('row', { name: execution });
+    expect(rowWith(/A mercato/)).toHaveTextContent('02/11/2026');
+    expect(rowWith(/A limite a 90\.000/)).toHaveTextContent('01/11/2026');
+  });
+
   it('loads 50 rows at a time, the next ones on request', async () => {
     records().cycles.push(
       ...Array.from({ length: 60 }, (_, index) =>

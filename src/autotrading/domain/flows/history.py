@@ -93,7 +93,9 @@ class OrderExecution:
 
 @dataclass(frozen=True, slots=True)
 class OrderHistoryEntry:
-    """An order the platform sent, with its outcome and its executions; an order of no flow has no flow name."""
+    """An order the platform sent, with its outcome and its executions; an order of no flow has no flow name, and one
+    sent at market has no limit price.
+    """
 
     order_id: UUID
     created_at: datetime
@@ -109,6 +111,7 @@ class OrderHistoryEntry:
     status: str
     origin: str
     executions: tuple[OrderExecution, ...]
+    limit_price: Decimal | None = None
 
     @property
     def cursor(self) -> HistoryCursor:

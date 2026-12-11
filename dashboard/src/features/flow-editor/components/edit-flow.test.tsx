@@ -10,6 +10,7 @@ import { renderApp } from '@/testing/test-utils';
 const EDIT_ALFA = '/flows/flow-alfa/edit';
 const SAVE = 'Salva le modifiche';
 const RESTORE = 'Ripristina predefinito';
+const WAIT = 'Tempo di attesa (minuti)';
 
 const field = (label: string) => screen.getByLabelText(label, { exact: true });
 
@@ -857,6 +858,93 @@ describe('EditFlow', () => {
     );
     expect(configurationOf(fakePlatform.flowNamed('alfa')).fees_for_agent).toBe(true);
     expect(configurationOf(fakePlatform.flowNamed('alfa')).account_exposure_for_agent).toBe(false);
+  });
+
+  // R1.5.7, ADR esecuzione-a-limite-nella-dashboard.
+  it('offers the execution after the minimum confidence, the wait only at limit with the default of the API', async () => {
+    fakePlatform.addConfiguredFlow('anna', 'alfa', { account_id: 'account-principale' });
+    await renderApp({ account: 'anna', url: EDIT_ALFA });
+
+    const risk = await screen.findByRole('group', { name: 'Rischio' });
+    const execution = within(risk).getByLabelText('Esecuzione', { exact: true });
+    expect(execution).toHaveValue('market');
+    expect(within(execution).getAllByRole('option', { hidden: true })).toHaveLength(3);
+    expect(within(execution).getByRole('option', { name: 'A mercato' })).toHaveValue('market');
+    expect(within(execution).getByRole('option', { name: 'A limite' })).toHaveValue('limit');
+    expect(
+      field('Confidenza minima (0-100)').compareDocumentPosition(execution) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByLabelText(WAIT)).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(execution, 'limit');
+
+    expect(field(WAIT)).toHaveValue('15');
+    await userEvent.click(screen.getByRole('button', { name: 'Informazioni su Esecuzione' }));
+    expect(screen.getByRole('note')).toHaveTextContent(/A mercato o a limite\. Predefinito/);
+    await userEvent.click(screen.getByRole('button', { name: `Informazioni su ${WAIT}` }));
+    expect(screen.getByRole('note')).toHaveTextContent(/Intero da 1 all'intervallo del ciclo/);
+  });
+
+  it('saves the limit with its wait as a new version, and the market again without a wait (R1.5.7)', async () => {
+    fakePlatform.addConfiguredFlow('anna', 'alfa', { account_id: 'account-principale' });
+    await renderApp({ account: 'anna', url: EDIT_ALFA });
+
+    await userEvent.selectOptions(await screen.findByLabelText('Esecuzione'), 'limit');
+    await userEvent.clear(field(WAIT));
+    await userEvent.type(field(WAIT), '10');
+    await userEvent.click(screen.getByRole('button', { name: SAVE }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Modifiche salvate: versione 2'),
+    );
+    expect(configurationOf(fakePlatform.flowNamed('alfa')).execution).toEqual({
+      mode: 'limit',
+      limit_wait_minutes: 10,
+      default_limit_wait_minutes: 15,
+    });
+    await waitFor(() => expect(field(WAIT)).toHaveValue('10'));
+
+    await userEvent.selectOptions(field('Esecuzione'), 'market');
+    await userEvent.click(screen.getByRole('button', { name: SAVE }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Modifiche salvate: versione 3'),
+    );
+    expect(configurationOf(fakePlatform.flowNamed('alfa')).execution.limit_wait_minutes).toBeNull();
+  });
+
+  it.each([
+    ['16', "il tempo di attesa non supera l'intervallo del ciclo: 15 minuti"],
+    ['0', 'il tempo di attesa è di almeno 1 minuto'],
+  ])(
+    'shows why a wait of %s minutes is refused beside its field (R1.5.7)',
+    async (wait, reason) => {
+      fakePlatform.addConfiguredFlow('anna', 'alfa', { account_id: 'account-principale' });
+      await renderApp({ account: 'anna', url: EDIT_ALFA });
+
+      await userEvent.selectOptions(await screen.findByLabelText('Esecuzione'), 'limit');
+      await userEvent.clear(field(WAIT));
+      await userEvent.type(field(WAIT), wait);
+      await userEvent.click(screen.getByRole('button', { name: SAVE }));
+
+      await waitFor(() => expect(field(WAIT)).toHaveAccessibleDescription(reason));
+      expect(fakePlatform.flowNamed('alfa').version).toBe(1);
+    },
+  );
+
+  it('takes the default wait of the API for a limit saved with a blank wait (R1.5.7)', async () => {
+    fakePlatform.addConfiguredFlow('anna', 'alfa', { account_id: 'account-principale' });
+    await renderApp({ account: 'anna', url: EDIT_ALFA });
+
+    await userEvent.selectOptions(await screen.findByLabelText('Esecuzione'), 'limit');
+    await userEvent.clear(field(WAIT));
+    await userEvent.click(screen.getByRole('button', { name: SAVE }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Modifiche salvate: versione 2'),
+    );
+    expect(configurationOf(fakePlatform.flowNamed('alfa')).execution.limit_wait_minutes).toBe(15);
   });
 
   it('says a flow outside the tenant of the user does not exist', async () => {

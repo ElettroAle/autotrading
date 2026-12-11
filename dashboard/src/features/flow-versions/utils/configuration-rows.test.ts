@@ -64,6 +64,7 @@ const CONFIGURATION: Configuration = {
   },
   account_exposure_for_agent: true,
   fees_for_agent: false,
+  execution: { mode: 'limit', limit_wait_minutes: 20 },
 };
 
 // Every field of a configuration the API returns, with the names of the parts its differences give it; no part for the
@@ -104,8 +105,7 @@ const PARTS_OF_FIELD = {
   memory: ['memoria'],
   account_exposure_for_agent: ["esposizione del conto nel contesto dell'agente"],
   fees_for_agent: ["commissioni nel contesto dell'agente"],
-  // The page of a version shows the execution and its wait with R1.5.7: until then the API alone compares them.
-  execution: [],
+  execution: ['esecuzione', 'tempo di attesa'],
 } as const satisfies Record<
   keyof components['schemas']['ConfigurationResponse'],
   readonly string[]
@@ -156,6 +156,8 @@ describe('configurationRows', () => {
       },
       { part: "esposizione del conto nel contesto dell'agente", value: 'sì' },
       { part: "commissioni nel contesto dell'agente", value: 'no' },
+      { part: 'esecuzione', value: 'a limite' },
+      { part: 'tempo di attesa', value: '20 minuti' },
     ]);
   });
 
@@ -163,6 +165,19 @@ describe('configurationRows', () => {
     const parts = configurationRows(CONFIGURATION).map((row) => row.part);
 
     expect(parts).toEqual(Object.values(PARTS_OF_FIELD).flat());
+  });
+
+  // ADR esecuzione-a-limite-nella-dashboard: the words of the API in its differences (R1.5.7).
+  it('says a mercato, without a wait, for a flow that does not wait at limit', () => {
+    const rows = configurationRows({
+      ...CONFIGURATION,
+      execution: { mode: 'market', limit_wait_minutes: null },
+    });
+
+    expect(rows.slice(-2)).toEqual([
+      { part: 'esecuzione', value: 'a mercato' },
+      { part: 'tempo di attesa', value: 'nessuno' },
+    ]);
   });
 
   it('says predefinito for the system prompt that follows the platform', () => {

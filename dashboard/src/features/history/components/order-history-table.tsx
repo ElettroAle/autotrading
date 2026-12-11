@@ -50,6 +50,11 @@ const Executions = ({ executions }: { executions: readonly HistoryExecution[] })
   );
 };
 
+// How the order went to the exchange: at limit with the price it waited at, or at market; an order from before the
+// orders at limit has no price and reads at market (R1.5.7, ADR esecuzione-a-limite-nella-dashboard).
+const executionOf = ({ limit_price: price }: HistoryOrder): string =>
+  price === null ? 'A mercato' : `A limite a ${formatPrice(price)}`;
+
 const COLUMNS: DataTableColumn<HistoryOrder>[] = [
   { header: 'Istante', cell: (order) => formatInstant(order.created_at) },
   { header: 'Conto', cell: (order) => order.account },
@@ -64,6 +69,7 @@ const COLUMNS: DataTableColumn<HistoryOrder>[] = [
     ),
   },
   { header: 'Stato', cell: (order) => order.status },
+  { header: 'Esecuzione', cell: executionOf },
   { header: 'Esecuzioni', cell: (order) => <Executions executions={order.executions} /> },
 ];
 

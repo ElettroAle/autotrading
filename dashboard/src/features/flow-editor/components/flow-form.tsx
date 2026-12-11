@@ -19,6 +19,7 @@ import { flowFormSchema, formFieldOf, type FlowFormValues } from '../utils/flow-
 
 import { AccountExposureField } from './account-exposure-field';
 import { ConsecutiveLossFields } from './consecutive-loss-fields';
+import { ExecutionFields } from './execution-fields';
 import { FeesField } from './fees-field';
 import { MemoryFields } from './memory-fields';
 import { ModelFields } from './model-fields';
@@ -352,6 +353,7 @@ export const FlowForm = ({
                 />
               )}
             </FormField>
+            <ExecutionFields />
           </fieldset>
           <FormField
             id="flow-allocated-capital"

@@ -82,6 +82,10 @@ export const FLOW_FIELD_INFO = {
     'Nella memoria di ogni asset, le righe di riepilogo degli altri asset del flusso, senza le loro decisioni. Accesa o spenta, solo con la memoria attiva. Predefinita: spenta.',
   accountExposureForAgent:
     "Lo stato inviato all'agente riporta il valore long e short delle posizioni degli altri flussi dello stesso conto. Accesa o spenta. Predefinita: spenta.",
+  execution:
+    "Come vanno all'exchange le aperture e le chiusure decise dall'agente: subito al prezzo di mercato, oppure a limite al miglior prezzo del loro lato del libro, in attesa di essere eseguite. A mercato o a limite. Predefinito: a mercato.",
+  limitWait:
+    "Minuti in cui un ordine a limite aspetta di essere eseguito: scaduti, ciò che resta va a mercato. Intero da 1 all'intervallo del ciclo. Vuoto: 240, l'intervallo del ciclo quando è più breve.",
   feesForAgent:
     "Lo stato inviato all'agente riporta il costo di andata e ritorno di una posizione: la commissione del conto per un ordine a mercato, contata per l'apertura e per la chiusura. Accesa o spenta. Predefinita: spenta.",
 } as const;

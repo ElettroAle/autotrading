@@ -72,6 +72,8 @@ export type FakeHistoryOrder = {
   readonly requested_size: string;
   readonly status: string;
   readonly origin: string;
+  /** The price an order at limit waited at; null for an order at market (R1.5.7). */
+  readonly limit_price: string | null;
   readonly executions: FakeExecution[];
 };
 
@@ -180,6 +182,7 @@ export const aHistoryOrder = (
   asset: string,
   createdAt: Date,
   executions: FakeExecution[],
+  limitPrice: string | null = null,
 ): FakeHistoryRow<FakeHistoryOrder> => {
   const at = apiInstant(createdAt);
   const id = `order-${owner.flowId}-${asset}-${at}`;
@@ -204,6 +207,7 @@ export const aHistoryOrder = (
       requested_size: '0.02',
       status: 'eseguito',
       origin: 'flusso',
+      limit_price: limitPrice,
       executions,
     },
   };
