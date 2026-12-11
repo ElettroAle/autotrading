@@ -34,7 +34,7 @@ class ExecutionMode(StrEnum):
         if self is ExecutionMode.MARKET:
             return None
         if given is None:
-            return min(DEFAULT_LIMIT_WAIT_MINUTES, cycle_interval.minutes)
+            return default_limit_wait_minutes(cycle_interval)
         return given
 
     def check_wait(self, minutes: int | None, cycle_interval: CycleInterval) -> None:
@@ -48,6 +48,13 @@ class ExecutionMode(StrEnum):
             raise LimitWaitBelowMinimumError
         if minutes > cycle_interval.minutes:
             raise LimitWaitAboveCycleIntervalError(cycle_interval.minutes)
+
+
+def default_limit_wait_minutes(cycle_interval: CycleInterval) -> int:
+    """The wait a flow with that cycle interval takes at limit when none is given: four hours, the interval when
+    shorter.
+    """
+    return min(DEFAULT_LIMIT_WAIT_MINUTES, cycle_interval.minutes)
 
 
 def _require_no_wait(minutes: int | None) -> None:

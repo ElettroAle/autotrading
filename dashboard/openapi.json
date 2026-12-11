@@ -8256,15 +8256,20 @@
               }
             ],
             "title": "Limit Wait Minutes"
+          },
+          "default_limit_wait_minutes": {
+            "type": "integer",
+            "title": "Default Limit Wait Minutes"
           }
         },
         "type": "object",
         "required": [
           "mode",
-          "limit_wait_minutes"
+          "limit_wait_minutes",
+          "default_limit_wait_minutes"
         ],
         "title": "ExecutionResponse",
-        "description": "How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6)."
+        "description": "How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6).\n\nThe default wait is the one the version would take at limit without a wait given: who configures the flow reads it\nbefore choosing the limit (R1.5.7, ADR esecuzione-a-limite-nella-dashboard)."
       },
       "ExpirySource": {
         "type": "string",

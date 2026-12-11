@@ -127,7 +127,7 @@ def test_a_created_flow_answers_stopped_with_its_whole_configuration(client_of: 
         "consecutive_loss_limit": None,
         "account_exposure_for_agent": False,
         "fees_for_agent": False,
-        "execution": {"mode": "market", "limit_wait_minutes": None},
+        "execution": {"mode": "market", "limit_wait_minutes": None, "default_limit_wait_minutes": 15},
         "missing": [],
     }
     assert [(source["name"], source["adapters"][0]["weight"]) for source in sources] == [("notizie", 7)]
@@ -1043,9 +1043,12 @@ def test_the_execution_is_created_at_market_and_changed_to_limit_with_its_wait(
     shorter = anna.patch(f"/flows/{flow_id}", json={"execution": {"limit_wait_minutes": 30}}).json()
     first = anna.get(f"/flows/{flow_id}/versions/1").json()
 
-    assert first["execution"] == {"mode": "market", "limit_wait_minutes": None}
-    assert (at_limit["version"], at_limit["execution"]) == (2, {"mode": "limit", "limit_wait_minutes": 240})
-    assert shorter["execution"] == {"mode": "limit", "limit_wait_minutes": 30}
+    assert first["execution"] == {"mode": "market", "limit_wait_minutes": None, "default_limit_wait_minutes": 240}
+    assert (at_limit["version"], at_limit["execution"]) == (
+        2,
+        {"mode": "limit", "limit_wait_minutes": 240, "default_limit_wait_minutes": 240},
+    )
+    assert shorter["execution"] == {"mode": "limit", "limit_wait_minutes": 30, "default_limit_wait_minutes": 240}
     assert anna.get(f"/flows/{flow_id}/versions/1/differences/2").json() == [
         {"part": "esecuzione", "before": "a mercato", "after": "a limite"},
         {"part": "tempo di attesa", "before": "nessuno", "after": "240 minuti"},
@@ -1057,7 +1060,8 @@ def test_a_flow_is_created_at_limit_with_the_wait_given(client_of: Client, platf
 
     created = client_of("anna").post("/flows", json=request).json()
 
-    assert created["execution"] == {"mode": "limit", "limit_wait_minutes": 45}
+    # The wait the flow would take without one: the cycle interval, shorter than four hours (R1.5.7).
+    assert created["execution"] == {"mode": "limit", "limit_wait_minutes": 45, "default_limit_wait_minutes": 60}
 
 
 def test_a_wait_longer_than_the_cycle_is_refused_beside_its_field(client_of: Client, platform: Platform) -> None:

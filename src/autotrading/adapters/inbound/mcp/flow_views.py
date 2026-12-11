@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from autotrading.adapters.inbound.mcp.formats import optional_amount, optional_text
 from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
+from autotrading.domain.flows.execution_mode import default_limit_wait_minutes
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
 from autotrading.domain.flows.flow_memory import FlowMemory
@@ -68,14 +69,21 @@ class RiskLimitsView:
 
 @dataclass(frozen=True)
 class ExecutionView:
-    """How the orders of the agent go to the exchange; the wait is None at market (R1.5.6)."""
+    """How the orders of the agent go to the exchange; the wait is None at market (R1.5.6), and the default wait is the
+    one the version would take at limit without a wait given, as the API gives it (R1.5.7).
+    """
 
     mode: str
     limit_wait_minutes: int | None
+    default_limit_wait_minutes: int
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> ExecutionView:
-        return cls(mode=configuration.execution.value, limit_wait_minutes=configuration.limit_wait_minutes)
+        return cls(
+            mode=configuration.execution.value,
+            limit_wait_minutes=configuration.limit_wait_minutes,
+            default_limit_wait_minutes=default_limit_wait_minutes(configuration.cycle_interval),
+        )
 
 
 @dataclass(frozen=True)

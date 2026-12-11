@@ -2439,11 +2439,16 @@ export interface components {
         /**
          * ExecutionResponse
          * @description How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6).
+         *
+         *     The default wait is the one the version would take at limit without a wait given: who configures the flow reads it
+         *     before choosing the limit (R1.5.7, ADR esecuzione-a-limite-nella-dashboard).
          */
         ExecutionResponse: {
             mode: components["schemas"]["ExecutionMode"];
             /** Limit Wait Minutes */
             limit_wait_minutes: number | null;
+            /** Default Limit Wait Minutes */
+            default_limit_wait_minutes: number;
         };
         /**
          * ExpirySource

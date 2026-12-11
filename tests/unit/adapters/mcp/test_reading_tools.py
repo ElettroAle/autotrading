@@ -279,9 +279,11 @@ def test_the_execution_and_its_wait_are_those_of_the_api() -> None:
     assert not modified.is_error, body_of(modified)
     read = flows.read("get_flow", {"flow_id": flows.flow_id})
 
-    assert created["execution"] == {"mode": "market", "limit_wait_minutes": None}
-    assert body_of(modified)["execution"] == {"mode": "limit", "limit_wait_minutes": 10}
-    assert read["execution"] == {"mode": "limit", "limit_wait_minutes": 10}
+    # The default wait is the one the flow would take at limit without one: who configures it reads it first (R1.5.7).
+    at_limit = {"mode": "limit", "limit_wait_minutes": 10, "default_limit_wait_minutes": 15}
+    assert created["execution"] == {"mode": "market", "limit_wait_minutes": None, "default_limit_wait_minutes": 15}
+    assert body_of(modified)["execution"] == at_limit
+    assert read["execution"] == at_limit
 
 
 class Ledger:

@@ -3,6 +3,7 @@ lists its orders still waiting, reached by the client of the SDK over Streamable
 with the fake adapters (ADR esecuzione-a-limite-nella-dashboard).
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -26,6 +27,11 @@ scenarios(
 USER = "anna"
 AT_CREATION = {"mode": "limit", "limit_wait_minutes": 5}
 AT_MODIFICATION = {"mode": "limit", "limit_wait_minutes": 10}
+
+
+def given_parts(execution: Mapping[str, object]) -> dict[str, object]:
+    """The parts of the execution a client gives; the answer adds the default wait, which no client gives."""
+    return {name: execution[name] for name in AT_CREATION}
 
 
 @dataclass
@@ -71,7 +77,10 @@ def client_creates_and_modifies(session: Session) -> None:
         "execution": AT_CREATION,
     }
     session.call("create_flow", {"flow": creation})
-    modification = {"flow_id": str(session.alfa.id.value), "modification": {"execution": AT_MODIFICATION}}
+    modification: dict[str, object] = {
+        "flow_id": str(session.alfa.id.value),
+        "modification": {"execution": AT_MODIFICATION},
+    }
     session.call("modify_flow", modification)
 
 
@@ -80,8 +89,8 @@ def execution_and_wait_taken(session: Session) -> None:
     created = session.answers["create_flow"]
     read = session.call("get_flow", {"flow_id": created["id"]})
 
-    assert (created["execution"], read["execution"]) == (AT_CREATION, AT_CREATION)
-    assert session.answers["modify_flow"]["execution"] == AT_MODIFICATION
+    assert (given_parts(created["execution"]), given_parts(read["execution"])) == (AT_CREATION, AT_CREATION)
+    assert given_parts(session.answers["modify_flow"]["execution"]) == AT_MODIFICATION
     assert session.cycles.flow("alfa").configuration.limit_wait_minutes == AT_MODIFICATION["limit_wait_minutes"]
 
 
