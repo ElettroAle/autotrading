@@ -16,14 +16,14 @@ L'API e gli strumenti MCP espongono già l'esecuzione del flusso (`execution` co
 
 - La dashboard parla solo con l'API e non ha logica di business che l'API non esponga (ADR 0116).
 - Direttiva del proprietario del 16 novembre 2026: approccio che segua le regole architetturali, componenti riusabili dove possibile.
-- Ogni campo di configurazione ha il pulsante di informazioni col testo che l'API dichiara (ADR informazioni-sui-campi-di-configurazione); una scelta da elenco usa il campo condiviso (ADR 0153).
+- Ogni campo di configurazione ha il pulsante di informazioni; i testi di tutti i campi del modulo del flusso stanno in un solo punto della dashboard, `features/flow-editor/utils/field-info.ts` (ADR informazioni-sui-campi-di-configurazione); una scelta da elenco usa il campo condiviso (ADR 0153).
 - I campi opzionali della configurazione del flusso stanno ciascuno in un componente proprio di `features/flow-editor/components` (`trailing-stop-fields.tsx`, `consecutive-loss-fields.tsx`), usato da creazione e modifica attraverso `flow-form.tsx`.
 - Il confronto fra versioni elenca le parti della configurazione in `features/flow-versions/utils/configuration-rows.ts`.
 - Nessuna duplicazione (CLAUDE.md).
 
 ## Decisione
 
-- Configurazione: un componente `execution-fields.tsx` in `features/flow-editor/components`, montato in `flow-form.tsx`: campo «Esecuzione» col campo di scelta condiviso («A mercato», «A limite») e, solo con «A limite», campo «Tempo di attesa (minuti)» col valore predefinito che l'API restituisce. Pulsante di informazioni su entrambi, col testo dichiarato dall'API come per gli altri campi; se l'API non dichiara ancora quei testi, li aggiunge il catalogo delle informazioni dei campi lato API, non la dashboard.
+- Configurazione: un componente `execution-fields.tsx` in `features/flow-editor/components`, montato in `flow-form.tsx`: campo «Esecuzione» col campo di scelta condiviso («A mercato», «A limite») e, solo con «A limite», campo «Tempo di attesa (minuti)» col valore predefinito che l'API restituisce. Pulsante di informazioni su entrambi, coi testi in `field-info.ts` (`FLOW_FIELD_INFO`) come per gli altri campi del modulo.
 - Il rifiuto dell'API sul campo `execution.limit_wait_minutes` si mostra accanto al campo con lo stesso meccanismo degli altri rifiuti per campo del modulo.
 - Ordini in attesa: componente `waiting-orders.tsx` in `features/flow-positions/components`, nella pagina del flusso sotto le posizioni aperte, con la tabella condivisa già usata da `open-positions.tsx`: asset, lato, apertura o chiusura, prezzo, quantità, quantità eseguita, scadenza. Legge `waiting_orders` dalla stessa lettura dello stato del flusso che alimenta le posizioni aperte: nessuna chiamata nuova. Senza ordini il componente non rende nulla.
 - Storico: la risposta dello storico degli ordini espone il prezzo limite dell'ordine (assente per un ordine a mercato). `order-history-table.tsx` mostra la colonna «Esecuzione»: «A limite» col prezzo, oppure «A mercato». Un ordine concluso parte a limite e parte a mercato compare come due righe dello stesso asset, ciascuna con la propria quantità eseguita: nessuna aggregazione nella dashboard.
