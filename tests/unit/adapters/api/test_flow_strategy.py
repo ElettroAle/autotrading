@@ -15,6 +15,7 @@ from autotrading.adapters.inbound.api.strategy_document import (
 )
 from autotrading.application.flows.create_flow import (
     ConsecutiveLossLimitRequest,
+    ExecutionRequest,
     MemoryRequest,
     SourceRequest,
     TrailingStopRequest,
@@ -176,8 +177,7 @@ def test_the_document_carries_format_version_and_the_strategy_with_numbers_as_st
             },
             "account_exposure_for_agent": False,
             "fees_for_agent": False,
-            "execution": "market",
-            "limit_wait_minutes": None,
+            "execution": {"mode": "market", "limit_wait_minutes": None},
         },
     }
 
@@ -446,9 +446,8 @@ def test_the_execution_goes_through_the_file_and_is_at_market_when_missing() -> 
     document = StrategyDocument.model_validate_json(StrategyDocument.of(strategy).model_dump_json())
     older = document.model_dump(mode="json")
     del older["strategy"]["execution"]
-    del older["strategy"]["limit_wait_minutes"]
 
     command, before = document.command("copia"), StrategyDocument.model_validate(older).command("copia")
 
-    assert (command.execution, command.limit_wait_minutes) == (ExecutionMode.LIMIT, 45)
-    assert (before.execution, before.limit_wait_minutes) == (ExecutionMode.MARKET, None)
+    assert command.execution == ExecutionRequest(ExecutionMode.LIMIT, 45)
+    assert before.execution == ExecutionRequest()

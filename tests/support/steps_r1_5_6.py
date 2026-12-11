@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 from pytest_bdd import given, then, when
 
+from autotrading.application.flows.create_flow import ExecutionRequest
 from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_status import FlowStatus
@@ -105,7 +106,7 @@ def flow_with_cycle(platform: Platform, user: str, name: str, minutes: str) -> N
 
 @given(quoted('che "{name}" ha esecuzione "{mode}" con tempo di attesa {minutes} minuti'))
 def flow_with_execution(platform: Platform, lifecycle: Lifecycle, name: str, mode: str, minutes: str) -> None:
-    modify(platform, lifecycle, lifecycle.user, name, execution=mode_of(mode), limit_wait_minutes=int(minutes))
+    modify(platform, lifecycle, lifecycle.user, name, execution=ExecutionRequest(mode_of(mode), int(minutes)))
     configuration = flow_named(platform, lifecycle.user, name).configuration
     assert (configuration.execution, configuration.limit_wait_minutes) == (mode_of(mode), int(minutes))
 
@@ -118,14 +119,14 @@ def create_without_execution(platform: Platform, execution: LimitExecutionSteps,
 
 @when(quoted('"{user}" imposta l\'esecuzione di "{name}" a "{mode}" senza indicare il tempo di attesa'))
 def set_execution(platform: Platform, lifecycle: Lifecycle, user: str, name: str, mode: str) -> None:
-    modify(platform, lifecycle, user, name, execution=mode_of(mode))
+    modify(platform, lifecycle, user, name, execution=ExecutionRequest(mode_of(mode)))
 
 
 @when(quoted('"{user}" imposta l\'esecuzione di "{name}" a "{mode}" con tempo di attesa {minutes} minuti'))
 def set_execution_with_wait(
     platform: Platform, lifecycle: Lifecycle, user: str, name: str, *, mode: str, minutes: str
 ) -> None:
-    modify(platform, lifecycle, user, name, execution=mode_of(mode), limit_wait_minutes=int(minutes))
+    modify(platform, lifecycle, user, name, execution=ExecutionRequest(mode_of(mode), int(minutes)))
 
 
 @when(quoted('"{user}" porta il ciclo di "{name}" a {minutes} minuti senza cambiare il tempo di attesa'))

@@ -269,14 +269,14 @@ def test_the_execution_and_its_wait_are_those_of_the_api() -> None:
     modified = flows.mcp.call_as(
         "anna",
         "modify_flow",
-        {"flow_id": flows.flow_id, "modification": {"execution": "limit", "limit_wait_minutes": 10}},
+        {"flow_id": flows.flow_id, "modification": {"execution": {"mode": "limit", "limit_wait_minutes": 10}}},
     )
     assert not modified.is_error, body_of(modified)
     read = flows.read("get_flow", {"flow_id": flows.flow_id})
 
-    assert (created["execution"], created["limit_wait_minutes"]) == ("market", None)
-    assert (body_of(modified)["execution"], body_of(modified)["limit_wait_minutes"]) == ("limit", 10)
-    assert (read["execution"], read["limit_wait_minutes"]) == ("limit", 10)
+    assert created["execution"] == {"mode": "market", "limit_wait_minutes": None}
+    assert body_of(modified)["execution"] == {"mode": "limit", "limit_wait_minutes": 10}
+    assert read["execution"] == {"mode": "limit", "limit_wait_minutes": 10}
 
 
 class Ledger:

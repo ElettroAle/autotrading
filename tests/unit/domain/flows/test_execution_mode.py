@@ -63,7 +63,7 @@ def test_a_wait_below_one_minute_is_refused(minutes: int) -> None:
         at_limit(minutes)
 
     assert refused.value.status_code == 422
-    assert refused.value.details == {"field": "limit_wait_minutes"}
+    assert refused.value.details == {"field": "execution.limit_wait_minutes"}
 
 
 @pytest.mark.parametrize(
@@ -79,7 +79,7 @@ def test_a_wait_above_the_cycle_interval_is_refused(minutes: int, cycle_interval
 
     assert str(refused.value) == reason
     assert refused.value.cycle_minutes == cycle_interval.minutes
-    assert refused.value.details == {"field": "limit_wait_minutes"}
+    assert refused.value.details == {"field": "execution.limit_wait_minutes"}
 
 
 def test_a_shorter_cycle_interval_is_refused_below_the_wait_in_force() -> None:
@@ -91,7 +91,7 @@ def test_a_configuration_at_limit_always_has_its_wait() -> None:
     with pytest.raises(LimitWaitRequiredError, match=r"^l'esecuzione a limite richiede il tempo di attesa$") as refused:
         at_limit(None)
 
-    assert refused.value.details == {"field": "limit_wait_minutes"}
+    assert refused.value.details == {"field": "execution.limit_wait_minutes"}
 
 
 def test_a_configuration_at_market_never_has_a_wait() -> None:
@@ -100,7 +100,7 @@ def test_a_configuration_at_market_never_has_a_wait() -> None:
     ) as refused:
         replace(a_configuration(), limit_wait_minutes=30)
 
-    assert refused.value.details == {"field": "limit_wait_minutes"}
+    assert refused.value.details == {"field": "execution.limit_wait_minutes"}
 
 
 def test_the_comparison_of_two_versions_tells_the_execution_and_the_wait() -> None:

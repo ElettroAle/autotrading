@@ -2097,9 +2097,7 @@ export interface components {
             account_exposure_for_agent: boolean;
             /** Fees For Agent */
             fees_for_agent: boolean;
-            execution: components["schemas"]["ExecutionMode"];
-            /** Limit Wait Minutes */
-            limit_wait_minutes: number | null;
+            execution: components["schemas"]["ExecutionResponse"];
         };
         /**
          * ConsecutiveLossLimitRequest
@@ -2427,6 +2425,27 @@ export interface components {
          */
         ExecutionMode: "market" | "limit";
         /**
+         * ExecutionRequest
+         * @description How the orders of the agent go to the exchange, as the user gives it; a part not given keeps the value it has,
+         *     at market for a new flow (R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso).
+         *
+         *     The limit chosen without a wait takes four hours, the cycle interval when shorter; at market the wait is left out.
+         */
+        ExecutionRequest: {
+            mode?: components["schemas"]["ExecutionMode"] | null;
+            /** Limit Wait Minutes */
+            limit_wait_minutes?: number | null;
+        };
+        /**
+         * ExecutionResponse
+         * @description How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6).
+         */
+        ExecutionResponse: {
+            mode: components["schemas"]["ExecutionMode"];
+            /** Limit Wait Minutes */
+            limit_wait_minutes: number | null;
+        };
+        /**
          * ExpirySource
          * @description Who gave the day a key stops working, the same names for every key (R6.2.2).
          * @enum {string}
@@ -2575,10 +2594,7 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
-            /** @default market */
-            execution: components["schemas"]["ExecutionMode"];
-            /** Limit Wait Minutes */
-            limit_wait_minutes?: number | null;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * FlowEmergencyOutcomeResponse
@@ -2742,9 +2758,7 @@ export interface components {
             account_exposure_for_agent?: boolean | null;
             /** Fees For Agent */
             fees_for_agent?: boolean | null;
-            execution?: components["schemas"]["ExecutionMode"] | null;
-            /** Limit Wait Minutes */
-            limit_wait_minutes?: number | null;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * FlowOverviewResponse
@@ -2908,9 +2922,7 @@ export interface components {
             account_exposure_for_agent: boolean;
             /** Fees For Agent */
             fees_for_agent: boolean;
-            execution: components["schemas"]["ExecutionMode"];
-            /** Limit Wait Minutes */
-            limit_wait_minutes: number | null;
+            execution: components["schemas"]["ExecutionResponse"];
             /** Missing */
             missing: string[];
         };
@@ -4148,10 +4160,7 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
-            /** @default market */
-            execution: components["schemas"]["ExecutionMode"];
-            /** Limit Wait Minutes */
-            limit_wait_minutes?: number | null;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * StrategyBody
@@ -4205,10 +4214,7 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
-            /** @default market */
-            execution: components["schemas"]["ExecutionMode"];
-            /** Limit Wait Minutes */
-            limit_wait_minutes?: number | null;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * StrategyDocument
