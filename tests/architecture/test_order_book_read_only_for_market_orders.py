@@ -22,6 +22,9 @@ SENDING_MARKET_ORDERS = frozenset(
         "application/orders/open_position.py",
         "application/orders/close_exchange_position.py",
         "application/orders/execute_flow_orders.py",
+        # The rest of an order at limit goes to the market when its wait ends (ADR
+        # ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+        "application/orders/follow_waiting_orders.py",
     }
 )
 SETTLEMENT = "application/orders/settle_simulated_positions.py"

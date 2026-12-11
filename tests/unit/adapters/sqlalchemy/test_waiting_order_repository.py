@@ -14,6 +14,7 @@ from autotrading.adapters.outbound.sqlalchemy.flow_waiting_orders import flow_wa
 from autotrading.adapters.outbound.sqlalchemy.platform_orders import waiting_platform_orders
 from autotrading.adapters.outbound.sqlalchemy.waiting_order_repository import (
     _WaitingOrderRow,
+    following_columns,
     row_of,
     waiting_order_of,
 )
@@ -23,6 +24,7 @@ from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.order import OrderOrigin, OrderSource
 from autotrading.domain.orders.protection_request import ProtectionRequest
@@ -69,6 +71,8 @@ def test_an_opening_of_a_cycle_is_saved_with_who_sent_it_and_what_the_exchange_d
         "protection_target": None,
         "default_stop_percent": Decimal(4),
         "default_take_profit_percent": Decimal(9),
+        "following_value": None,
+        "following_leverage": None,
     }
 
 
@@ -92,6 +96,45 @@ def test_a_closing_reads_back_as_one_that_only_reduces_the_position() -> None:
 
     assert waiting_order_of(read_back(closing, TenantId.new())) == closing
     assert not waiting_order_of(read_back(closing, TenantId.new())).is_opening
+
+
+def a_reversing_closing() -> WaitingOrder:
+    limit = LimitOrder("BTC", Direction.LONG, Decimal("0.5"), Decimal(90010), reduce_only=True)
+    following = FlowOpening("BTC", Direction.SHORT, Decimal(180), 3, PROTECTION)
+    return WaitingOrder(uuid4(), OF_A_CYCLE, 2, limit, EXPIRES_AT, following=following)
+
+
+def test_the_closing_of_a_reversal_is_saved_with_the_opening_that_follows_it() -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti: the closing carries the opening to send after."""
+    row = row_of(a_reversing_closing(), TenantId.new())
+
+    assert (row["following_value"], row["following_leverage"]) == (Decimal(180), 3)
+    assert (row["protection_stop"], row["default_stop_percent"]) == (Decimal(88000), Decimal(4))
+
+
+def test_the_closing_of_a_reversal_reads_back_with_its_opening_on_the_opposite_side() -> None:
+    closing = a_reversing_closing()
+
+    read = waiting_order_of(read_back(closing, TenantId.new()))
+
+    assert read == closing
+    assert read.protection is None
+    assert read.following is not None
+    assert read.following.direction is Direction.SHORT
+
+
+def test_the_columns_of_the_opening_that_follows_are_those_an_update_writes() -> None:
+    following = FlowOpening("BTC", Direction.SHORT, Decimal(180), 3, PROTECTION)
+
+    assert following_columns(following) == {
+        "following_value": Decimal(180),
+        "following_leverage": 3,
+        "protection_stop": Decimal(88000),
+        "protection_target": None,
+        "default_stop_percent": Decimal(4),
+        "default_take_profit_percent": Decimal(9),
+    }
+    assert following_columns(None) == {"following_value": None, "following_leverage": None}
 
 
 def test_the_flow_reads_a_waiting_order_with_side_kind_price_sizes_and_expiry() -> None:

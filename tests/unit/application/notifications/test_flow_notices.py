@@ -28,6 +28,7 @@ from autotrading.domain.notifications.flow_status import (
     RecordedEquity,
 )
 from autotrading.domain.notifications.notification import Amount, Notification
+from autotrading.domain.orders.execution_shares import ExecutionShares
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.alert_repository import InMemoryAlertRepositoryAdapter
 from tests.fakes.flow_status import FakeFlowStatusAdapter
@@ -219,4 +220,34 @@ def test_an_alarm_of_reconciliation_is_told_with_the_balances_in_the_settlement_
     assert [str(value) for value in alert.cause.values] == ["Saldo letto: 980,50 USDC", "Saldo atteso: 1000 USDC"]
     assert texts(notifier) == [
         "\U0001f6a8 test-1: allarme di riconciliazione\n\nSaldo letto: 980,50 USDC\nSaldo atteso: 1000 USDC"
+    ]
+
+
+EXECUTED_IN_TWO_PARTS = ExecutionShares(Decimal(90050), Decimal("0.001"), Decimal("0.001"))
+AS_TOLD_BY_THE_FLOWS = (Decimal(90050), Decimal("0.001"), Decimal("0.001"))
+
+
+def test_an_opening_sent_at_limit_is_told_with_its_average_price_and_its_two_shares() -> None:
+    notifier = Notifier()
+
+    NotifyPositionOpenedUseCase(of_flow(notifier), "USDC").execute(
+        FLOW_ID, "alfa", "BTC", "long", 2, Decimal("180.1"), EXECUTED_IN_TWO_PARTS
+    )
+
+    assert texts(notifier) == [
+        "\U0001f7e2 alfa: posizione aperta\n\nAsset: BTC\nDirezione: long\nLeva: 2\nValore: 180 USDC\n"
+        "Prezzo medio: 90050 USDC\nEseguito a limite: 0,001\nEseguito a mercato: 0,001\n" + STATUS.text
+    ]
+
+
+def test_a_closing_sent_at_limit_is_told_with_its_average_price_and_its_two_shares() -> None:
+    notifier = Notifier()
+
+    NotifyPositionClosedUseCase(of_flow(notifier), "USDC").execute(
+        FLOW_ID, "alfa", "BTC", Decimal("1.5"), "decisione dell'agente", CLOSED_AT, AS_TOLD_BY_THE_FLOWS
+    )
+
+    assert texts(notifier) == [
+        "✅ alfa: posizione chiusa\n\nAsset: BTC\nPnL: 1,50 USDC\n"
+        "Prezzo medio: 90050 USDC\nEseguito a limite: 0,001\nEseguito a mercato: 0,001\n" + STATUS.text
     ]

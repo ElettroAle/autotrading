@@ -30,6 +30,14 @@ UNBOUNDED_CALL = """
 def execute(self, command):
     return self._equity.of_flow(command.flow_id, period.window(self._clock()))
 """
+READ_WITHOUT_WINDOW = """
+def execute(self, command):
+    return self._waiting.of_flow(command.flow_id)
+"""
+WINDOW_BY_NAME = """
+def execute(self, command):
+    return self._equity.of_flow(command.flow_id, window=period.window(self._clock()))
+"""
 BOUNDED_CALL = """
 def execute(self, command):
     now = self._clock()
@@ -56,8 +64,15 @@ def unbounded_reads(modules: list[SourceModule]) -> list[str]:
         for module in modules
         for node in ast.walk(module.tree)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == EQUITY_READ
+        if not _takes_no_window(node)
         if not _is_bounded(node.args[-1] if node.args else None)
     )
+
+
+def _takes_no_window(call: ast.Call) -> bool:
+    """A read by the flow alone is not a read of the equity, which always takes its window: the orders at limit
+    waiting of a flow are read so (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti)."""
+    return len(call.args) == 1 and not call.keywords
 
 
 def _is_bounded(window: ast.expr | None) -> bool:
@@ -105,6 +120,14 @@ def test_adr_indice_delle_previsioni_an_equity_read_without_an_end_is_a_violatio
 
     assert unbounded_reads([unbounded]) == ["application/flows/read_flow_equity.py:3"]
     assert unbounded_reads([bounded]) == []
+
+
+def test_adr_indice_delle_previsioni_only_a_read_by_the_flow_alone_is_not_a_read_of_the_equity() -> None:
+    alone = SourceModule.parse("application/orders/follow_waiting_orders.py", READ_WITHOUT_WINDOW)
+    by_name = SourceModule.parse("application/flows/read_flow_equity.py", WINDOW_BY_NAME)
+
+    assert unbounded_reads([alone]) == []
+    assert unbounded_reads([by_name]) == ["application/flows/read_flow_equity.py:3"]
 
 
 def test_adr_indice_delle_previsioni_the_references_of_the_losses_end_at_now() -> None:

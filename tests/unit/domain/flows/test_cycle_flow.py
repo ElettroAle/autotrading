@@ -295,3 +295,28 @@ def test_the_risk_counts_an_opening_still_waiting_as_an_open_position_of_the_flo
     assert (risk.open_margin, risk.open_value) == (Decimal(150), Decimal(312))
     assert risk.available_liquidity == Decimal(350)
     assert risk.waiting_openings == frozenset({"BTC"})
+
+
+def test_the_risk_of_a_reversal_leaves_out_the_position_whose_closing_waits_at_limit() -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti: the state once the closing is executed."""
+    state = attributed(margin=Decimal(50))
+
+    risk = cycle_flow(state, Decimal(300)).risk_state(closing=frozenset({"BTC"}))
+
+    assert risk.open_positions == {}
+    assert (risk.open_margin, risk.open_value) == (Decimal(0), Decimal(0))
+    assert risk.available_liquidity == Decimal(350)
+
+
+def test_the_risk_of_a_reversal_keeps_the_positions_no_closing_waits_on() -> None:
+    positions = (
+        AccountPosition("BTC", TradeSide.LONG, Decimal(2), Decimal(70), Decimal(0), 3, Decimal(100), Decimal(105)),
+        AccountPosition("ETH", TradeSide.SHORT, Decimal("0.5"), Decimal(40), Decimal(0), 5, Decimal(400), Decimal(380)),
+    )
+    state = FlowState(FLOW.id, "USDC", Decimal(500), positions, Decimal(0), Decimal(0), Decimal(0))
+
+    risk = cycle_flow(state).risk_state(closing=frozenset({"ETH"}))
+
+    assert (risk.open_margin, risk.open_value) == (Decimal(70), Decimal(210))
+    assert risk.open_positions == {"BTC": TradeSide.LONG}
+    assert risk.available_liquidity == Decimal(430)

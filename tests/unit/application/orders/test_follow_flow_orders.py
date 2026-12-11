@@ -12,6 +12,7 @@ from autotrading.application.orders.follow_flow_orders import (
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.execution_shares import ExecutionShares
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.order import Order, OrderOrigin, OrderRequest, OrderSource
 from autotrading.domain.orders.slippage import Slippage
@@ -40,9 +41,17 @@ class Openings:
         self._recorded = recorded
 
     def execute(  # noqa: PLR0917 - the signature of the port
-        self, flow_id: UUID, flow_name: str, asset: str, direction: str, leverage: int, value: Decimal
+        self,
+        flow_id: UUID,
+        flow_name: str,
+        asset: str,
+        direction: str,
+        leverage: int,
+        value: Decimal,
+        shares: ExecutionShares | None = None,
     ) -> None:
-        self._recorded.events.append(("aperto", flow_id, flow_name, asset, direction, leverage, value))
+        told = () if shares is None else (shares,)
+        self._recorded.events.append(("aperto", flow_id, flow_name, asset, direction, leverage, value, *told))
 
 
 class Closings:
@@ -50,10 +59,19 @@ class Closings:
         self._recorded = recorded
 
     def execute(
-        self, flow_id: UUID, cycle: datetime, asset: str, fill: Execution, *, unprotected: bool, reversing: bool
+        self,
+        flow_id: UUID,
+        cycle: datetime,
+        asset: str,
+        fill: Execution,
+        *,
+        unprotected: bool,
+        reversing: bool,
+        shares: ExecutionShares | None = None,
     ) -> None:
         event = ("chiuso senza stop loss",) if unprotected else ("chiuso per invertire",) if reversing else ("chiuso",)
-        self._recorded.events.append((*event, flow_id, cycle, asset, fill))
+        told = () if shares is None else (shares,)
+        self._recorded.events.append((*event, flow_id, cycle, asset, fill, *told))
 
 
 def follow(
@@ -113,3 +131,20 @@ def test_every_order_is_followed_in_the_order_sent() -> None:
     events = follow(a_closing(), a_rejected_order(ACCOUNT))
 
     assert [event[0] for event in events] == ["chiuso", "rifiutato"]
+
+
+SHARES = ExecutionShares(Decimal(90050), Decimal("0.001"), Decimal("0.001"))
+
+
+def test_an_order_sent_at_limit_is_told_with_how_it_was_executed() -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti."""
+    recorded = RecordedEvents()
+    followers = FlowOrderFollowers(Rejections(recorded), Openings(recorded), Closings(recorded))
+    opening, closing = Order.executed(a_request(ACCOUNT), EXECUTION), a_closing()
+    command = FollowFlowOrdersCommand(
+        FLOW, "Trend BTC", CYCLE, (opening, closing), shares={opening.id: SHARES, closing.id: SHARES}
+    )
+
+    FollowFlowOrdersUseCase(followers).execute(command)
+
+    assert [event[-1] for event in recorded.events] == [SHARES, SHARES]

@@ -9,11 +9,12 @@ from sqlalchemy import ColumnElement, Connection, Engine, delete, func, insert, 
 from sqlalchemy.exc import IntegrityError
 
 from autotrading.adapters.outbound.sqlalchemy.order_repository import source_columns
-from autotrading.adapters.outbound.sqlalchemy.tables import waiting_orders
+from autotrading.adapters.outbound.sqlalchemy.tables import flows, waiting_orders
 from autotrading.application.tenancy.errors import CrossTenantAccessError
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.order import OrderOrigin, OrderSource
 from autotrading.domain.orders.protection_request import ProtectionRequest
@@ -45,11 +46,14 @@ class _WaitingOrderRow(TypedDict):
     protection_target: Decimal | None
     default_stop_percent: Decimal | None
     default_take_profit_percent: Decimal | None
+    following_value: Decimal | None
+    following_leverage: int | None
 
 
 class SqlAlchemyWaitingOrderRepositoryAdapter:
     """The orders at limit the platform has waiting on the exchange for one tenant, under row level security (R1.5.6,
-    ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+    ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma), and the names of its flows for the notices of the
+    orders concluded (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     """
 
     def __init__(self, engine: Engine, tenant_id: TenantId) -> None:
@@ -75,6 +79,15 @@ class SqlAlchemyWaitingOrderRepositoryAdapter:
         with self._transaction() as connection:
             connection.execute(statement)
 
+    def follow_with(self, order_id: ClientOrderId, opening: FlowOpening) -> None:
+        statement = update(waiting_orders).where(waiting.id == order_id.value).values(following_columns(opening))
+        with self._transaction() as connection:
+            connection.execute(statement)
+
+    def flow_name(self, flow_id: UUID) -> str | None:
+        with self._transaction() as connection:
+            return connection.execute(select(flows.c.name).where(flows.c.id == flow_id)).scalar_one_or_none()
+
     def remove(self, order_id: ClientOrderId) -> None:
         with self._transaction() as connection:
             connection.execute(delete(waiting_orders).where(waiting.id == order_id.value))
@@ -93,8 +106,28 @@ class SqlAlchemyWaitingOrderRepositoryAdapter:
             yield connection
 
 
+def following_columns(opening: FlowOpening | None) -> dict[str, object]:
+    """The opening that follows a closing: its value, its leverage and, in the columns of the protection, its own."""
+    if opening is None:
+        return {"following_value": None, "following_leverage": None}
+    return {
+        "following_value": opening.value,
+        "following_leverage": opening.leverage,
+        **protection_columns(opening.protection),
+    }
+
+
+def protection_columns(protection: ProtectionRequest | None) -> dict[str, object]:
+    return {
+        "protection_stop": None if protection is None else protection.stop,
+        "protection_target": None if protection is None else protection.target,
+        "default_stop_percent": None if protection is None else protection.default_stop_percent,
+        "default_take_profit_percent": None if protection is None else protection.default_take_profit_percent,
+    }
+
+
 def row_of(order: WaitingOrder, tenant_id: TenantId) -> dict[str, object]:
-    limit, source, protection = order.order, order.source, order.protection
+    limit, source = order.order, order.source
     return {
         "id": order.id.value,
         "tenant_id": tenant_id.value,
@@ -108,10 +141,8 @@ def row_of(order: WaitingOrder, tenant_id: TenantId) -> dict[str, object]:
         "price": limit.price,
         "filled_size": order.filled_size,
         "expires_at": order.expires_at,
-        "protection_stop": None if protection is None else protection.stop,
-        "protection_target": None if protection is None else protection.target,
-        "default_stop_percent": None if protection is None else protection.default_stop_percent,
-        "default_take_profit_percent": None if protection is None else protection.default_take_profit_percent,
+        **protection_columns(order.protection),
+        **following_columns(order.following),
     }
 
 
@@ -124,15 +155,25 @@ def waiting_order_of(row: _WaitingOrderRow) -> WaitingOrder:
         reduce_only=row["reduce_only"],
         id=ClientOrderId(row["id"]),
     )
+    following = _following_of(row, limit)
     return WaitingOrder(
         row["account_id"],
         _source_of(row),
         row["leverage"],
         limit,
         row["expires_at"],
-        _protection_of(row),
+        None if following is not None else _protection_of(row),
         row["filled_size"],
+        following,
     )
+
+
+def _following_of(row: _WaitingOrderRow, closing: LimitOrder) -> FlowOpening | None:
+    """The opening a closing carries, on the side opposite to the position it closes."""
+    value, leverage, protection = row["following_value"], row["following_leverage"], _protection_of(row)
+    if value is None or leverage is None or protection is None:
+        return None
+    return FlowOpening(closing.coin, closing.direction.opposite, value, leverage, protection)
 
 
 def _source_of(row: _WaitingOrderRow) -> OrderSource:

@@ -19,6 +19,7 @@ from autotrading.adapters.outbound.worker.on_demand_cycle import WorkerOnDemandC
 from autotrading.adapters.outbound.worker.position_closing import WorkerPositionClosingAdapter
 from autotrading.adapters.outbound.worker.source_trial import WorkerSourceTrialAdapter
 from autotrading.adapters.outbound.worker.verification import WorkerVerificationAdapter
+from autotrading.adapters.outbound.worker.waiting_orders import WorkerWaitingOrdersAdapter
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 TOKEN = "worker-token"  # noqa: S105 - a fake token of the tests
@@ -50,6 +51,7 @@ def test_each_tenant_gets_the_adapters_of_the_worker_bound_to_it(source: Configu
         on_demand,
         email_tests,
         source_trials,
+        waiting_orders,
     ) = adapters_of(tenant_id)
 
     assert isinstance(start_link, WorkerBotIdentityAdapter)
@@ -67,6 +69,8 @@ def test_each_tenant_gets_the_adapters_of_the_worker_bound_to_it(source: Configu
     assert str(tenant_id.value) in repr(email_tests)
     assert isinstance(source_trials, WorkerSourceTrialAdapter)
     assert str(tenant_id.value) in repr(source_trials)
+    assert isinstance(waiting_orders, WorkerWaitingOrdersAdapter)
+    assert str(tenant_id.value) in repr(waiting_orders)
 
 
 def test_the_start_link_is_one_for_the_installation(source: ConfigurationSource) -> None:

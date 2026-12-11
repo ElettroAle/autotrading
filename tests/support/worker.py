@@ -19,6 +19,7 @@ from autotrading.application.notifications.notify import NotifyUseCase
 from autotrading.application.notifications.send_test_email import SendTestEmailUseCase
 from autotrading.application.orders.cancel_protections import CancelProtectionsUseCase
 from autotrading.application.orders.close_exchange_position import CloseExchangePositionUseCase
+from autotrading.application.orders.follow_flow_orders import FlowOrderFollowers
 from autotrading.application.orders.open_position import OpenPositionUseCase
 from autotrading.application.orders.open_trading_access import OpenTradingAccessUseCase
 from autotrading.application.orders.read_market import ReadMarketUseCase
@@ -39,8 +40,9 @@ from tests.fakes.activity_reader import FakeActivityReaderAdapter
 from tests.fakes.channel_preferences_repository import ChannelPreferencesStore
 from tests.fakes.credential_opener import FakeCredentialOpenerAdapter
 from tests.fakes.credential_sealer import FakeCredentialSealerAdapter, SealedVault
-from tests.fakes.cycles import FakeClockAdapter
+from tests.fakes.cycles import FakeClockAdapter, InMemoryAccountReconciliationLockAdapter
 from tests.fakes.exchange import FakeExchangeAdapter
+from tests.fakes.flow_closing_recorder import FakeFlowClosingRecorderAdapter
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter, InMemoryFlowTimingAdapter
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
@@ -54,9 +56,11 @@ from tests.fakes.notification_email_repository import (
 from tests.fakes.notification_inbox import InboxStore
 from tests.fakes.notification_link import FakeNotificationLinkAdapter
 from tests.fakes.order_exchange import FakeOrderExchangeAdapter
+from tests.fakes.order_rejected_notices import FakeOrderRejectedNoticeAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
 from tests.fakes.outbox import InMemoryOutboxAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
+from tests.fakes.position_opened_notices import FakePositionOpenedNoticeAdapter
 from tests.fakes.protection_exchange import FakeProtectionExchangeAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.source_credentials import (
@@ -66,6 +70,7 @@ from tests.fakes.source_credentials import (
     SourceSecretsVault,
 )
 from tests.fakes.verification_run_repository import InMemoryVerificationRunRepositoryAdapter
+from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.support.accounts import an_account
 from tests.support.exchange_connections import connection_of
 from tests.support.mail_servers import MailServers
@@ -73,6 +78,7 @@ from tests.support.notifications import notification_inbox, notification_routes
 from tests.support.platform import HYPERLIQUID, new_credentials
 from tests.support.procedure_orders import procedure_orders
 from tests.support.source_selections import platform_systems
+from tests.support.waiting_orders import WaitingOrdersWorker
 
 TOKEN = token_hex(16)
 STARTED_AT = datetime(2026, 11, 10, 11, 59, 59, tzinfo=UTC)
@@ -106,6 +112,11 @@ class Worker:
         self.activity_reader = FakeActivityReaderAdapter()
         self.protection_exchange = FakeProtectionExchangeAdapter()
         self.protections = ProtectionStore()
+        # The orders at limit the worker follows, and what it tells and records of those it concludes (R1.5.6).
+        self.waiting_orders = WaitingOrderStore()
+        self.account_locks = InMemoryAccountReconciliationLockAdapter()
+        self.opened_notices = FakePositionOpenedNoticeAdapter()
+        self.flow_closings = FakeFlowClosingRecorderAdapter()
         self.platform_orders = InMemoryPlatformOrdersAdapter(self.protections)
         self.ledger = InMemoryFlowLedgerAdapter()
         self.exchange.trades_on(self.order_exchange)
@@ -130,7 +141,20 @@ class Worker:
         cancel = CancelProtectionsUseCase(access, order_exchanges, protections)
         closing = CloseExchangePositionUseCase(access, order_exchanges, self.orders, Slippage.default(), cancel)
         opening = OpenPositionUseCase(access, order_exchanges, self.orders, Slippage.default())
+        waiting_orders = WaitingOrdersWorker(
+            access,
+            order_exchanges,
+            self.orders,
+            protections,
+            InMemoryWaitingOrderRepositoryAdapter(self.waiting_orders, tenant_id),
+            Slippage.default(),
+            self.clock,
+            self.account_locks,
+        )
         return WorkerUseCases(
+            follow_waiting_orders=waiting_orders.follow_with(
+                FlowOrderFollowers(FakeOrderRejectedNoticeAdapter(), self.opened_notices, self.flow_closings)
+            ),
             read_exchange_state=read_exchange_state,
             close_exchange_position=closing,
             run_exchange_verification=RunExchangeVerificationUseCase(

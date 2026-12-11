@@ -75,6 +75,7 @@ from tests.fakes.model_settings import FakeModelSettingsAdapter
 from tests.fakes.running_verifications import InMemoryRunningVerificationsAdapter
 from tests.fakes.source_settings import FakeSourceSettingsAdapter
 from tests.fakes.verification_run_repository import RunningVerifications
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.activity import a_position, an_activity
 from tests.support.flows import a_configuration, a_flow
 from tests.support.source_selections import a_source, a_source_request
@@ -103,10 +104,11 @@ class Flows:
         self.running_verifications: RunningVerifications = set()
         self.verifications = InMemoryRunningVerificationsAdapter(self.running_verifications)
         self.alerts = InMemoryAlertRepositoryAdapter({}, self.tenant_id)
+        self.waiting = FakeWaitingOrdersAdapter()
         self.change_status = ChangeFlowStatusUseCase(
-            self.repository, self.verifications, self.accounts.ports(), self.alerts
+            self.repository, self.verifications, self.accounts.ports(), self.alerts, self.waiting
         )
-        self.archive = ArchiveFlowUseCase(self.repository, self.alerts)
+        self.archive = ArchiveFlowUseCase(self.repository, self.alerts, self.waiting)
         self.get_version = GetFlowVersionUseCase(self.repository)
         self.compare = CompareFlowVersionsUseCase(self.repository)
         self.list = ListFlowsUseCase(self.repository)
@@ -948,3 +950,28 @@ def test_a_cycle_shorter_than_the_wait_in_force_is_refused(flows: Flows) -> None
         flows.modify.execute(ModifyFlowCommand(flow.id, cycle_minutes=5))
 
     assert flows.repository.get(flow.id).configuration.cycle_interval.minutes == 15
+
+
+def test_a_flow_the_user_pauses_has_its_waiting_orders_cancelled_before_the_pause(flows: Flows) -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti."""
+    flow = flows.saved(status=FlowStatus.ACTIVE)
+
+    flows.change_status.execute(ChangeFlowStatusCommand(flow.id, FlowAction.PAUSE))
+
+    assert flows.waiting.asked == [("annulla", flow.id.value, None)]
+
+
+def test_a_flow_that_starts_or_resumes_cancels_no_waiting_order(flows: Flows) -> None:
+    flow = flows.saved(status=FlowStatus.PAUSED)
+
+    flows.change_status.execute(ChangeFlowStatusCommand(flow.id, FlowAction.RESUME))
+
+    assert flows.waiting.asked == []
+
+
+def test_an_archived_flow_has_its_waiting_orders_cancelled(flows: Flows) -> None:
+    flow = flows.saved()
+
+    flows.archive.execute(ArchiveFlowCommand(flow.id))
+
+    assert flows.waiting.asked == [("annulla", flow.id.value, None)]

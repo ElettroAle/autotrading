@@ -20,6 +20,7 @@ from tests.fakes.model_settings import FakeModelSettingsAdapter
 from tests.fakes.running_verifications import InMemoryRunningVerificationsAdapter
 from tests.fakes.source_settings import FakeSourceSettingsAdapter
 from tests.fakes.verification_run_repository import RunningVerifications
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.flows import OPENROUTER_MODEL, a_configuration, a_flow
 from tests.support.source_selections import a_source
 
@@ -47,7 +48,11 @@ class Drafts:
         self.activity = FakeAccountActivityAdapter()
         self.modify = ModifyFlowUseCase(self.repository, checks, self.activity)
         self.change_status = ChangeFlowStatusUseCase(
-            self.repository, verifications, self.accounts.ports(), InMemoryAlertRepositoryAdapter({}, self.tenant_id)
+            self.repository,
+            verifications,
+            self.accounts.ports(),
+            InMemoryAlertRepositoryAdapter({}, self.tenant_id),
+            FakeWaitingOrdersAdapter(),
         )
 
     def original(self, name: str = "alfa", assets: tuple[str, ...] = ("BTC",), capital: int = 100) -> Flow:

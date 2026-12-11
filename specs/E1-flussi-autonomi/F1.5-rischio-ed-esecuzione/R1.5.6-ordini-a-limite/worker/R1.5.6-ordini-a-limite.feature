@@ -44,3 +44,78 @@ Funzionalità: R1.5.6 Ordini a limite per le aperture e le chiusure di un flusso
     Dato che "Alfa" ha esecuzione "a mercato"
     Quando un ciclo di "Alfa" approva un'apertura long di BTC
     Allora l'ordine è inviato a mercato ed eseguito dentro il ciclo
+
+  Scenario: Ordine eseguito per intero prima della scadenza
+    Dato che "Alfa" ha un'apertura long di BTC in attesa
+    Quando l'exchange esegue l'ordine per intero
+    Allora l'ordine è registrato con prezzo, quantità e commissioni letti dall'exchange
+    E la posizione porta stop loss e take profit del piano sulla quantità eseguita
+    E "anna" riceve la notifica dell'apertura
+
+  Scenario: Protezione alla prima esecuzione parziale
+    Dato che "Alfa" ha un'apertura long di 0,002 BTC in attesa con stop a 81000 USDC
+    Quando l'exchange esegue 0,001 BTC dell'ordine
+    Allora la posizione porta uno stop loss a 81000 USDC su 0,001 BTC
+    Quando l'exchange esegue il resto dell'ordine
+    Allora lo stop loss copre 0,002 BTC
+
+  Scenario: Alla scadenza il resto va a mercato
+    Dato che "Alfa" ha un'apertura long di 0,002 BTC in attesa
+    E che l'exchange ne ha eseguito 0,001 BTC
+    Quando passa il tempo di attesa
+    Allora l'ordine a limite è annullato
+    E un ordine a mercato compra 0,001 BTC
+    E lo stop loss copre l'intera posizione
+
+  Scenario: Alla scadenza un ordine mai eseguito va a mercato per intero
+    Dato che "Alfa" ha un'apertura long di 0,002 BTC in attesa mai eseguita
+    Quando passa il tempo di attesa
+    Allora l'ordine a limite è annullato
+    E un ordine a mercato compra 0,002 BTC
+
+  Scenario: Resto di un'apertura sotto il minimo dell'exchange
+    Dato che "Alfa" ha un'apertura long in attesa il cui resto vale meno del minimo dell'exchange
+    Quando passa il tempo di attesa
+    Allora l'ordine a limite è annullato
+    E nessun ordine a mercato è inviato
+    E la posizione resta della quantità eseguita
+
+  Scenario: Chiusura a limite
+    Dato che "Alfa" ha esecuzione "a limite" e un long di 0,002 BTC con stop loss sull'exchange
+    Quando un ciclo di "Alfa" approva la chiusura di BTC
+    Allora sull'exchange c'è un ordine di vendita a limite di 0,002 BTC al prezzo 90010 USDC che può solo ridurre la posizione
+    E lo stop loss resta sull'exchange finché la posizione non è chiusa per intero
+    Quando l'exchange esegue l'ordine per intero
+    Allora la chiusura è registrata con l'esito letto dall'exchange
+    E nessuna protezione resta sull'exchange
+
+  Scenario: Chiusura non eseguita alla scadenza
+    Dato che "Alfa" ha una chiusura di un long di 0,002 BTC in attesa, eseguita per 0,001 BTC
+    Quando passa il tempo di attesa
+    Allora l'ordine a limite è annullato
+    E un ordine a mercato chiude il resto della posizione, qualunque sia il suo valore
+
+  Scenario: Lo stop loss scatta mentre la chiusura è in attesa
+    Dato che "Alfa" ha una chiusura di un long di BTC in attesa
+    Quando lo stop loss della posizione la chiude per intero
+    Allora l'ordine a limite è annullato
+    E la chiusura è registrata come chiusura per stop loss
+
+  Scenario: Inversione a limite
+    Dato che "Alfa" ha esecuzione "a limite" e un long di BTC
+    Quando un ciclo di "Alfa" approva l'inversione di BTC
+    Allora la chiusura del long è messa a limite
+    E l'apertura dello short è messa a limite solo quando la chiusura è eseguita per intero
+    E l'apertura scade allo stesso momento della chiusura
+    E se alla scadenza la chiusura non è completa, il resto si chiude a mercato e lo short si apre a mercato
+
+  Scenario: Un ciclo non trova ordini in attesa del proprio flusso
+    Dato che "Alfa" ha un'apertura di BTC in attesa
+    Quando parte un ciclo di "Alfa", pianificato o a richiesta
+    Allora prima della raccolta dei dati ogni ordine in attesa di "Alfa" è concluso come alla scadenza
+    E l'agente decide su posizioni senza ordini in attesa
+
+  Scenario: La notifica racconta come è stato eseguito l'ordine
+    Dato che "Alfa" ha un'apertura long di 0,002 BTC conclusa con 0,001 BTC a limite e 0,001 BTC a mercato
+    Quando l'ordine si conclude
+    Allora la notifica dell'apertura riporta il prezzo medio, la quantità eseguita a limite e quella a mercato

@@ -54,3 +54,18 @@ Funzionalità: R1.5.6 Ordini a limite per le aperture e le chiusure di un flusso
     Dato che "Alfa" ha un'apertura long di 0,002 BTC in attesa a 90000 USDC, eseguita per 0,001 BTC
     Quando "anna" legge lo stato di "Alfa"
     Allora lo stato elenca l'ordine in attesa con asset, lato, apertura o chiusura, prezzo, quantità, quantità eseguita e scadenza
+
+  Schema dello scenario: Ordini in attesa annullati quando il flusso si ferma
+    Dato che "Alfa" ha un'apertura di BTC in attesa eseguita in parte
+    Quando <evento>
+    Allora l'ordine a limite è annullato senza ordine a mercato per il resto
+    E la parte eseguita segue la sorte delle posizioni del flusso in quell'evento
+
+    Esempi:
+      | evento                                         |
+      | "anna" ferma il flusso                         |
+      | "anna" mette in pausa il flusso                |
+      | "anna" archivia il flusso                      |
+      | "anna" chiude a mano la posizione di BTC       |
+      | scatta la chiusura di emergenza del conto      |
+      | le aperture del flusso sono sospese per perdita |

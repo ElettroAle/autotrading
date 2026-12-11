@@ -55,7 +55,10 @@ from autotrading.application.flows.reconcile_account_for_cycle import (
     AccountReconciliationExclusion,
     ReconcileAccountForCycleUseCase,
 )
-from autotrading.application.flows.reconcile_open_accounts import OpenAccountReadings, ReconcileOpenAccountsUseCase
+from autotrading.application.flows.reconcile_open_accounts import (
+    OpenAccountReadings,
+    ReconcileOpenAccountsUseCase,
+)
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
 from autotrading.application.flows.record_cycle_equity import RecordCycleEquityUseCase
 from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
@@ -85,6 +88,7 @@ from autotrading.application.notifications.ports import FlowStatusPort
 from autotrading.application.orders.execute_cycle_orders import ExecuteCycleOrdersUseCase
 from autotrading.application.orders.execute_flow_orders import ExecuteFlowOrdersUseCase, FlowOrderProtection
 from autotrading.application.orders.follow_flow_orders import FlowOrderFollowers, FollowFlowOrdersUseCase
+from autotrading.application.orders.follow_waiting_orders import WaitingOrderRuns
 from autotrading.application.orders.move_flow_stop import MoveFlowStopUseCase
 from autotrading.application.orders.open_trading_access import OpenTradingAccessUseCase
 from autotrading.application.orders.ports import OrderRejectedNoticePort, PositionOpenedNoticePort
@@ -115,7 +119,6 @@ from tests.fakes.consecutive_failures import InMemoryConsecutiveFailuresAdapter
 from tests.fakes.credential_opener import FakeCredentialOpenerAdapter
 from tests.fakes.cycles import (
     FakeClockAdapter,
-    InMemoryAccountReconciliationLockAdapter,
     InMemoryCycleCheckpointsAdapter,
     InMemoryFlowLockAdapter,
 )
@@ -235,7 +238,7 @@ class FlowCycles:
         # One lock per installation, as the advisory locks of PostgreSQL: a cycle asked for now meets the one running.
         self.lock = InMemoryFlowLockAdapter()
         # One lock per account, apart from the flows: two reconciliations of an account never write the ledger together.
-        self.account_locks = InMemoryAccountReconciliationLockAdapter()
+        self.account_locks = self.platform.account_locks
         self.directory = ThreadsPlannedFlowsAdapter()
         self.model = FakeModelCallAdapter()
         self.pause = FakePauseAdapter()
@@ -345,7 +348,9 @@ class FlowCycles:
         return TenantCyclePorts(
             flows=flows,
             pause=InMemoryAutomaticPauseAdapter(platform.flows, tenant_id),
+            waiting_orders=WaitingOrderRuns(platform.waiting_orders_of(tenant_id)),
             start_cycle=StartCycleFlowUseCase(
+                WaitingOrderRuns(platform.waiting_orders_of(tenant_id)),
                 reconcile_for_cycle,
                 read_cycle_flow,
                 ReadRoundTripCostUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
@@ -465,6 +470,7 @@ class FlowCycles:
             ),
             self.account_locks,
             self.reconciliation_of(tenant_id, closing_notice, self.record_executions_of(tenant_id)),
+            WaitingOrderRuns(platform.waiting_orders_of(tenant_id)),
         )
 
     def trailing_stops_of(self, tenant_id: TenantId) -> FollowTrailingStopsUseCase:

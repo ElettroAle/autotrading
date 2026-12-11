@@ -32,7 +32,10 @@ class ReverseCyclePositionsUseCase:
     The account is reconciled first, so the money and the liquidity of the flow count the result of the closes. An
     opening whose close the exchange did not execute is never sent; the others are checked as every opening, on the
     state read again, with the guard of the losses and the notices of the openings reduced or blocked (R3.2.2, R3.5.1),
-    and sent with the configuration read at the start of the cycle.
+    and sent with the configuration read at the start of the cycle. An opening whose close waits at limit on the
+    exchange is checked on the state as it is once that close is executed, and sent with the others: the orders context
+    hands it to the close, which it follows once the position is closed (R1.5.6, ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
 
     A temporary error of the readings after the closes and of the check is retried in the same cycle, the orders are
     sent again by the orders context alone (ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo).
@@ -94,24 +97,27 @@ class ReverseCyclePositionsUseCase:
     def _outcomes(
         self, flow: CycleFlow, openings: tuple[OpenIntent, ...], failed: list[FailedAttempt]
     ) -> tuple[RiskOutcome, ...]:
-        still_open = {position.asset for position in flow.positions}
+        closing = flow.attributed.waiting_closings
+        still_open = {position.asset for position in flow.positions} - closing
         not_closed = tuple(opening for opening in openings if opening.asset in still_open)
         closed = tuple(opening for opening in openings if opening.asset not in still_open)
-        checked = self._retried(lambda: self._checked(flow, closed), failed)
+        checked = self._retried(lambda: self._checked(flow, closed, closing), failed)
         outcomes = {
             **{opening.asset: BlockedDecision.closing_not_executed(opening.asset) for opening in not_closed},
             **{outcome.asset: outcome for outcome in checked},
         }
         return tuple(outcomes[opening.asset] for opening in openings)
 
-    def _checked(self, flow: CycleFlow, openings: tuple[OpenIntent, ...]) -> tuple[RiskOutcome, ...]:
+    def _checked(
+        self, flow: CycleFlow, openings: tuple[OpenIntent, ...], closing: frozenset[str]
+    ) -> tuple[RiskOutcome, ...]:
         if not openings:
             return ()
         loss_suspension = self._loss_guard.execute(flow)
         command = CheckRiskCommand(
             openings,
             flow.configuration.risk_policy,
-            flow.risk_state(loss_suspension=loss_suspension),
+            flow.risk_state(loss_suspension=loss_suspension, closing=closing),
             flow.exchange,
         )
         outcomes = self._check_risk.execute(command)

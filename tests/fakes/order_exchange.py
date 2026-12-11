@@ -25,6 +25,8 @@ PRICE_IMPACT = Decimal("1.0003")
 NO_MATCH = "Order could not immediately match against any resting orders. asset=0"
 UNKNOWN_ASSET = "Unknown asset"
 REALIZED_ON_CLOSE = Decimal("1.75")
+# What the exchange asks of an order that adds liquidity, in all: less than a market order pays.
+LIMIT_FEE = Decimal("0.03")
 
 
 def default_markets() -> dict[str, Market]:
@@ -176,11 +178,18 @@ class FakeOrderExchangeAdapter:
         if self.resting.pop(order.id, None) is not None:
             self.limit_cancelled.append(order.id)
 
-    def fill_limit(self, order: LimitOrder, size: Decimal) -> None:
-        """Someone takes the size from the order on the book, at its price: what is left of it keeps waiting."""
-        self.executions[order.id] = Execution(size, order.price, Decimal(0), Decimal(0), EXECUTED_AT)
+    def fill_limit(self, order: LimitOrder, size: Decimal, access: TradingAccess | None = None) -> None:
+        """Someone takes the size from the order on the book, at its price: what is left of it keeps waiting. With the
+        account of the order, its position moves by what was taken now, as the exchange shows it after.
+        """
+        before = self.executions.get(order.id)
+        taken = size if before is None else size - before.filled_size
+        pnl = self.realized_on_close if order.reduce_only else Decimal(0)
+        self.executions[order.id] = Execution(size, order.price, LIMIT_FEE, pnl, EXECUTED_AT)
         if size >= order.size:
             del self.resting[order.id]
+        if access is not None:
+            self._move_position(access, order, Execution(taken, order.price, LIMIT_FEE, pnl, EXECUTED_AT))
 
     def _execute(self, access: TradingAccess, order: MarketOrder) -> Execution:
         price = self.markets[order.coin].mid_price * PRICE_IMPACT
@@ -197,7 +206,7 @@ class FakeOrderExchangeAdapter:
             observer(access, order, execution)
         return execution
 
-    def _move_position(self, access: TradingAccess, order: MarketOrder, execution: Execution) -> None:
+    def _move_position(self, access: TradingAccess, order: MarketOrder | LimitOrder, execution: Execution) -> None:
         size, price = execution.filled_size, execution.average_price
         key = (access.value("account_address"), order.coin)
         current = self.positions.get(key)

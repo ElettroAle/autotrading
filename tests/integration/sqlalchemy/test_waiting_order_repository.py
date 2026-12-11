@@ -25,6 +25,7 @@ from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.order import Order, OrderOrigin, OrderSource
 from autotrading.domain.orders.protection_request import ProtectionRequest
@@ -191,3 +192,44 @@ def test_a_concluded_order_is_recorded_with_the_price_it_waited_at(database: Eng
         connection.execute(select(func.set_config("app.tenant_id", str(tenant_id.value), True)))
         prices = connection.execute(select(orders.c.limit_price)).scalars().all()
     assert prices == [Decimal("90000.5")]
+
+
+def test_the_closing_of_a_reversal_carries_the_opening_that_follows_it(database: Engine) -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti."""
+    tenant_id, account_id, flow_id = new_flow(database)
+    waiting = SqlAlchemyWaitingOrderRepositoryAdapter(database, tenant_id)
+    source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(flow_id.value, PLANNED_AT, "BTC"))
+    limit = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90010), reduce_only=True)
+    closing = WaitingOrder(account_id, source, 2, limit, EXPIRES_AT)
+    waiting.add(closing)
+    opening = FlowOpening("BTC", Direction.SHORT, Decimal("180.5"), 3, PROTECTION)
+
+    waiting.follow_with(closing.id, opening)
+
+    assert waiting.of_flow(flow_id.value) == (closing.followed_by(opening),)
+
+
+def test_the_opening_that_follows_is_untouchable_for_another_tenant(database: Engine) -> None:
+    tenant_id, account_id, flow_id = new_flow(database)
+    other_tenant, _, _ = new_flow(database)
+    source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(flow_id.value, PLANNED_AT, "BTC"))
+    limit = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90010), reduce_only=True)
+    closing = WaitingOrder(account_id, source, 2, limit, EXPIRES_AT)
+    owner = SqlAlchemyWaitingOrderRepositoryAdapter(database, tenant_id)
+    owner.add(closing)
+
+    SqlAlchemyWaitingOrderRepositoryAdapter(database, other_tenant).follow_with(
+        closing.id, FlowOpening("BTC", Direction.SHORT, Decimal(180), 3, PROTECTION)
+    )
+
+    assert owner.of_flow(flow_id.value) == (closing,)
+
+
+def test_the_name_of_a_flow_is_read_only_by_its_tenant(database: Engine) -> None:
+    tenant_id, _, flow_id = new_flow(database)
+    other_tenant, _, _ = new_flow(database)
+    name = SqlAlchemyFlowRepositoryAdapter(database, tenant_id).get(flow_id).name.value
+
+    assert SqlAlchemyWaitingOrderRepositoryAdapter(database, tenant_id).flow_name(flow_id.value) == name
+    assert SqlAlchemyWaitingOrderRepositoryAdapter(database, other_tenant).flow_name(flow_id.value) is None
+    assert SqlAlchemyWaitingOrderRepositoryAdapter(database, tenant_id).flow_name(uuid4()) is None

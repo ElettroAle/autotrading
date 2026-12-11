@@ -153,6 +153,11 @@ class FlowState:
         return sum((order.committed_value for order in self.waiting_orders), ZERO)
 
     @property
+    def waiting_closings(self) -> frozenset[str]:
+        """The assets the flow has a closing waiting on: their positions are open until the exchange executes it."""
+        return frozenset(order.asset for order in self.waiting_orders if not order.opening)
+
+    @property
     def waiting_openings(self) -> frozenset[str]:
         """The assets the flow has an opening waiting on."""
         return frozenset(order.asset for order in self.waiting_orders if order.opening)

@@ -134,3 +134,49 @@ def test_an_error_on_one_account_leaves_the_others_going(bench: Bench, caplog: p
     assert bench.activity.read == [OTHER_ACCOUNT]
     [record] = [record for record in caplog.records if record.message == WARNING]
     assert record.__dict__["account_id"] == str(unknown.assigned_account_id)
+
+
+def test_the_orders_waiting_on_an_account_are_followed_before_it_is_reconciled(bench: Bench) -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti."""
+    bench.read_with(bench.flow("BTC"), "BTC")
+
+    bench.check()
+
+    assert bench.waiting.asked == [("segui", ACCOUNT, None)]
+    assert bench.activity.read == [ACCOUNT]
+
+
+def test_an_account_with_orders_waiting_is_due_at_every_check_whatever_its_interval(bench: Bench) -> None:
+    bench.read_with(bench.flow("BTC"))
+    bench.intervals.intervals[ACCOUNT] = timedelta(minutes=15)
+    bench.waiting.with_orders.add(ACCOUNT)
+
+    bench.check()
+
+    assert bench.activity.read == [ACCOUNT]
+
+
+def test_an_account_never_read_with_orders_waiting_is_reconciled_all_the_same(bench: Bench) -> None:
+    bench.flow("BTC")
+    bench.waiting.with_orders.add(ACCOUNT)
+
+    bench.check()
+
+    assert bench.activity.read == [ACCOUNT]
+
+
+def test_the_account_is_free_while_its_waiting_orders_are_followed(bench: Bench) -> None:
+    """Who follows the orders holds the account on its own: the check holds it only for the reconciliation."""
+    bench.read_with(bench.flow("BTC"), "BTC")
+    free: list[bool] = []
+
+    def follow(account_id: UUID) -> bool:
+        with bench.lock.try_hold(account_id) as held:
+            free.append(held)
+        return False
+
+    bench.waiting.follow = follow  # type: ignore[method-assign]  # the fake observes the lock at the call
+
+    bench.check()
+
+    assert free == [True]

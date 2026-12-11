@@ -13,6 +13,7 @@ from autotrading.application.flows.ports import (
     PositionClosedNoticePort,
 )
 from autotrading.application.orders.ports import OrderRejectedNoticePort, PositionOpenedNoticePort
+from autotrading.domain.orders.execution_shares import ExecutionShares
 
 type _Delivery = Callable[[], None]
 
@@ -50,9 +51,18 @@ class ProcessMemoryPositionOpenedNoticeAdapter(PositionOpenedNoticePort):
         self._notices = notices
 
     def execute(  # noqa: PLR0913, PLR0917 - the signature of the port
-        self, flow_id: UUID, flow_name: str, asset: str, direction: str, leverage: int, value: Decimal
+        self,
+        flow_id: UUID,
+        flow_name: str,
+        asset: str,
+        direction: str,
+        leverage: int,
+        value: Decimal,
+        shares: ExecutionShares | None = None,
     ) -> None:
-        self._notices.hold(lambda: self._decorated.execute(flow_id, flow_name, asset, direction, leverage, value))
+        self._notices.hold(
+            lambda: self._decorated.execute(flow_id, flow_name, asset, direction, leverage, value, shares)
+        )
 
 
 class ProcessMemoryOrderRejectedNoticeAdapter(OrderRejectedNoticePort):
@@ -74,9 +84,16 @@ class ProcessMemoryPositionClosedNoticeAdapter(PositionClosedNoticePort):
         self._notices = notices
 
     def execute(  # noqa: PLR0913, PLR0917 - the signature of the port
-        self, flow_id: UUID, flow_name: str, asset: str, pnl: Decimal, reason: str, closed_at: datetime
+        self,
+        flow_id: UUID,
+        flow_name: str,
+        asset: str,
+        pnl: Decimal,
+        reason: str,
+        closed_at: datetime,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
-        self._notices.hold(lambda: self._decorated.execute(flow_id, flow_name, asset, pnl, reason, closed_at))
+        self._notices.hold(lambda: self._decorated.execute(flow_id, flow_name, asset, pnl, reason, closed_at, shares))
 
 
 class ProcessMemoryOpeningsSuspendedNoticeAdapter(OpeningsSuspendedNoticePort):

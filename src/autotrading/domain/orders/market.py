@@ -66,6 +66,10 @@ class Market:
             raise OrderSizeBelowStepError(self.coin, self.size_step)
         return size
 
+    def below_minimum(self, size: Decimal) -> bool:
+        """Whether the size is worth less, at the current price, than the least the exchange takes as an order."""
+        return size * self.mid_price < self.min_order_value
+
     def limit_price(self, *, is_buy: bool) -> Decimal:
         """The price an order at limit waits at: the best of its own side of the book, the best bid for a buy and the
         best ask for a sell, as the exchange admits it (R1.5.6).
