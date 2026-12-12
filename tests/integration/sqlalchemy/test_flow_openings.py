@@ -112,8 +112,9 @@ def test_the_orders_of_one_cycle_that_opened_the_position_are_one_opening(databa
         fee=Decimal("0.10"),
         executed_at=EXECUTED_AT + timedelta(minutes=5),
     )
-    short = a_request(flow, direction=Direction.SHORT)
-    record(database, tenant_id, Order.executed(short, limit_part), Order.executed(short, market_rest))
+    # Two orders on the exchange, each with its own cloid.
+    limit_order, market_order = (a_request(flow, direction=Direction.SHORT) for _ in range(2))
+    record(database, tenant_id, Order.executed(limit_order, limit_part), Order.executed(market_order, market_rest))
 
     opening = SqlAlchemyFlowOpeningsAdapter(database, tenant_id).last_opening(flow.id, "BTC")
 
