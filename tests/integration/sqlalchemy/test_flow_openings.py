@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -42,11 +42,18 @@ def new_flow(database: Engine) -> tuple[TenantId, Flow]:
     return tenant.id, flow
 
 
-def a_request(flow: Flow, coin: str = "BTC", *, reduce_only: bool = False) -> OrderRequest:
+def a_request(
+    flow: Flow,
+    coin: str = "BTC",
+    *,
+    reduce_only: bool = False,
+    cycle: datetime = CYCLE_PLANNED_AT,
+    direction: Direction = Direction.LONG,
+) -> OrderRequest:
     # The closing of a long position sells its size reduce-only: it is never an opening.
-    opening = MarketOrder.opening(coin, Direction.LONG, Decimal("0.0002"), Slippage.default())
+    opening = MarketOrder.opening(coin, direction, Decimal("0.0002"), Slippage.default())
     market_order = replace(opening, reduce_only=reduce_only)
-    link = FlowLink(flow.id.value, CYCLE_PLANNED_AT, coin)
+    link = FlowLink(flow.id.value, cycle, coin)
     return OrderRequest(flow.assigned_account_id, OrderSource(OrderOrigin.FLOW, flow=link), 2, market_order)
 
 
@@ -81,7 +88,7 @@ def test_the_last_executed_opening_on_the_asset_is_the_one_still_open(database: 
         database,
         tenant_id,
         executed(a_request(flow), later_by=timedelta(hours=2), price="101000"),
-        executed(a_request(flow), price="99000"),
+        executed(a_request(flow, cycle=CYCLE_PLANNED_AT - timedelta(hours=4)), price="99000"),
         executed(a_request(flow, reduce_only=True), later_by=timedelta(hours=3), price="102000"),
         executed(a_request(flow, "ETH"), later_by=timedelta(hours=4), price="4000"),
         Order.rejected(a_request(flow), Rejection.of("Insufficient margin to place order. asset=0")),
@@ -91,6 +98,48 @@ def test_the_last_executed_opening_on_the_asset_is_the_one_still_open(database: 
 
     assert opening is not None
     assert (opening.end.price, opening.end.at) == (Decimal(101000), EXECUTED_AT + timedelta(hours=2))
+
+
+def test_the_orders_of_one_cycle_that_opened_the_position_are_one_opening(database: Engine) -> None:
+    # The part at limit and, once the wait expired, the rest at market (ADR
+    # apertura-del-flusso-come-somma-degli-ordini-dello-stesso-ciclo).
+    tenant_id, flow = new_flow(database)
+    limit_part = replace(EXECUTION, filled_size=Decimal(6), average_price=Decimal(58), fee=Decimal("0.05"))
+    market_rest = replace(
+        EXECUTION,
+        filled_size=Decimal(4),
+        average_price=Decimal("58.5"),
+        fee=Decimal("0.10"),
+        executed_at=EXECUTED_AT + timedelta(minutes=5),
+    )
+    # Two orders on the exchange, each with its own cloid.
+    limit_order, market_order = (a_request(flow, direction=Direction.SHORT) for _ in range(2))
+    record(database, tenant_id, Order.executed(limit_order, limit_part), Order.executed(market_order, market_rest))
+
+    opening = SqlAlchemyFlowOpeningsAdapter(database, tenant_id).last_opening(flow.id, "BTC")
+
+    assert opening == PositionOpening(
+        TradeSide.SHORT,
+        2,
+        Decimal(291),
+        PositionEnd(Decimal("58.2"), EXECUTED_AT, CYCLE_PLANNED_AT),
+        Decimal("0.15"),
+    )
+
+
+def test_an_opening_of_the_other_side_in_the_same_cycle_is_not_a_part_of_it(database: Engine) -> None:
+    tenant_id, flow = new_flow(database)
+    record(
+        database,
+        tenant_id,
+        executed(a_request(flow, direction=Direction.SHORT), price="99000"),
+        executed(a_request(flow), later_by=timedelta(hours=1), price="101000"),
+    )
+
+    opening = SqlAlchemyFlowOpeningsAdapter(database, tenant_id).last_opening(flow.id, "BTC")
+
+    assert opening is not None
+    assert (opening.side, opening.end.price, opening.fee) == (TradeSide.LONG, Decimal(101000), EXECUTION.fee)
 
 
 def test_a_flow_without_executed_openings_on_the_asset_has_none(database: Engine) -> None:
