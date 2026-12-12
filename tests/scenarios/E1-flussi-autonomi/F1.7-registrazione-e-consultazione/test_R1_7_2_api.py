@@ -11,17 +11,27 @@ from autotrading.application.flows.list_closed_positions import ListClosedPositi
 from autotrading.application.flows.ports import ReconciliationAlarmPorts
 from autotrading.application.flows.reconcile_account import ReconcileAccountCommand, ReconcileAccountUseCase
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
+from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
 from autotrading.application.flows.record_outside_closing import RecordOutsideClosingUseCase
+from autotrading.application.flows.record_protection_closing import RecordProtectionClosingUseCase
 from autotrading.application.flows.remove_account_with_flows import RemoveAccountWithFlowsCommand
 from autotrading.application.flows.stop_flow import StopFlowCommand
 from autotrading.application.notifications.notify_flow_event import NotifyFlowEventUseCase
 from autotrading.application.notifications.notify_position_closed import NotifyPositionClosedUseCase
 from autotrading.application.orders.close_position import ClosePositionCommand
-from autotrading.domain.flows.account_reconciliation import AccountReading
+from autotrading.domain.flows.account_reconciliation import AccountReading, ProtectionClosing
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.market_order import MarketOrder
+from autotrading.domain.orders.order import Order, OrderOrigin, OrderRequest, OrderSource
+from autotrading.domain.orders.slippage import Slippage
+from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.account_repository import InMemoryAccountRepositoryAdapter
 from tests.fakes.alert_repository import InMemoryAlertRepositoryAdapter
 from tests.fakes.closed_position_repository import InMemoryClosedPositionRepositoryAdapter
@@ -50,7 +60,8 @@ LIQUIDATION_LOSS = Decimal(-9)
 
 
 def amount(text: str) -> Decimal:
-    return Decimal(text.replace(",", "."))
+    """An amount as the scenarios write it: dots between the thousands, a comma before the decimals."""
+    return Decimal(text.replace(".", "").replace(",", "."))
 
 
 def at(text: str) -> datetime:
@@ -66,6 +77,15 @@ class Opening:
     margin: Decimal = Decimal(50)
     price: Decimal = Decimal(100)
     at: datetime = DAY
+
+
+type HistoryPorts = tuple[
+    InMemoryFlowRepositoryAdapter,
+    InMemoryFlowOpeningsAdapter,
+    InMemoryClosedPositionRepositoryAdapter,
+    NotifyPositionClosedUseCase,
+    InMemoryExitPlanRepositoryAdapter,
+]
 
 
 @dataclass
@@ -135,14 +155,8 @@ class History:
             AccountReading(account_id, READ_AT - timedelta(minutes=5), {operating.id: frozenset({"BTC"})})
         )
         flows = InMemoryFlowRepositoryAdapter(self.platform.flows, operating.tenant_id)
-        notify = self.platform.worker_for(operating.tenant_id).notify
         history = RecordOutsideClosingUseCase(
-            flows,
-            InMemoryFlowOpeningsAdapter(self.platform.orders_of(operating.tenant_id)),
-            InMemoryClosedPositionRepositoryAdapter(self.platform.closed_positions, operating.tenant_id),
-            NotifyPositionClosedUseCase(NotifyFlowEventUseCase(notify, self.platform.flow_status), "USDC"),
-            InMemoryExitPlanRepositoryAdapter(self.platform.exit_plans, operating.tenant_id),
-            self.platform.cancel_protections(operating.tenant_id),
+            *self.history_ports(operating.tenant_id), self.platform.cancel_protections(operating.tenant_id)
         )
         record = RecordAccountExecutionsUseCase(
             flows, self.platform.account_activity, self.platform.platform_orders, self.platform.ledger
@@ -161,6 +175,17 @@ class History:
             InMemoryAlertRepositoryAdapter(self.platform.alerts, operating.tenant_id),
         )
         reconciliation.execute(ReconcileAccountCommand(operating.id))
+
+    def history_ports(self, tenant_id: TenantId) -> HistoryPorts:
+        """What every recording of a closing reads and writes, as the worker composes it."""
+        notify = self.platform.worker_for(tenant_id).notify
+        return (
+            InMemoryFlowRepositoryAdapter(self.platform.flows, tenant_id),
+            InMemoryFlowOpeningsAdapter(self.platform.orders_of(tenant_id)),
+            InMemoryClosedPositionRepositoryAdapter(self.platform.closed_positions, tenant_id),
+            NotifyPositionClosedUseCase(NotifyFlowEventUseCase(notify, self.platform.flow_status), "USDC"),
+            InMemoryExitPlanRepositoryAdapter(self.platform.exit_plans, tenant_id),
+        )
 
     def position(self) -> ClosedPosition:
         assert len(self.consulted) == 1, self.consulted
@@ -324,3 +349,194 @@ def position_instants(history: History) -> None:
     executed = [order.execution.executed_at for order in orders if order.execution]
     assert len(executed) == 2
     assert [position.opening.at, position.closing.at] == executed
+
+
+# The opening of a position split in the part at limit and, once the wait expired, the rest at market (Bug 818, ADR
+# apertura-del-flusso-come-somma-degli-ordini-dello-stesso-ciclo). The fee of the closing is kept apart, so the fees of
+# the opening read as the fees of the position less it.
+LIMIT_WAIT_MINUTES = 5
+CLOSING_FEE = Decimal("0.07")
+CLOSING_PRICE = Decimal(1)
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedOpening:
+    """The opening a cycle of the flow decided: its parts are the orders the exchange executed for it."""
+
+    cycle: datetime
+    side: TradeSide
+    asset: str
+    leverage: int
+    size: Decimal
+
+
+def limit_flow(history: History) -> Flow:
+    """The flow of the background, executing its orders at limit with a wait."""
+    (name,) = history.flows
+    flow = history.flows[name]
+    configuration = replace(flow.configuration, execution=ExecutionMode.LIMIT, limit_wait_minutes=LIMIT_WAIT_MINUTES)
+    at_limit = replace(flow, configuration=configuration)
+    history.platform.flows.flows[history.platform.flows.flows.index(flow)] = at_limit
+    history.flows[name] = at_limit
+    return at_limit
+
+
+def the_flow(history: History) -> Flow:
+    (flow,) = history.flows.values()
+    return flow
+
+
+def record_part(
+    history: History,
+    planned: PlannedOpening,
+    *,
+    requested: Decimal,
+    execution: Execution,
+    limit: bool,
+    reduce_only: bool = False,
+) -> None:
+    """An order the cycle of the opening sent, recorded with what the exchange executed of it."""
+    flow = the_flow(history)
+    market_order = replace(
+        MarketOrder.opening(planned.asset, Direction(planned.side.value), requested, Slippage.default()),
+        reduce_only=reduce_only,
+    )
+    source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(flow.id.value, planned.cycle, planned.asset))
+    limit_price = execution.average_price if limit else None
+    request = OrderRequest(flow.assigned_account_id, source, planned.leverage, market_order, limit_price=limit_price)
+    history.platform.orders_of(flow.tenant_id).add(Order.executed(request, execution))
+
+
+@dataclass
+class SplitOpenings:
+    """The opening the scenario follows and the instant of its last part."""
+
+    planned: PlannedOpening | None = None
+    last_at: datetime = DAY
+
+    def opening(self) -> PlannedOpening:
+        assert self.planned is not None
+        return self.planned
+
+
+@pytest.fixture
+def split() -> SplitOpenings:
+    return SplitOpenings()
+
+
+@given(
+    parsers.re(
+        r"^un flusso con esecuzione a limite che nel ciclo delle (?P<cycle>\d\d:\d\d) apre (?P<side>long|short) "
+        r"(?P<size>[\d.,]+) (?P<asset>[A-Z]+) con leva (?P<leverage>\d+)$"
+    )
+)
+def limit_flow_opening(
+    history: History, split: SplitOpenings, *, cycle: str, side: str, size: str, asset: str, leverage: str
+) -> None:
+    limit_flow(history)
+    split.planned = PlannedOpening(at(cycle), TradeSide(side), asset, int(leverage), amount(size))
+
+
+@given(
+    parsers.re(
+        r"^la parte a limite eseguita per (?P<size>[\d.,]+) [A-Z]+ a (?P<price>[\d.,]+) "
+        r"con commissioni (?P<fee>[\d.,]+)$"
+    )
+)
+def limit_part(history: History, split: SplitOpenings, size: str, price: str, fee: str) -> None:
+    planned = split.opening()
+    split.last_at = planned.cycle + timedelta(minutes=1)
+    execution = Execution(amount(size), amount(price), amount(fee), Decimal(0), split.last_at)
+    record_part(history, planned, requested=planned.size, execution=execution, limit=True)
+
+
+@given(
+    parsers.re(
+        r"^scaduta l'attesa, il resto a mercato eseguito per (?P<size>[\d.,]+) [A-Z]+ a (?P<price>[\d.,]+) "
+        r"con commissioni (?P<fee>[\d.,]+)$"
+    )
+)
+def market_rest(history: History, split: SplitOpenings, size: str, price: str, fee: str) -> None:
+    planned = split.opening()
+    split.last_at = planned.cycle + timedelta(minutes=LIMIT_WAIT_MINUTES)
+    execution = Execution(amount(size), amount(price), amount(fee), Decimal(0), split.last_at)
+    record_part(history, planned, requested=amount(size), execution=execution, limit=False)
+
+
+@given(
+    parsers.re(
+        r"^un flusso con esecuzione a limite che apre (?P<side>long|short) (?P<size>[\d.,]+) (?P<asset>[A-Z]+) "
+        r"a (?P<price>[\d.,]+) con leva (?P<leverage>\d+)$"
+    )
+)
+def whole_limit_opening(
+    history: History, split: SplitOpenings, *, side: str, size: str, asset: str, price: str, leverage: str
+) -> None:
+    limit_flow(history)
+    split.planned = PlannedOpening(at("10:00"), TradeSide(side), asset, int(leverage), amount(size))
+    split.last_at = split.planned.cycle + timedelta(minutes=1)
+    execution = Execution(amount(size), amount(price), Decimal(0), Decimal(0), split.last_at)
+    record_part(history, split.planned, requested=amount(size), execution=execution, limit=True)
+
+
+@given(
+    parsers.re(
+        r"^un flusso che ha aperto e chiuso (?P<side>long|short) (?P<asset>[A-Z]+) nel ciclo delle "
+        r"(?P<cycle>\d\d:\d\d)$"
+    )
+)
+def opened_and_closed_in_cycle(history: History, side: str, asset: str, cycle: str) -> None:
+    earlier = PlannedOpening(at(cycle), TradeSide(side), asset, 1, Decimal("0.1"))
+    opened_at, closed_at = earlier.cycle + timedelta(seconds=1), earlier.cycle + timedelta(seconds=2)
+    opening = Execution(earlier.size, Decimal(40000), Decimal(1), Decimal(0), opened_at)
+    record_part(history, earlier, requested=earlier.size, execution=opening, limit=False)
+    closing = Execution(earlier.size, Decimal(41000), Decimal(1), Decimal(100), closed_at)
+    record_part(history, earlier, requested=earlier.size, execution=closing, limit=False, reduce_only=True)
+
+
+@given(
+    parsers.re(
+        r"^che nel ciclo delle (?P<cycle>\d\d:\d\d) apre di nuovo (?P<side>long|short) (?P<size>[\d.,]+) "
+        r"(?P<asset>[A-Z]+) a (?P<price>[\d.,]+) con leva (?P<leverage>\d+)$"
+    )
+)
+def opened_again(
+    history: History, split: SplitOpenings, *, cycle: str, side: str, size: str, asset: str, price: str, leverage: str
+) -> None:
+    split.planned = PlannedOpening(at(cycle), TradeSide(side), asset, int(leverage), amount(size))
+    split.last_at = split.planned.cycle + timedelta(seconds=1)
+    execution = Execution(amount(size), amount(price), Decimal(0), Decimal(0), split.last_at)
+    record_part(history, split.planned, requested=amount(size), execution=execution, limit=False)
+
+
+@when(parsers.re(r"^la posizione si chiude per (?P<reason>stop loss|take profit|decisione dell'agente)$"))
+def position_closes(history: History, split: SplitOpenings, reason: str) -> None:
+    flow, planned = the_flow(history), split.opening()
+    closed_at = split.last_at + timedelta(hours=1)
+    ports = history.history_ports(flow.tenant_id)
+    if CloseReason(reason) is CloseReason.AGENT:
+        closing = Execution(planned.size, CLOSING_PRICE, CLOSING_FEE, Decimal(0), closed_at)
+        RecordFlowClosingUseCase(*ports).execute(flow.id.value, closed_at, planned.asset, closing)
+        return
+    protection = ProtectionClosing(flow.id, planned.asset, CloseReason(reason), Decimal(0), CLOSING_FEE, closed_at)
+    RecordProtectionClosingUseCase(*ports, history.platform.cancel_protections(flow.tenant_id)).execute(protection)
+
+
+def closed_position(history: History) -> ClosedPosition:
+    """The position the history of the flow shows, as its user consults it."""
+    (owner,) = history.owners.values()
+    command = ListClosedPositionsCommand(the_flow(history).id.value)
+    history.consulted = list(history.platform.use_cases_of(owner).list_closed_positions.execute(command).positions)
+    return history.position()
+
+
+@then(parsers.re(r"^la posizione chiusa riporta prezzo di apertura (?P<price>[\d.,]+) e margine (?P<margin>[\d.,]+)$"))
+def closed_position_opening(history: History, price: str, margin: str) -> None:
+    position = closed_position(history)
+    assert position.opening.price == amount(price)
+    assert position.margin == amount(margin)
+
+
+@then(parsers.re(r"^le commissioni di apertura sono (?P<fees>[\d.,]+)$"))
+def opening_fees(history: History, fees: str) -> None:
+    assert closed_position(history).fees - CLOSING_FEE == amount(fees)
