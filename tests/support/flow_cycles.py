@@ -9,6 +9,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from autotrading.adapters.outbound.hyperliquid.exchange import MARGIN_CURRENCY as HYPERLIQUID_SETTLEMENT_CURRENCY
+from autotrading.adapters.outbound.process_memory.composition import process_memory_market_data_adapters
 from autotrading.adapters.outbound.process_memory.cycle_notices import (
     ProcessMemoryCycleNoticesAdapter,
     ProcessMemoryOpeningBlockedNoticeAdapter,
@@ -103,6 +104,7 @@ from autotrading.application.orders.protect_open_positions import ProtectOpenPos
 from autotrading.application.orders.record_waiting_protections import RecordWaitingProtectionsUseCase
 from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
 from autotrading.application.sources.list_sources import ListSourcesUseCase, SourceSystems
+from autotrading.application.sources.ports import MarketDataPort
 from autotrading.domain.accounts.credentials import Credentials
 from autotrading.domain.agent.agent_context import MessageRole
 from autotrading.domain.agent.provider_name import ProviderName
@@ -260,6 +262,8 @@ class FlowCycles:
         self.prices = FakePriceHistoryAdapter()
         self.forecaster = FakePriceForecasterAdapter()
         self.market = FakeMarketDataAdapter()
+        # The market data the sources read: the exchange itself, unless a scenario mounts the memory the worker has.
+        self.market_data: MarketDataPort = self.market
         self.platform.source_systems = self.systems()
         self.forecasts: dict[TenantId, InMemoryForecastRepositoryAdapter] = {}
         self.samples: dict[TenantId, InMemorySampleRepositoryAdapter] = {}
@@ -526,11 +530,15 @@ class FlowCycles:
             self.news,
             self.prices,
             self.forecaster,
-            self.market,
+            self.market_data,
             tuple(self.whales.values()),
             tuple(self.volumes.values()),
             tuple(self.socials.values()),
         )
+
+    def remember_the_market(self) -> None:
+        """The market data as the worker composes them: the exchange behind the memory of the process (Bug 819)."""
+        self.market_data = process_memory_market_data_adapters(self.market)
 
     def samples_of(self, tenant_id: TenantId) -> InMemorySampleRepositoryAdapter:
         return self.samples.setdefault(tenant_id, InMemorySampleRepositoryAdapter())
