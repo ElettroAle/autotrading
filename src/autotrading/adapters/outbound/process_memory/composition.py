@@ -9,6 +9,7 @@ from autotrading.adapters.outbound.process_memory.configuration import _ProcessM
 from autotrading.adapters.outbound.process_memory.cycle_notices import ProcessMemoryCycleNoticesAdapter
 from autotrading.adapters.outbound.process_memory.market_data import (
     ProcessMemoryMarketDataAdapter,
+    _MarketCandlesStore,
     _MarketSnapshotsStore,
 )
 from autotrading.application.flows.ports import AccountActivityPort
@@ -37,8 +38,9 @@ def process_memory_cycle_notices_adapters() -> ProcessMemoryCycleNoticesAdapter:
 def process_memory_market_data_adapters(
     market: MarketDataPort, clock: Callable[[], float] = time.monotonic
 ) -> ProcessMemoryMarketDataAdapter:
-    """The market data of the exchange decorated with one store for the process: the current values of every asset stay
+    """The market data of the exchange decorated with the stores of the process: the current values of every asset stay
     valid half a minute, so a collection asks them once (R5.5.8, ADR
-    valori-correnti-del-mercato-letti-una-volta-per-raccolta)."""
+    valori-correnti-del-mercato-letti-una-volta-per-raccolta); the candles stay until a new one closes, so the cycles
+    that read them together ask them once (Bug 819, ADR candele-di-mercato-condivise-fra-i-cicli-concorrenti)."""
     store = _MarketSnapshotsStore(_ProcessMemorySettings().market_snapshots_validity_seconds, clock)
-    return ProcessMemoryMarketDataAdapter(market, store)
+    return ProcessMemoryMarketDataAdapter(market, store, _MarketCandlesStore())

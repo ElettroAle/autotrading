@@ -81,3 +81,24 @@ Funzionalità: R1.3.3 Fonte indicatori tecnici
     Quando la fonte indicatori legge un asset
     Allora la variazione a 336 ore è dichiarata tra i dati mancanti
     E gli altri valori arrivano
+
+  Regola: la fonte indicatori resta presente quando più flussi leggono i dati di mercato nello stesso minuto
+
+    Scenario: cicli concorrenti di più flussi sugli stessi asset
+      Dati sette flussi con la fonte indicatori i cui cicli partono nello stesso minuto
+      E 34 asset in comune fra cinque di loro
+      Quando i cicli raccolgono i dati delle fonti
+      Allora ogni ciclo riceve la fonte indicatori per tutti i suoi asset
+      E le candele di un asset, di un intervallo e di una serie si chiedono a Hyperliquid una volta sola
+
+    Scenario: candele rilette quando chiude una nuova candela
+      Dato un ciclo che ha letto le candele orarie di BTC alle 11:49
+      Quando un altro ciclo le chiede alle 12:03
+      Allora le candele si chiedono di nuovo a Hyperliquid
+      E comprendono la candela chiusa alle 12:00
+
+    Scenario: Hyperliquid irraggiungibile
+      Dato Hyperliquid che rifiuta la lettura delle candele
+      Quando il ciclo raccoglie i dati delle fonti
+      Allora la fonte indicatori risulta assente con il motivo «fonte non raggiungibile: dati di mercato di Hyperliquid»
+      E il ciclo successivo chiede di nuovo le candele a Hyperliquid
