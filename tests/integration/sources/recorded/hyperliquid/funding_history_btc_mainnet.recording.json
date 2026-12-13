@@ -1,0 +1,15 @@
+{
+  "origin": "live",
+  "recorded_at": "2026-12-13T18:13:28Z",
+  "method": "POST",
+  "url": "https://api.hyperliquid.xyz/info",
+  "request_body": {
+    "type": "fundingHistory",
+    "coin": "BTC",
+    "startTime": 1797173008000,
+    "endTime": 1797185608123
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "answer": "funding_history_btc_mainnet.json"
+}

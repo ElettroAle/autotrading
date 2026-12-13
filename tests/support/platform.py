@@ -119,6 +119,7 @@ from tests.fakes.flow_repository import (
 from tests.fakes.flow_status import FakeFlowStatusAdapter
 from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
+from tests.fakes.funding_rate import FakeFundingRateAdapter
 from tests.fakes.key_expiries import (
     InMemoryKeyExpiriesAdapter,
     InMemoryKeyExpiryNoticeRepositoryAdapter,
@@ -230,8 +231,13 @@ class Platform:
         self.exchanges = {HYPERLIQUID: FakeExchangeAdapter()}
         self.vault: SealedVault = {}
         self.worker_reachable = True
-        # The exchange of the orders and the real trades the simulated one executes its orders at limit on (R6.3.4).
-        self.order_exchange, self.real_trades = FakeOrderExchangeAdapter(), FakeTradedRangeAdapter()
+        # The exchange of the orders and the real trades the simulated one executes its orders at limit on (R6.3.4),
+        # and the real funding rates it pays its positions with (R6.3.5).
+        self.order_exchange, self.real_trades, self.funding_rates = (
+            FakeOrderExchangeAdapter(),
+            FakeTradedRangeAdapter(),
+            FakeFundingRateAdapter(),
+        )
         self.orders: dict[TenantId, InMemoryOrderRepositoryAdapter] = {}
         self.slippage = Slippage.default()
         self.runs: dict[TenantId, InMemoryVerificationRunRepositoryAdapter] = {}

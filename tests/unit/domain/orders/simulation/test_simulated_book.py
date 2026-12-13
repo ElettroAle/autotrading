@@ -10,6 +10,7 @@ from autotrading.domain.orders.errors import (
     LimitOrderWouldCrossBookError,
     UnknownSimulatedProtectionError,
 )
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
@@ -19,6 +20,7 @@ from autotrading.domain.orders.protection_order import ProtectionOrder
 from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
 from autotrading.domain.orders.simulation.simulated_book import Settlement, SimulatedBook, SimulatedProtection
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
+from autotrading.domain.orders.simulation.simulated_funding import SimulatedFunding
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.traded_range import TradedRange, TradedSpan
@@ -35,7 +37,9 @@ def a_market(price: Decimal = Decimal(90000), coin: str = "BTC") -> Market:
 
 def a_long(leverage: int = 2, coin: str = "BTC") -> SimulatedPosition:
     margin = Decimal("0.01") * Decimal(90000) / leverage
-    return SimulatedPosition(coin, Direction.LONG, Decimal("0.01"), leverage, Decimal(90000), margin, Decimal("0.0125"))
+    return SimulatedPosition(
+        coin, Direction.LONG, Decimal("0.01"), leverage, Decimal(90000), margin, Decimal("0.0125"), funded_until=AT
+    )
 
 
 def a_book(*positions: SimulatedPosition, protections: tuple[SimulatedProtection, ...] = ()) -> SimulatedBook:
@@ -136,7 +140,9 @@ def test_a_reset_closes_every_position_at_its_last_price_and_brings_the_balance(
 
 
 def test_a_reset_of_a_short_buys_it_back() -> None:
-    short = SimulatedPosition("BTC", Direction.SHORT, Decimal("0.01"), 2, Decimal(90000), Decimal(450), Decimal("0.01"))
+    short = SimulatedPosition(
+        "BTC", Direction.SHORT, Decimal("0.01"), 2, Decimal(90000), Decimal(450), Decimal("0.01"), funded_until=AT
+    )
 
     (fill,) = a_book(short).reset(Decimal(1000), AT).fills
 
@@ -324,3 +330,71 @@ def test_a_reset_leaves_no_order_waiting() -> None:
 
     assert book.reset(Decimal(500), AT).book.orders == ()
     assert book.reset(Decimal(500), AT).book.account.available_margin == Decimal(500)
+
+
+HOUR = timedelta(hours=1)
+RATE = Decimal("0.0001")
+
+
+def a_short(coin: str = "ETH") -> SimulatedPosition:
+    return SimulatedPosition(
+        coin, Direction.SHORT, Decimal(1), 2, Decimal(3000), Decimal(1500), Decimal("0.0125"), funded_until=AT
+    )
+
+
+def test_the_funding_of_each_asset_is_due_from_the_last_hour_its_position_settled() -> None:
+    # R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali.
+    settled_btc = replace(a_long(), funded_until=AT + HOUR)
+
+    assert a_book(settled_btc, a_short()).funding_due_since() == {"BTC": AT + HOUR, "ETH": AT}
+    assert a_book().funding_due_since() == {}
+
+
+def test_each_hour_due_is_paid_with_its_rate_on_the_value_at_the_price_of_the_round() -> None:
+    rates = {"BTC": (HourlyFundingRate(AT + HOUR, RATE), HourlyFundingRate(AT + 2 * HOUR, 2 * RATE))}
+    book = a_book(a_long())
+
+    funding = book.funded(rates, {"BTC": a_market(Decimal(100000))})
+
+    assert funding.payments == (
+        SimulatedFunding("BTC", Decimal("-0.1"), AT + HOUR),
+        SimulatedFunding("BTC", Decimal("-0.2"), AT + 2 * HOUR),
+    )
+    assert funding.book.account.balance == Decimal("999.7")
+    held = funding.book.account.position_of("BTC")
+    assert held == replace(a_long(), funded_until=AT + 2 * HOUR)
+
+
+def test_a_short_receives_and_the_margin_and_the_liquidation_price_stay() -> None:
+    short = a_short()
+
+    funding = a_book(short).funded(
+        {"ETH": (HourlyFundingRate(AT + HOUR, RATE),)}, {"ETH": a_market(Decimal(3000), "ETH")}
+    )
+
+    assert funding.payments == (SimulatedFunding("ETH", Decimal("0.3"), AT + HOUR),)
+    assert funding.book.account.balance == Decimal("1000.3")
+    held = funding.book.account.position_of("ETH")
+    assert held is not None
+    assert (held.margin, held.liquidation_price) == (short.margin, short.liquidation_price)
+
+
+def test_the_hours_already_settled_are_never_paid_twice() -> None:
+    rates = {"BTC": (HourlyFundingRate(AT + HOUR, RATE),)}
+    markets = {"BTC": a_market(Decimal(100000))}
+
+    once = a_book(a_long()).funded(rates, markets).book
+    twice = once.funded(rates, markets)
+
+    assert twice.payments == ()
+    assert twice.book == once
+
+
+def test_a_position_without_rates_or_without_a_market_waits_for_a_next_round() -> None:
+    rates = {"BTC": (HourlyFundingRate(AT + HOUR, RATE),), "ETH": (HourlyFundingRate(AT + HOUR, RATE),)}
+    book = a_book(a_long(), a_short(), a_long(coin="SOL"))
+
+    funding = book.funded(rates, {"ETH": a_market(Decimal(3000), "ETH"), "SOL": a_market(Decimal(100), "SOL")})
+
+    assert [payment.coin for payment in funding.payments] == ["ETH"]
+    assert funding.book.funding_due_since() == {"BTC": AT, "ETH": AT + HOUR, "SOL": AT}

@@ -6,9 +6,13 @@ from autotrading.domain.orders.simulation.simulated_account import SimulatedAcco
 from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 
+OPENED_AT = datetime(2026, 12, 13, 10, 20, tzinfo=UTC)
+
 
 def a_position(coin: str, margin: str) -> SimulatedPosition:
-    return SimulatedPosition(coin, Direction.LONG, Decimal(1), 2, Decimal(100), Decimal(margin), Decimal("0.01"))
+    return SimulatedPosition(
+        coin, Direction.LONG, Decimal(1), 2, Decimal(100), Decimal(margin), Decimal("0.01"), funded_until=OPENED_AT
+    )
 
 
 def test_the_margin_of_the_open_positions_is_not_available() -> None:
@@ -47,7 +51,15 @@ def test_the_signed_size_of_a_fill_is_negative_for_a_sale() -> None:
 
 def test_the_value_adds_the_unrealized_pnl_at_the_last_price_and_the_available_margin_follows_it() -> None:
     marked = SimulatedPosition(
-        "BTC", Direction.LONG, Decimal(1), 2, Decimal(100), Decimal(50), Decimal("0.01"), mark_price=Decimal(90)
+        "BTC",
+        Direction.LONG,
+        Decimal(1),
+        2,
+        Decimal(100),
+        Decimal(50),
+        Decimal("0.01"),
+        mark_price=Decimal(90),
+        funded_until=OPENED_AT,
     )
     account = SimulatedAccount(Decimal(1000), (marked,))
 

@@ -227,7 +227,7 @@ def _executed(
 ) -> SimulatedTrade:
     coin = execution.order.coin
     realized, remaining = _closing(held, execution)
-    position = _opening(remaining, execution)
+    position = _opening(remaining, execution, at)
     after = account.with_position(coin, position).moved(realized - execution.fee)
     fill = SimulatedFill(
         coin=coin,
@@ -255,8 +255,10 @@ def _closing(held: SimulatedPosition | None, execution: _Execution) -> tuple[Dec
     return realized, _resized(held, left, held.margin * left / held.size, held.entry_price)
 
 
-def _opening(held: SimulatedPosition | None, execution: _Execution) -> SimulatedPosition | None:
-    """The position after the part of the order that opens, added to the one held on the same side."""
+def _opening(held: SimulatedPosition | None, execution: _Execution, at: datetime) -> SimulatedPosition | None:
+    """The position after the part of the order that opens, added to the one held on the same side. A new position owes
+    the funding of the hours after the instant it opens at (R6.3.5).
+    """
     opened = execution.split.opened
     if not opened:
         return held
@@ -265,7 +267,14 @@ def _opening(held: SimulatedPosition | None, execution: _Execution) -> Simulated
         maintenance = ONE / (MAINTENANCE_SHARE * execution.terms.max_leverage)
         order = execution.order
         return SimulatedPosition(
-            order.coin, order.direction, opened, execution.leverage, execution.price, margin, maintenance
+            order.coin,
+            order.direction,
+            opened,
+            execution.leverage,
+            execution.price,
+            margin,
+            maintenance,
+            funded_until=at,
         )
     size = held.size + opened
     entry = (held.entry_price * held.size + execution.price * opened) / size
@@ -273,4 +282,13 @@ def _opening(held: SimulatedPosition | None, execution: _Execution) -> Simulated
 
 
 def _resized(held: SimulatedPosition, size: Decimal, margin: Decimal, entry: Decimal) -> SimulatedPosition:
-    return SimulatedPosition(held.coin, held.direction, size, held.leverage, entry, margin, held.maintenance_rate)
+    return SimulatedPosition(
+        held.coin,
+        held.direction,
+        size,
+        held.leverage,
+        entry,
+        margin,
+        held.maintenance_rate,
+        funded_until=held.funded_until,
+    )
