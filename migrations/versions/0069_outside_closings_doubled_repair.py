@@ -7,14 +7,14 @@ order of the platform, and recorded it a second time as closed outside the platf
 data alone: a closing outside the platform of the same tenant, flow, asset and opening instant as a closing with another
 reason. The ledger and the totals of the flows never held it: a closing outside the platform writes no ledger row.
 
-Revision ID: 0068
-Revises: 0067
+Revision ID: 0069
+Revises: 0068
 """
 
 from alembic import op
 
-revision = "0068"
-down_revision = "0067"
+revision = "0069"
+down_revision = "0068"
 branch_labels = None
 depends_on = None
 

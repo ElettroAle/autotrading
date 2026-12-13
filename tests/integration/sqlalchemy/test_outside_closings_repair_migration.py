@@ -21,7 +21,7 @@ from tests.support.postgres import database_migrated_to
 
 pytestmark = pytest.mark.integration
 
-BEFORE_THE_REPAIR = "0067"
+BEFORE_THE_REPAIR = "0068"
 
 
 def test_the_closings_recorded_twice_leave_the_history_of_every_tenant(tmp_path: Path) -> None:
