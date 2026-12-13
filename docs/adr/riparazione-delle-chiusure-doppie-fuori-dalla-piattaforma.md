@@ -46,5 +46,7 @@ dello stesso genere esiste già (`migrations/versions/0055_flow_closings_repair.
 
 ## Verifica
 
-Scenario «Doppioni già registrati» del Bug 825; test di integrazione della migrazione su PostgreSQL con due tenant,
-un doppione e una chiusura fuori vera che resta.
+Test di integrazione della migrazione su PostgreSQL: due tenant con i loro doppioni, che lasciano storico e
+statistiche dei flussi, una chiusura fuori vera che resta e una seconda esecuzione che non cambia nulla. La
+riparazione è un fatto della migrazione, non di un caso d'uso: non ha uno scenario, che gira sui casi d'uso con gli
+adapter finti (`.claude/rules/tests.md`).

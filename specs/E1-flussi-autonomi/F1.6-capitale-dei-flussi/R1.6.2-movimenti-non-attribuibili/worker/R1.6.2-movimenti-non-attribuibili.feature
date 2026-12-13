@@ -93,8 +93,3 @@ Funzionalità: R1.6.2 Posizioni e movimenti non attribuibili
       Dato che il flusso "alfa" tiene un long BTC sul conto
       Quando il long si chiude con un ordine che la piattaforma non ha mandato
       Allora lo storico di "alfa" ha una chiusura di BTC col motivo "chiusa fuori dalla piattaforma"
-
-    Scenario: Doppioni già registrati
-      Dato che lo storico di "alfa" ha una chiusura di BTC col motivo "chiusa fuori dalla piattaforma", risultato 0 e nessuna esecuzione fuori dalla piattaforma, registrata pochi secondi dopo una chiusura di BTC con un ordine della piattaforma
-      Quando la piattaforma si aggiorna
-      Allora lo storico e le statistiche di "alfa" non contano più la chiusura doppia

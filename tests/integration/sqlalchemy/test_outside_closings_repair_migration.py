@@ -16,6 +16,7 @@ from tests.support.doubled_closings import (
     history_of,
     record,
     recorded_again_outside,
+    statistics_of,
 )
 from tests.support.postgres import database_migrated_to
 
@@ -38,6 +39,7 @@ def test_the_closings_recorded_twice_leave_the_history_of_every_tenant(tmp_path:
             ("LINK", CloseReason.AGENT, CLOSED_BY_THE_CYCLE_AT),
         ]
         assert history_of(database, other) == [("LINK", CloseReason.AGENT, CLOSED_BY_THE_CYCLE_AT)]
+        assert (statistics_of(database, studio).operations, statistics_of(database, other).operations) == (2, 1)
 
 
 def test_a_true_closing_outside_the_platform_stays(tmp_path: Path) -> None:
