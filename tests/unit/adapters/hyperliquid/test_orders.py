@@ -24,6 +24,7 @@ from autotrading.application.orders.errors import (
 )
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
@@ -76,6 +77,13 @@ def a_candle(minute: int, low: str, high: str) -> dict[str, Any]:
         "v": "1",
     }
 
+
+HOUR_MS = 60 * MINUTE_MS
+# The rates as Hyperliquid publishes them, a few milliseconds after each turn of the hour, the newest last.
+FUNDING_HISTORY = [
+    {"coin": "BTC", "fundingRate": "0.0000125", "premium": "-0.0003", "time": NOON_MS + HOUR_MS + 49},
+    {"coin": "BTC", "fundingRate": "-0.0000031", "premium": "-0.0005", "time": NOON_MS + 2 * HOUR_MS + 12},
+]
 
 CANDLES = [
     a_candle(0, "89000.0", "90500.0"),
@@ -152,6 +160,7 @@ class FakeSdk(HyperliquidSdkAdapter):
     book_answer: Any = field(default_factory=lambda: BOOK)
     book_failure: Exception | None = None
     candles_answer: Any = field(default_factory=lambda: CANDLES)
+    funding_answer: Any = field(default_factory=lambda: FUNDING_HISTORY)
     state: Any = field(default_factory=lambda: STATE)
     failure: Exception | None = None
     calls: list[tuple[str, Any]] = field(default_factory=list)
@@ -183,6 +192,9 @@ class FakeSdk(HyperliquidSdkAdapter):
 
     def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> Any:
         return self._answer("candles_snapshot", (name, interval, start, end), self.candles_answer)
+
+    def funding_history(self, name: str, start: int, end: int) -> Any:
+        return self._answer("funding_history", (name, start, end), self.funding_answer)
 
     def update_leverage(self, leverage: int, coin: str, is_cross: bool) -> Any:
         return self._answer("update_leverage", (leverage, coin, is_cross), self.leverage_answer)
@@ -761,3 +773,81 @@ def test_the_real_trades_are_read_from_a_recorded_answer_of_the_public_mainnet()
     assert traded.until == datetime(2026, 12, 11, 13, 24, tzinfo=UTC)
     assert traded.went_beyond(Decimal(46750), is_buy=True, since=since)
     assert not traded.went_beyond(Decimal(46807), is_buy=False, since=since)
+
+
+FUNDING_SINCE = NOON + timedelta(minutes=20)
+FUNDING_UNTIL = NOON + timedelta(hours=2, seconds=30)
+
+
+def test_the_funding_rates_are_those_the_exchange_published_each_at_its_instant() -> None:
+    # R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali.
+    sdk = FakeSdk()
+
+    rates = adapter(sdk).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+    assert rates == (
+        HourlyFundingRate(NOON + timedelta(hours=1, milliseconds=49), Decimal("0.0000125")),
+        HourlyFundingRate(NOON + timedelta(hours=2, milliseconds=12), Decimal("-0.0000031")),
+    )
+    assert calls_named(sdk, "funding_history") == [("BTC", NOON_MS + 20 * MINUTE_MS, NOON_MS + 2 * HOUR_MS + 30_000)]
+    assert calls_named(sdk, "exchange") == []
+
+
+def test_the_funding_rates_are_given_the_oldest_first_whatever_order_the_exchange_answers_in() -> None:
+    rates = adapter(FakeSdk(funding_answer=FUNDING_HISTORY[::-1])).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+    assert [rate.paid_at for rate in rates] == sorted(rate.paid_at for rate in rates)
+    assert adapter(FakeSdk(funding_answer=[])).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL) == ()
+
+
+@pytest.mark.parametrize(
+    "history",
+    [
+        {"error": "unexpected"},
+        [{"coin": "BTC", "time": NOON_MS + HOUR_MS}],
+        [{"coin": "BTC", "fundingRate": "many", "time": NOON_MS + HOUR_MS}],
+        [{"coin": "BTC", "fundingRate": "0.0000125", "time": "noon"}],
+    ],
+)
+def test_funding_rates_of_unexpected_shape_cannot_be_read(history: Any) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(funding_answer=history)).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+
+@pytest.mark.parametrize(
+    "failure", [ServerError(502, "bad gateway"), requests.Timeout(), requests.ConnectionError(), KeyError("DOGE")]
+)
+def test_funding_rates_the_exchange_does_not_give_cannot_be_read(failure: Exception) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(failure=failure)).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+
+def test_a_refusal_of_the_exchange_for_the_funding_rates_keeps_its_message() -> None:
+    refusal = ClientError(422, None, "Failed to deserialize the JSON body", None)
+
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(FakeSdk(failure=refusal)).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+    assert raised.value.exchange_message == "Failed to deserialize the JSON body"
+
+
+def test_the_funding_rates_are_read_from_a_recorded_answer_of_the_public_mainnet() -> None:
+    """ADR fonti-provate-su-risposte-registrate: the hourly rates of BTC as Hyperliquid mainnet answered them once, for
+    three hours and a half before the request.
+    """
+    service = RecordedService("hyperliquid", "meta_mainnet", "funding_history_btc_mainnet")
+    since = datetime.fromtimestamp(1_797_173_008, UTC)
+    until = datetime.fromtimestamp(1_797_185_608.123, UTC)
+    recorded = HyperliquidOrderExchangeAdapter(MAINNET_API_URL, RecordedInfoSdk(service))
+
+    rates = recorded.hourly_rates("BTC", since, until)
+
+    assert [rate.paid_at.replace(microsecond=0) for rate in rates] == [
+        datetime(2026, 12, 13, hour, tzinfo=UTC) for hour in (15, 16, 17, 18)
+    ]
+    assert [rate.rate for rate in rates] == [
+        Decimal("-0.0000152416"),
+        Decimal("-0.0000000387"),
+        Decimal("-0.0000175459"),
+        Decimal("-0.0000019706"),
+    ]

@@ -1322,6 +1322,7 @@ def worker_cycles(
     settle_simulated_positions = SettleSimulatedPositionsUseCase(
         real_orders,
         real_orders,
+        real_orders,
         SqlAlchemyTenantRepositoryAdapter(engine),
         lambda tenant_id: SqlAlchemySimulatedExchangeAdapter(engine, tenant_id, simulation, HYPERLIQUID_TAKER_FEE_RATE),
     )

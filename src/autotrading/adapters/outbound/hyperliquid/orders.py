@@ -32,6 +32,7 @@ from autotrading.application.orders.errors import (
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import InvalidMarketDepthError, InvalidTradedRangeError
 from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
@@ -112,6 +113,13 @@ class _OrderFill(TypedDict):
     time: int
 
 
+class _PublishedRate(TypedDict):
+    """A funding rate of an asset as Hyperliquid publishes it at the turn of an hour."""
+
+    fundingRate: str
+    time: int
+
+
 class _BookLevel(TypedDict):
     px: str
     sz: str
@@ -132,7 +140,8 @@ class HyperliquidOrderExchangeAdapter:
     ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
 
     The real trades of an asset are its public candles of one minute, read without credentials (R6.3.4, ADR
-    ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
+    ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali), and so are the funding rates it published every hour
+    (R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali).
     """
 
     def __init__(
@@ -165,6 +174,14 @@ class HyperliquidOrderExchangeAdapter:
             info = self._sdk.info(self._base_url, self._timeout)
             candles = info.candles_snapshot(coin, ONE_MINUTE, _milliseconds(since), _milliseconds(now))
         return _traded_range_of(candles, since, now)
+
+    def hourly_rates(self, coin: str, since: datetime, until: datetime) -> tuple[HourlyFundingRate, ...]:
+        # The exchange answers at most 500 rates, the oldest first: the hours after them are read from the last one
+        # settled at the next round.
+        with _translated(None), _named_by_the_client():
+            info = self._sdk.info(self._base_url, self._timeout)
+            history = info.funding_history(coin, _milliseconds(since), _milliseconds(until))
+        return _rates_of(history)
 
     def position(self, access: TradingAccess, coin: str) -> HeldPosition | None:
         with _translated(access):
@@ -344,6 +361,20 @@ def _traded_range_of(answer: object, since: datetime, now: datetime) -> TradedRa
         spans = tuple(TradedSpan(_opens_at(candle), _decimal(candle["l"]), _decimal(candle["h"])) for candle in whole)
         return TradedRange(spans, max((_closes_at(candle) for candle in whole), default=since))
     except (*SHAPE_ERRORS, InvalidTradedRangeError) as error:
+        raise OrderExchangeUnavailableError from error
+
+
+def _rates_of(answer: object) -> tuple[HourlyFundingRate, ...]:
+    published = cast("list[_PublishedRate]", answer)
+    try:
+        rates = (
+            HourlyFundingRate(
+                datetime.fromtimestamp(int(rate["time"]) / MILLISECONDS, UTC), _decimal(rate["fundingRate"])
+            )
+            for rate in published
+        )
+        return tuple(sorted(rates, key=lambda rate: rate.paid_at))
+    except SHAPE_ERRORS as error:
         raise OrderExchangeUnavailableError from error
 
 

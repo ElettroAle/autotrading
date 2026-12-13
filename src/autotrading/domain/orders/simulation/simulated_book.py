@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
@@ -7,6 +7,7 @@ from types import MappingProxyType
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import UnknownSimulatedProtectionError
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
@@ -14,6 +15,7 @@ from autotrading.domain.orders.protection_order import ActiveProtection, Protect
 from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
+from autotrading.domain.orders.simulation.simulated_funding import SimulatedFunding
 from autotrading.domain.orders.simulation.simulated_limit_order import SimulatedLimitOrder
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.traded_range import TradedRange
@@ -47,6 +49,14 @@ class SettledFill:
 class Settlement:
     book: SimulatedBook
     fills: tuple[SettledFill, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class FundingSettlement:
+    """The book after the funding of the hours due, and the payments it made."""
+
+    book: SimulatedBook
+    payments: tuple[SimulatedFunding, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +159,27 @@ class SimulatedBook:
                 fills = (*fills, *settled)
         return Settlement(book, fills)
 
+    def funding_due_since(self) -> Mapping[str, datetime]:
+        """Each asset with a position open, with the last hour whose funding it settled (R6.3.5)."""
+        return {position.coin: position.funded_until for position in self.account.positions}
+
+    def funded(
+        self, rates: Mapping[str, Sequence[HourlyFundingRate]], markets: Mapping[str, Market]
+    ) -> FundingSettlement:
+        """Each position paid or paying the funding of every hour after its last one settled with a rate given, on its
+        value at the price of the market given: the payments move the virtual balance, not the margin of the position,
+        so its liquidation price stays (R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali). A position whose
+        asset has no rate due or no market waits for a next round, from the same hour.
+        """
+        book: SimulatedBook = self
+        payments: tuple[SimulatedFunding, ...] = ()
+        for position in self.account.positions:
+            due, market = position.due(rates.get(position.coin, ())), markets.get(position.coin)
+            if due and market is not None:
+                book, paid = book._funded_position(position, due, market.mid_price)
+                payments = (*payments, *paid)
+        return FundingSettlement(book, payments)
+
     def reset(self, balance: Decimal, at: datetime) -> Reset:
         """Every position closed at its last price without fee, every protection and leverage gone, then the balance
         brought to the one given by a movement, so the history explains it (R6.3.2).
@@ -176,6 +207,14 @@ class SimulatedBook:
             return replace(self, account=_marked(self.account, market)), ()
         trade = engine.protection(self.account, market, hit.order, at)
         return self._closed(trade.account, position.coin), (SettledFill(trade.fill, hit.order.client_order_id),)
+
+    def _funded_position(
+        self, position: SimulatedPosition, due: Sequence[HourlyFundingRate], price: Decimal
+    ) -> tuple[SimulatedBook, tuple[SimulatedFunding, ...]]:
+        paid = tuple(SimulatedFunding(position.coin, position.funding(rate.rate, price), rate.paid_at) for rate in due)
+        funded = replace(position, funded_until=due[-1].paid_at)
+        moved = sum((payment.amount for payment in paid), Decimal(0))
+        return replace(self, account=self.account.with_position(position.coin, funded).moved(moved)), paid
 
     def _closed(self, account: SimulatedAccount, coin: str) -> SimulatedBook:
         kept = tuple(protection for protection in self.protections if protection.order.asset != coin)

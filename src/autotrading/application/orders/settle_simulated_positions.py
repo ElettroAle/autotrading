@@ -1,17 +1,18 @@
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from autotrading.application.orders.errors import ExchangeRejectedOrderError, OrderExchangeUnavailableError
 from autotrading.application.orders.ports import (
+    FundingRatePort,
     MarketReaderPort,
     SimulatedSettlementPort,
     SimulatedTenantsPort,
     TradedRangePort,
 )
+from autotrading.domain.orders.funding_rate import hour_turned
 from autotrading.domain.orders.market import Market
-from autotrading.domain.orders.traded_range import TradedRange
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 operations = logging.getLogger("autotrading.orders")
@@ -37,47 +38,65 @@ class SettleSimulatedPositionsUseCase:
     ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali): the real trades of each asset with waiting orders are
     read once, from the oldest instant already looked at, and handed to the simulated exchange of every tenant. Trades
     that cannot be read leave the orders of the asset waiting, to be read again from the same instant at the next round.
+
+    Then, before the positions are settled, the same round pays and receives the funding of the hours that turned
+    (R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali): the real rates of each asset with positions open
+    are read once, from the oldest hour still due among the tenants, only once an hour turned after it, and handed to
+    the simulated exchange of every tenant with the market the positions are settled on. Rates that cannot be read
+    leave the hours of the asset due, to be read again from the same hour at the next round.
     """
 
     def __init__(
         self,
         market: MarketReaderPort,
         trades: TradedRangePort,
+        funding: FundingRatePort,
         tenants: SimulatedTenantsPort,
         settlement_of: Callable[[TenantId], SimulatedSettlementPort],
     ) -> None:
         self._market = market
         self._trades = trades
+        self._funding = funding
         self._tenants = tenants
         self._settlement_of = settlement_of
 
     def execute(self, command: SettleSimulatedPositionsCommand) -> int:
         settlements = [self._settlement_of(tenant_id) for tenant_id in self._tenants.tenant_ids()]
+        markets: dict[str, Market | None] = {}
         self._execute_waiting_orders(settlements, command.now)
-        return self._settle_positions(settlements)
+        self._settle_funding(settlements, markets, command.now)
+        return self._settle_positions(settlements, markets)
 
     def _execute_waiting_orders(self, settlements: Sequence[SimulatedSettlementPort], now: datetime) -> None:
         waiting = [(settlement, settlement.watched_since()) for settlement in settlements]
-        ranges = self._ranges(_oldest([since for _, since in waiting]), now)
+        ranges = _read_each(
+            _oldest([since for _, since in waiting]),
+            lambda coin, since: self._trades.traded_range(coin, since, now),
+            "scambi reali non letti",
+        )
         executed = sum(settlement.execute_waiting(ranges) for settlement, since in waiting if since)
         if executed:
             operations.info("ordini a limite simulati eseguiti sugli scambi reali", extra={"orders": executed})
 
-    def _ranges(self, since: Mapping[str, datetime], now: datetime) -> dict[str, TradedRange]:
-        read = {coin: self._range(coin, since[coin], now) for coin in sorted(since)}
-        return {coin: traded for coin, traded in read.items() if traded is not None}
+    def _settle_funding(
+        self, settlements: Sequence[SimulatedSettlementPort], markets: dict[str, Market | None], now: datetime
+    ) -> None:
+        due = _oldest([settlement.funding_due_since() for settlement in settlements])
+        rates = _read_each(
+            {coin: since for coin, since in due.items() if hour_turned(since, now)},
+            lambda coin, since: self._funding.hourly_rates(coin, since, now),
+            "tassi di funding reali non letti",
+        )
+        if not rates:
+            return
+        priced = self._markets_of(rates.keys(), markets)
+        paid = sum(settlement.settle_funding(rates, priced) for settlement in settlements)
+        if paid:
+            operations.info("funding simulato regolato sui tassi reali", extra={"payments": paid})
 
-    def _range(self, coin: str, since: datetime, now: datetime) -> TradedRange | None:
-        try:
-            return self._trades.traded_range(coin, since, now)
-        except (OrderExchangeUnavailableError, ExchangeRejectedOrderError) as error:
-            # The orders of the asset wait for the next round, which reads from the same instant; the other assets and
-            # the positions are settled all the same.
-            operations.warning("scambi reali non letti", extra={"asset": coin, "reason": str(error)})
-            return None
-
-    def _settle_positions(self, settlements: Sequence[SimulatedSettlementPort]) -> int:
-        markets: dict[str, Market | None] = {}
+    def _settle_positions(
+        self, settlements: Sequence[SimulatedSettlementPort], markets: dict[str, Market | None]
+    ) -> int:
         settled = sum(self._settled(settlement, markets) for settlement in settlements)
         if settled:
             operations.info("posizioni simulate chiuse sui prezzi reali", extra={"positions": settled})
@@ -87,8 +106,12 @@ class SettleSimulatedPositionsUseCase:
         coins = settlement.open_coins()
         if not coins:
             return 0
+        return settlement.settle(self._markets_of(coins, markets))
+
+    def _markets_of(self, coins: Iterable[str], markets: dict[str, Market | None]) -> dict[str, Market]:
+        """The markets of the assets the real market still trades, each read once per round."""
         read = {coin: self._market_of(coin, markets) for coin in sorted(coins)}
-        return settlement.settle({coin: market for coin, market in read.items() if market is not None})
+        return {coin: market for coin, market in read.items() if market is not None}
 
     def _market_of(self, coin: str, markets: dict[str, Market | None]) -> Market | None:
         if coin not in markets:
@@ -102,8 +125,22 @@ class SettleSimulatedPositionsUseCase:
             return None
 
 
+def _read_each[T](since: Mapping[str, datetime], read: Callable[[str, datetime], T], failure: str) -> dict[str, T]:
+    """What the real market gives of each asset from its instant. An asset that cannot be read is left out: what waits
+    on it waits for the next round, which reads from the same instant; the other assets and the positions are settled
+    all the same.
+    """
+    readings: dict[str, T] = {}
+    for coin in sorted(since):
+        try:
+            readings[coin] = read(coin, since[coin])
+        except (OrderExchangeUnavailableError, ExchangeRejectedOrderError) as error:
+            operations.warning(failure, extra={"asset": coin, "reason": str(error)})
+    return readings
+
+
 def _oldest(watched: Sequence[Mapping[str, datetime]]) -> dict[str, datetime]:
-    """The oldest instant already looked at of each asset, among the tenants."""
+    """The oldest instant of each asset, among the tenants."""
     oldest: dict[str, datetime] = {}
     for since in watched:
         for coin, instant in since.items():

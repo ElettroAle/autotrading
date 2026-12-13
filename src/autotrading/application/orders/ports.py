@@ -10,6 +10,7 @@ from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.flow_order import FlowOpening
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
@@ -252,6 +253,20 @@ class TradedRangePort(Protocol):
         ...
 
 
+class FundingRatePort(Protocol):
+    """The funding rates the real market publishes every hour for each asset, read without the access of any account
+    (R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali).
+    """
+
+    def hourly_rates(self, coin: str, since: datetime, until: datetime) -> tuple[HourlyFundingRate, ...]:
+        """The rates published for the asset from the instant up to the end, each with its instant, the oldest first.
+
+        Raises OrderExchangeUnavailableError when the rates cannot be read and ExchangeRejectedOrderError for an asset
+        the exchange does not trade.
+        """
+        ...
+
+
 class SimulatedSettlementPort(Protocol):
     """The accounts of the tenant on the simulated exchange, settled on the real prices (R6.3.2), bound to the tenant
     like every port of owned data.
@@ -272,6 +287,19 @@ class SimulatedSettlementPort(Protocol):
 
     def open_coins(self) -> frozenset[str]:
         """The assets with a simulated position open, whatever account holds it."""
+        ...
+
+    def funding_due_since(self) -> Mapping[str, datetime]:
+        """The assets with a simulated position open, whatever account holds it, each with the oldest last hour whose
+        funding a position of it settled (R6.3.5).
+        """
+        ...
+
+    def settle_funding(self, rates: Mapping[str, Sequence[HourlyFundingRate]], markets: Mapping[str, Market]) -> int:
+        """Pays and receives the funding of every hour each position owes with a rate given, on its value at the price
+        of the market given, in the virtual balance and in the history of the account; how many payments it made. A
+        position whose asset has no rate due or no market given waits, from the same hour (R6.3.5).
+        """
         ...
 
     def settle(self, markets: Mapping[str, Market]) -> int:

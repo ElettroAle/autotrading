@@ -24,7 +24,9 @@ def traded(starts_at: datetime, low: str, high: str) -> TradedRange:
 
 
 def a_position(direction: Direction) -> SimulatedPosition:
-    return SimulatedPosition("BTC", direction, Decimal("0.002"), 2, Decimal(90000), Decimal(90), Decimal("0.0125"))
+    return SimulatedPosition(
+        "BTC", direction, Decimal("0.002"), 2, Decimal(90000), Decimal(90), Decimal("0.0125"), funded_until=SENT_AT
+    )
 
 
 def test_an_opening_commits_the_margin_of_its_value_at_its_leverage() -> None:

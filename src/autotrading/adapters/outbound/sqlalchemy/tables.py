@@ -766,6 +766,8 @@ simulated_positions = Table(
     Column("margin", Numeric, nullable=False),
     Column("maintenance_rate", Numeric, nullable=False),
     Column("mark_price", Numeric),
+    # The last hour whose funding the position settled: at the opening, the instant it opened at (R6.3.5).
+    Column("funded_until", DateTime(timezone=True), nullable=False),
 )
 
 simulated_protections = Table(
@@ -826,6 +828,22 @@ simulated_fills = Table(
     Column("liquidation", Boolean, nullable=False),
     Column("executed_at", DateTime(timezone=True), nullable=False),
     Index("simulated_fills_of_account", "tenant_id", "account_id", "executed_at"),
+)
+
+# The funding payments of the simulated positions, one per account, asset and hour (R6.3.5, ADR
+# funding-orario-del-conto-simulato-dai-tassi-reali).
+simulated_funding = Table(
+    "simulated_funding",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("tenant_id", Uuid, ForeignKey("tenants.id"), nullable=False),
+    Column("account_id", Uuid, ForeignKey("simulated_accounts.account_id"), nullable=False),
+    Column("coin", Text, nullable=False),
+    Column("amount", Numeric, nullable=False),
+    Column("paid_at", DateTime(timezone=True), nullable=False),
+    Column("recorded_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("account_id", "coin", "paid_at", name="simulated_funding_once"),
+    Index("simulated_funding_of_account", "tenant_id", "account_id", "recorded_at"),
 )
 
 simulated_movements = Table(

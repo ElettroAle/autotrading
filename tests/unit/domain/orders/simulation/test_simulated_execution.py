@@ -27,6 +27,7 @@ from autotrading.domain.orders.simulation.simulated_position import SimulatedPos
 from autotrading.domain.orders.slippage import Slippage
 
 AT = datetime(2026, 11, 22, 12, tzinfo=UTC)
+OPENED_AT = datetime(2026, 11, 22, 10, 20, tzinfo=UTC)
 FEE_RATE = Decimal("0.00045")
 ENGINE = SimulatedExecution(Slippage(Decimal("0.001")))
 
@@ -45,7 +46,14 @@ def an_account(*positions: SimulatedPosition, balance: Decimal = Decimal(1000)) 
 
 def a_long(size: str = "0.00222", leverage: int = 2) -> SimulatedPosition:
     return SimulatedPosition(
-        "BTC", Direction.LONG, Decimal(size), leverage, Decimal(90000), Decimal("99.9"), Decimal("0.0125")
+        "BTC",
+        Direction.LONG,
+        Decimal(size),
+        leverage,
+        Decimal(90000),
+        Decimal("99.9"),
+        Decimal("0.0125"),
+        funded_until=OPENED_AT,
     )
 
 
@@ -130,7 +138,16 @@ def test_a_reduce_only_order_without_a_position_is_refused() -> None:
 
 def test_a_reduce_only_order_in_the_direction_of_the_position_finds_nothing_to_reduce() -> None:
     account = an_account(
-        SimulatedPosition("BTC", Direction.SHORT, Decimal("0.001"), 2, Decimal(90000), Decimal(45), Decimal("0.0125"))
+        SimulatedPosition(
+            "BTC",
+            Direction.SHORT,
+            Decimal("0.001"),
+            2,
+            Decimal(90000),
+            Decimal(45),
+            Decimal("0.0125"),
+            funded_until=OPENED_AT,
+        )
     )
 
     with pytest.raises(ReduceOnlyWithoutPositionError):
@@ -186,6 +203,29 @@ def test_an_opening_on_the_other_side_closes_first_and_opens_the_rest() -> None:
     assert position.direction is Direction.SHORT
     assert position.size == Decimal("0.00222")
     assert trade.fill.realized_pnl == (Decimal(89910) - Decimal(90000)) * Decimal("0.00222")
+
+
+def test_a_new_position_owes_the_funding_of_the_hours_after_its_opening() -> None:
+    # R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali.
+    opened = ENGINE.market_order(an_account(), a_market(), an_order(), 2, AT).account.position_of("BTC")
+    reversing = ENGINE.market_order(an_account(a_long()), a_market(), an_order("0.00444", Direction.SHORT), 2, AT)
+    reversed_position = reversing.account.position_of("BTC")
+
+    assert opened is not None
+    assert opened.funded_until == AT
+    assert reversed_position is not None
+    assert (reversed_position.direction, reversed_position.funded_until) == (Direction.SHORT, AT)
+
+
+def test_a_position_added_to_or_reduced_keeps_the_last_hour_of_its_funding() -> None:
+    added = ENGINE.market_order(an_account(a_long()), a_market(), an_order(), 2, AT).account.position_of("BTC")
+    reduced = ENGINE.market_order(
+        an_account(a_long("0.004")), a_market(), an_order("0.001", reduce_only=True), 2, AT
+    ).account.position_of("BTC")
+
+    assert added is not None
+    assert reduced is not None
+    assert (added.funded_until, reduced.funded_until) == (OPENED_AT, OPENED_AT)
 
 
 def test_the_fill_records_the_position_before_it() -> None:

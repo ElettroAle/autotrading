@@ -1,6 +1,6 @@
-"""What the worker features of the simulated exchange share (R6.3.2, R6.3.3, R6.3.4): the orders of a flow sent as the
-cycle sends them, the settlement of a round, and the real price, which is the market of the fake order exchange as
-Hyperliquid mainnet is for the installation.
+"""What the worker features of the simulated exchange share (R6.3.2, R6.3.3, R6.3.4, R6.3.5): the orders of a flow sent
+as the cycle sends them, the settlement of a round, and the real price, which is the market of the fake order exchange
+as Hyperliquid mainnet is for the installation.
 """
 
 from dataclasses import replace
@@ -61,11 +61,12 @@ def flow_orders(platform: Platform, tenant_id: TenantId) -> ExecuteFlowOrdersUse
 
 def settles(platform: Platform) -> None:
     """A round of the worker, at the instant of the simulated exchange: the simulated orders at limit of every tenant
-    on the real trades, then its positions on the real prices of now.
+    on the real trades, the funding of its positions on the real rates, then its positions on the real prices of now.
     """
     SettleSimulatedPositionsUseCase(
         platform.order_exchange,
         platform.real_trades,
+        platform.funding_rates,
         platform.tenants,
         lambda tenant_id: platform.simulated_exchanges(tenant_id)[SIMULATED],
     ).execute(SettleSimulatedPositionsCommand(platform.offers_simulated_exchange().now))

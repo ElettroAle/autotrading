@@ -20,6 +20,8 @@ from autotrading.adapters.outbound.sqlalchemy.simulated_exchange import (
     cycle_position_of,
     exchange_order_id_of,
     execution_of,
+    funding_of,
+    funding_row_of,
     ledger_execution_of,
     limit_order_of,
     limit_order_row_of,
@@ -37,6 +39,7 @@ from autotrading.domain.accounts.credentials import Credentials
 from autotrading.domain.accounts.position import PositionSide
 from autotrading.domain.flows.account_reference import AccountReference
 from autotrading.domain.flows.capital_history import TransferDirection
+from autotrading.domain.flows.ledger import FundingPayment
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.orders.client_order_id import ClientOrderId
@@ -49,6 +52,7 @@ from autotrading.domain.orders.simulation.simulated_account import SimulatedAcco
 from autotrading.domain.orders.simulation.simulated_book import SettledFill, SimulatedBook, SimulatedProtection
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
+from autotrading.domain.orders.simulation.simulated_funding import SimulatedFunding
 from autotrading.domain.orders.simulation.simulated_limit_order import SimulatedLimitOrder
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.slippage import Slippage
@@ -61,7 +65,15 @@ SLIPPAGE = Slippage.percent(Decimal("0.1"))
 # The fee of the market the simulated exchange trades on, for an order at the market price.
 MARKET_ORDER_FEE_RATE = Decimal("0.00045")
 LONG = SimulatedPosition(
-    "BTC", Direction.LONG, Decimal("0.002"), 2, Decimal(90000), Decimal(90), Decimal("0.0125"), Decimal(91000)
+    "BTC",
+    Direction.LONG,
+    Decimal("0.002"),
+    2,
+    Decimal(90000),
+    Decimal(90),
+    Decimal("0.0125"),
+    Decimal(91000),
+    funded_until=datetime(2026, 12, 13, 10, 20, tzinfo=UTC),
 )
 
 
@@ -104,6 +116,7 @@ def test_a_position_is_saved_whole_and_reads_back_the_same() -> None:
                 "margin": Decimal(90),
                 "maintenance_rate": Decimal("0.0125"),
                 "mark_price": Decimal(91000),
+                "funded_until": LONG.funded_until,
             }
         )
         == LONG
@@ -154,6 +167,14 @@ def test_a_sell_reads_in_the_ledger_as_a_negative_size() -> None:
     execution = ledger_execution_of(a_fill(fill_id=7, is_buy=False))
 
     assert (execution.fill_id, execution.size, execution.asset) == ("7", Decimal("-0.002"), "BTC")
+
+
+def test_a_funding_payment_reads_back_as_the_ledger_knows_it_by_asset_and_hour() -> None:
+    # R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali.
+    row = funding_row_of(SimulatedFunding("BTC", Decimal("-0.05"), AT))
+
+    assert row == {"coin": "BTC", "amount": Decimal("-0.05"), "paid_at": AT}
+    assert funding_of(row) == FundingPayment("BTC", Decimal("-0.05"), AT)
 
 
 def test_a_movement_is_a_deposit_when_it_adds_and_a_withdrawal_when_it_takes() -> None:
