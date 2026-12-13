@@ -79,3 +79,22 @@ Funzionalità: R1.6.2 Posizioni e movimenti non attribuibili
     Dato che sul conto "test-1" la procedura di verifica ha aperto e chiuso 0,1 "BTC"
     Quando il flusso "alfa" esegue un ciclo
     Allora le esecuzioni della procedura di verifica non appartengono al flusso "alfa"
+
+  Regola: una posizione chiusa da un ordine della piattaforma entra nello storico una volta sola, qualunque riconciliazione dello stesso conto giri insieme (Bug 825)
+
+    Scenario: Due riconciliazioni dello stesso conto nello stesso momento
+      Dato che il flusso "alfa" tiene un long BTC sul conto
+      E che un ciclo di "alfa" chiude il long con un ordine della piattaforma
+      Quando la riconciliazione di fine ciclo e il controllo periodico dello stesso conto girano insieme
+      Allora lo storico di "alfa" ha una sola chiusura di BTC, col motivo della decisione dell'agente
+      E nessuna chiusura di BTC col motivo "chiusa fuori dalla piattaforma"
+
+    Scenario: Una chiusura vera fuori dalla piattaforma resta riconosciuta
+      Dato che il flusso "alfa" tiene un long BTC sul conto
+      Quando il long si chiude con un ordine che la piattaforma non ha mandato
+      Allora lo storico di "alfa" ha una chiusura di BTC col motivo "chiusa fuori dalla piattaforma"
+
+    Scenario: Doppioni già registrati
+      Dato che lo storico di "alfa" ha una chiusura di BTC col motivo "chiusa fuori dalla piattaforma", risultato 0 e nessuna esecuzione fuori dalla piattaforma, registrata pochi secondi dopo una chiusura di BTC con un ordine della piattaforma
+      Quando la piattaforma si aggiorna
+      Allora lo storico e le statistiche di "alfa" non contano più la chiusura doppia

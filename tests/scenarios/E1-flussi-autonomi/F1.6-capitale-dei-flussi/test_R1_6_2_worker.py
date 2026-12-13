@@ -1,28 +1,56 @@
 import json
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from pytest_bdd import given, scenarios, then, when
+from pytest_bdd import given, scenario, scenarios, then, when
+from sqlalchemy import Engine
 
 from autotrading.domain.flows.closed_position import CloseReason
+from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.unattributable import UnattributableItem, UnattributableKind
 from autotrading.domain.notifications.chat_id import ChatId
 from autotrading.domain.notifications.linked_chat import LinkedChat
 from tests.support.activity import READ_AT, a_fill, a_position, an_activity
 from tests.support.attribution import AttributionBench, amount, step
+from tests.support.doubled_closings import (
+    a_flow_of_a_new_tenant,
+    closed_by_the_cycle,
+    history_of,
+    record,
+    recorded_again_outside,
+    statistics_of,
+)
 from tests.support.flow_cycles import FlowCycles
 from tests.support.notifications import told_in
+from tests.support.postgres import database_migrated_to
 from tests.support.steps import quoted
 
 CHAT = ChatId(4242)
-
-scenarios(
-    "E1-flussi-autonomi/F1.6-capitale-dei-flussi/R1.6.2-movimenti-non-attribuibili/worker/R1.6.2-movimenti-non-attribuibili.feature"
+FEATURE = (
+    "E1-flussi-autonomi/F1.6-capitale-dei-flussi/R1.6.2-movimenti-non-attribuibili/"
+    "worker/R1.6.2-movimenti-non-attribuibili.feature"
 )
+# The last migration before the repair of the closings recorded twice (Bug 825).
+BEFORE_THE_REPAIR = "0067"
+
+type MigratedDatabase = tuple[Engine, Callable[..., None]]
+
+
+@pytest.mark.integration
+@scenario(FEATURE, "Doppioni già registrati")
+def test_closings_recorded_twice_already() -> None:
+    """The closings recorded twice are repaired by a migration of the data (ADR
+    riparazione-delle-chiusure-doppie-fuori-dalla-piattaforma): the scenario runs on PostgreSQL, as the integration
+    tests do."""
+
+
+scenarios(FEATURE)
 
 
 @pytest.fixture
@@ -34,6 +62,18 @@ def bench() -> AttributionBench:
 def flow_cycles_of_the_worker() -> FlowCycles:
     """The same flow run by the worker: the position it expects is compared at the start of its cycle (Bug 155)."""
     return FlowCycles()
+
+
+@pytest.fixture
+def history_database(tmp_path: Path) -> Iterator[MigratedDatabase]:
+    with database_migrated_to(tmp_path, BEFORE_THE_REPAIR) as migrated:
+        yield migrated
+
+
+@pytest.fixture
+def doubled() -> dict[str, Flow]:
+    """The flows whose history the scenario saved in the database, by name."""
+    return {}
 
 
 def recorded(bench: AttributionBench, account: str, kind: UnattributableKind) -> list[UnattributableItem]:
@@ -248,3 +288,83 @@ def fill_without_platform_id(bench: AttributionBench, account: str, a: str, asse
 def fill_recorded_once(bench: AttributionBench, account: str, asset: str, a: str) -> None:
     items = recorded(bench, account, UnattributableKind.FILL)
     assert [(item.reference, item.asset, item.amount) for item in items] == [("manuale", asset, amount(a))]
+
+
+# Bug 825: a position closed by an order of the platform enters the history once.
+
+
+@given(step(r'che il flusso "{flow}" tiene un long (?P<asset>[A-Z]+) sul conto'))
+def holds_long(bench: AttributionBench, flow: str, asset: str) -> None:
+    bench.hold(flow, asset)
+
+
+@given(step(r'che un ciclo di "{flow}" chiude il long con un ordine della piattaforma'))
+def cycle_closes_long(bench: AttributionBench, flow: str) -> None:
+    (asset,) = bench.flow(flow).configuration.assets
+    bench.close_by_cycle(flow, asset)
+
+
+@when(step(r"la riconciliazione di fine ciclo e il controllo periodico dello stesso conto girano insieme"))
+def reconciled_together(bench: AttributionBench) -> None:
+    (flow,) = bench.store.flows
+    bench.reconcile_together(flow.name.value)
+
+
+@when(step(r"il long si chiude con un ordine che la piattaforma non ha mandato"))
+def closed_by_an_order_of_nobody(bench: AttributionBench) -> None:
+    (flow,) = bench.store.flows
+    (asset,) = flow.configuration.assets
+    bench.close(flow.name.value, asset, None)
+    # The platform finds it at the reconciliation of the next cycle.
+    bench.run_cycle(flow.name.value)
+
+
+@then(
+    step(
+        r"""lo storico di "{flow}" ha una sola chiusura di (?P<asset>[A-Z]+), col motivo della decisione dell'agente"""
+    )
+)
+def closed_once_by_the_agent(bench: AttributionBench, flow: str, asset: str) -> None:
+    assert [reason for closed, reason in bench.history(flow) if closed == asset].count(CloseReason.AGENT) == 1
+
+
+@then(step(r'nessuna chiusura di (?P<asset>[A-Z]+) col motivo "{reason}"'))
+def no_closing_with_reason(bench: AttributionBench, asset: str, reason: str) -> None:
+    (flow,) = bench.store.flows
+    assert (asset, CloseReason(reason)) not in bench.history(flow.name.value)
+
+
+@then(step(r'lo storico di "{flow}" ha una chiusura di (?P<asset>[A-Z]+) col motivo "{reason}"'))
+def closed_with_reason(bench: AttributionBench, flow: str, asset: str, reason: str) -> None:
+    assert bench.history(flow) == [(asset, CloseReason(reason))]
+
+
+@given(
+    step(
+        r'che lo storico di "{flow}" ha una chiusura di (?P<asset>[A-Z]+) col motivo "{reason}", risultato 0 e nessuna '
+        r"esecuzione fuori dalla piattaforma, registrata pochi secondi dopo una chiusura di (?P=asset) con un ordine "
+        r"della piattaforma"
+    )
+)
+def doubled_closing_recorded(
+    history_database: MigratedDatabase, doubled: dict[str, Flow], flow: str, asset: str, reason: str
+) -> None:
+    database, _ = history_database
+    owner = doubled[flow] = a_flow_of_a_new_tenant(database, flow)
+    again = recorded_again_outside(owner, asset)
+    assert again.reason == CloseReason(reason)
+    record(database, closed_by_the_cycle(owner, asset), again)
+    assert statistics_of(database, owner).operations == 2
+
+
+@when(step(r"la piattaforma si aggiorna"))
+def platform_updated(history_database: MigratedDatabase) -> None:
+    _, migrate_the_rest = history_database
+    migrate_the_rest()
+
+
+@then(step(r'lo storico e le statistiche di "{flow}" non contano più la chiusura doppia'))
+def doubled_closing_gone(history_database: MigratedDatabase, doubled: dict[str, Flow], flow: str) -> None:
+    database, _ = history_database
+    assert [reason for _, reason, _ in history_of(database, doubled[flow])] == [CloseReason.AGENT]
+    assert statistics_of(database, doubled[flow]).operations == 1

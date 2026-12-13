@@ -420,20 +420,92 @@ def test_the_rows_just_recorded_explain_the_balance_only_through_the_ledger() ->
     assert result.comparison == BalanceComparison(Decimal(1000), Decimal(1000), READ_AT)
 
 
-def test_a_row_recorded_before_this_reconciliation_is_neither_an_unknown_fill_nor_a_closing_outside() -> None:
+def test_a_row_recorded_before_is_no_unknown_fill_and_gives_the_closing_outside_its_outcome() -> None:
     flow = flow_on("BTC")
-    fill = a_fill("BTC", None, fill_id="9", realized_pnl=Decimal(3), size=Decimal(-1), start_position=Decimal(1))
+    fill = a_fill(
+        "BTC",
+        None,
+        fill_id="9",
+        realized_pnl=Decimal(3),
+        fee=Decimal("0.2"),
+        size=Decimal(-1),
+        start_position=Decimal(1),
+        executed_at=READ_AT - timedelta(minutes=1),
+    )
 
     result = reconcile(
         [flow],
-        an_activity(balance=Decimal(1003)),
+        an_activity(balance=Decimal("1002.8")),
         booked=(LedgerEntry(fill, flow.id, ExecutionKind.OUTSIDE_CLOSING),),
         last=previous({flow.id: frozenset({"BTC"})}, reference=Decimal(1000)),
     )
 
     assert result.items == ()
-    assert result.closed_outside == (OutsideClosing(flow.id, "BTC", Decimal(0), Decimal(0), READ_AT),)
-    assert result.comparison == BalanceComparison(Decimal(1003), Decimal(1003), READ_AT)
+    assert result.closed_outside == (
+        OutsideClosing(flow.id, "BTC", Decimal(3), Decimal("0.2"), READ_AT - timedelta(minutes=1)),
+    )
+    assert result.comparison == BalanceComparison(Decimal("1002.8"), Decimal("1002.8"), READ_AT)
+
+
+# ADR chiusure-fuori-dalla-piattaforma-riconosciute-sulle-righe-del-registro: another reconciliation of the same account
+# may have recorded the executions of the closing before this one compares the readings (Bug 825).
+def test_a_position_closed_by_an_order_of_the_platform_another_reconciliation_recorded_is_not_closed_outside() -> None:
+    flow = flow_on("BTC")
+    closing = a_fill("BTC", uuid4(), realized_pnl=Decimal(4), fee=Decimal("0.5"), size=Decimal(-1))
+
+    result = reconcile([flow], booked=(of_platform(closing, flow),), last=previous({flow.id: frozenset({"BTC"})}))
+
+    assert result.closed_outside == ()
+
+
+def test_an_order_of_the_platform_another_reconciliation_recorded_on_another_asset_leaves_the_closing_outside() -> None:
+    flow = flow_on("BTC", "SOL")
+
+    result = reconcile(
+        [flow], booked=(of_platform(a_fill("SOL", uuid4()), flow),), last=previous({flow.id: frozenset({"BTC"})})
+    )
+
+    assert [closing.asset for closing in result.closed_outside] == ["BTC"]
+
+
+def test_an_execution_both_just_recorded_and_in_the_ledger_counts_once_in_the_closing_outside() -> None:
+    flow = flow_on("BTC")
+    entry = unattributed(a_fill("BTC", None, fill_id="5", realized_pnl=Decimal(-7), fee=Decimal(1)))
+
+    result = reconcile([flow], recorded=(entry,), booked=(entry,), last=previous({flow.id: frozenset({"BTC"})}))
+
+    assert [(closing.realized_pnl, closing.fee) for closing in result.closed_outside] == [(Decimal(-7), Decimal(1))]
+
+
+def test_two_reconciliations_of_the_same_closing_outside_give_the_same_outcome() -> None:
+    flow = flow_on("BTC")
+    entries = (
+        unattributed(a_fill("BTC", None, fill_id="1", realized_pnl=Decimal(-30), fee=Decimal(1))),
+        LedgerEntry(a_fill("BTC", None, fill_id="2", liquidation=True), flow.id, ExecutionKind.LIQUIDATION),
+    )
+    last = previous({flow.id: frozenset({"BTC"})})
+
+    recording = reconcile([flow], recorded=entries, booked=entries, last=last)
+    reading_the_ledger = reconcile([flow], booked=entries, last=last)
+
+    assert recording.closed_outside == reading_the_ledger.closed_outside
+    assert [closing.liquidation for closing in reading_the_ledger.closed_outside] == [True]
+
+
+def test_a_protection_another_reconciliation_recorded_is_neither_a_closing_by_protection_nor_outside() -> None:
+    flow = flow_on("BTC")
+    stop = LedgerEntry(
+        a_fill("BTC", uuid4(), realized_pnl=Decimal(-6)),
+        flow.id,
+        ExecutionKind.FLOW_ORDER,
+        platform_order=True,
+        protection=CloseReason.STOP_LOSS,
+    )
+
+    result = reconcile([flow], booked=(stop,), last=previous({flow.id: frozenset({"BTC"})}))
+
+    assert result.closed_by_protection == ()
+    assert result.closed_outside == ()
 
 
 def test_the_movements_in_the_ledger_after_the_last_reading_explain_the_balance() -> None:
