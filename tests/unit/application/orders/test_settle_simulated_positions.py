@@ -20,6 +20,7 @@ from autotrading.domain.orders.protection_order import ProtectionOrder
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.trading_access import TradingAccess
 from autotrading.domain.tenancy.tenant_id import TenantId
+from tests.fakes.funding_rate import FakeFundingRateAdapter
 from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.fakes.simulated_exchange import SIMULATED, InMemorySimulatedExchangeAdapter, SimulatedExchangeStore
 from tests.fakes.traded_range import FakeTradedRangeAdapter
@@ -59,10 +60,12 @@ def use_case(
     market: FakeOrderExchangeAdapter,
     *tenants: TenantId,
     trades: FakeTradedRangeAdapter | None = None,
+    funding: FakeFundingRateAdapter | None = None,
 ) -> SettleSimulatedPositionsUseCase:
     return SettleSimulatedPositionsUseCase(
         market,
         trades or FakeTradedRangeAdapter(),
+        funding or FakeFundingRateAdapter(),
         Tenants(*tenants),
         lambda tenant_id: InMemorySimulatedExchangeAdapter(store, tenant_id),
     )
@@ -258,4 +261,153 @@ def test_the_orders_executed_are_told_in_the_log_of_the_operations(caplog: pytes
 
     assert [(record.message, record.__dict__["orders"]) for record in caplog.records] == [
         ("ordini a limite simulati eseguiti sugli scambi reali", 1)
+    ]
+
+
+# R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali: the positions open at twenty past ten pay the
+# funding of the hours that turn after it.
+OPENED_AT = datetime(2026, 12, 13, 10, 20, tzinfo=UTC)
+ELEVEN, NOON = datetime(2026, 12, 13, 11, tzinfo=UTC), datetime(2026, 12, 13, 12, tzinfo=UTC)
+RATE = Decimal("0.0001")
+
+
+def a_long_opened_at(
+    store: SimulatedExchangeStore, market: FakeOrderExchangeAdapter, tenant_id: TenantId, opened_at: datetime
+) -> AccountId:
+    store.now = opened_at
+    return a_long_with_stop(store, market, tenant_id)
+
+
+def funding_of(store: SimulatedExchangeStore, account_id: AccountId) -> list[tuple[Decimal, datetime]]:
+    return [
+        (each.payment.amount, each.payment.paid_at) for each in store.funding if each.account_id == account_id.value
+    ]
+
+
+def test_pays_the_funding_of_every_tenant_on_the_rates_read_once_per_asset_from_the_oldest_hour_due() -> None:
+    store, market, funding = SimulatedExchangeStore(), FakeOrderExchangeAdapter(), FakeFundingRateAdapter()
+    anna, bruno = TenantId.new(), TenantId.new()
+    early = a_long_opened_at(store, market, anna, OPENED_AT)
+    late = a_long_opened_at(store, market, bruno, OPENED_AT + timedelta(hours=1))
+    funding.publish("BTC", ELEVEN, RATE)
+    funding.publish("BTC", NOON, 2 * RATE)
+    now = NOON + MINUTE
+    store.now = now
+
+    use_case(store, market, anna, bruno, funding=funding).execute(SettleSimulatedPositionsCommand(now))
+
+    # 0.002 BTC at 100000 is 200 USDC: a hundredth of 1% of it is 0.02.
+    assert funding.readings == [("BTC", OPENED_AT, now)]
+    assert funding_of(store, early) == [(Decimal("-0.02"), ELEVEN), (Decimal("-0.04"), NOON)]
+    assert funding_of(store, late) == [(Decimal("-0.04"), NOON)]
+
+
+def test_no_rate_is_read_before_an_hour_turned_after_the_last_one_settled() -> None:
+    store, market, funding = SimulatedExchangeStore(), FakeOrderExchangeAdapter(), FakeFundingRateAdapter()
+    anna = TenantId.new()
+    a_long_opened_at(store, market, anna, OPENED_AT)
+    settle = use_case(store, market, anna, funding=funding)
+
+    settle.execute(SettleSimulatedPositionsCommand(ELEVEN - MINUTE))
+    funding.publish("BTC", ELEVEN, RATE)
+    settle.execute(SettleSimulatedPositionsCommand(ELEVEN + MINUTE))
+    settle.execute(SettleSimulatedPositionsCommand(ELEVEN + 2 * MINUTE))
+
+    assert funding.readings == [("BTC", OPENED_AT, ELEVEN + MINUTE)]
+
+
+def test_without_simulated_positions_no_rate_is_read() -> None:
+    store, market, funding = SimulatedExchangeStore(), FakeOrderExchangeAdapter(), FakeFundingRateAdapter()
+
+    use_case(store, market, TenantId.new(), funding=funding).execute(SettleSimulatedPositionsCommand(NOON))
+
+    assert funding.readings == []
+
+
+def test_the_funding_is_paid_at_the_price_of_the_market_the_round_reads_once_for_the_positions_too() -> None:
+    store, market, funding = SimulatedExchangeStore(), FakeOrderExchangeAdapter(), FakeFundingRateAdapter()
+    anna = TenantId.new()
+    account = a_long_opened_at(store, market, anna, OPENED_AT)
+    funding.publish("BTC", ELEVEN, RATE)
+    market.markets["BTC"] = replace(market.markets["BTC"], mid_price=Decimal(99000))
+    market.market_readings.clear()
+
+    use_case(store, market, anna, funding=funding).execute(SettleSimulatedPositionsCommand(ELEVEN + MINUTE))
+
+    assert funding_of(store, account) == [(Decimal("-0.0198"), ELEVEN)]
+    assert market.market_readings == ["BTC"]
+    [position] = store.books[account.value][1].account.positions
+    assert position.mark == Decimal(99000)
+
+
+@pytest.mark.parametrize("failure", ["unreadable", "unlisted"])
+def test_rates_that_cannot_be_read_leave_the_hours_due_for_the_next_round_and_settle_everything_else(
+    failure: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    store, market, funding = SimulatedExchangeStore(), FakeOrderExchangeAdapter(), FakeFundingRateAdapter()
+    anna = TenantId.new()
+    btc = a_long_opened_at(store, market, anna, OPENED_AT)
+    eth = a_long_with_stop(store, market, anna, "ETH")
+    funding.publish("BTC", ELEVEN, RATE)
+    funding.publish("ETH", ELEVEN, RATE)
+    getattr(funding, failure).add("BTC")
+    market.markets["BTC"] = replace(market.markets["BTC"], mid_price=Decimal(97000))
+    settle = use_case(store, market, anna, funding=funding)
+
+    with caplog.at_level(logging.WARNING, logger="autotrading.orders"):
+        settled = settle.execute(SettleSimulatedPositionsCommand(ELEVEN + MINUTE))
+    getattr(funding, failure).clear()
+    settle.execute(SettleSimulatedPositionsCommand(ELEVEN + 2 * MINUTE))
+
+    assert settled == 1
+    assert store.books[btc.value][1].account.positions == ()
+    assert funding_of(store, btc) == []
+    assert funding_of(store, eth) == [(Decimal("-0.02"), ELEVEN)]
+    assert [(record.message, record.__dict__["asset"]) for record in caplog.records] == [
+        ("tassi di funding reali non letti", "BTC")
+    ]
+
+
+def test_the_round_after_a_failed_reading_reads_the_rates_again_from_the_same_hour() -> None:
+    store, market, funding = SimulatedExchangeStore(), FakeOrderExchangeAdapter(), FakeFundingRateAdapter()
+    anna = TenantId.new()
+    account = a_long_opened_at(store, market, anna, OPENED_AT)
+    funding.publish("BTC", ELEVEN, RATE)
+    funding.unreadable.add("BTC")
+    settle = use_case(store, market, anna, funding=funding)
+    settle.execute(SettleSimulatedPositionsCommand(ELEVEN + MINUTE))
+    funding.unreadable.clear()
+    funding.publish("BTC", NOON, RATE)
+
+    settle.execute(SettleSimulatedPositionsCommand(NOON + MINUTE))
+
+    assert [since for _, since, _ in funding.readings] == [OPENED_AT, OPENED_AT]
+    assert [paid_at for _, paid_at in funding_of(store, account)] == [ELEVEN, NOON]
+
+
+def test_an_asset_the_real_market_no_longer_trades_keeps_its_hours_due() -> None:
+    store, market, funding = SimulatedExchangeStore(), FakeOrderExchangeAdapter(), FakeFundingRateAdapter()
+    anna = TenantId.new()
+    account = a_long_opened_at(store, market, anna, OPENED_AT)
+    funding.publish("BTC", ELEVEN, RATE)
+    del market.markets["BTC"]
+
+    use_case(store, market, anna, funding=funding).execute(SettleSimulatedPositionsCommand(ELEVEN + MINUTE))
+
+    assert funding_of(store, account) == []
+    assert store.books[account.value][1].funding_due_since() == {"BTC": OPENED_AT}
+
+
+def test_the_funding_paid_is_told_in_the_log_of_the_operations(caplog: pytest.LogCaptureFixture) -> None:
+    store, market, funding = SimulatedExchangeStore(), FakeOrderExchangeAdapter(), FakeFundingRateAdapter()
+    anna = TenantId.new()
+    a_long_opened_at(store, market, anna, OPENED_AT)
+    funding.publish("BTC", ELEVEN, RATE)
+    funding.publish("BTC", NOON, RATE)
+
+    with caplog.at_level(logging.INFO, logger="autotrading.orders"):
+        use_case(store, market, anna, funding=funding).execute(SettleSimulatedPositionsCommand(NOON + MINUTE))
+
+    assert [(record.message, record.__dict__["payments"]) for record in caplog.records] == [
+        ("funding simulato regolato sui tassi reali", 2)
     ]

@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -20,13 +20,14 @@ from autotrading.domain.flows.account_reference import AccountReference
 from autotrading.domain.flows.capital_history import AccountTransfer, TransferDirection
 from autotrading.domain.flows.cycle_access import CycleAccess
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
-from autotrading.domain.flows.ledger import BalanceMovement, ExecutionsWindow
+from autotrading.domain.flows.ledger import BalanceMovement, ExecutionsWindow, FundingPayment
 from autotrading.domain.flows.ledger import Execution as LedgerExecution
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.errors import LeverageAboveMaximumError, SimulatedOrderRefusedError
 from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
@@ -37,6 +38,7 @@ from autotrading.domain.orders.simulation.simulated_account import SimulatedAcco
 from autotrading.domain.orders.simulation.simulated_book import Settlement, SimulatedBook, SimulatedProtection
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
+from autotrading.domain.orders.simulation.simulated_funding import SimulatedFunding
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.traded_range import TradedRange
@@ -69,6 +71,15 @@ class RecordedMovement:
     moved_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class RecordedFunding:
+    """A funding payment of an account and the instant it was settled at, which the ledger reads it from."""
+
+    account_id: UUID
+    payment: SimulatedFunding
+    recorded_at: datetime
+
+
 @dataclass
 class SimulatedExchangeStore:
     """What the database of the simulated exchange keeps, for every tenant: each tenant sees its own accounts only, as
@@ -78,6 +89,7 @@ class SimulatedExchangeStore:
     books: dict[UUID, tuple[TenantId, SimulatedBook]] = field(default_factory=dict)
     fills: list[RecordedFill] = field(default_factory=list)
     movements: list[RecordedMovement] = field(default_factory=list)
+    funding: list[RecordedFunding] = field(default_factory=list)
     # Every protection ever placed, by its client order id, with the identifier it was given.
     placed: dict[ClientOrderId, tuple[UUID, str]] = field(default_factory=dict)
     # Every order at limit ever accepted, by its client order id, with its account.
@@ -236,6 +248,22 @@ class InMemorySimulatedExchangeAdapter:
     def settle(self, markets: Mapping[str, Market]) -> int:
         return self._settle(lambda book: book.settled(self._execution, markets, self._clock()))
 
+    def funding_due_since(self) -> Mapping[str, datetime]:
+        due: dict[str, datetime] = {}
+        for book in self._books().values():
+            for coin, instant in book.funding_due_since().items():
+                due[coin] = min(instant, due.get(coin, instant))
+        return due
+
+    def settle_funding(self, rates: Mapping[str, Sequence[HourlyFundingRate]], markets: Mapping[str, Market]) -> int:
+        paid = 0
+        for account_id, book in self._books().items():
+            funding = book.funded(rates, markets)
+            self._save(account_id, funding.book)
+            self.store.funding.extend(RecordedFunding(account_id, each, self._clock()) for each in funding.payments)
+            paid += len(funding.payments)
+        return paid
+
     def _settle(self, settle: Callable[[SimulatedBook], Settlement]) -> int:
         settled = 0
         for account_id, book in self._books().items():
@@ -319,7 +347,12 @@ class InMemorySimulatedExchangeAdapter:
                 for r in self.store.fills
                 if r.account_id == account_id and r.fill.executed_at >= start
             ),
-            funding=(),
+            # A payment enters the window from the instant it was settled at, which may be well after its hour.
+            funding=tuple(
+                FundingPayment(f.payment.coin, f.payment.amount, f.payment.paid_at)
+                for f in self.store.funding
+                if f.account_id == account_id and f.recorded_at >= start
+            ),
             complete=True,
             movements=tuple(
                 BalanceMovement(m.movement_id, m.amount, m.moved_at)

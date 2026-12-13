@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -11,6 +11,7 @@ from sqlalchemy import Connection, Engine, delete, func, select, update
 from autotrading.adapters.outbound.sqlalchemy.tables import (
     simulated_accounts,
     simulated_fills,
+    simulated_funding,
     simulated_limit_orders,
     simulated_movements,
     simulated_positions,
@@ -31,7 +32,7 @@ from autotrading.domain.flows.account_reference import AccountReference
 from autotrading.domain.flows.capital_history import AccountTransfer, TransferDirection
 from autotrading.domain.flows.cycle_access import CycleAccess
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
-from autotrading.domain.flows.ledger import BalanceMovement, ExecutionsWindow
+from autotrading.domain.flows.ledger import BalanceMovement, ExecutionsWindow, FundingPayment
 from autotrading.domain.flows.ledger import Execution as LedgerExecution
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
@@ -39,6 +40,7 @@ from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import LeverageAboveMaximumError, SimulatedOrderRefusedError
 from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
@@ -55,6 +57,7 @@ from autotrading.domain.orders.simulation.simulated_book import (
 )
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
+from autotrading.domain.orders.simulation.simulated_funding import SimulatedFunding
 from autotrading.domain.orders.simulation.simulated_limit_order import SimulatedLimitOrder
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.traded_range import TradedRange
@@ -83,6 +86,7 @@ class _PositionRow(TypedDict):
     margin: Decimal
     maintenance_rate: Decimal
     mark_price: Decimal | None
+    funded_until: datetime
 
 
 class _ProtectionRow(TypedDict):
@@ -123,6 +127,12 @@ class _FillRow(TypedDict):
     executed_at: datetime
 
 
+class _FundingRow(TypedDict):
+    coin: str
+    amount: Decimal
+    paid_at: datetime
+
+
 class _MovementRow(TypedDict):
     id: int
     amount: Decimal
@@ -146,7 +156,9 @@ class SqlAlchemySimulatedExchangeAdapter:
     instant of an execution is the one of its transaction.
 
     An order at limit waits in a table of its own and is executed on the real trades the use case of the round reads
-    and hands over (R6.3.4, ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
+    and hands over (R6.3.4, ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali). The funding of the positions
+    is paid on the real rates the same round hands over, once per account, asset and hour, and enters the history of
+    the account the ledger reads (R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali).
 
     The fee of an order at the market is the one of the real market it trades on, which the composition gives it: the
     same for every account (R5.5.6, ADR costo-di-andata-e-ritorno-nel-contesto-dell-agente).
@@ -326,7 +338,7 @@ class SqlAlchemySimulatedExchangeAdapter:
             book = self._required_book(connection, access)
         return book.active(asset)
 
-    # The settlement on the real trades and prices (SimulatedSettlementPort).
+    # The settlement on the real trades, rates and prices (SimulatedSettlementPort).
 
     def watched_since(self) -> Mapping[str, datetime]:
         query = (
@@ -350,6 +362,18 @@ class SqlAlchemySimulatedExchangeAdapter:
         with self._transaction() as connection:
             coins = connection.execute(select(simulated_positions.c.coin).distinct()).scalars().all()
         return frozenset(coins)
+
+    def funding_due_since(self) -> Mapping[str, datetime]:
+        query = select(simulated_positions.c.coin, func.min(simulated_positions.c.funded_until)).group_by(
+            simulated_positions.c.coin
+        )
+        with self._transaction() as connection:
+            return {coin: since for coin, since in connection.execute(query).tuples()}
+
+    def settle_funding(self, rates: Mapping[str, Sequence[HourlyFundingRate]], markets: Mapping[str, Market]) -> int:
+        with self._transaction() as connection:
+            accounts = connection.execute(select(simulated_positions.c.account_id).distinct()).scalars().all()
+            return sum(self._funded(connection, account_id, rates, markets) for account_id in accounts)
 
     def settle(self, markets: Mapping[str, Market]) -> int:
         with self._transaction() as connection:
@@ -404,16 +428,21 @@ class SqlAlchemySimulatedExchangeAdapter:
     def since(self, reference: AccountReference, since: datetime | None) -> ExecutionsWindow:
         account_id = _reference_id_of(reference)
         fills = select(simulated_fills).where(simulated_fills.c.account_id == account_id)
+        funding = select(simulated_funding).where(simulated_funding.c.account_id == account_id)
         movements = select(simulated_movements).where(simulated_movements.c.account_id == account_id)
         if since is not None:
             fills = fills.where(simulated_fills.c.executed_at >= since)
+            # A payment enters the window from the instant it was settled at, which follows its hour by as long as the
+            # round took to come: the ledger records each one once, by asset and hour.
+            funding = funding.where(simulated_funding.c.recorded_at >= since)
             movements = movements.where(simulated_movements.c.moved_at >= since)
         with self._transaction() as connection:
             fill_rows = connection.execute(fills.order_by(simulated_fills.c.id)).mappings().all()
+            funding_rows = connection.execute(funding.order_by(simulated_funding.c.id)).mappings().all()
             movement_rows = connection.execute(movements.order_by(simulated_movements.c.id)).mappings().all()
         return ExecutionsWindow(
             executions=tuple(ledger_execution_of(cast("_FillRow", row)) for row in fill_rows),
-            funding=(),
+            funding=tuple(funding_of(cast("_FundingRow", row)) for row in funding_rows),
             # The simulated exchange forgets nothing of an account.
             complete=True,
             movements=tuple(movement_of(cast("_MovementRow", row)) for row in movement_rows),
@@ -432,6 +461,31 @@ class SqlAlchemySimulatedExchangeAdapter:
             order_id = exchange_order_id_of(settled, book)
             self._recorded(connection, account_id, _RecordedFill(settled.fill, order_id, settled.client_order_id))
         return len(settlement.fills)
+
+    def _funded(
+        self,
+        connection: Connection,
+        account_id: UUID,
+        rates: Mapping[str, Sequence[HourlyFundingRate]],
+        markets: Mapping[str, Market],
+    ) -> int:
+        """The book of the account with the funding due paid, saved with its payments in the same transaction; how
+        many.
+        """
+        book = _locked_book_of(connection, account_id)
+        if book is None:
+            return 0
+        funding = book.funded(rates, markets)
+        if not funding.payments:
+            return 0
+        self._saved(connection, account_id, funding.book)
+        for payment in funding.payments:
+            connection.execute(
+                simulated_funding.insert().values(
+                    tenant_id=self._tenant_id.value, account_id=account_id, **funding_row_of(payment)
+                )
+            )
+        return len(funding.payments)
 
     def _required_book(self, connection: Connection, access: TradingAccess, *, locked: bool = False) -> SimulatedBook:
         account_id = _account_id_of(access)
@@ -605,6 +659,7 @@ def position_of(row: _PositionRow) -> SimulatedPosition:
         margin=row["margin"],
         maintenance_rate=row["maintenance_rate"],
         mark_price=row["mark_price"],
+        funded_until=row["funded_until"],
     )
 
 
@@ -618,6 +673,7 @@ def position_row_of(position: SimulatedPosition) -> dict[str, object]:
         "margin": position.margin,
         "maintenance_rate": position.maintenance_rate,
         "mark_price": position.mark_price,
+        "funded_until": position.funded_until,
     }
 
 
@@ -702,6 +758,14 @@ def ledger_execution_of(row: _FillRow) -> LedgerExecution:
         liquidation=row["liquidation"],
         executed_at=row["executed_at"],
     )
+
+
+def funding_row_of(payment: SimulatedFunding) -> _FundingRow:
+    return {"coin": payment.coin, "amount": payment.amount, "paid_at": payment.paid_at}
+
+
+def funding_of(row: _FundingRow) -> FundingPayment:
+    return FundingPayment(row["coin"], row["amount"], row["paid_at"])
 
 
 def movement_of(row: _MovementRow) -> BalanceMovement:

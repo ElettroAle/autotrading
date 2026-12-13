@@ -1,7 +1,9 @@
 """The simulated exchange in PostgreSQL: the accounts with a virtual balance, their positions, protections and history
 in tables of their own under row level security, kept through a restart (R6.3.2, ADR
 exchange-simulato-con-porte-di-lettura-e-scrittura); the orders at limit waiting in a table of their own, executed on
-the real trades handed over (R6.3.4, ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
+the real trades handed over (R6.3.4, ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali); the funding of the
+positions paid once per hour on the real rates handed over (R6.3.5, ADR
+funding-orario-del-conto-simulato-dai-tassi-reali).
 """
 
 from dataclasses import replace
@@ -24,6 +26,7 @@ from autotrading.domain.flows.capital_history import TransferDirection
 from autotrading.domain.flows.cycle_access import CycleAccess
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
@@ -394,5 +397,84 @@ def test_the_table_of_the_orders_at_limit_is_of_the_tenant_under_row_level_secur
         seen_without_tenant = connection.execute(text("SELECT count(*) FROM simulated_limit_orders")).scalar_one()
 
     assert "simulated_limit_orders" in inspect(database).get_table_names()
+    assert tuple(security) == (True, True)
+    assert seen_without_tenant == 0
+
+
+HOUR = timedelta(hours=1)
+RATE = Decimal("0.0001")
+REAL_PRICE = {"BTC": btc_at(Decimal(100000))}
+
+
+def a_long_of_tenant(database: Engine) -> tuple[SqlAlchemySimulatedExchangeAdapter, AccountId, TenantId]:
+    tenant_id = new_tenant(database)
+    simulated = SqlAlchemySimulatedExchangeAdapter(database, tenant_id, EXECUTION, MARKET_ORDER_FEE_RATE)
+    account_id = AccountId.new()
+    simulated.open(account_id, VirtualBalance(Decimal(1000)))
+    long_btc(simulated, account_id)
+    return simulated, account_id, tenant_id
+
+
+def opened_at(simulated: SqlAlchemySimulatedExchangeAdapter, account_id: AccountId) -> datetime:
+    [opening] = simulated.since(AccountReference.without_credentials(account_id.value), None).executions
+    return opening.executed_at
+
+
+def test_the_funding_of_a_position_is_due_from_its_opening_and_paid_once_per_hour(database: Engine) -> None:
+    # R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali.
+    simulated, account_id, tenant_id = a_long_of_tenant(database)
+    opening = opened_at(simulated, account_id)
+    rates = {"BTC": (HourlyFundingRate(opening + HOUR, RATE), HourlyFundingRate(opening + 2 * HOUR, 2 * RATE))}
+    credentials = Credentials.without_fields(account_id)
+    before = simulated.read_state(credentials).balance.amount
+
+    assert simulated.funding_due_since() == {"BTC": opening}
+    assert simulated.settle_funding(rates, REAL_PRICE) == 2
+    assert simulated.settle_funding(rates, REAL_PRICE) == 0
+
+    # 0.002 BTC at 100000 is worth 200: a hundredth of 1% of it is 0.02, two hundredths 0.04.
+    after = SqlAlchemySimulatedExchangeAdapter(database, tenant_id, EXECUTION, MARKET_ORDER_FEE_RATE)
+    assert after.read_state(credentials).balance.amount == before - Decimal("0.06")
+    assert after.funding_due_since() == {"BTC": opening + 2 * HOUR}
+    window = after.since(AccountReference.without_credentials(account_id.value), opening)
+    assert [(payment.asset, payment.amount, payment.paid_at) for payment in window.funding] == [
+        ("BTC", Decimal("-0.02"), opening + HOUR),
+        ("BTC", Decimal("-0.04"), opening + 2 * HOUR),
+    ]
+
+
+def test_a_payment_enters_the_history_from_the_instant_it_was_settled_at_not_from_its_hour(database: Engine) -> None:
+    """A round that comes hours late settles hours older than the last reading of the ledger: the ledger still reads
+    them, once each by asset and hour.
+    """
+    simulated, account_id, tenant_id = a_long_of_tenant(database)
+    opening = opened_at(simulated, account_id)
+    with database.begin() as connection:
+        connection.execute(text("SELECT set_config('app.tenant_id', :tenant, true)"), {"tenant": str(tenant_id.value)})
+        connection.execute(text("UPDATE simulated_positions SET funded_until = funded_until - interval '3 hours'"))
+    late_hour = opening - HOUR
+
+    simulated.settle_funding({"BTC": (HourlyFundingRate(late_hour, RATE),)}, REAL_PRICE)
+
+    window = simulated.since(AccountReference.without_credentials(account_id.value), opening)
+    assert [payment.paid_at for payment in window.funding] == [late_hour]
+
+
+def test_the_funding_of_a_tenant_is_invisible_to_another_under_row_level_security(database: Engine) -> None:
+    simulated, account_id, _ = a_long_of_tenant(database)
+    opening = opened_at(simulated, account_id)
+    rates = {"BTC": (HourlyFundingRate(opening + HOUR, RATE),)}
+    simulated.settle_funding(rates, REAL_PRICE)
+    other = SqlAlchemySimulatedExchangeAdapter(database, new_tenant(database), EXECUTION, MARKET_ORDER_FEE_RATE)
+
+    with database.connect() as connection:
+        security = connection.execute(
+            text("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'simulated_funding'")
+        ).one()
+        seen_without_tenant = connection.execute(text("SELECT count(*) FROM simulated_funding")).scalar_one()
+
+    assert other.funding_due_since() == {}
+    assert other.settle_funding(rates, REAL_PRICE) == 0
+    assert other.since(AccountReference.without_credentials(account_id.value), None).funding == ()
     assert tuple(security) == (True, True)
     assert seen_without_tenant == 0
