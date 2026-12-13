@@ -19,13 +19,7 @@ from tests.support.notifications import told_in
 from tests.support.steps import quoted
 
 CHAT = ChatId(4242)
-FEATURE = (
-    "E1-flussi-autonomi/F1.6-capitale-dei-flussi/R1.6.2-movimenti-non-attribuibili/"
-    "worker/R1.6.2-movimenti-non-attribuibili.feature"
-)
 
-# The literal path is how the architecture tests find the module that binds the file (ADR
-# casi-della-descrizione-negli-scenari).
 scenarios(
     "E1-flussi-autonomi/F1.6-capitale-dei-flussi/R1.6.2-movimenti-non-attribuibili/worker/R1.6.2-movimenti-non-attribuibili.feature"
 )
