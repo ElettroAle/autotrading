@@ -209,6 +209,11 @@ def status_at_the_bottom(notices: Notices, status: str) -> None:
     assert notices.last_message()[-1] == status
 
 
+@then(quoted('la notifica termina con "{status}"'))
+def ends_with(notices: Notices, status: str) -> None:
+    assert notices.last_message()[-1] == status, notices.received()
+
+
 @then(quoted('la notifica inizia con "{icon}"'))
 def starts_with_icon(notices: Notices, icon: str) -> None:
     assert notices.last_message()[0].startswith(f"{icon} alfa: "), notices.received()
