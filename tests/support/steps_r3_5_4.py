@@ -206,11 +206,6 @@ def values_one_per_line(notices: Notices) -> None:
 
 @then(quoted('in fondo "{status}"'))
 def status_at_the_bottom(notices: Notices, status: str) -> None:
-    assert notices.last_message()[-1] == status
-
-
-@then(quoted('la notifica termina con "{status}"'))
-def ends_with(notices: Notices, status: str) -> None:
     assert notices.last_message()[-1] == status, notices.received()
 
 

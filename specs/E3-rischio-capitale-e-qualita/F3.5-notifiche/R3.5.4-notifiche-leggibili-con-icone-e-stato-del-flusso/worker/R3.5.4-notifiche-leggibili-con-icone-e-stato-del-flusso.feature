@@ -77,7 +77,7 @@ Funzionalità: R3.5.4 Notifiche leggibili con icone e stato del flusso
   Schema dello scenario: Importi dello stato del flusso arrotondati
     Dato che il flusso "alfa" vale <valore> USDC, ha PnL dall'avvio +<pnl> USDC, 10 posizioni aperte ed è attivo
     Quando accade ciclo fallito nel flusso "alfa"
-    Allora la notifica termina con "<stato>"
+    Allora in fondo "<stato>"
 
     Esempi:
       | valore                       | pnl                         | stato                                                                 |
