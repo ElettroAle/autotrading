@@ -4,13 +4,11 @@ touched, recognising them from the data alone: no identifier of a flow or of a r
 does not restore the wrong attribution.
 """
 
-import ast
 import re
-from pathlib import Path
 
-MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations" / "versions"
+from tests.support.repair_migrations import downgrade_restores, identifiers_written, migration_naming
+
 REPAIR = "repaired_flow_closings"
-UUID_TEXT = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 CHANGED_TABLES = ("orders", "account_fills", "flow_totals", "flow_position_totals")
 
 # The repair as it would be written for the data of one installation only.
@@ -34,23 +32,7 @@ def downgrade():
 
 
 def repair_migration() -> str:
-    (source,) = [
-        text for path in sorted(MIGRATIONS.glob("*.py")) if REPAIR in (text := path.read_text(encoding="utf-8"))
-    ]
-    return source
-
-
-def identifiers_written(source: str) -> list[str]:
-    """The identifiers written as text in the source of a migration."""
-    return UUID_TEXT.findall(source)
-
-
-def downgrade_restores(source: str) -> bool:
-    """Whether the downgrade of the migration does anything at all."""
-    (downgrade,) = [
-        node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef) and node.name == "downgrade"
-    ]
-    return not all(isinstance(statement, ast.Pass) for statement in downgrade.body)
+    return migration_naming(REPAIR)
 
 
 def test_adr_riparazione_delle_chiusure_one_migration_repairs_orders_executions_and_totals() -> None:
