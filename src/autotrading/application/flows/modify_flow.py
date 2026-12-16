@@ -14,7 +14,12 @@ from autotrading.application.flows.create_flow import (
 )
 from autotrading.application.flows.errors import AssetWithOpenPositionError, FlowNameInUseError
 from autotrading.application.flows.flow_account import read_free_capital
-from autotrading.application.flows.ports import AccountActivityPort, FlowRepositoryPort
+from autotrading.application.flows.ports import (
+    AccountActivityPort,
+    FlowLedgerPort,
+    FlowRepositoryPort,
+    LedgerRecordingPort,
+)
 from autotrading.application.flows.tradable_assets import require_tradable
 from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.cycle_interval import CycleInterval
@@ -23,6 +28,7 @@ from autotrading.domain.flows.flow_configuration import FlowConfiguration, asset
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_name import FlowName
 from autotrading.domain.flows.flow_status import FlowStatus
+from autotrading.domain.flows.ledger import FlowTotals
 from autotrading.domain.flows.minimum_confidence import MinimumConfidence
 from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.protection_defaults import ProtectionDefaults
@@ -95,11 +101,23 @@ class ModifyFlowCommand:
     execution: ExecutionRequest = field(default_factory=ExecutionRequest)
 
 
+@dataclass(frozen=True, slots=True)
+class AssetRemovalPorts:
+    """What decides whether an asset leaves a flow: the account as the exchange shows it, and the ledger of the flow
+    recorded first (R1.1.3, ADR riconciliazione-prima-di-togliere-un-asset-dal-flusso)."""
+
+    activity: AccountActivityPort
+    recording: LedgerRecordingPort
+    ledger: FlowLedgerPort
+
+
 class ModifyFlowUseCase:
     """Saves a valid change as the next configuration version, or refuses it leaving the version in force (R1.1.3).
 
     The rules of the creation hold (R1.1.1), with the conflict on the assets of the account (R1.1.2). An asset with
-    an open position is not removed: the flow would leave on the account a position nobody follows.
+    an open position is not removed: the flow would leave on the account a position nobody follows. The ledger of the
+    account is recorded first, and a position it still expects keeps the asset as well (ADR
+    riconciliazione-prima-di-togliere-un-asset-dal-flusso).
 
     A draft takes here account, capital and assets, even one alone: the account is one of the tenant, the assets are
     traded by its exchange and the capital fits the free capital read now; the conflict on the assets waits for the
@@ -107,10 +125,10 @@ class ModifyFlowUseCase:
     name alone saves no version (ADR nome-del-flusso-modificabile).
     """
 
-    def __init__(self, flows: FlowRepositoryPort, checks: FlowChecks, activity: AccountActivityPort) -> None:
+    def __init__(self, flows: FlowRepositoryPort, checks: FlowChecks, removal: AssetRemovalPorts) -> None:
         self._flows = flows
         self._checks = checks
-        self._activity = activity
+        self._removal = removal
 
     def execute(self, command: ModifyFlowCommand) -> Flow:
         flow = self._flows.get(command.flow_id)
@@ -228,11 +246,22 @@ class ModifyFlowUseCase:
         removed = tuple(asset for asset in flow.configuration.assets if asset not in assets)
         if not removed:
             return
-        # What the exchange shows of the account decides, as for the state of the flow (R1.6.1, ADR 0067).
-        open_assets = self._activity.execute(flow.assigned_account_id).open_assets
-        held = tuple(asset for asset in removed if asset in open_assets)
+        account_id = flow.assigned_account_id
+        # A closing already executed enters the ledger while the asset is still of the flow, so it is not left to no
+        # flow (Bug 834, ADR riconciliazione-prima-di-togliere-un-asset-dal-flusso).
+        self._removal.recording.record(account_id)
+        # What the exchange shows of the account decides, as for the state of the flow (R1.6.1, ADR 0067), and so does
+        # a position the ledger still expects, whose closing the exchange has not published yet.
+        open_assets = self._removal.activity.execute(account_id).open_assets
+        totals = self._removal.ledger.totals_of((flow.id,)).get(flow.id)
+        held = tuple(asset for asset in removed if asset in open_assets or _expected(totals, asset))
         if held:
             raise AssetWithOpenPositionError(held)
+
+
+def _expected(totals: FlowTotals | None, asset: str) -> bool:
+    """Whether the ledger of the flow still expects a position on the asset; a flow without executions expects none."""
+    return totals is not None and totals.expected(asset) != 0
 
 
 def _renamed_alone(flow: Flow, changed: Flow) -> bool:

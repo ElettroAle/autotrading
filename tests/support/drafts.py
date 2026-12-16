@@ -21,6 +21,7 @@ from tests.fakes.running_verifications import InMemoryRunningVerificationsAdapte
 from tests.fakes.source_settings import FakeSourceSettingsAdapter
 from tests.fakes.verification_run_repository import RunningVerifications
 from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
+from tests.support.asset_removal import AssetRemoval
 from tests.support.flows import OPENROUTER_MODEL, a_configuration, a_flow
 from tests.support.source_selections import a_source
 
@@ -46,7 +47,8 @@ class Drafts:
         verifications = InMemoryRunningVerificationsAdapter(self.running_verifications)
         self.duplicate = DuplicateFlowUseCase(self.repository)
         self.activity = FakeAccountActivityAdapter()
-        self.modify = ModifyFlowUseCase(self.repository, checks, self.activity)
+        self.removal = AssetRemoval(self.repository, self.activity)
+        self.modify = ModifyFlowUseCase(self.repository, checks, self.removal.ports)
         self.change_status = ChangeFlowStatusUseCase(
             self.repository,
             verifications,
