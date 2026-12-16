@@ -63,7 +63,7 @@ from autotrading.application.flows.list_flows import ListFlowsUseCase
 from autotrading.application.flows.list_reconciliation_alarms import ListReconciliationAlarmsUseCase
 from autotrading.application.flows.list_tradable_assets import ListTradableAssetsUseCase
 from autotrading.application.flows.list_unattributable import ListUnattributableUseCase
-from autotrading.application.flows.modify_flow import ModifyFlowUseCase
+from autotrading.application.flows.modify_flow import AssetRemovalPorts, ModifyFlowUseCase
 from autotrading.application.flows.ports import (
     AccountActivityPort,
     AccountDeviationThresholdPort,
@@ -495,7 +495,11 @@ class TenantUseCases:
             choose_notification_channel=ChooseNotificationChannelUseCase(ports.channel_preferences),
             set_flow_channel_exception=SetFlowChannelExceptionUseCase(ports.channel_preferences, ports.notified_flows),
             remove_flow_channel_exception=RemoveFlowChannelExceptionUseCase(ports.channel_preferences),
-            modify_flow=ModifyFlowUseCase(ports.flows, ports.flow_checks, ports.account_activity),
+            modify_flow=ModifyFlowUseCase(
+                ports.flows,
+                ports.flow_checks,
+                AssetRemovalPorts(ports.account_activity, ports.ledger_recording, ports.flow_ledger),
+            ),
             get_flow_version=GetFlowVersionUseCase(ports.flows),
             list_flow_versions=ListFlowVersionsUseCase(ports.flows),
             compare_flow_versions=CompareFlowVersionsUseCase(ports.flows),

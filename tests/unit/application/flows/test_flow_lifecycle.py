@@ -20,6 +20,7 @@ from autotrading.application.flows.errors import (
     AssetUnderVerificationError,
     AssetWithOpenPositionError,
     FlowExchangeUnavailableError,
+    FlowLedgerIncompleteError,
     FlowNotFoundError,
     FlowVersionNotFoundError,
     InvalidFlowSettingError,
@@ -77,6 +78,7 @@ from tests.fakes.source_settings import FakeSourceSettingsAdapter
 from tests.fakes.verification_run_repository import RunningVerifications
 from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.activity import a_position, an_activity
+from tests.support.asset_removal import AssetRemoval
 from tests.support.flows import a_configuration, a_flow
 from tests.support.source_selections import a_source, a_source_request
 
@@ -100,7 +102,8 @@ class Flows:
             self.accounts.ports(), {"Hyperliquid": self.markets}, self.models, FakeSourceSettingsAdapter("notizie")
         )
         self.activity = FakeAccountActivityAdapter()
-        self.modify = ModifyFlowUseCase(self.repository, checks, self.activity)
+        self.removal = AssetRemoval(self.repository, self.activity)
+        self.modify = ModifyFlowUseCase(self.repository, checks, self.removal.ports)
         self.running_verifications: RunningVerifications = set()
         self.verifications = InMemoryRunningVerificationsAdapter(self.running_verifications)
         self.alerts = InMemoryAlertRepositoryAdapter({}, self.tenant_id)
@@ -597,6 +600,59 @@ def test_a_change_that_removes_no_asset_reads_no_position(flows: Flows) -> None:
     flows.modify.execute(ModifyFlowCommand(flow.id, assets=("BTC", "ETH")))
 
     assert flows.activity.read == []
+
+
+def test_a_closing_by_hand_enters_the_ledger_of_the_flow_before_its_asset_is_removed(flows: Flows) -> None:
+    flow = flows.saved(status=FlowStatus.ACTIVE, assets=("BTC", "CRV"))
+    flows.removal.opened(flows.account_id, flow.id, "CRV", Decimal("-7171.1"))
+    flows.removal.closed_by_hand(flows.account_id, flow.id, "CRV", Decimal("87.43"))
+
+    modified = flows.modify.execute(ModifyFlowCommand(flow.id, assets=("BTC",)))
+
+    assert modified.configuration.assets == ("BTC",)
+    assert flows.removal.recording.recorded == [flows.account_id]
+    totals = flows.removal.totals(flow.id)
+    assert (totals.realized_pnl, totals.expected("CRV")) == (Decimal("87.43"), Decimal(0))
+
+
+def test_an_asset_the_ledger_still_expects_is_not_removed(flows: Flows) -> None:
+    flow = flows.saved(status=FlowStatus.ACTIVE, assets=("BTC", "CRV"))
+    flows.removal.opened(flows.account_id, flow.id, "CRV", Decimal("-7171.1"))
+
+    with pytest.raises(AssetWithOpenPositionError, match=r"^posizione aperta sull'asset da togliere: CRV$"):
+        flows.modify.execute(ModifyFlowCommand(flow.id, assets=("BTC",)))
+
+    assert flows.current(flow) == flow
+
+
+def test_the_refusal_names_the_assets_held_on_the_account_and_those_the_ledger_expects(flows: Flows) -> None:
+    flow = flows.saved(assets=("BTC", "ETH", "SOL", "CRV"))
+    flows.removal.opened(flows.account_id, flow.id, "ETH", Decimal(2))
+    flows.removal.opened(flows.account_id, flow.id, "BTC", Decimal(1))
+    flows.hold("SOL")
+
+    with pytest.raises(AssetWithOpenPositionError, match=r"^posizione aperta sull'asset da togliere: ETH, SOL$"):
+        flows.modify.execute(ModifyFlowCommand(flow.id, assets=("BTC",)))
+
+
+def test_the_account_is_reconciled_only_when_an_asset_is_removed(flows: Flows) -> None:
+    flow = flows.saved(assets=("BTC",))
+
+    flows.modify.execute(ModifyFlowCommand(flow.id, assets=("BTC", "ETH")))
+    flows.modify.execute(ModifyFlowCommand(flow.id, model=ANTHROPIC))
+
+    assert flows.removal.recording.recorded == []
+
+
+def test_a_ledger_left_incomplete_refuses_the_removal_of_an_asset(flows: Flows) -> None:
+    flow = flows.saved(assets=("BTC", "ETH"))
+    flows.removal.opened(flows.account_id, flow.id, "BTC", Decimal(1))
+    flows.activity.complete = False
+
+    with pytest.raises(FlowLedgerIncompleteError):
+        flows.modify.execute(ModifyFlowCommand(flow.id, assets=("BTC",)))
+
+    assert flows.current(flow) == flow
 
 
 def test_unchanged_assets_are_not_checked_against_the_exchange(flows: Flows) -> None:
