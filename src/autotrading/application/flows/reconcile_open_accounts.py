@@ -3,9 +3,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
+from autotrading.application.flows.errors import FlowAccountNotFoundError
 from autotrading.application.flows.ports import (
     AccountReconciliationIntervalPort,
     AccountReconciliationLockPort,
+    AccountWaitingOrdersPort,
     ClockPort,
     FlowRepositoryPort,
     ReconciliationRepositoryPort,
@@ -33,10 +35,18 @@ class OpenAccountReadings:
 
 
 class ReconcileOpenAccountsUseCase:
-    """Reconciles, between the cycles, every account of the flows in use whose flows held open positions at the last
-    reading, once the interval of the account has passed since (Bug 778, ADR
+    """Reconciles, between the cycles, every account of the flows out of draft whose flows held open positions at the
+    last reading, once the interval of the account has passed since (Bug 778, ADR
     riconciliazione-periodica-dei-conti-con-posizioni-aperte): a stop loss, a take profit, a liquidation or a closing
     outside the platform enters the history without waiting for the next cycle.
+
+    The account of a flow stopped and archived at once is read once more, since its last reading still had the
+    positions its stop closed: their executions enter its totals, the new reading has no position and the account is
+    left alone from then on (Bug 812, ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso).
+
+    The orders at limit waiting on the account are followed first, and an account that had some is due at every check,
+    whatever its interval: what they executed enters the ledger at once (R1.5.6, ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
 
     The account is held without waiting, apart from the flows: an account with another reconciliation running is left
     to it, and a cycle planned meanwhile starts. An exchange that does not answer leaves the account for the next check,
@@ -49,11 +59,13 @@ class ReconcileOpenAccountsUseCase:
         due: OpenAccountReadings,
         lock: AccountReconciliationLockPort,
         reconciliation: AccountReconciliation,
+        waiting: AccountWaitingOrdersPort,
     ) -> None:
         self._flows = flows
         self._due = due
         self._lock = lock
         self._reconciliation = reconciliation
+        self._waiting = waiting
 
     def execute(self, command: ReconcileOpenAccountsCommand) -> None:  # noqa: ARG002 - a check carries no data
         for account_id, flows in self._flows_by_account().items():
@@ -62,19 +74,22 @@ class ReconcileOpenAccountsUseCase:
     def _flows_by_account(self) -> dict[UUID, list[Flow]]:
         by_account: dict[UUID, list[Flow]] = {}
         for flow in self._flows.list():
-            if flow.status.holds_account:
-                by_account.setdefault(flow.assigned_account_id, []).append(flow)
+            account_id = flow.account_id
+            if account_id is not None and flow.belongs_to(account_id):
+                by_account.setdefault(account_id, []).append(flow)
         return by_account
 
     def _reconcile_apart(self, account_id: UUID, flows: Sequence[Flow]) -> None:
         try:
-            if self._is_due(account_id):
+            followed = self._waiting.execute(account_id)
+            if followed or self._is_due(account_id):
                 self._reconcile_unless_running(account_id, flows)
+        except FlowAccountNotFoundError as error:
+            # A removed account keeps its archived flows: nothing of it is left to read, at every check.
+            if any(flow.status.holds_account for flow in flows):
+                _warn(account_id, error)
         except AutotradingError as error:
-            operations.warning(
-                "riconciliazione periodica del conto interrotta",
-                extra={"account_id": str(account_id), "error": str(error)},
-            )
+            _warn(account_id, error)
 
     def _is_due(self, account_id: UUID) -> bool:
         reading = self._due.readings.last_reading(account_id)
@@ -88,3 +103,10 @@ class ReconcileOpenAccountsUseCase:
             if not held:
                 return
             self._reconciliation.reconcile(flows[0].id)
+
+
+def _warn(account_id: UUID, error: AutotradingError) -> None:
+    operations.warning(
+        "riconciliazione periodica del conto interrotta",
+        extra={"account_id": str(account_id), "error": str(error)},
+    )

@@ -19,7 +19,8 @@ class SendCycleOrdersUseCase:
     """Hands the approved orders of a cycle to the execution, on the account of the flow (R1.5.5), with the exit plan of
     every opening in force while the exchange executes it (R3.1.1).
 
-    The plan of an opening the exchange did not execute is removed after; the plan of a position closed during the
+    The plan of an opening the exchange did not execute is removed after, unless the opening waits at limit on the
+    exchange, where its plan waits with it (R1.5.6); the plan of a position closed during the
     execution, because the exchange refused its stop loss, is removed by its closing (R3.1.2). The execution runs even
     without orders: a position of the flow without a stop loss gets the default one at every cycle, with the defaults of
     the version in force (R3.1.2). After an update the plan in force holds the levels the exchange has waiting, never
@@ -40,6 +41,7 @@ class SendCycleOrdersUseCase:
         self._exit_plans = records.exit_plans
         self._protection_levels = records.protection_levels
         self._watched = records.watched
+        self._waiting_orders = records.waiting_orders
 
     def execute(self, flow_id: UUID, planned_at: datetime, orders: Sequence[CycleOrder]) -> Sequence[object]:
         cycle = self._cycle_of(FlowId(flow_id), planned_at, orders)
@@ -47,8 +49,9 @@ class SendCycleOrdersUseCase:
         for opening in openings:
             self._exit_plans.save(FlowId(flow_id), opening.asset, opening.exit_plan)
         sent = self._execution.execute(cycle)
+        waiting = {order.asset for order in self._waiting_orders.waiting_of(FlowId(flow_id)) if order.opening}
         for opening in openings:
-            if not self._executed_in(cycle, opening.asset):
+            if opening.asset not in waiting and not self._executed_in(cycle, opening.asset):
                 self._exit_plans.remove(FlowId(flow_id), opening.asset)
         for update in (order for order in cycle.orders if isinstance(order, ApprovedUpdate)):
             self._put_in_force(FlowId(flow_id), update)
@@ -83,6 +86,7 @@ class SendCycleOrdersUseCase:
             configuration.assets,
             defaults.stop_loss_percent,
             defaults.take_profit_percent,
+            configuration.limit_wait_minutes,
         )
 
     def _executed_in(self, cycle: CycleOrders, asset: str) -> bool:

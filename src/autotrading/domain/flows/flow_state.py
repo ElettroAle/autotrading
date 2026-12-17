@@ -10,6 +10,7 @@ from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.ledger import FlowTotals
 from autotrading.domain.flows.reopening_block import ReopeningBlock
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 from autotrading.domain.flows.watched_position import WatchedPosition
 
 ZERO = Decimal(0)
@@ -40,12 +41,14 @@ def _signed(position: AccountPosition) -> Decimal:
 class FlowState:
     """The share of the account that belongs to a flow, attributed from what the exchange shows (R1.6.1).
 
-    Positions belong to the flow by asset; realized PnL, fees and funding come from the running totals of the ledger
-    the platform keeps (ADR 0063), never from the executions the exchange still holds. The changes of its capital,
-    oldest first, carry the profits it cashed out and chain its return (R3.4.1, R3.4.3). Every open position carries
-    the exit plan in force, while it stays open (R3.1.1), and, when the stop of the flow follows the price, the
-    position as the platform watches it (R5.5.1). The openings blocked after consecutive losses come only for a flow
-    with the limit (R5.5.2).
+    Positions belong to the flow by asset, while it holds its account; realized PnL, fees and funding come from the
+    running totals of the ledger the platform keeps (ADR 0063), never from the executions the exchange still holds.
+    The changes of its capital, oldest first, carry the profits it cashed out and chain its return (R3.4.1, R3.4.3).
+    Every open position carries the exit plan in force, while it stays open (R3.1.1), and, when the stop of the flow
+    follows the price, the position as the platform watches it (R5.5.1). The openings blocked after consecutive losses
+    come only for a flow with the limit (R5.5.2). The orders at limit still waiting on the exchange are no position
+    there: the margin of the openings among them is the one amount the platform adds of its own (R1.5.6, ADR
+    ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
     """
 
     flow_id: FlowId
@@ -60,6 +63,7 @@ class FlowState:
     capital_changes: tuple[CapitalChange, ...] = ()
     watched: Mapping[str, WatchedPosition] = field(default_factory=lambda: frozendict({}))
     reopening_blocks: tuple[ReopeningBlock, ...] = ()
+    waiting_orders: tuple[FlowWaitingOrder, ...] = ()
 
     @classmethod
     def attributed(
@@ -70,17 +74,27 @@ class FlowState:
         capital_changes: Sequence[CapitalChange] = (),
         exit_plans: Mapping[str, ExitPlan] = frozendict({}),
     ) -> FlowState:
-        positions = flow.configuration.held(activity.positions, lambda position: position.asset)
+        positions = flow.held(activity.positions, lambda position: position.asset)
+        off_account = cls.off_account(flow, activity.currency, totals, capital_changes)
+        return replace(off_account, positions=positions, exit_plans=_of_held(positions, exit_plans))
+
+    @classmethod
+    def off_account(
+        cls, flow: Flow, currency: str, totals: FlowTotals, capital_changes: Sequence[CapitalChange] = ()
+    ) -> FlowState:
+        """The state of a flow that does not hold its account, for which the account is not read: no position, and
+        its money from the totals of its ledger alone (ADR
+        conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso).
+        """
         return cls(
             flow_id=flow.id,
-            currency=activity.currency,
+            currency=currency,
             allocated_capital=flow.configuration.assigned_capital,
-            positions=positions,
+            positions=(),
             realized_pnl=totals.realized_pnl,
             fees=totals.fees,
             funding=totals.funding,
             expected_positions=totals.positions,
-            exit_plans=_of_held(positions, exit_plans),
             capital_changes=tuple(capital_changes),
         )
 
@@ -95,6 +109,10 @@ class FlowState:
     def blocking(self, blocks: Sequence[ReopeningBlock]) -> FlowState:
         """The state with the blocks of the openings in force after consecutive losses (R5.5.2)."""
         return replace(self, reopening_blocks=tuple(blocks))
+
+    def waiting(self, orders: Sequence[FlowWaitingOrder]) -> FlowState:
+        """The state with the orders at limit of the flow still waiting on the exchange (R1.5.6)."""
+        return replace(self, waiting_orders=tuple(orders))
 
     def max_profit_of(self, asset: str) -> Decimal | None:
         """The largest unrealized profit the position open on the asset reached, in the currency of the account; None
@@ -135,12 +153,33 @@ class FlowState:
         return self.allocated_capital + self.realized_pnl - self.fees + self.funding - self.cashed_profit
 
     @property
+    def waiting_margin(self) -> Decimal:
+        """The margin committed by what is left to execute of the openings still waiting (R1.5.6)."""
+        return sum((order.committed_margin for order in self.waiting_orders), ZERO)
+
+    @property
+    def waiting_value(self) -> Decimal:
+        """The value of what is left to execute of the openings still waiting, as the exposure limits count it."""
+        return sum((order.committed_value for order in self.waiting_orders), ZERO)
+
+    @property
+    def waiting_closings(self) -> frozenset[str]:
+        """The assets the flow has a closing waiting on: their positions are open until the exchange executes it."""
+        return frozenset(order.asset for order in self.waiting_orders if not order.opening)
+
+    @property
+    def waiting_openings(self) -> frozenset[str]:
+        """The assets the flow has an opening waiting on."""
+        return frozenset(order.asset for order in self.waiting_orders if order.opening)
+
+    @property
     def available_liquidity(self) -> Decimal:
-        return self.funds - self.margin
+        return self.funds - self.margin - self.waiting_margin
 
     @property
     def total_value(self) -> Decimal:
-        return self.available_liquidity + self.margin + self.unrealized_pnl
+        """The money of the flow with what its open positions gain or lose: a margin committed is still its own."""
+        return self.funds + self.unrealized_pnl
 
     @property
     def pnl(self) -> Decimal:

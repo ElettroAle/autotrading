@@ -6,6 +6,7 @@ from autotrading.application.flows.ports import (
     AlertResolutionPort,
     FlowAccountPorts,
     FlowRepositoryPort,
+    FlowWaitingOrdersCancellationPort,
     RunningVerificationsPort,
 )
 from autotrading.domain.flows.asset_conflict import require_assets_free
@@ -36,6 +37,9 @@ class ChangeFlowStatusUseCase:
     out: the balance may have dropped while it was stopped (RF-02.05, ADR 0142). A resumed flow asks for no capital.
 
     A flow that resumes removes the cause of the alert of its pause, which resolves (R6.2.3).
+
+    A flow the user pauses has its orders at limit still waiting cancelled before, with nothing sent to the market
+    (R1.5.6, ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     """
 
     def __init__(
@@ -44,17 +48,21 @@ class ChangeFlowStatusUseCase:
         verifications: RunningVerificationsPort,
         accounts: FlowAccountPorts,
         alerts: AlertResolutionPort,
+        waiting: FlowWaitingOrdersCancellationPort,
     ) -> None:
         self._flows = flows
         self._verifications = verifications
         self._accounts = accounts
         self._alerts = alerts
+        self._waiting = waiting
 
     def execute(self, command: ChangeFlowStatusCommand) -> Flow:
         current = self._flows.get(command.flow_id)
         flow = current.after(command.command)
         if command.command is FlowAction.START:
             self._require_startable(current.status, flow)
+        if command.command is FlowAction.PAUSE:
+            self._waiting.execute(flow.id.value)
         self._record_status(flow)
         if command.command is FlowAction.RESUME:
             self._alerts.resolve_flow_pause(flow.id)

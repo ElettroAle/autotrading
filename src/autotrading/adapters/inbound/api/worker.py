@@ -40,6 +40,11 @@ from autotrading.application.orders.close_exchange_position import (
     CloseExchangePositionCommand,
     CloseExchangePositionUseCase,
 )
+from autotrading.application.orders.follow_waiting_orders import (
+    FollowWaitingOrdersCommand,
+    FollowWaitingOrdersUseCase,
+    WaitingEnd,
+)
 from autotrading.application.sources.try_source_adapter import TrySourceAdapterCommand, TrySourceAdapterUseCase
 from autotrading.application.tenancy.errors import NotAuthenticatedError
 from autotrading.application.verification.run_exchange_verification import (
@@ -83,6 +88,7 @@ class WorkerUseCases:
     record_account_executions: RecordAccountExecutionsUseCase
     run_cycle_on_demand: RunCycleOnDemandUseCase
     try_source_adapter: TrySourceAdapterUseCase
+    follow_waiting_orders: FollowWaitingOrdersUseCase
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +112,22 @@ class PositionClosingRequest(UserRequest):
     # The flow whose position closes (stop, cash-out, emergency): its executions are of that flow whatever flow holds
     # the asset later. None is a manual command (ADR chiusure-dei-flussi-con-il-flusso-nell-ordine).
     flow_id: UUID | None = None
+
+
+class WaitingOrdersEndRequest(BaseModel):
+    """The orders at limit to end now: those of a flow, or those waiting on an account, on one of its assets alone;
+    what is left of them goes to the market or is only cancelled (ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    """
+
+    flow_id: UUID | None = None
+    account_id: UUID | None = None
+    asset: str | None = None
+    rest_at_market: bool
+
+    def command(self) -> FollowWaitingOrdersCommand:
+        end = WaitingEnd.AT_MARKET if self.rest_at_market else WaitingEnd.CANCELLED
+        return FollowWaitingOrdersCommand(self.account_id, self.flow_id, self.asset, end)
 
 
 class VerificationRequest(UserRequest):
@@ -348,6 +370,12 @@ def create_worker_api(
         command = CloseExchangePositionCommand(account_id, coin, source)
         order = for_tenant(TenantId(tenant_id)).close_exchange_position.execute(command)
         return OrderOutcomeResponse.of(OrderOutcome.of(order))
+
+    @api.post("/tenants/{tenant_id}/waiting-orders/end", dependencies=[Depends(require_api)], status_code=204)
+    def end_waiting_orders(tenant_id: UUID, request: WaitingOrdersEndRequest) -> None:
+        """The orders at limit of a flow, or of an asset of an account, ended now for an event of the API (ADR
+        ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti): only the worker opens an account to cancel them."""
+        for_tenant(TenantId(tenant_id)).follow_waiting_orders.execute(request.command())
 
     @api.post("/tenants/{tenant_id}/flows/{flow_id}/cycles", dependencies=[Depends(require_api)])
     def run_cycle_now(tenant_id: UUID, flow_id: UUID) -> CycleDetailResponse:

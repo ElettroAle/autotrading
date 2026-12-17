@@ -4,6 +4,7 @@ The queries, the row level security and the restart are proven by the integratio
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import cast
 from uuid import uuid4
 
 import pytest
@@ -13,11 +14,17 @@ from autotrading.adapters.outbound.sqlalchemy.simulated_exchange import (
     NETWORK_NAME,
     SqlAlchemySimulatedExchangeAdapter,
     _FillRow,
+    _LimitOrderRow,
     _MovementRow,
     account_position_of,
     cycle_position_of,
+    exchange_order_id_of,
     execution_of,
+    funding_of,
+    funding_row_of,
     ledger_execution_of,
+    limit_order_of,
+    limit_order_row_of,
     movement_of,
     position_of,
     position_row_of,
@@ -32,13 +39,21 @@ from autotrading.domain.accounts.credentials import Credentials
 from autotrading.domain.accounts.position import PositionSide
 from autotrading.domain.flows.account_reference import AccountReference
 from autotrading.domain.flows.capital_history import TransferDirection
+from autotrading.domain.flows.ledger import FundingPayment
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_kind import ProtectionKind
+from autotrading.domain.orders.protection_order import ProtectionOrder
+from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
+from autotrading.domain.orders.simulation.simulated_book import SettledFill, SimulatedBook, SimulatedProtection
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
+from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
+from autotrading.domain.orders.simulation.simulated_funding import SimulatedFunding
+from autotrading.domain.orders.simulation.simulated_limit_order import SimulatedLimitOrder
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.trading_access import TradingAccess
@@ -50,7 +65,15 @@ SLIPPAGE = Slippage.percent(Decimal("0.1"))
 # The fee of the market the simulated exchange trades on, for an order at the market price.
 MARKET_ORDER_FEE_RATE = Decimal("0.00045")
 LONG = SimulatedPosition(
-    "BTC", Direction.LONG, Decimal("0.002"), 2, Decimal(90000), Decimal(90), Decimal("0.0125"), Decimal(91000)
+    "BTC",
+    Direction.LONG,
+    Decimal("0.002"),
+    2,
+    Decimal(90000),
+    Decimal(90),
+    Decimal("0.0125"),
+    Decimal(91000),
+    funded_until=datetime(2026, 12, 13, 10, 20, tzinfo=UTC),
 )
 
 
@@ -93,6 +116,7 @@ def test_a_position_is_saved_whole_and_reads_back_the_same() -> None:
                 "margin": Decimal(90),
                 "maintenance_rate": Decimal("0.0125"),
                 "mark_price": Decimal(91000),
+                "funded_until": LONG.funded_until,
             }
         )
         == LONG
@@ -145,6 +169,14 @@ def test_a_sell_reads_in_the_ledger_as_a_negative_size() -> None:
     assert (execution.fill_id, execution.size, execution.asset) == ("7", Decimal("-0.002"), "BTC")
 
 
+def test_a_funding_payment_reads_back_as_the_ledger_knows_it_by_asset_and_hour() -> None:
+    # R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali.
+    row = funding_row_of(SimulatedFunding("BTC", Decimal("-0.05"), AT))
+
+    assert row == {"coin": "BTC", "amount": Decimal("-0.05"), "paid_at": AT}
+    assert funding_of(row) == FundingPayment("BTC", Decimal("-0.05"), AT)
+
+
 def test_a_movement_is_a_deposit_when_it_adds_and_a_withdrawal_when_it_takes() -> None:
     added: _MovementRow = {"id": 1, "amount": Decimal(1000), "moved_at": AT}
     taken: _MovementRow = {"id": 2, "amount": Decimal(-400), "moved_at": AT}
@@ -191,3 +223,46 @@ def test_an_account_reached_by_credentials_alone_is_refused_before_any_query() -
         adapter().find_order(TradingAccess("simulato", {"account_address": "0xaddr"}), order)
     with pytest.raises(FlowCredentialsRefusedError):
         adapter().transfers(AccountReference({"account_address": "0xaddr"}), TimeWindow())
+
+
+def test_an_order_at_limit_of_an_account_reached_by_credentials_alone_is_refused_before_any_query() -> None:
+    order = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90000))
+
+    with pytest.raises(ExchangeRejectedOrderError):
+        adapter().limit_order_state(TradingAccess("simulato", {"account_address": "0xaddr"}), order)
+
+
+def test_an_order_at_limit_is_saved_whole_and_reads_back_the_same() -> None:
+    # R6.3.4, ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali.
+    order = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90010), reduce_only=True)
+    waiting = SimulatedLimitOrder(order, 2, Decimal("0.00015"), 40, AT, LATER)
+
+    row = limit_order_row_of(waiting)
+
+    assert row == {
+        "client_order_id": order.id.value,
+        "coin": "BTC",
+        "direction": "long",
+        "size": Decimal("0.002"),
+        "price": Decimal(90010),
+        "reduce_only": True,
+        "leverage": 2,
+        "fee_rate": Decimal("0.00015"),
+        "max_leverage": 40,
+        "placed_at": AT,
+        "watched_until": LATER,
+    }
+    assert limit_order_of(cast("_LimitOrderRow", row)) == waiting
+
+
+def test_a_settled_fill_is_known_to_the_exchange_by_the_identifier_of_its_order() -> None:
+    stop = ProtectionOrder("BTC", ProtectionKind.STOP_LOSS, Direction.LONG, Decimal(88000))
+    book = SimulatedBook(SimulatedAccount(Decimal(1000)), protections=(SimulatedProtection("p1", stop),))
+    limit_id = ClientOrderId.new()
+    fill = SimulatedFill("BTC", True, Decimal("0.002"), Decimal(90000), Decimal(0), Decimal(0), Decimal(0), False, AT)
+
+    assert exchange_order_id_of(SettledFill(fill, stop.client_order_id), book) == "p1"
+    assert exchange_order_id_of(SettledFill(fill, limit_id), book) == limit_id.hex
+    liquidation = SettledFill(fill, None)
+    first, second = exchange_order_id_of(liquidation, book), exchange_order_id_of(liquidation, book)
+    assert first != second

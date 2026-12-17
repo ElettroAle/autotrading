@@ -1,3 +1,5 @@
+import threading
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -42,6 +44,11 @@ class FakeMarketDataAdapter:
     declared: SourceAdapterDeclaration = MARKET_DECLARATION
     # The labels of the timeframes whose candles the exchange refuses.
     refused: set[str] = field(default_factory=set)
+    # The most candle readings the exchange answers within one minute, as Hyperliquid limits the weight of the requests
+    # of an address; the readings beyond it are refused. None: no limit.
+    candles_per_minute: int | None = None
+    _asked_per_minute: Counter[datetime] = field(default_factory=Counter, init=False, repr=False)
+    _guard: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False, compare=False)
 
     def declaration(self) -> SourceAdapterDeclaration:
         return self.declared
@@ -54,7 +61,7 @@ class FakeMarketDataAdapter:
 
     def candles(self, asset: str, timeframe: Timeframe, count: int, now: datetime) -> Sequence[Candle]:
         self.requests.append((asset, timeframe.label, count))
-        if timeframe.label in self.refused:
+        if timeframe.label in self.refused or self._beyond_the_limit(now):
             raise SourceUnavailableError(MARKET_DATA)
         key = (asset, timeframe.label)
         every_close = list(self.closes.get(key, DEFAULT_CLOSES))
@@ -69,6 +76,13 @@ class FakeMarketDataAdapter:
             Candle(last_close - span * (len(closes) - 1 - index), close, volume, high, low)
             for index, (close, volume, (high, low)) in enumerate(zip(closes, volumes, ranges, strict=True))
         ]
+
+    def _beyond_the_limit(self, now: datetime) -> bool:
+        minute = now.replace(second=0, microsecond=0)
+        with self._guard:
+            self._asked_per_minute[minute] += 1
+            asked = self._asked_per_minute[minute]
+        return self.candles_per_minute is not None and asked > self.candles_per_minute
 
     def snapshots(self) -> Mapping[str, MarketSnapshot]:
         self.snapshot_requests += 1

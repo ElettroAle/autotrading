@@ -1,12 +1,15 @@
 import { FAKE_MODELS, FAKE_SYSTEM_PROMPT, type FakeSource as FakeCatalogSource } from './catalogs';
 import {
   fakePlatform,
+  DEFAULT_EXECUTION,
   DEFAULT_MEMORY,
   DEFAULT_TRAILING_STOP,
+  defaultLimitWaitOf,
   type FakeAccount,
   type FakeAdapterChoice,
   type FakeConsecutiveLossLimit,
   type FakeFlow,
+  type FakeFlowExecution,
   type FakeMemory,
   type FakeOpeningsResume,
   type FakeRiskLimits,
@@ -98,6 +101,7 @@ type ConfigurationRequest = {
   };
   account_exposure_for_agent?: unknown;
   fees_for_agent?: unknown;
+  execution?: { mode?: unknown; limit_wait_minutes?: unknown };
 };
 
 const DEFAULT_CYCLE_MINUTES = 15;
@@ -301,6 +305,37 @@ const consecutiveLossLimitOf = (
     block_minutes: Number(numbers[2]),
     count_scope: scope,
   };
+};
+
+const LIMIT_WAIT = 'execution.limit_wait_minutes';
+
+// The execution with the parts sent, the others kept, and the wait within the rules the API checks, the reasons as it
+// gives them (R1.5.6): none at market, at limit the one given or the default of the cycle interval.
+const executionOf = (
+  requested: ConfigurationRequest['execution'],
+  current: FakeFlowExecution,
+  cycleMinutes: number,
+): FakeFlowExecution => {
+  const mode =
+    requested?.mode === 'limit' || requested?.mode === 'market' ? requested.mode : current.mode;
+  if (mode === 'market') {
+    return DEFAULT_EXECUTION;
+  }
+  const sent = requested?.limit_wait_minutes;
+  const wait = givenOf(sent)
+    ? numberOf(sent, LIMIT_WAIT)
+    : (current.limit_wait_minutes ?? defaultLimitWaitOf(cycleMinutes));
+  if (wait < 1) {
+    throw new Refusal(422, 'il tempo di attesa è di almeno 1 minuto', LIMIT_WAIT);
+  }
+  if (wait > cycleMinutes) {
+    throw new Refusal(
+      422,
+      `il tempo di attesa non supera l'intervallo del ciclo: ${cycleMinutes} minuti`,
+      LIMIT_WAIT,
+    );
+  }
+  return { mode, limit_wait_minutes: wait };
 };
 
 const assetsOf = (requested: unknown): string[] => {
@@ -613,6 +648,7 @@ const nextVersionOf = (flow: FakeFlow, changes: Partial<FakeFlow>): FakeFlow => 
       consecutiveLossLimit: flow.consecutiveLossLimit,
       accountExposureForAgent: flow.accountExposureForAgent,
       feesForAgent: flow.feesForAgent,
+      execution: flow.execution,
     },
   });
   return flow;
@@ -679,6 +715,7 @@ export const createFlow = (user: FakeUser, request: ConfigurationRequest): FakeF
     consecutiveLossLimit: consecutiveLossLimitOf(request.consecutive_loss_limit, null),
     accountExposureForAgent: request.account_exposure_for_agent === true,
     feesForAgent: request.fees_for_agent === true,
+    execution: executionOf(request.execution, DEFAULT_EXECUTION, cycleMinutes),
     currentCapital: capital,
   });
 };
@@ -774,9 +811,10 @@ export const modifyFlow = (
     request.model === undefined && request.model_parameters === undefined
       ? { name: flow.model, parameters: flow.modelParameters }
       : modelOf(user, request.model ?? flow.model, request.model_parameters);
+  const cycleMinutes = changed(request.cycle_minutes, flow.cycleMinutes, cycleMinutesOf);
   const changes: Partial<FakeFlow> = {
     assets,
-    cycleMinutes: changed(request.cycle_minutes, flow.cycleMinutes, cycleMinutesOf),
+    cycleMinutes,
     model: model.name,
     modelParameters: model.parameters,
     sources: changed(request.sources, flow.sources, (requested) =>
@@ -848,6 +886,7 @@ export const modifyFlow = (
       (value) => value === true,
     ),
     feesForAgent: changed(request.fees_for_agent, flow.feesForAgent, (value) => value === true),
+    execution: executionOf(request.execution, flow.execution, cycleMinutes),
   };
   // A draft takes nothing on its account until it starts: the conflict on the assets waits for the start (ADR 0124).
   if (flow.status !== DRAFT) {

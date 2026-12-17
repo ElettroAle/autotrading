@@ -14,7 +14,7 @@ from autotrading.domain.notifications.errors import InvalidNotificationError
 from autotrading.domain.notifications.expiring_key import ExpiringKey, KeyKind
 from autotrading.domain.notifications.flow_status import FlowStatusLine
 from autotrading.domain.notifications.linked_chat import LinkedChat
-from autotrading.domain.notifications.notification import Amount, Notification, NotificationLine
+from autotrading.domain.notifications.notification import Amount, Notification, NotificationLine, execution_lines
 from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.notifications.notification_target import NotificationTarget
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -410,3 +410,45 @@ def test_credentials_of_a_source_refused_tell_the_adapter_and_what_to_do_for_no_
         None,
         (),
     )
+
+
+def test_the_lines_of_an_order_sent_at_limit_tell_its_average_price_and_its_two_shares() -> None:
+    lines = execution_lines(usdc(90050), Decimal("0.001"), Decimal("0.0010"))
+
+    assert [str(line) for line in lines] == [
+        "Prezzo medio: 90050 USDC",
+        "Eseguito a limite: 0,001",
+        "Eseguito a mercato: 0,001",
+    ]
+
+
+def test_an_opening_sent_at_limit_adds_how_it_was_executed_after_its_value() -> None:
+    execution = execution_lines(usdc(90050), Decimal("0.001"), Decimal(0))
+
+    notification = Notification.position_opened(FLOW_ID, "alfa", "BTC", "long", 3, usdc(150), execution)
+
+    assert notification.text.splitlines()[2:] == [
+        "Asset: BTC",
+        "Direzione: long",
+        "Leva: 3",
+        "Valore: 150 USDC",
+        "Prezzo medio: 90050 USDC",
+        "Eseguito a limite: 0,001",
+        "Eseguito a mercato: 0",
+    ]
+
+
+def test_a_closing_sent_at_limit_adds_how_it_was_executed_after_its_pnl() -> None:
+    execution = execution_lines(usdc(90050), Decimal("0.001"), Decimal("0.001"))
+
+    closing = Notification.position_closed(
+        FLOW_ID, "alfa", "BTC", usdc("4.20"), "decisione dell'agente", CLOSED_AT, execution
+    )
+
+    assert closing.text.splitlines()[2:] == [
+        "Asset: BTC",
+        "PnL: 4,20 USDC",
+        "Prezzo medio: 90050 USDC",
+        "Eseguito a limite: 0,001",
+        "Eseguito a mercato: 0,001",
+    ]

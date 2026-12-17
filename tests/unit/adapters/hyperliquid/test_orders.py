@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -24,13 +24,17 @@ from autotrading.application.orders.errors import (
 )
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.slippage import Slippage
+from autotrading.domain.orders.traded_range import TradedRange, TradedSpan
 from autotrading.domain.orders.trading_access import TradingAccess
+from tests.support.recorded_answers import RecordedInfoSdk, RecordedService
 
 BASE_URL = "https://api.hyperliquid-testnet.xyz"
 WALLET = EthereumAccount.create()
@@ -53,6 +57,41 @@ BOOK = {
         [{"px": "4000.6", "sz": "0.75", "n": 1}, {"px": "4001", "sz": "2", "n": 4}],
     ],
 }
+# Candles of one minute as the exchange gives them from 12:00:30 to 12:04:20: the one the first instant falls in comes
+# with them, and so does the one still open.
+NOON = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+NOON_MS = int(NOON.timestamp() * 1000)
+MINUTE_MS = 60_000
+
+
+def a_candle(minute: int, low: str, high: str) -> dict[str, Any]:
+    opens_at = NOON_MS + minute * MINUTE_MS
+    return {
+        "t": opens_at,
+        "T": opens_at + MINUTE_MS - 1,
+        "s": "BTC",
+        "i": "1m",
+        "l": low,
+        "h": high,
+        "c": low,
+        "v": "1",
+    }
+
+
+HOUR_MS = 60 * MINUTE_MS
+# The rates as Hyperliquid publishes them, a few milliseconds after each turn of the hour, the newest last.
+FUNDING_HISTORY = [
+    {"coin": "BTC", "fundingRate": "0.0000125", "premium": "-0.0003", "time": NOON_MS + HOUR_MS + 49},
+    {"coin": "BTC", "fundingRate": "-0.0000031", "premium": "-0.0005", "time": NOON_MS + 2 * HOUR_MS + 12},
+]
+
+CANDLES = [
+    a_candle(0, "89000.0", "90500.0"),
+    a_candle(1, "89990.0", "90010.0"),
+    a_candle(2, "89950.0", "90030.0"),
+    a_candle(3, "89980.0", "90002.0"),
+    a_candle(4, "80000.0", "99000.0"),
+]
 OK = {"status": "ok", "response": {"type": "default"}}
 FILLED = {
     "status": "ok",
@@ -109,6 +148,10 @@ class FakeSdk(HyperliquidSdkAdapter):
 
     order_answer: Any = field(default_factory=lambda: FILLED)
     leverage_answer: Any = field(default_factory=lambda: OK)
+    limit_answer: Any = field(default_factory=lambda: answer([{"resting": {"oid": OID}}]))
+    cancel_answer: Any = field(
+        default_factory=lambda: {"status": "ok", "response": {"type": "cancel", "data": {"statuses": ["success"]}}}
+    )
     fills: Any = field(default_factory=lambda: FILLS)
     order_status: Any = field(
         default_factory=lambda: {"status": "order", "order": {"order": {"oid": OID}, "status": "filled"}}
@@ -116,6 +159,8 @@ class FakeSdk(HyperliquidSdkAdapter):
     meta_answer: Any = field(default_factory=lambda: META)
     book_answer: Any = field(default_factory=lambda: BOOK)
     book_failure: Exception | None = None
+    candles_answer: Any = field(default_factory=lambda: CANDLES)
+    funding_answer: Any = field(default_factory=lambda: FUNDING_HISTORY)
     state: Any = field(default_factory=lambda: STATE)
     failure: Exception | None = None
     calls: list[tuple[str, Any]] = field(default_factory=list)
@@ -145,6 +190,12 @@ class FakeSdk(HyperliquidSdkAdapter):
             raise self.book_failure
         return self._answer("l2_snapshot", name, self.book_answer)
 
+    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> Any:
+        return self._answer("candles_snapshot", (name, interval, start, end), self.candles_answer)
+
+    def funding_history(self, name: str, start: int, end: int) -> Any:
+        return self._answer("funding_history", (name, start, end), self.funding_answer)
+
     def update_leverage(self, leverage: int, coin: str, is_cross: bool) -> Any:
         return self._answer("update_leverage", (leverage, coin, is_cross), self.leverage_answer)
 
@@ -154,6 +205,13 @@ class FakeSdk(HyperliquidSdkAdapter):
 
     def market_close(self, coin: str, size: float, px: None, slippage: float, cloid: object) -> Any:
         return self._answer("market_close", (coin, size, px, slippage, str(cloid)), self.order_answer)
+
+    def order(self, *arguments: Any) -> Any:
+        *sent, cloid = arguments
+        return self._answer("order", (*sent, str(cloid)), self.limit_answer)
+
+    def cancel_by_cloid(self, name: str, cloid: object) -> Any:
+        return self._answer("cancel_by_cloid", (name, str(cloid)), self.cancel_answer)
 
     def user_fills(self, address: str) -> Any:
         self.calls.append(("user_fills", address))
@@ -191,6 +249,7 @@ def test_the_market_carries_leverage_size_decimals_and_mid_price() -> None:
         price_significant_figures=5,
         price_decimals=2,
         taker_fee_rate=Decimal("0.00045"),
+        maker_fee_rate=Decimal("0.00015"),
     )
 
 
@@ -492,3 +551,303 @@ def test_an_access_without_a_field_of_the_exchange_is_refused_before_reaching_it
 
     assert raised.value.exchange_message == MISSING_FIELD_MESSAGE
     assert calls_named(sdk, "market_open") == []
+
+
+CROSSED = "Post only order would have immediately matched, bbo was 99990@100010. asset=0"
+GONE = "Order was never placed, already canceled, or filled."
+
+
+def a_limit_order(*, reduce_only: bool = False) -> LimitOrder:
+    return LimitOrder("BTC", Direction.LONG, Decimal("0.0003"), Decimal(99990), reduce_only=reduce_only)
+
+
+def queried(status: str) -> Any:
+    return {"status": "order", "order": {"order": {"oid": OID}, "status": status}}
+
+
+def test_a_limit_order_is_put_on_the_book_only_to_add_liquidity_with_its_price_and_its_cloid() -> None:
+    sdk = FakeSdk()
+    order = a_limit_order()
+
+    adapter(sdk).place_limit_order(ACCESS, order, BTC_MARKET)
+
+    assert calls_named(sdk, "order") == [("BTC", True, 0.0003, 99990.0, {"limit": {"tif": "Alo"}}, False, order.id.hex)]
+    assert calls_named(sdk, "exchange") == [(WALLET.address, BASE_URL, ADDRESS, TIMEOUT_SECONDS)]
+
+
+def test_a_limit_order_that_closes_sells_and_only_reduces_the_position() -> None:
+    sdk = FakeSdk()
+    order = a_limit_order(reduce_only=True)
+
+    adapter(sdk).place_limit_order(ACCESS, order, BTC_MARKET)
+
+    assert calls_named(sdk, "order") == [("BTC", False, 0.0003, 99990.0, {"limit": {"tif": "Alo"}}, True, order.id.hex)]
+
+
+def test_a_limit_order_that_would_cross_the_book_is_refused_with_the_message_of_the_exchange() -> None:
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(FakeSdk(limit_answer=answer([{"error": CROSSED}]))).place_limit_order(
+            ACCESS, a_limit_order(), BTC_MARKET
+        )
+
+    assert raised.value.exchange_message == CROSSED
+
+
+def test_a_limit_order_refused_as_a_whole_request_keeps_its_message() -> None:
+    sdk = FakeSdk(limit_answer={"status": "err", "response": "Insufficient margin to place order."})
+
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(sdk).place_limit_order(ACCESS, a_limit_order(), BTC_MARKET)
+
+    assert raised.value.exchange_message == "Insufficient margin to place order."
+
+
+@pytest.mark.parametrize("statuses", [[], [{"waitingForFill": {}}], ["success"]])
+def test_a_limit_order_answer_of_unexpected_shape_is_unavailable(statuses: list[Any]) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(limit_answer=answer(statuses))).place_limit_order(ACCESS, a_limit_order(), BTC_MARKET)
+
+
+def test_a_limit_order_without_answer_in_time_is_an_unavailable_exchange() -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(failure=requests.Timeout())).place_limit_order(ACCESS, a_limit_order(), BTC_MARKET)
+
+
+def test_a_limit_order_still_on_the_book_without_fills_is_resting_with_nothing_executed() -> None:
+    sdk = FakeSdk(fills=[], order_status=queried("open"))
+    order = a_limit_order()
+
+    state = adapter(sdk).limit_order_state(ACCESS, order)
+
+    assert state == LimitOrderState(None, resting=True)
+    assert calls_named(sdk, "query_order_by_cloid") == [(ADDRESS, order.id.hex)]
+
+
+def test_a_limit_order_executed_in_part_is_resting_with_what_its_fills_say() -> None:
+    state = adapter(FakeSdk(order_status=queried("open"))).limit_order_state(ACCESS, a_limit_order())
+
+    assert state is not None
+    assert state.resting
+    assert state.execution is not None
+    assert (state.execution.filled_size, state.execution.average_price, state.execution.fee) == (
+        Decimal("0.0003"),
+        Decimal(100010),
+        Decimal("0.0135"),
+    )
+
+
+@pytest.mark.parametrize("status", ["filled", "canceled", "badAloPxRejected"])
+def test_a_limit_order_no_longer_open_is_not_resting(status: str) -> None:
+    state = adapter(FakeSdk(fills=[], order_status=queried(status))).limit_order_state(ACCESS, a_limit_order())
+
+    assert state == LimitOrderState(None, resting=False)
+
+
+def test_a_limit_order_the_exchange_does_not_know_has_no_state() -> None:
+    sdk = FakeSdk(order_status={"status": "unknownOid"})
+
+    assert adapter(sdk).limit_order_state(ACCESS, a_limit_order()) is None
+
+
+@pytest.mark.parametrize("status", [{"status": "order"}, {"status": "order", "order": {"order": {"oid": OID}}}])
+def test_a_limit_order_status_of_unexpected_shape_is_unavailable(status: Any) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(order_status=status)).limit_order_state(ACCESS, a_limit_order())
+
+
+def test_a_limit_order_is_cancelled_by_its_cloid() -> None:
+    sdk = FakeSdk()
+    order = a_limit_order()
+
+    adapter(sdk).cancel_limit_order(ACCESS, order)
+
+    assert calls_named(sdk, "cancel_by_cloid") == [("BTC", order.id.hex)]
+
+
+def test_a_limit_order_the_exchange_no_longer_has_counts_as_cancelled() -> None:
+    gone = {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [{"error": GONE}]}}}
+
+    adapter(FakeSdk(cancel_answer=gone)).cancel_limit_order(ACCESS, a_limit_order())
+
+
+def test_a_cancellation_refused_as_a_whole_request_keeps_its_message() -> None:
+    sdk = FakeSdk(cancel_answer={"status": "err", "response": "User or API Wallet does not exist."})
+
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(sdk).cancel_limit_order(ACCESS, a_limit_order())
+
+    assert raised.value.exchange_message == "User or API Wallet does not exist."
+
+
+def test_a_cancellation_the_exchange_does_not_answer_is_unavailable() -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(failure=ServerError(502, "bad gateway"))).cancel_limit_order(ACCESS, a_limit_order())
+
+
+SINCE = NOON + timedelta(seconds=30)
+NOW = NOON + timedelta(minutes=4, seconds=20)
+
+
+def test_the_real_trades_are_the_whole_candles_of_one_minute_after_the_instant() -> None:
+    # ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali.
+    sdk = FakeSdk()
+
+    traded = adapter(sdk).traded_range("BTC", SINCE, NOW)
+
+    assert traded == TradedRange(
+        (
+            TradedSpan(NOON + timedelta(minutes=1), Decimal("89990.0"), Decimal("90010.0")),
+            TradedSpan(NOON + timedelta(minutes=2), Decimal("89950.0"), Decimal("90030.0")),
+            TradedSpan(NOON + timedelta(minutes=3), Decimal("89980.0"), Decimal("90002.0")),
+        ),
+        NOON + timedelta(minutes=4),
+    )
+    assert calls_named(sdk, "candles_snapshot") == [("BTC", "1m", NOON_MS + 30_000, NOON_MS + 4 * MINUTE_MS + 20_000)]
+    assert calls_named(sdk, "exchange") == []
+
+
+def test_a_candle_that_opens_exactly_at_the_instant_counts_and_one_that_closes_exactly_now_is_whole() -> None:
+    traded = adapter(FakeSdk()).traded_range("BTC", NOON, NOON + timedelta(minutes=1))
+
+    assert traded == TradedRange(
+        (TradedSpan(NOON, Decimal("89000.0"), Decimal("90500.0")),), NOON + timedelta(minutes=1)
+    )
+
+
+def test_without_a_whole_candle_after_the_instant_the_reading_is_complete_only_up_to_the_instant() -> None:
+    traded = adapter(FakeSdk(candles_answer=CANDLES[:1])).traded_range("BTC", SINCE, NOW)
+
+    assert traded == TradedRange((), SINCE)
+    assert adapter(FakeSdk(candles_answer=[])).traded_range("BTC", SINCE, NOW) == TradedRange((), SINCE)
+
+
+@pytest.mark.parametrize(
+    "candles",
+    [
+        {"error": "unexpected"},
+        [{"t": NOON_MS + MINUTE_MS, "T": NOON_MS + 2 * MINUTE_MS - 1, "h": "90010.0"}],
+        [a_candle(1, "many", "90010.0")],
+        [a_candle(1, "90020.0", "90010.0")],
+    ],
+)
+def test_candles_of_unexpected_shape_are_trades_that_cannot_be_read(candles: Any) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(candles_answer=candles)).traded_range("BTC", SINCE, NOW)
+
+
+@pytest.mark.parametrize(
+    "failure", [ServerError(502, "bad gateway"), requests.Timeout(), requests.ConnectionError(), KeyError("DOGE")]
+)
+def test_trades_the_exchange_does_not_give_cannot_be_read(failure: Exception) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(failure=failure)).traded_range("BTC", SINCE, NOW)
+
+
+def test_a_refusal_of_the_exchange_for_the_trades_keeps_its_message() -> None:
+    refusal = ClientError(422, None, "Failed to deserialize the JSON body", None)
+
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(FakeSdk(failure=refusal)).traded_range("BTC", SINCE, NOW)
+
+    assert raised.value.exchange_message == "Failed to deserialize the JSON body"
+
+
+def test_the_real_trades_are_read_from_a_recorded_answer_of_the_public_mainnet() -> None:
+    """ADR fonti-provate-su-risposte-registrate: the candles of one minute as Hyperliquid mainnet answered them once,
+    with the candle the first instant falls in and the one still open at the instant of the request.
+    """
+    service = RecordedService("hyperliquid", "meta_mainnet", "candles_btc_1m_mainnet")
+    since = datetime.fromtimestamp(1_796_995_170, UTC)
+    now = datetime.fromtimestamp(1_796_995_494.123, UTC)
+    recorded = HyperliquidOrderExchangeAdapter(MAINNET_API_URL, RecordedInfoSdk(service))
+
+    traded = recorded.traded_range("BTC", since, now)
+
+    assert [span.starts_at for span in traded.spans] == [
+        datetime(2026, 12, 11, 13, minute, tzinfo=UTC) for minute in (20, 21, 22, 23)
+    ]
+    assert (min(span.low for span in traded.spans), max(span.high for span in traded.spans)) == (
+        Decimal(46742),
+        Decimal(46807),
+    )
+    assert traded.until == datetime(2026, 12, 11, 13, 24, tzinfo=UTC)
+    assert traded.went_beyond(Decimal(46750), is_buy=True, since=since)
+    assert not traded.went_beyond(Decimal(46807), is_buy=False, since=since)
+
+
+FUNDING_SINCE = NOON + timedelta(minutes=20)
+FUNDING_UNTIL = NOON + timedelta(hours=2, seconds=30)
+
+
+def test_the_funding_rates_are_those_the_exchange_published_each_at_its_instant() -> None:
+    # R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali.
+    sdk = FakeSdk()
+
+    rates = adapter(sdk).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+    assert rates == (
+        HourlyFundingRate(NOON + timedelta(hours=1, milliseconds=49), Decimal("0.0000125")),
+        HourlyFundingRate(NOON + timedelta(hours=2, milliseconds=12), Decimal("-0.0000031")),
+    )
+    assert calls_named(sdk, "funding_history") == [("BTC", NOON_MS + 20 * MINUTE_MS, NOON_MS + 2 * HOUR_MS + 30_000)]
+    assert calls_named(sdk, "exchange") == []
+
+
+def test_the_funding_rates_are_given_the_oldest_first_whatever_order_the_exchange_answers_in() -> None:
+    rates = adapter(FakeSdk(funding_answer=FUNDING_HISTORY[::-1])).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+    assert [rate.paid_at for rate in rates] == sorted(rate.paid_at for rate in rates)
+    assert adapter(FakeSdk(funding_answer=[])).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL) == ()
+
+
+@pytest.mark.parametrize(
+    "history",
+    [
+        {"error": "unexpected"},
+        [{"coin": "BTC", "time": NOON_MS + HOUR_MS}],
+        [{"coin": "BTC", "fundingRate": "many", "time": NOON_MS + HOUR_MS}],
+        [{"coin": "BTC", "fundingRate": "0.0000125", "time": "noon"}],
+    ],
+)
+def test_funding_rates_of_unexpected_shape_cannot_be_read(history: Any) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(funding_answer=history)).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+
+@pytest.mark.parametrize(
+    "failure", [ServerError(502, "bad gateway"), requests.Timeout(), requests.ConnectionError(), KeyError("DOGE")]
+)
+def test_funding_rates_the_exchange_does_not_give_cannot_be_read(failure: Exception) -> None:
+    with pytest.raises(OrderExchangeUnavailableError):
+        adapter(FakeSdk(failure=failure)).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+
+def test_a_refusal_of_the_exchange_for_the_funding_rates_keeps_its_message() -> None:
+    refusal = ClientError(422, None, "Failed to deserialize the JSON body", None)
+
+    with pytest.raises(ExchangeRejectedOrderError) as raised:
+        adapter(FakeSdk(failure=refusal)).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
+
+    assert raised.value.exchange_message == "Failed to deserialize the JSON body"
+
+
+def test_the_funding_rates_are_read_from_a_recorded_answer_of_the_public_mainnet() -> None:
+    """ADR fonti-provate-su-risposte-registrate: the hourly rates of BTC as Hyperliquid mainnet answered them once, for
+    three hours and a half before the request.
+    """
+    service = RecordedService("hyperliquid", "meta_mainnet", "funding_history_btc_mainnet")
+    since = datetime.fromtimestamp(1_797_173_008, UTC)
+    until = datetime.fromtimestamp(1_797_185_608.123, UTC)
+    recorded = HyperliquidOrderExchangeAdapter(MAINNET_API_URL, RecordedInfoSdk(service))
+
+    rates = recorded.hourly_rates("BTC", since, until)
+
+    assert [rate.paid_at.replace(microsecond=0) for rate in rates] == [
+        datetime(2026, 12, 13, hour, tzinfo=UTC) for hour in (15, 16, 17, 18)
+    ]
+    assert [rate.rate for rate in rates] == [
+        Decimal("-0.0000152416"),
+        Decimal("-0.0000000387"),
+        Decimal("-0.0000175459"),
+        Decimal("-0.0000019706"),
+    ]

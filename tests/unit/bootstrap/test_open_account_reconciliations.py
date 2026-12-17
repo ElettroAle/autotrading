@@ -23,8 +23,13 @@ from autotrading.adapters.outbound.sqlalchemy.reconciliation_repository import (
 from autotrading.adapters.outbound.sqlalchemy.tenant_repository import SqlAlchemyTenantRepositoryAdapter
 from autotrading.application.flows.reconcile_account import ReconcileAccountUseCase
 from autotrading.application.flows.reconcile_account_for_cycle import AccountReconciliation
-from autotrading.application.flows.reconcile_open_accounts import OpenAccountReadings, ReconcileOpenAccountsCommand
+from autotrading.application.flows.reconcile_open_accounts import (
+    OpenAccountReadings,
+    ReconcileOpenAccountsCommand,
+)
+from autotrading.application.orders.follow_account_waiting_orders import FollowAccountWaitingOrdersUseCase
 from autotrading.bootstrap import create_worker_application, reconcile_open_accounts
+from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.support.installation import dev_installation_on_testnet, worker_configuration
 
@@ -86,18 +91,21 @@ def test_the_check_of_a_tenant_reconciles_its_accounts_on_the_adapters_bound_to_
     reconcile_open_accounts(
         engine,
         SodiumCredentialOpenerAdapter({}),
-        (hyperliquid, simulation),
+        (Slippage.default(), hyperliquid, simulation),
         (SqlAlchemyOutboxAdapter(engine), DashboardNotificationLinkAdapter(None)),
         TenantId.new(),
     )
 
-    [(flows, due, lock, reconciliation)] = RecordedReconciliation.built
+    [(flows, due, lock, reconciliation, waiting)] = RecordedReconciliation.built
     assert isinstance(flows, SqlAlchemyFlowRepositoryAdapter)
     assert isinstance(due, OpenAccountReadings)
     assert isinstance(due.readings, SqlAlchemyReconciliationRepositoryAdapter)
     assert isinstance(due.intervals, SqlAlchemyAccountRepositoryAdapter)
     # The account is held apart from the flows: a cycle planned meanwhile starts.
     assert isinstance(lock, SqlAlchemyAccountReconciliationLockAdapter)
+    # The orders at limit waiting on the account are followed first, by the orders context (ADR
+    # ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    assert isinstance(waiting, FollowAccountWaitingOrdersUseCase)
     assert isinstance(reconciliation, AccountReconciliation)
     assert isinstance(reconciliation.reconcile_account, ReconcileAccountUseCase)
     assert RecordedReconciliation.executed == [ReconcileOpenAccountsCommand()]

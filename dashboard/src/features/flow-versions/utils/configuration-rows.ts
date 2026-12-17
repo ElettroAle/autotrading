@@ -63,6 +63,15 @@ const consecutiveLossLimitText = (limit: Configuration['consecutive_loss_limit']
     ? NONE
     : `${limit.max_consecutive_losses} perdite consecutive in ${limit.loss_window_hours} ore, blocco di ${limit.block_minutes} minuti, ambito ${limit.count_scope}`;
 
+// The execution and its wait as the API writes them in its differences (R1.5.6).
+const EXECUTION_LABELS: Readonly<Record<Configuration['execution']['mode'], string>> = {
+  market: 'a mercato',
+  limit: 'a limite',
+};
+
+const minutesText = (minutes: number | null): string =>
+  minutes === null ? NONE : `${minutes} minuti`;
+
 /**
  * The parts of a configuration with the names the API gives them in its differences (R1.1.3), so the comparison
  * highlights a row by the name of the part the API reports as changed.
@@ -148,5 +157,7 @@ export const configurationRows = (configuration: Configuration): ConfigurationRo
       part: "commissioni nel contesto dell'agente",
       value: configuration.fees_for_agent ? 'sì' : 'no',
     },
+    { part: 'esecuzione', value: EXECUTION_LABELS[configuration.execution.mode] },
+    { part: 'tempo di attesa', value: minutesText(configuration.execution.limit_wait_minutes) },
   ];
 };

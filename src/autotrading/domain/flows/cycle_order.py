@@ -18,7 +18,8 @@ class CycleOrder:
 @dataclass(frozen=True, slots=True)
 class CycleOrders:
     """The approved orders of one cycle, for the account of the flow: what the execution sends (R1.5.5), with the
-    assets and the protection defaults of the flow, so its positions are never without a stop loss (R3.1.2).
+    assets and the protection defaults of the flow, so its positions are never without a stop loss (R3.1.2), and the
+    minutes its openings and closings wait at limit, none for a flow that sends at the market price (R1.5.6).
     """
 
     account_id: UUID
@@ -29,3 +30,4 @@ class CycleOrders:
     assets: tuple[str, ...]
     default_stop_loss_percent: Decimal
     default_take_profit_percent: Decimal | None
+    limit_wait_minutes: int | None = None

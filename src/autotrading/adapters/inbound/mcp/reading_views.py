@@ -26,6 +26,7 @@ from autotrading.domain.flows.flow_statistics import FlowStatistics
 from autotrading.domain.flows.memory_entry import AssetMemory
 from autotrading.domain.flows.openings_suspension import OpeningsSuspension
 from autotrading.domain.flows.reopening_block import ReopeningBlock
+from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 
 
 @dataclass(frozen=True)
@@ -200,9 +201,34 @@ class PositionView:
 
 
 @dataclass(frozen=True)
+class WaitingOrderView:
+    """An order at limit of the flow still waiting on the exchange, as the API shows it (R1.5.6)."""
+
+    asset: str
+    side: str
+    kind: str
+    price: str
+    size: str
+    filled_size: str
+    expires_at: str
+
+    @classmethod
+    def of(cls, order: FlowWaitingOrder) -> WaitingOrderView:
+        return cls(
+            asset=order.asset,
+            side=order.order_side,
+            kind=order.kind,
+            price=amount_text(order.price),
+            size=amount_text(order.size),
+            filled_size=amount_text(order.filled_size),
+            expires_at=instant_text(order.expires_at),
+        )
+
+
+@dataclass(frozen=True)
 class FlowStateView:
-    """The state of a flow read from the exchange now (R1.6.1), with its open positions and results (R6.4.2) and the
-    openings blocked after consecutive losses (R5.5.2)."""
+    """The state of a flow read from the exchange now (R1.6.1), with its open positions and results (R6.4.2), the
+    openings blocked after consecutive losses (R5.5.2) and its orders at limit still waiting (R1.5.6)."""
 
     flow_id: str
     currency: str
@@ -218,6 +244,7 @@ class FlowStateView:
     summary: ResultsView
     openings_suspension: OpeningsSuspensionView | None
     reopening_blocks: list[ReopeningBlockView]
+    waiting_orders: list[WaitingOrderView]
 
     @classmethod
     def of(cls, results: FlowResults) -> FlowStateView:
@@ -237,6 +264,7 @@ class FlowStateView:
             summary=ResultsView.of(results),
             openings_suspension=OpeningsSuspensionView.of(results.openings_suspension),
             reopening_blocks=[ReopeningBlockView.of(block) for block in state.reopening_blocks],
+            waiting_orders=[WaitingOrderView.of(order) for order in state.waiting_orders],
         )
 
 

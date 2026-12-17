@@ -2097,6 +2097,7 @@ export interface components {
             account_exposure_for_agent: boolean;
             /** Fees For Agent */
             fees_for_agent: boolean;
+            execution: components["schemas"]["ExecutionResponse"];
         };
         /**
          * ConsecutiveLossLimitRequest
@@ -2414,6 +2415,42 @@ export interface components {
             virtual_balance: boolean;
         };
         /**
+         * ExecutionMode
+         * @description How the openings and closings the agent decides go to the exchange (R1.5.6).
+         *
+         *     At market unless the user chooses otherwise. At limit the order waits at its price for the wait of the flow, whole
+         *     minutes that never exceed the cycle interval: the next cycle would decide on a position still to form (ADR
+         *     esecuzione-a-limite-nella-configurazione-del-flusso).
+         * @enum {string}
+         */
+        ExecutionMode: "market" | "limit";
+        /**
+         * ExecutionRequest
+         * @description How the orders of the agent go to the exchange, as the user gives it; a part not given keeps the value it has,
+         *     at market for a new flow (R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso).
+         *
+         *     The limit chosen without a wait takes four hours, the cycle interval when shorter; at market the wait is left out.
+         */
+        ExecutionRequest: {
+            mode?: components["schemas"]["ExecutionMode"] | null;
+            /** Limit Wait Minutes */
+            limit_wait_minutes?: number | null;
+        };
+        /**
+         * ExecutionResponse
+         * @description How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6).
+         *
+         *     The default wait is the one the version would take at limit without a wait given: who configures the flow reads it
+         *     before choosing the limit (R1.5.7, ADR esecuzione-a-limite-nella-dashboard).
+         */
+        ExecutionResponse: {
+            mode: components["schemas"]["ExecutionMode"];
+            /** Limit Wait Minutes */
+            limit_wait_minutes: number | null;
+            /** Default Limit Wait Minutes */
+            default_limit_wait_minutes: number;
+        };
+        /**
          * ExpirySource
          * @description Who gave the day a key stops working, the same names for every key (R6.2.2).
          * @enum {string}
@@ -2562,6 +2599,7 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * FlowEmergencyOutcomeResponse
@@ -2725,6 +2763,7 @@ export interface components {
             account_exposure_for_agent?: boolean | null;
             /** Fees For Agent */
             fees_for_agent?: boolean | null;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * FlowOverviewResponse
@@ -2888,6 +2927,7 @@ export interface components {
             account_exposure_for_agent: boolean;
             /** Fees For Agent */
             fees_for_agent: boolean;
+            execution: components["schemas"]["ExecutionResponse"];
             /** Missing */
             missing: string[];
         };
@@ -2916,8 +2956,9 @@ export interface components {
         /**
          * FlowStateResponse
          * @description The state of a flow attributed from the exchange at the request (R1.6.1), with its results in the period asked
-         *     for (R6.4.2), why its openings are suspended, null when they are not (R3.3.2), and the openings blocked on a side
-         *     after consecutive losses, none without the limit (R5.5.2); amounts as strings (ADR 0018).
+         *     for (R6.4.2), why its openings are suspended, null when they are not (R3.3.2), the openings blocked on a side
+         *     after consecutive losses, none without the limit (R5.5.2), and its orders at limit still waiting, whose margin is
+         *     out of the available liquidity (R1.5.6); amounts as strings (ADR 0018).
          */
         FlowStateResponse: {
             /**
@@ -2949,6 +2990,8 @@ export interface components {
             openings_suspension: components["schemas"]["OpeningsSuspensionResponse"] | null;
             /** Reopening Blocks */
             reopening_blocks: components["schemas"]["ReopeningBlockResponse"][];
+            /** Waiting Orders */
+            waiting_orders: components["schemas"]["FlowWaitingOrderResponse"][];
         };
         /**
          * FlowStatisticsResponse
@@ -2977,6 +3020,30 @@ export interface components {
             model_calls_without_cost: number;
             /** Return Percent */
             return_percent: string | null;
+        };
+        /**
+         * FlowWaitingOrderResponse
+         * @description An order at limit of the flow still waiting on the exchange: what it buys or sells, whether it opens or closes a
+         *     position, at which price, how much of it the exchange executed so far and when its wait expires (R1.5.6).
+         */
+        FlowWaitingOrderResponse: {
+            /** Asset */
+            asset: string;
+            /** Side */
+            side: string;
+            /** Kind */
+            kind: string;
+            /** Price */
+            price: string;
+            /** Size */
+            size: string;
+            /** Filled Size */
+            filled_size: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /**
          * ForecastAccuracyResponse
@@ -3126,7 +3193,8 @@ export interface components {
         };
         /**
          * HistoryOrderResponse
-         * @description An order of the history with its outcome and its executions; `flow` is null for an order of no flow.
+         * @description An order of the history with its outcome and its executions; `flow` is null for an order of no flow, and
+         *     `limit_price` for an order sent at market (R1.5.7).
          */
         HistoryOrderResponse: {
             /**
@@ -3164,6 +3232,8 @@ export interface components {
             status: string;
             /** Origin */
             origin: string;
+            /** Limit Price */
+            limit_price: string | null;
             /** Executions */
             executions: components["schemas"]["OrderExecutionResponse"][];
         };
@@ -4125,6 +4195,7 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * StrategyBody
@@ -4178,6 +4249,7 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * StrategyDocument

@@ -40,6 +40,7 @@ from autotrading.application.flows.ports import (
     FlowLockPort,
     FlowOpeningsPort,
     FlowRepositoryPort,
+    FlowWaitingOrdersCancellationPort,
     LossReferencesPort,
     OpeningBlockedNoticePort,
     OpeningReducedNoticePort,
@@ -87,6 +88,7 @@ class TenantCyclePorts:
 
     flows: FlowRepositoryPort
     pause: AutomaticPausePort
+    waiting_orders: FlowWaitingOrdersCancellationPort
     start_cycle: StartCycleFlowUseCase
     end_cycle: EndCycleFlowUseCase
     record_executions: RecordAccountExecutionsUseCase
@@ -152,7 +154,11 @@ def run_cycle_for(
     retry = TransientRetry(services.pause, services.clock)
     check_risk = CheckRiskUseCase(services.exchange_limits)
     loss_guard = GuardFlowLossUseCase(
-        ports.openings_suspensions, ports.loss_references, ports.openings_suspended_notice, services.clock
+        ports.openings_suspensions,
+        ports.loss_references,
+        ports.openings_suspended_notice,
+        services.clock,
+        ports.waiting_orders,
     )
     steps = CycleSteps(
         start=ports.start_cycle,

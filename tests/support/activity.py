@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.application.flows.ports import AccountActivityPort
+from autotrading.application.flows.read_flow_state import AccountReadings
 from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition
 from autotrading.domain.flows.ledger import BalanceMovement, Execution, FundingPayment
 from autotrading.domain.flows.trade_side import TradeSide
@@ -69,3 +71,9 @@ def an_activity(
     read_at: datetime = READ_AT,
 ) -> AccountActivity:
     return AccountActivity(CURRENCY, balance, available_margin, positions, read_at)
+
+
+def account_readings(activity: AccountActivityPort) -> AccountReadings:
+    """The account as the state of a flow reads it, with the currency of the amounts of a flow whose account is not
+    read (ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso)."""
+    return AccountReadings(activity, CURRENCY)

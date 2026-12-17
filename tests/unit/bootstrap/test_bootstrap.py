@@ -41,6 +41,7 @@ from autotrading.application.flows.ports import (
     FlowOpeningsPort,
     FlowPositionsPort,
     FlowRepositoryPort,
+    FlowWaitingOrdersCancellationPort,
     PositionClosedNoticePort,
     RunningCyclePort,
 )
@@ -550,6 +551,10 @@ def test_the_close_is_asked_to_the_worker_for_the_tenant_and_the_user(tmp_path: 
 
     def worker_answer(request: httpx.Request) -> httpx.Response:
         asked.append(request)
+        # The orders at limit waiting on the asset are ended first (ADR
+        # ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti): the worker has none, then cannot close.
+        if request.url.path.endswith("/waiting-orders/end"):
+            return httpx.Response(204)
         return httpx.Response(503, json={"detail": "exchange non raggiungibile"})
 
     configuration = installation_configuration(tmp_path)
@@ -568,7 +573,8 @@ def test_the_close_is_asked_to_the_worker_for_the_tenant_and_the_user(tmp_path: 
         factory(tenant_id).close_position.execute(ClosePositionCommand(account_id, "BTC", UserId("oid-anna")))
 
     assert [request.url.path for request in asked] == [
-        f"/tenants/{tenant_id.value}/accounts/{account_id}/positions/BTC/close"
+        f"/tenants/{tenant_id.value}/waiting-orders/end",
+        f"/tenants/{tenant_id.value}/accounts/{account_id}/positions/BTC/close",
     ]
     assert asked[0].headers["Authorization"] == f"Bearer {WORKER_TOKEN}"
 
@@ -614,6 +620,7 @@ def test_the_api_notifies_stops_and_manual_closings_with_the_same_notice(
             ClosedPositionRepositoryPort,
             PositionClosedNoticePort,
             ExitPlanRepositoryPort,
+            FlowWaitingOrdersCancellationPort,
         ],
     ) -> ClosingPorts:
         notices.append(ports[4])

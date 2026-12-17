@@ -36,6 +36,7 @@ pytestmark = pytest.mark.integration
 START = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=2)
 EVERY_DAY = 30
 SECOND_VERSION_DAY = 14
+LIMIT_PRICE = Decimal("90000.5")
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +105,15 @@ def a_closed_position(history: TenantHistory, asset: str, closed_at: datetime) -
     )
 
 
-def add_order(database: Engine, history: TenantHistory, asset: str, created_at: datetime, *, flow: bool = True) -> UUID:
+def add_order(
+    database: Engine,
+    history: TenantHistory,
+    asset: str,
+    created_at: datetime,
+    *,
+    flow: bool = True,
+    limit_price: Decimal | None = None,
+) -> UUID:
     order_id = uuid4()
     with transaction_of(database, history.tenant_id) as connection:
         connection.execute(
@@ -122,6 +131,7 @@ def add_order(database: Engine, history: TenantHistory, asset: str, created_at: 
                 status="FILLED",
                 created_at=created_at,
                 flow_id=history.flow_id if flow else None,
+                limit_price=limit_price,
             )
         )
         for number, (price, size, fee) in enumerate(
@@ -165,8 +175,9 @@ def anna(database: Engine) -> TenantHistory:
     for number in range(EVERY_DAY):
         for asset in ("BTC", "ETH"):
             positions.add(a_closed_position(history, asset, day(number)))
-    for number in range(3):
+    for number in range(2):
         add_order(database, history, "BTC", day(number))
+    add_order(database, history, "BTC", day(2), limit_price=LIMIT_PRICE)
     add_order(database, history, "ETH", day(5), flow=False)
     return history
 
@@ -227,6 +238,17 @@ def test_the_orders_of_an_account_come_with_their_executions(database: Engine, a
         (Decimal(91001), Decimal("0.005"), Decimal("0.14")),
     ]
     assert (found[0].status, found[0].origin, found[0].account_name) == ("eseguito", "comando manuale", "principale")
+
+
+def test_an_order_sent_at_limit_comes_with_the_price_it_waited_at(database: Engine, anna: TenantHistory) -> None:
+    # R1.5.7, ADR esecuzione-a-limite-nella-dashboard: an order at market has no limit price.
+    found = anna.adapter(database).orders(query_of(HistoryFilter(flow_id=anna.flow_id, version=1)))
+
+    assert [(entry.created_at, entry.limit_price) for entry in found] == [
+        (day(2), LIMIT_PRICE),
+        (day(1), None),
+        (day(0), None),
+    ]
 
 
 def test_the_orders_of_a_flow_leave_out_those_of_no_flow(database: Engine, anna: TenantHistory) -> None:

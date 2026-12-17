@@ -69,3 +69,17 @@ def test_the_bids_go_from_the_highest_price_down() -> None:
 def test_the_asks_go_from_the_lowest_price_up() -> None:
     with pytest.raises(InvalidMarketDepthError):
         MarketDepth(bids=(), asks=levels(("90030", "0.002"), ("90000", "0.001")))
+
+
+def test_the_best_price_of_a_side_is_its_first_level_the_bids_for_a_buy_and_the_asks_for_a_sell() -> None:
+    depth = MarketDepth(
+        bids=(DepthLevel(Decimal(100), Decimal(1)), DepthLevel(Decimal(99), Decimal(1))),
+        asks=(DepthLevel(Decimal(101), Decimal(1)), DepthLevel(Decimal(102), Decimal(1))),
+    )
+
+    assert depth.best_price(is_buy=True) == Decimal(100)
+    assert depth.best_price(is_buy=False) == Decimal(101)
+
+
+def test_a_side_without_levels_has_no_best_price() -> None:
+    assert MarketDepth(bids=(), asks=()).best_price(is_buy=True) is None

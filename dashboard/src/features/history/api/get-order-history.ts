@@ -20,6 +20,8 @@ const historyOrderSchema = z.object({
   direction: z.string(),
   closing: z.boolean(),
   status: z.string(),
+  // The price an order at limit waited at; null for an order at market (R1.5.7).
+  limit_price: z.string().nullable(),
   executions: z.array(executionSchema),
 });
 

@@ -16,6 +16,11 @@ from autotrading.domain.flows.memory_entry import AssetMemory, MemoryEntry, Memo
 from autotrading.domain.flows.operations import OperationCursor, OperationSource, OperationsQuery
 from autotrading.domain.flows.recorded_decision import DecisionAction
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.limit_order import LimitOrder
+from autotrading.domain.orders.order import OrderOrigin, OrderSource
+from autotrading.domain.orders.waiting_order import WaitingOrder
 from autotrading.domain.sources.source_parameter import ParameterChoice, SourceParameter
 from tests.fakes.sources import FakeSentimentAdapter
 from tests.support.activity import a_position, an_activity
@@ -262,6 +267,25 @@ def test_the_option_of_the_fees_is_that_of_the_api() -> None:
     assert flows.read("get_flow", {"flow_id": flows.flow_id})["fees_for_agent"] is True
 
 
+def test_the_execution_and_its_wait_are_those_of_the_api() -> None:
+    # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
+    flows = Flows()
+    created = flows.read("get_flow", {"flow_id": flows.flow_id})
+    modified = flows.mcp.call_as(
+        "anna",
+        "modify_flow",
+        {"flow_id": flows.flow_id, "modification": {"execution": {"mode": "limit", "limit_wait_minutes": 10}}},
+    )
+    assert not modified.is_error, body_of(modified)
+    read = flows.read("get_flow", {"flow_id": flows.flow_id})
+
+    # The default wait is the one the flow would take at limit without one: who configures it reads it first (R1.5.7).
+    at_limit = {"mode": "limit", "limit_wait_minutes": 10, "default_limit_wait_minutes": 15}
+    assert created["execution"] == {"mode": "market", "limit_wait_minutes": None, "default_limit_wait_minutes": 15}
+    assert body_of(modified)["execution"] == at_limit
+    assert read["execution"] == at_limit
+
+
 class Ledger:
     """A flow of anna with rows in its ledger and a simulated account with a long, read by the server and the API."""
 
@@ -466,3 +490,19 @@ def test_the_view_of_a_parameter_with_choices_gives_them() -> None:
 
     assert (view.name, view.kind, view.default, view.maximum_values) == ("orizzonte", "number", 4, None)
     assert view.choices == [SourceParameterChoiceView(4, "4 ore"), SourceParameterChoiceView(24, "1 giorno")]
+
+
+def test_the_orders_of_a_flow_still_waiting_are_those_of_the_api() -> None:
+    # R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma.
+    flows = Flows()
+    source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(flows.alfa.id.value, at("10:00"), "ETH"))
+    order = LimitOrder("ETH", Direction.SHORT, Decimal("0.5"), Decimal(3000))
+    waiting = WaitingOrder(flows.alfa.assigned_account_id, source, 2, order, at("14:00"))
+    flows.cycles.platform.waiting_orders.orders.append((flows.alfa.tenant_id, waiting))
+
+    state = flows.read("read_flow_state", {"flow_id": flows.flow_id})
+
+    assert state == flows.shown(f"/flows/{flows.flow_id}/state")
+    assert [(order["asset"], order["side"], order["kind"]) for order in state["waiting_orders"]] == [
+        ("ETH", "vendita", "apertura")
+    ]

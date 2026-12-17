@@ -37,6 +37,13 @@ class MarketDepth:
         if not (falling and rising):
             raise InvalidMarketDepthError(NOT_FROM_BEST)
 
+    def best_price(self, *, is_buy: bool) -> Decimal | None:
+        """The best price of the side an order would wait on: the bids for a buy, the asks for a sell (R1.5.6). A side
+        without levels gives no price.
+        """
+        levels = self.bids if is_buy else self.asks
+        return levels[0].price if levels else None
+
     def average_price(self, *, is_buy: bool, size: Decimal, beyond: Slippage) -> Decimal | None:
         """The average price of the levels an order of the size would take, the asks for a buy and the bids for a sell.
 

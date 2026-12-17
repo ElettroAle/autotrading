@@ -248,3 +248,52 @@ def fill_without_platform_id(bench: AttributionBench, account: str, a: str, asse
 def fill_recorded_once(bench: AttributionBench, account: str, asset: str, a: str) -> None:
     items = recorded(bench, account, UnattributableKind.FILL)
     assert [(item.reference, item.asset, item.amount) for item in items] == [("manuale", asset, amount(a))]
+
+
+# Bug 825: a position closed by an order of the platform enters the history once.
+
+
+@given(step(r'che il flusso "{flow}" tiene un long (?P<asset>[A-Z]+) sul conto'))
+def holds_long(bench: AttributionBench, flow: str, asset: str) -> None:
+    bench.hold(flow, asset)
+
+
+@given(step(r'che un ciclo di "{flow}" chiude il long con un ordine della piattaforma'))
+def cycle_closes_long(bench: AttributionBench, flow: str) -> None:
+    (asset,) = bench.flow(flow).configuration.assets
+    bench.close_by_cycle(flow, asset)
+
+
+@when(step(r"la riconciliazione di fine ciclo e il controllo periodico dello stesso conto girano insieme"))
+def reconciled_together(bench: AttributionBench) -> None:
+    (flow,) = bench.store.flows
+    bench.reconcile_together(flow.name.value)
+
+
+@when(step(r"il long si chiude con un ordine che la piattaforma non ha mandato"))
+def closed_by_an_order_of_nobody(bench: AttributionBench) -> None:
+    (flow,) = bench.store.flows
+    (asset,) = flow.configuration.assets
+    bench.close(flow.name.value, asset, None)
+    # The platform finds it at the reconciliation of the next cycle.
+    bench.run_cycle(flow.name.value)
+
+
+@then(
+    step(
+        r"""lo storico di "{flow}" ha una sola chiusura di (?P<asset>[A-Z]+), col motivo della decisione dell'agente"""
+    )
+)
+def closed_once_by_the_agent(bench: AttributionBench, flow: str, asset: str) -> None:
+    assert [reason for closed, reason in bench.history(flow) if closed == asset].count(CloseReason.AGENT) == 1
+
+
+@then(step(r'nessuna chiusura di (?P<asset>[A-Z]+) col motivo "{reason}"'))
+def no_closing_with_reason(bench: AttributionBench, asset: str, reason: str) -> None:
+    (flow,) = bench.store.flows
+    assert (asset, CloseReason(reason)) not in bench.history(flow.name.value)
+
+
+@then(step(r'lo storico di "{flow}" ha una chiusura di (?P<asset>[A-Z]+) col motivo "{reason}"'))
+def closed_with_reason(bench: AttributionBench, flow: str, asset: str, reason: str) -> None:
+    assert bench.history(flow) == [(asset, CloseReason(reason))]

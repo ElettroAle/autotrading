@@ -87,6 +87,10 @@ class AccountReconciliation:
 
     What is new are the executions the ledger has just recorded (ADR 0063). Without a previous reading, past executions
     and movements are the starting point, not something to report.
+    A position of a flow gone since the previous reading is closed outside the platform unless an order of the platform
+    executed on its asset, among the executions just recorded or the rows of the ledger after the previous reading,
+    whoever recorded them: another reconciliation of the same account may have recorded the closing first (ADR
+    chiusure-fuori-dalla-piattaforma-riconosciute-sulle-righe-del-registro).
     The expected balance is the reference of the previous reading plus the executions, fees and funding of the flows
     the ledger holds since then, whoever recorded them, and the deposits and withdrawals of the account it holds since
     then, each counted once (ADR saldo-atteso-dalle-righe-del-registro-dopo-la-lettura-precedente, ADR
@@ -116,6 +120,7 @@ class AccountReconciliation:
     ) -> AccountReconciliation:
         flows = [flow for flow in flows_of_account if flow.status != FlowStatus.ARCHIVED]
         new_entries = () if previous is None else recorded.entries
+        known = _known_since(new_entries, ledger_since_previous)
         comparison = _comparison(previous, ledger_since_previous, activity)
         alarm = _alarm(account_id, comparison, threshold_percent)
         reading = AccountReading(
@@ -131,7 +136,7 @@ class AccountReconciliation:
                 *_unknown_fills(account_id, new_entries, activity.read_at),
                 *_balance_change(account_id, comparison, alarm),
             ),
-            closed_outside=() if previous is None else _closed_outside(previous, reading, new_entries, activity),
+            closed_outside=() if previous is None else _closed_outside(previous, reading, known, activity),
             reading=reading,
             open_assets=activity.open_assets,
             closed_by_protection=() if previous is None else _closed_by_protection(previous, reading, new_entries),
@@ -245,6 +250,12 @@ def _balance_change(
             comparison.compared_at,
         )
     ]
+
+
+def _known_since(new_entries: tuple[LedgerEntry, ...], ledger: AccountLedger) -> tuple[LedgerEntry, ...]:
+    """The executions just recorded and the rows of the ledger after the previous reading, each once."""
+    recorded = {entry.execution.key for entry in new_entries}
+    return (*new_entries, *(entry for entry in ledger.entries if entry.execution.key not in recorded))
 
 
 def _closed_outside(

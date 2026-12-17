@@ -1,0 +1,13 @@
+{
+  "origin": "live",
+  "recorded_at": "2026-12-11T13:39:53Z",
+  "method": "POST",
+  "url": "https://api.hyperliquid.xyz/info",
+  "request_body": {
+    "type": "meta",
+    "dex": ""
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "answer": "meta_mainnet.json"
+}

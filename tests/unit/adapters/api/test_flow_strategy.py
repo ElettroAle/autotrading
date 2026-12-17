@@ -15,6 +15,7 @@ from autotrading.adapters.inbound.api.strategy_document import (
 )
 from autotrading.application.flows.create_flow import (
     ConsecutiveLossLimitRequest,
+    ExecutionRequest,
     MemoryRequest,
     SourceRequest,
     TrailingStopRequest,
@@ -23,6 +24,7 @@ from autotrading.application.flows.ports import AdapterRequest
 from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.flow_strategy import FlowStrategy
 from autotrading.domain.flows.minimum_confidence import MinimumConfidence
@@ -175,6 +177,7 @@ def test_the_document_carries_format_version_and_the_strategy_with_numbers_as_st
             },
             "account_exposure_for_agent": False,
             "fees_for_agent": False,
+            "execution": {"mode": "market", "limit_wait_minutes": None},
         },
     }
 
@@ -435,3 +438,16 @@ def test_the_option_of_the_fees_goes_through_the_file_and_is_off_when_missing() 
 
     assert document.command("copia").fees_for_agent is True
     assert StrategyDocument.model_validate(older).command("copia").fees_for_agent is False
+
+
+def test_the_execution_goes_through_the_file_and_is_at_market_when_missing() -> None:
+    # R1.5.6: a file written before the execution imports it at market, without a wait.
+    strategy = replace(a_strategy(), execution=ExecutionMode.LIMIT, limit_wait_minutes=45)
+    document = StrategyDocument.model_validate_json(StrategyDocument.of(strategy).model_dump_json())
+    older = document.model_dump(mode="json")
+    del older["strategy"]["execution"]
+
+    command, before = document.command("copia"), StrategyDocument.model_validate(older).command("copia")
+
+    assert command.execution == ExecutionRequest(ExecutionMode.LIMIT, 45)
+    assert before.execution == ExecutionRequest()

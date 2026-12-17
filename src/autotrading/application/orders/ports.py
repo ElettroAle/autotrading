@@ -1,4 +1,5 @@
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -6,8 +7,12 @@ from typing import Protocol
 from uuid import UUID
 
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.execution import Execution
+from autotrading.domain.orders.flow_order import FlowOpening
+from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
@@ -17,7 +22,9 @@ from autotrading.domain.orders.placed_protection import PlacedProtection
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ActiveProtection, ProtectionOrder
 from autotrading.domain.orders.sealed_access import SealedAccess
+from autotrading.domain.orders.traded_range import TradedRange
 from autotrading.domain.orders.trading_access import TradingAccess
+from autotrading.domain.orders.waiting_order import WaitingOrder
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
 
@@ -88,6 +95,96 @@ class OrderExchangePort(Protocol):
         """The execution of an order looked up by its client order id, or None if the exchange has none."""
         ...
 
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder, market: Market) -> None:
+        """Puts on the book an order that waits at its price and is executed only by who takes the liquidity it adds
+        (R1.5.6); the market is the one the use case read, with its order book, to price the order (ADR
+        ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
+
+        Raises ExchangeRejectedOrderError with the message of the exchange when it refuses the order, also because its
+        price would cross the book. Never retries.
+        """
+        ...
+
+    def limit_order_state(self, access: TradingAccess, order: LimitOrder) -> LimitOrderState | None:
+        """What the exchange executed so far of an order at limit looked up by its client order id, and whether the
+        rest still waits on the book; None if the exchange does not know the order.
+        """
+        ...
+
+    def cancel_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        """Takes off the book what is left of an order at limit; an order the exchange no longer has counts as
+        cancelled.
+        """
+        ...
+
+
+class OrderClockPort(Protocol):
+    def now(self) -> datetime:
+        """The instant an order at limit is sent at: its wait expires from it (R1.5.6)."""
+        ...
+
+
+class WaitingOrderRepositoryPort(Protocol):
+    """The orders at limit the platform has waiting on the exchange for the tenant, bound to it like every port of
+    owned data (ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+    """
+
+    def add(self, order: WaitingOrder) -> None: ...
+
+    def of_account(self, account_id: UUID) -> tuple[WaitingOrder, ...]:
+        """The orders waiting on the account, the first sent first."""
+        ...
+
+    def waiting_of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
+        """The orders waiting for the flow, the first sent first."""
+        ...
+
+    def record_filled(self, order_id: ClientOrderId, filled_size: Decimal) -> None:
+        """What the exchange executed of the order so far, read from it."""
+        ...
+
+    def follow_with(self, order_id: ClientOrderId, opening: FlowOpening) -> None:
+        """The opening on the opposite side that follows the closing of a reversal once it is executed (ADR
+        ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+        """
+        ...
+
+    def remove(self, order_id: ClientOrderId) -> None:
+        """Forgets an order that waits no longer: concluded, or never accepted by the exchange."""
+        ...
+
+
+class WaitingOrdersExclusionPort(Protocol):
+    """Holds an account while its waiting orders are followed, with the exclusion its reconciliations hold it with: who
+    follows an order and the cycle that reconciles the account never work on it together (ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    """
+
+    def hold(self, account_id: UUID) -> AbstractContextManager[None]:
+        """Waits for whoever holds the account, then holds it until the block ends."""
+        ...
+
+
+class WaitingOrdersCancellationPort(Protocol):
+    """Bound to the tenant of the request: asks the worker, the only service that holds the key, to cancel the orders at
+    limit waiting on an asset of an account, with nothing sent to the market (R1.5.6, ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    """
+
+    def cancel_on(self, account_id: UUID, asset: str) -> None:
+        """Raises OrderWorkerUnavailableError when the worker cannot do it now."""
+        ...
+
+
+class OrderFlowNamePort(Protocol):
+    """The name of a flow of the tenant, as the notices of its orders tell it; bound to the tenant like every port of
+    owned data.
+    """
+
+    def flow_name(self, flow_id: UUID) -> str | None:
+        """None for a flow the tenant does not have."""
+        ...
+
 
 class SendingRetryPort(Protocol):
     """Calls again, after a wait, what failed with a temporary error, in the cycle that sends the orders (ADR
@@ -140,13 +237,69 @@ class ExchangeConnection:
     protections: ProtectionExchangePort
 
 
+class TradedRangePort(Protocol):
+    """The real trades of an asset, read without the access of any account (R6.3.4, ADR
+    ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
+    """
+
+    def traded_range(self, coin: str, since: datetime, now: datetime) -> TradedRange:
+        """The lowest and the highest price the asset traded at over the whole stretches of time that start at the
+        instant or after it and are over now, and the instant up to which the reading is complete: the stretch the
+        instant falls in is left out, as it does not tell the trades before the instant from those after it.
+
+        Raises OrderExchangeUnavailableError when the trades cannot be read and ExchangeRejectedOrderError for an asset
+        the exchange does not trade.
+        """
+        ...
+
+
+class FundingRatePort(Protocol):
+    """The funding rates the real market publishes every hour for each asset, read without the access of any account
+    (R6.3.5, ADR funding-orario-del-conto-simulato-dai-tassi-reali).
+    """
+
+    def hourly_rates(self, coin: str, since: datetime, until: datetime) -> tuple[HourlyFundingRate, ...]:
+        """The rates published for the asset from the instant up to the end, each with its instant, the oldest first.
+
+        Raises OrderExchangeUnavailableError when the rates cannot be read and ExchangeRejectedOrderError for an asset
+        the exchange does not trade.
+        """
+        ...
+
+
 class SimulatedSettlementPort(Protocol):
     """The accounts of the tenant on the simulated exchange, settled on the real prices (R6.3.2), bound to the tenant
     like every port of owned data.
     """
 
+    def watched_since(self) -> Mapping[str, datetime]:
+        """The assets with an order at limit waiting, whatever account holds it, each with the oldest instant up to
+        which its real trades were already looked at (R6.3.4).
+        """
+        ...
+
+    def execute_waiting(self, ranges: Mapping[str, TradedRange]) -> int:
+        """Executes the waiting orders the real trades given went beyond the price of, whole and at their price, and
+        remembers for the others up to where the trades were looked at; how many it executed. The orders of an asset
+        without trades given stay as they are (R6.3.4).
+        """
+        ...
+
     def open_coins(self) -> frozenset[str]:
         """The assets with a simulated position open, whatever account holds it."""
+        ...
+
+    def funding_due_since(self) -> Mapping[str, datetime]:
+        """The assets with a simulated position open, whatever account holds it, each with the oldest last hour whose
+        funding a position of it settled (R6.3.5).
+        """
+        ...
+
+    def settle_funding(self, rates: Mapping[str, Sequence[HourlyFundingRate]], markets: Mapping[str, Market]) -> int:
+        """Pays and receives the funding of every hour each position owes with a rate given, on its value at the price
+        of the market given, in the virtual balance and in the history of the account; how many payments it made. A
+        position whose asset has no rate due or no market given waits, from the same hour (R6.3.5).
+        """
         ...
 
     def settle(self, markets: Mapping[str, Market]) -> int:
@@ -296,19 +449,37 @@ class OrderRejectedNoticePort(Protocol):
 
 class PositionOpenedNoticePort(Protocol):
     def execute(  # noqa: PLR0913, PLR0917 - the flow, by its id and name, and the position it opened
-        self, flow_id: UUID, flow_name: str, asset: str, direction: str, leverage: int, value: Decimal
+        self,
+        flow_id: UUID,
+        flow_name: str,
+        asset: str,
+        direction: str,
+        leverage: int,
+        value: Decimal,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
-        """Tells the user the flow opened a position, with the value the exchange executed (R1.8.2)."""
+        """Tells the user the flow opened a position, with the value the exchange executed (R1.8.2); for an order sent
+        at limit, with its average price and what was executed at limit and at the market price (R1.5.6).
+        """
         ...
 
 
 class FlowClosingRecorderPort(Protocol):
-    def execute(  # noqa: PLR0913 - the closing and the two marks of why it happened
-        self, flow_id: UUID, cycle: datetime, asset: str, fill: Execution, *, unprotected: bool, reversing: bool
+    def execute(  # noqa: PLR0913 - the closing, the two marks of why it happened and how it was executed
+        self,
+        flow_id: UUID,
+        cycle: datetime,
+        asset: str,
+        fill: Execution,
+        *,
+        unprotected: bool,
+        reversing: bool,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         """Records in the history of the flow a position an order of its cycle closed (R1.7.2): unprotected when it
         closed because the exchange refused its stop loss (R3.1.2), reversing when the agent closed it to open the
-        opposite side (R1.4.10).
+        opposite side (R1.4.10); for an order sent at limit, with what was executed at limit and at the market price
+        (R1.5.6).
         """
         ...
 
@@ -363,3 +534,10 @@ class CycleOrdersPort(Protocol):
 
     @property
     def default_take_profit_percent(self) -> Decimal | None: ...
+
+    @property
+    def limit_wait_minutes(self) -> int | None:
+        """The minutes an opening or a closing of the agent waits at limit; None for a flow that sends at the market
+        price (R1.5.6).
+        """
+        ...

@@ -26,8 +26,13 @@ from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.flows.watched_position import WatchedPosition
 from autotrading.domain.orders.client_order_id import ClientOrderId
+from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.limit_order import LimitOrder
+from autotrading.domain.orders.order import OrderOrigin, OrderSource
 from autotrading.domain.orders.placed_protection import PlacedProtection
 from autotrading.domain.orders.protection_kind import ProtectionKind
+from autotrading.domain.orders.waiting_order import WaitingOrder
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter
 from tests.support.activity import a_position, an_activity
 from tests.support.closings import a_closing
@@ -132,6 +137,7 @@ def test_the_state_of_a_flow_answers_its_attributed_values(client_of: Client, pl
         },
         "openings_suspension": None,
         "reopening_blocks": [],
+        "waiting_orders": [],
     }
 
 
@@ -338,3 +344,52 @@ def test_the_state_of_a_flow_without_the_limit_has_no_stopped_reopenings(client_
     platform.account_activity.activities[flow.assigned_account_id] = an_activity()
 
     assert anna.get(f"/flows/{flow.id.value}/state").json()["reopening_blocks"] == []
+
+
+def test_the_state_of_a_flow_lists_its_orders_waiting_and_commits_the_margin_of_the_openings(
+    client_of: Client, platform: Platform
+) -> None:
+    # R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma.
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity()
+    source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(flow.id.value, NOW, "BTC"))
+    opening = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90000))
+    closing = LimitOrder("ETH", Direction.LONG, Decimal("0.5"), Decimal(3000), reduce_only=True)
+    account_id, expiry = flow.assigned_account_id, NOW + timedelta(minutes=240)
+    platform.waiting_orders.orders += [
+        (flow.tenant_id, WaitingOrder(account_id, source, 2, opening, expiry, filled_size=Decimal("0.001"))),
+        (flow.tenant_id, WaitingOrder(account_id, source, 2, closing, expiry)),
+    ]
+
+    state = anna.get(f"/flows/{flow.id.value}/state").json()
+
+    assert state["waiting_orders"] == [
+        {
+            "asset": "BTC",
+            "side": "acquisto",
+            "kind": "apertura",
+            "price": "90000",
+            "size": "0.002",
+            "filled_size": "0.001",
+            "expires_at": "2026-11-14T16:00:00Z",
+        },
+        {
+            "asset": "ETH",
+            "side": "vendita",
+            "kind": "chiusura",
+            "price": "3000",
+            "size": "0.5",
+            "filled_size": "0",
+            "expires_at": "2026-11-14T16:00:00Z",
+        },
+    ]
+    assert state["available_liquidity"] == "455"
+
+
+def test_the_state_of_a_flow_with_nothing_waiting_lists_no_order(client_of: Client, platform: Platform) -> None:
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity()
+
+    assert anna.get(f"/flows/{flow.id.value}/state").json()["waiting_orders"] == []

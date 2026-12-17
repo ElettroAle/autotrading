@@ -142,3 +142,13 @@ Funzionalità: R1.6.1 Stato del flusso attribuito dall'exchange
     E che sul conto "test-1" ci sono acquisti fuori dalla piattaforma su "SOL" alle 12:10 e su "DOGE" alle 12:20
     Quando "anna" consulta le operazioni del conto "test-1" senza flusso sull'asset "SOL"
     Allora vede solo l'acquisto su "SOL" delle 12:10
+
+  Regola: un flusso archiviato non ha posizioni aperte, qualunque flusso usi poi i suoi asset (Bug 815)
+
+    Scenario: Un flusso archiviato non mostra le posizioni di un altro flusso
+      Dato un flusso archiviato che operava su BTC
+      E un altro flusso sullo stesso conto con una posizione aperta su BTC
+      Quando l'utente legge lo stato del flusso archiviato
+      Allora lo stato non riporta posizioni aperte
+      E margine e risultato non realizzato sono zero
+      E il valore del flusso viene dai soli totali del registro
