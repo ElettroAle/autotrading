@@ -84,7 +84,7 @@ def previous_day(flow_cycles: FlowCycles, asset: str, high: str, low: str, close
 
 @given(quoted('che il prezzo corrente di "{asset}" è {price}'))
 def current_price(flow_cycles: FlowCycles, asset: str, price: str) -> None:
-    flow_cycles.market.snapshots[asset] = replace(DEFAULT_SNAPSHOT, price=number(price))
+    flow_cycles.market.current[asset] = replace(DEFAULT_SNAPSHOT, price=number(price))
 
 
 # Then: the indicators

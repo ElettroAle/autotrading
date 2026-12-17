@@ -73,3 +73,13 @@ Funzionalità: R3.5.4 Notifiche leggibili con icone e stato del flusso
     Dato un flusso "beta" fermo che non ha mai girato
     Quando parte una notifica di "beta"
     Allora la riga di stato dice "valore non disponibile"
+
+  Schema dello scenario: Importi dello stato del flusso arrotondati
+    Dato che il flusso "alfa" vale <valore> USDC, ha PnL dall'avvio +<pnl> USDC, 10 posizioni aperte ed è attivo
+    Quando accade ciclo fallito nel flusso "alfa"
+    Allora in fondo "<stato>"
+
+    Esempi:
+      | valore                       | pnl                         | stato                                                                 |
+      | 8353,32058137512803990000001 | 353,32058137512803990000001 | Flusso: 8353,32 USDC · PnL +353,32 USDC · 10 posizioni aperte · attivo |
+      | 300,012345                   | 0,012345                    | Flusso: 300,01 USDC · PnL +0,01235 USDC · 10 posizioni aperte · attivo |

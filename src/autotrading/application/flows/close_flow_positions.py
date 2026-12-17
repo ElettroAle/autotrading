@@ -7,6 +7,7 @@ from autotrading.application.flows.ports import (
     ExitPlanRepositoryPort,
     FlowOpeningsPort,
     FlowPositionsPort,
+    FlowWaitingOrdersCancellationPort,
     PositionClosedNoticePort,
     PositionToClose,
     RunningCyclePort,
@@ -36,13 +37,16 @@ class ClosingPorts:
     closed_positions: ClosedPositionRepositoryPort
     closing_notice: PositionClosedNoticePort
     exit_plans: ExitPlanRepositoryPort
+    waiting: FlowWaitingOrdersCancellationPort
 
 
 class CloseFlowPositionsUseCase:
     """Closes every open position of a flow, the one way the stop, the cash-out and the emergency closing share
     (ADR 0055, ADR incasso-dei-profitti, ADR chiusura-di-emergenza-per-ambito).
 
-    The cycle under way ends first, so it never opens a position after the closings. Each position closed enters the
+    The cycle under way ends first, so it never opens a position after the closings; then the orders at limit of the
+    flow still waiting are cancelled, with nothing sent to the market: what they executed closes with the positions
+    (R1.5.6, ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti). Each position closed enters the
     history with the reason and is told, unless an emergency closing tells them all together (R1.7.2, ADR 0070,
     R3.5.1); a closing that fails does not stop the others and comes
     back with the reason the exchange gave. The outcome names the positions closed too, which the emergency closing
@@ -55,6 +59,7 @@ class CloseFlowPositionsUseCase:
     def execute(self, command: CloseFlowPositionsCommand) -> FlowClosings:
         flow = command.flow
         self._ports.cycles.wait_until_finished(flow.id)
+        self._ports.waiting.execute(flow.id.value)
         closings = [self._close(flow, asset, command) for asset in flow.configuration.assets]
         return FlowClosings.of(closing for closing in closings if closing is not None)
 

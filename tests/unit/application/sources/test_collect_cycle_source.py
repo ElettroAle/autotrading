@@ -23,6 +23,7 @@ from autotrading.domain.sources.source_sample import CycleReference
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
 from tests.fakes.market_data import FakeMarketDataAdapter
+from tests.fakes.parallel_reads import FakeParallelReadsAdapter
 from tests.fakes.price_forecaster import FakePriceForecasterAdapter
 from tests.fakes.price_history import FakePriceHistoryAdapter
 from tests.fakes.source_credentials import (
@@ -60,6 +61,7 @@ class Ask:
 class World:
     def __init__(self) -> None:
         self.market = FakeMarketDataAdapter()
+        self.reads = FakeParallelReadsAdapter()
         self.samples = InMemorySampleRepositoryAdapter()
         self.alternative_me = FakeSentimentAdapter("alternative.me", SentimentIndex(72, "Greed", UPDATED_AT))
         self.coinmarketcap = FakeSentimentAdapter("CoinMarketCap", SentimentIndex(55, "Neutral", UPDATED_AT))
@@ -80,7 +82,9 @@ class World:
             (),
         )
         services = SourceCredentialServices(self.credentials, FakeSourceSecretsOpenerAdapter(self.vault), self.notice)
-        self.collect = CollectCycleSourceUseCase(systems, InMemoryForecastRepositoryAdapter(), self.samples, services)
+        self.collect = CollectCycleSourceUseCase(
+            systems, InMemoryForecastRepositoryAdapter(), self.samples, services, self.reads
+        )
 
     def configure_paid(self) -> None:
         sealed = FakeSourceSecretsSealerAdapter(TENANT, self.vault).seal(PAID, {"api_key": "K-PAID"})
@@ -129,6 +133,14 @@ def test_the_indicators_read_the_candles_of_the_cycle_interval_of_the_flow() -> 
     quarterly.collect.execute(Ask(INDICATORS.name, "Hyperliquid", cycle_minutes=15))
 
     assert {label for _, label, _ in hourly.market.requests} != {label for _, label, _ in quarterly.market.requests}
+
+
+def test_the_indicators_ask_the_market_readings_of_every_asset_together() -> None:
+    world = World()
+
+    world.collect.execute(Ask(INDICATORS.name, "Hyperliquid", assets=("BTC", "ETH")))
+
+    assert world.reads.groups == [("short", "long", "snapshot")] * 2
 
 
 def test_an_adapter_without_configuration_reads_with_no_credentials() -> None:

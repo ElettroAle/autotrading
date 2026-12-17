@@ -1,6 +1,8 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 CENT_DIGITS = 2
+CENT = Decimal("0.01")
+SIGNIFICANT_DIGITS_BELOW_ONE = 4
 
 
 def number_text(value: Decimal) -> str:
@@ -10,13 +12,24 @@ def number_text(value: Decimal) -> str:
 
 
 def money_text(amount: Decimal) -> str:
-    """An amount of money in Italian: whole without decimals, otherwise at least the cents, every digit kept.
+    """An amount of money in Italian: whole without decimals, otherwise at least the cents (ADR 0077).
 
-    2 stays 2, 4.2 reads 4,20, 0.0123 keeps its digits (ADR 0077).
+    From one unit up it reads rounded to the cents, below one unit to four significant digits, so a computed value
+    loses its digits but a small amount never becomes zero: 8353.3205 reads 8353,32, 2.999 reads 3, 0.0123 stays
+    0,0123 (ADR importi-ai-centesimi-nei-messaggi).
     """
-    normalized = amount.normalize()
-    exponent = normalized.as_tuple().exponent
+    rounded = _rounded_for_reading(amount)
+    exponent = rounded.as_tuple().exponent
     if not isinstance(exponent, int) or exponent >= 0:
-        return number_text(amount)
+        return number_text(rounded)
     digits = max(-exponent, CENT_DIGITS)
-    return format(normalized, f".{digits}f").replace(".", ",")
+    return format(rounded, f".{digits}f").replace(".", ",")
+
+
+def _rounded_for_reading(amount: Decimal) -> Decimal:
+    if not amount.is_finite():
+        return amount
+    if abs(amount) >= 1:
+        return amount.quantize(CENT, ROUND_HALF_UP).normalize()
+    last_significant_place = amount.adjusted() - SIGNIFICANT_DIGITS_BELOW_ONE + 1
+    return amount.quantize(Decimal(1).scaleb(last_significant_place), ROUND_HALF_UP).normalize()

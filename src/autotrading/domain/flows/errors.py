@@ -188,6 +188,31 @@ class LossCountScopeNotAllowedError(FlowSettingError):
         super().__init__("l'ambito del conteggio è asset oppure flusso", FlowSetting.LOSS_COUNT_SCOPE)
 
 
+class LimitWaitBelowMinimumError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("il tempo di attesa è di almeno 1 minuto", FlowSetting.LIMIT_WAIT)
+
+
+class LimitWaitAboveCycleIntervalError(FlowSettingError):
+    """A wait longer than the cycle: the next cycle would decide on a position still to form (R1.5.6)."""
+
+    def __init__(self, cycle_minutes: int) -> None:
+        super().__init__(
+            f"il tempo di attesa non supera l'intervallo del ciclo: {cycle_minutes} minuti", FlowSetting.LIMIT_WAIT
+        )
+        self.cycle_minutes = cycle_minutes
+
+
+class LimitWaitRequiredError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("l'esecuzione a limite richiede il tempo di attesa", FlowSetting.LIMIT_WAIT)
+
+
+class LimitWaitWithoutLimitExecutionError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("il tempo di attesa vale solo con l'esecuzione a limite", FlowSetting.LIMIT_WAIT)
+
+
 class CapitalAboveFreeCapitalError(FlowSettingError):
     def __init__(self, free_capital: str) -> None:
         super().__init__(f"capitale allocato oltre il capitale libero: {free_capital}", FlowSetting.ALLOCATED_CAPITAL)

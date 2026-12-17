@@ -11,9 +11,11 @@ from autotrading.adapters.outbound.sqlalchemy.flow_repository import (
     _version_row_of,
     configuration_of,
     document_of,
+    flow_of,
 )
 from autotrading.application.tenancy.errors import CrossTenantAccessError
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.flow_name import FlowName
@@ -165,6 +167,8 @@ def test_a_flow_is_saved_with_its_status_and_its_first_version() -> None:
         "tenant_id": tenant_id.value,
         "version": 1,
         "configuration": document_of(CONFIGURATION),
+        "execution": "market",
+        "limit_wait_minutes": None,
     }
 
 
@@ -334,3 +338,28 @@ def test_a_version_saved_before_the_option_of_the_fees_reads_it_off() -> None:
     del document["fees_for_agent"]
 
     assert configuration_of(1, document).fees_for_agent is False
+
+
+def test_the_execution_and_its_wait_are_saved_in_their_columns_beside_the_document() -> None:
+    # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
+    at_limit = replace(CONFIGURATION, execution=ExecutionMode.LIMIT, limit_wait_minutes=10)
+
+    row = _version_row_of(a_flow(TenantId.new(), configuration=at_limit))
+
+    assert (row["execution"], row["limit_wait_minutes"]) == ("limit", 10)
+    assert row["configuration"] == document_of(CONFIGURATION)
+
+
+def test_a_flow_reads_its_execution_and_its_wait_from_the_columns_of_its_version() -> None:
+    at_limit = replace(CONFIGURATION, execution=ExecutionMode.LIMIT, limit_wait_minutes=10)
+    flow = a_flow(TenantId.new(), configuration=at_limit)
+    row = {**_row_of(flow), **_version_row_of(flow)}
+
+    assert flow_of(row) == flow  # type: ignore[arg-type]  # a dict stands for the row mapping of a query
+
+
+def test_a_version_saved_before_the_execution_reads_at_market_without_a_wait() -> None:
+    # The migration gives the versions saved before the market, and leaves their wait empty.
+    read = configuration_of(1, json.loads(json.dumps(document_of(CONFIGURATION))))
+
+    assert (read.execution, read.limit_wait_minutes) == (ExecutionMode.MARKET, None)

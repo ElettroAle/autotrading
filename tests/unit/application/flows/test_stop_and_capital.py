@@ -45,10 +45,13 @@ from tests.fakes.flow_account import FakeFlowAccountAdapter
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_protection_levels import InMemoryFlowProtectionLevelsAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.position_closed_notices import FakePositionClosedNoticeAdapter
 from tests.fakes.protection_repository import ProtectionStore
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
+from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
-from tests.support.activity import a_fill, a_position, an_activity
+from tests.support.activity import a_fill, a_position, account_readings, an_activity
 from tests.support.closings import closing_readings
 from tests.support.flows import a_configuration, a_flow
 from tests.support.position_closings import NOTHING_TO_CLOSE, ClosingAnswer, closed_by, refused
@@ -124,6 +127,7 @@ class Flows:
                     InMemoryClosedPositionRepositoryAdapter(self.closed, self.tenant_id),
                     self.notices,
                     self.exit_plans,
+                    FakeWaitingOrdersAdapter(self.events),
                 )
             ),
             self.alerts,
@@ -133,12 +137,13 @@ class Flows:
             self.accounts.ports(),
             ReadFlowStateUseCase(
                 self.repository,
-                self.activity,
+                account_readings(self.activity),
                 self.ledger,
                 OpenPositionRecords(
                     self.exit_plans,
                     InMemoryFlowProtectionLevelsAdapter(ProtectionStore(), self.tenant_id),
                     InMemoryWatchedPositionsAdapter(WatchedPositionStore(), FlowStore(), self.tenant_id),
+                    InMemoryFlowWaitingOrdersAdapter(WaitingOrderStore(), self.tenant_id),
                 ),
                 closing_readings(self.tenant_id),
             ),
@@ -185,8 +190,11 @@ def test_a_stop_saves_the_flow_stopped_waits_for_its_cycle_then_closes_each_asse
     outcome = flows.stop.execute(StopFlowCommand(flow.id, USER))
 
     assert outcome == StopOutcome(replace(flow, status=FlowStatus.STOPPED), ())
+    # The orders at limit still waiting are cancelled once the cycle ended and before the positions close (ADR
+    # ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     assert flows.events == [
         f"wait {flow.id.value} fermo",
+        "ordini in attesa: annulla",
         f"close BTC {flows.account_id} oid-anna",
         f"close ETH {flows.account_id} oid-anna",
     ]
@@ -209,7 +217,7 @@ def test_a_closing_refused_leaves_the_flow_stopped_with_the_position_in_the_outc
 
     assert outcome.left_open == (PositionLeftOpen("ETH", "Order rejected"),)
     assert flows.repository.get(flow.id).status == FlowStatus.STOPPED
-    assert len(flows.events) == 3
+    assert len(flows.events) == 4
 
 
 @pytest.mark.parametrize("status", [FlowStatus.STOPPED, FlowStatus.ARCHIVED])

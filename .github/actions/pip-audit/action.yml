@@ -1,5 +1,5 @@
 name: pip-audit
-description: Vulnerabilità note nelle dipendenze Python; qualunque vulnerabilità blocca.
+description: Vulnerabilità note nelle dipendenze Python; qualunque vulnerabilità blocca, salvo le eccezioni datate di .pip-audit-ignore.
 runs:
   using: composite
   steps:
@@ -8,5 +8,8 @@ runs:
       # The project itself is not published on PyPI: only its locked dependencies are audited.
       run: |
         uv export --frozen --no-emit-project --all-groups --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
-        uv run pip-audit --strict --disable-pip --requirement "$RUNNER_TEMP/requirements.txt" --progress-spinner off
-        uv run pip-audit --strict --disable-pip --requirement deploy/provision/requirements.txt --progress-spinner off
+        # An exception past its expiry is no longer passed: the check turns red again (ADR
+        # eccezioni-delle-vulnerabilita-python-con-scadenza).
+        mapfile -t accepted < <(awk -v today="$(date -u +%F)" '/^[^#[:space:]]/ { split($2, expiry, ":"); if (expiry[2] >= today) print "--ignore-vuln=" $1 }' .pip-audit-ignore)
+        uv run pip-audit --strict --disable-pip --requirement "$RUNNER_TEMP/requirements.txt" --progress-spinner off "${accepted[@]}"
+        uv run pip-audit --strict --disable-pip --requirement deploy/provision/requirements.txt --progress-spinner off "${accepted[@]}"

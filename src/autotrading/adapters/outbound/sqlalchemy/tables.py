@@ -106,6 +106,8 @@ orders = Table(
     Column("flow_id", Uuid),
     Column("cycle_planned_at", DateTime(timezone=True)),
     Column("decision_asset", Text),
+    # The price an order sent at limit waited at; none for an order at the market price (R1.5.6).
+    Column("limit_price", Numeric),
     ForeignKeyConstraint(
         ["account_id", "tenant_id"], ["accounts.id", "accounts.tenant_id"], name="orders_account_of_tenant"
     ),
@@ -208,6 +210,10 @@ flow_versions = Table(
     Column("tenant_id", Uuid, nullable=False),
     Column("configuration", JSON, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    # How the orders of the agent go to the exchange and, at limit only, the minutes an order waits (R1.5.6, ADR
+    # esecuzione-a-limite-nella-configurazione-del-flusso).
+    Column("execution", Text, nullable=False, server_default="market"),
+    Column("limit_wait_minutes", Integer),
     ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
 )
 
@@ -634,6 +640,41 @@ flow_protections = Table(
     ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
 )
 
+# The orders at limit the platform has waiting on the exchange: who sent each, what the exchange does not keep of it and
+# what it executed so far; a concluded order leaves the table and is recorded among the orders (R1.5.6, ADR
+# ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+waiting_orders = Table(
+    "waiting_orders",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("tenant_id", Uuid, nullable=False),
+    Column("account_id", Uuid, nullable=False),
+    Column("origin", Text, nullable=False),
+    Column("user_id", Text),
+    Column("flow_id", Uuid),
+    Column("cycle_planned_at", DateTime(timezone=True)),
+    Column("decision_asset", Text),
+    Column("coin", Text, nullable=False),
+    Column("direction", Text, nullable=False),
+    Column("reduce_only", Boolean, nullable=False),
+    Column("leverage", Integer, nullable=False),
+    Column("size", Numeric, nullable=False),
+    Column("price", Numeric, nullable=False),
+    Column("filled_size", Numeric, nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("protection_stop", Numeric),
+    Column("protection_target", Numeric),
+    Column("default_stop_percent", Numeric),
+    Column("default_take_profit_percent", Numeric),
+    # The opening on the opposite side that follows the closing of a reversal: its protection is in the columns above,
+    # which a closing does not use for itself (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    Column("following_value", Numeric),
+    Column("following_leverage", Integer),
+    Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    ForeignKeyConstraint(["account_id", "tenant_id"], ["accounts.id", "accounts.tenant_id"]),
+    ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
+)
+
 
 # Every emergency closing a tenant launched: when, on which scope, and the outcome of each flow (R3.2.3).
 emergency_closings = Table(
@@ -694,6 +735,9 @@ inbox_notifications = Table(
     Column("text", Text, nullable=False),
     Column("targets", JSON, nullable=False),
     Column("read_at", DateTime(timezone=True)),
+    # The type of event the messages of an agent are counted by; none for the test notification and for those kept
+    # before it (ADR messaggio-di-un-agente-come-tipo-di-evento-del-conto).
+    Column("event", Text),
     Index("inbox_notifications_newest", "tenant_id", text("notified_at DESC"), text("id DESC")),
 )
 
@@ -722,6 +766,8 @@ simulated_positions = Table(
     Column("margin", Numeric, nullable=False),
     Column("maintenance_rate", Numeric, nullable=False),
     Column("mark_price", Numeric),
+    # The last hour whose funding the position settled: at the opening, the instant it opened at (R6.3.5).
+    Column("funded_until", DateTime(timezone=True), nullable=False),
 )
 
 simulated_protections = Table(
@@ -738,6 +784,30 @@ simulated_protections = Table(
     Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     # Set once the protection stops waiting: executed, cancelled, or gone with its position.
     Column("closed_at", DateTime(timezone=True)),
+)
+
+# The orders at limit of the simulated exchange (R6.3.4, ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
+simulated_limit_orders = Table(
+    "simulated_limit_orders",
+    metadata,
+    Column("client_order_id", Uuid, primary_key=True),
+    Column("tenant_id", Uuid, ForeignKey("tenants.id"), nullable=False),
+    Column("account_id", Uuid, ForeignKey("simulated_accounts.account_id"), nullable=False),
+    Column("coin", Text, nullable=False),
+    Column("direction", Text, nullable=False),
+    Column("size", Numeric, nullable=False),
+    Column("price", Numeric, nullable=False),
+    Column("reduce_only", Boolean, nullable=False),
+    Column("leverage", Integer, nullable=False),
+    Column("fee_rate", Numeric, nullable=False),
+    Column("max_leverage", Integer, nullable=False),
+    Column("placed_at", DateTime(timezone=True), nullable=False),
+    # Up to where the real trades were already looked at: it never moves when their reading fails.
+    Column("watched_until", DateTime(timezone=True), nullable=False),
+    # Set once the order stops waiting: executed, cancelled, or gone with the position it only reduced.
+    Column("closed_at", DateTime(timezone=True)),
+    CheckConstraint("size > 0 AND price > 0", name="simulated_limit_orders_size_and_price_positive"),
+    Index("simulated_limit_orders_waiting", "tenant_id", "account_id", postgresql_where=text("closed_at IS NULL")),
 )
 
 simulated_fills = Table(
@@ -758,6 +828,22 @@ simulated_fills = Table(
     Column("liquidation", Boolean, nullable=False),
     Column("executed_at", DateTime(timezone=True), nullable=False),
     Index("simulated_fills_of_account", "tenant_id", "account_id", "executed_at"),
+)
+
+# The funding payments of the simulated positions, one per account, asset and hour (R6.3.5, ADR
+# funding-orario-del-conto-simulato-dai-tassi-reali).
+simulated_funding = Table(
+    "simulated_funding",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("tenant_id", Uuid, ForeignKey("tenants.id"), nullable=False),
+    Column("account_id", Uuid, ForeignKey("simulated_accounts.account_id"), nullable=False),
+    Column("coin", Text, nullable=False),
+    Column("amount", Numeric, nullable=False),
+    Column("paid_at", DateTime(timezone=True), nullable=False),
+    Column("recorded_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("account_id", "coin", "paid_at", name="simulated_funding_once"),
+    Index("simulated_funding_of_account", "tenant_id", "account_id", "recorded_at"),
 )
 
 simulated_movements = Table(

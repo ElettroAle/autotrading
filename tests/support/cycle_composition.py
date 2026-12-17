@@ -10,6 +10,7 @@ from autotrading.adapters.outbound.json.cycle_journal import JsonCycleJournalAda
 from autotrading.adapters.outbound.process_memory.composition import process_memory_cycle_notices_adapters
 from autotrading.adapters.outbound.process_memory.cycle_notices import ProcessMemoryCycleNoticesAdapter
 from autotrading.adapters.outbound.threads.concurrent_calls import ThreadPoolConcurrentCallsAdapter
+from autotrading.adapters.outbound.threads.parallel_reads import ThreadPoolParallelReadsAdapter
 from autotrading.application.agent.ask_agent import AskAgentUseCase
 from autotrading.application.agent.ask_flow_agent import AskFlowAgentUseCase
 from autotrading.application.agent.compose_agent_context import ComposeAgentContextUseCase
@@ -39,6 +40,7 @@ from autotrading.application.flows.ports import (
     FlowLockPort,
     FlowOpeningsPort,
     FlowRepositoryPort,
+    FlowWaitingOrdersCancellationPort,
     LossReferencesPort,
     OpeningBlockedNoticePort,
     OpeningReducedNoticePort,
@@ -86,6 +88,7 @@ class TenantCyclePorts:
 
     flows: FlowRepositoryPort
     pause: AutomaticPausePort
+    waiting_orders: FlowWaitingOrdersCancellationPort
     start_cycle: StartCycleFlowUseCase
     end_cycle: EndCycleFlowUseCase
     record_executions: RecordAccountExecutionsUseCase
@@ -151,7 +154,11 @@ def run_cycle_for(
     retry = TransientRetry(services.pause, services.clock)
     check_risk = CheckRiskUseCase(services.exchange_limits)
     loss_guard = GuardFlowLossUseCase(
-        ports.openings_suspensions, ports.loss_references, ports.openings_suspended_notice, services.clock
+        ports.openings_suspensions,
+        ports.loss_references,
+        ports.openings_suspended_notice,
+        services.clock,
+        ports.waiting_orders,
     )
     steps = CycleSteps(
         start=ports.start_cycle,
@@ -163,6 +170,7 @@ def run_cycle_for(
                 SourceCredentialServices(
                     ports.source_credentials, services.source_secrets_opener, ports.source_credentials_rejected_notice
                 ),
+                ThreadPoolParallelReadsAdapter(),
             ),
             services.clock,
         ),

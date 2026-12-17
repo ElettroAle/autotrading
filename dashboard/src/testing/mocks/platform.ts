@@ -7,7 +7,11 @@ import { emptyRecords, type FakeRecords } from './history';
 import type { FakeKeyExpiry } from './key-expiry';
 import { fakeNotificationChannels } from './notification-channels';
 import { fakeInbox } from './notification-inbox';
-import type { FakeClosedPosition as ClosedPositionAnswer, FakeOpenPosition } from './positions';
+import type {
+  FakeClosedPosition as ClosedPositionAnswer,
+  FakeOpenPosition,
+  FakeWaitingOrder,
+} from './positions';
 import { fakeReconciliation } from './reconciliation';
 import { fakeSourceCredentials } from './source-credentials';
 import type { FakeParameterValue } from './source-parameters';
@@ -106,6 +110,20 @@ export const DEFAULT_TRAILING_STOP: FakeTrailingStop = {
   max_profit_in_context: false,
 };
 
+/** How the orders the agent decides go to the exchange, with the wait of an order at limit (R1.5.6). */
+export type FakeFlowExecution = {
+  readonly mode: 'market' | 'limit';
+  readonly limit_wait_minutes: number | null;
+};
+
+export const DEFAULT_EXECUTION: FakeFlowExecution = { mode: 'market', limit_wait_minutes: null };
+
+const DEFAULT_LIMIT_WAIT_MINUTES = 240;
+
+/** The wait a flow takes at limit when none is given: four hours, its cycle interval when shorter (R1.5.6). */
+export const defaultLimitWaitOf = (cycleMinutes: number): number =>
+  Math.min(DEFAULT_LIMIT_WAIT_MINUTES, cycleMinutes);
+
 /** The block of the reopenings after consecutive losses of a flow, null unless the user sets it (R5.5.2). */
 export type FakeConsecutiveLossLimit = {
   readonly max_consecutive_losses: number;
@@ -134,6 +152,7 @@ export type FakeConfiguration = {
   readonly consecutiveLossLimit: FakeConsecutiveLossLimit;
   readonly accountExposureForAgent: boolean;
   readonly feesForAgent: boolean;
+  readonly execution: FakeFlowExecution;
 };
 
 export type FakeVersion = {
@@ -205,6 +224,7 @@ export type FakeFlow = {
   accountExposureForAgent: boolean;
   /** The agent sees the round-trip cost of a position (R5.5.6). */
   feesForAgent: boolean;
+  execution: FakeFlowExecution;
   /** The blocks of the reopenings in force now, as the API reads them from the closings (R5.5.2). */
   reopeningBlocks: FakeReopeningBlock[];
   /** What the agent would receive of the memory if the cycle started now, for every asset (R5.3.4). */
@@ -307,6 +327,7 @@ export type FakeFlowConfiguration = {
   consecutive_loss_limit: FakeConsecutiveLossLimit;
   account_exposure_for_agent: boolean;
   fees_for_agent: boolean;
+  execution: FakeFlowExecution & { readonly default_limit_wait_minutes: number };
 };
 
 /** The configuration of the flow in force, in the shape of the answers of the API. */
@@ -345,6 +366,10 @@ export const configurationOf = (flow: FakeFlow): FakeFlowConfiguration => ({
   consecutive_loss_limit: flow.consecutiveLossLimit,
   account_exposure_for_agent: flow.accountExposureForAgent,
   fees_for_agent: flow.feesForAgent,
+  execution: {
+    ...flow.execution,
+    default_limit_wait_minutes: defaultLimitWaitOf(flow.cycleMinutes),
+  },
 });
 
 export const emptyHistory = (): FakeFlowHistory => ({ closedPositions: [], modelCalls: [] });
@@ -532,6 +557,7 @@ export const FIRST_CONFIGURATION: FakeConfiguration = {
   consecutiveLossLimit: null,
   accountExposureForAgent: false,
   feesForAgent: false,
+  execution: DEFAULT_EXECUTION,
 };
 
 const FIRST_CREATION = Date.UTC(2026, 10, 1, 9, 30);
@@ -564,6 +590,7 @@ const state = {
   cyclesInProgress: new Set<string>(),
   workerClock: undefined as Date | undefined,
   openPositions: new Map<string, FakeOpenPosition[]>(),
+  waitingOrders: new Map<string, FakeWaitingOrder[]>(),
   closedPositions: new Map<string, ClosedPositionAnswer[]>(),
   cashOuts: [] as string[],
   emergencyClosings: [] as FakeEmergencyScope[],
@@ -659,6 +686,7 @@ const draftOf = (
   consecutiveLossLimit: null,
   accountExposureForAgent: false,
   feesForAgent: false,
+  execution: DEFAULT_EXECUTION,
   reopeningBlocks: [],
   remembered: [],
   openingsSuspension: null,
@@ -760,6 +788,7 @@ export const fakePlatform = {
     state.cyclesInProgress.clear();
     state.workerClock = undefined;
     state.openPositions.clear();
+    state.waitingOrders.clear();
     state.closedPositions.clear();
     state.cashOuts.length = 0;
     state.emergencyClosings.length = 0;
@@ -864,6 +893,7 @@ export const fakePlatform = {
       consecutiveLossLimit: null,
       accountExposureForAgent: false,
       feesForAgent: false,
+      execution: DEFAULT_EXECUTION,
       reopeningBlocks: [],
       remembered: [],
       openingsSuspension: null,
@@ -1105,6 +1135,15 @@ export const fakePlatform = {
 
   openPositionsOf(flowId: string): FakeOpenPosition[] {
     return state.openPositions.get(flowId) ?? [];
+  },
+
+  /** The orders at limit of the flow with the name still waiting on the exchange (R1.5.6). */
+  holdWaitingOrders(flowName: string, orders: FakeWaitingOrder[]): void {
+    state.waitingOrders.set(flowIdOf(flowName), orders);
+  },
+
+  waitingOrdersOf(flowId: string): FakeWaitingOrder[] {
+    return state.waitingOrders.get(flowId) ?? [];
   },
 
   /** The positions the flow with the name closed, in any order: the fake API serves them from the most recent. */

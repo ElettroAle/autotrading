@@ -255,3 +255,12 @@ def test_an_archived_flow_is_not_renamed(drafts: Drafts) -> None:
 
     with pytest.raises(ArchivedFlowNotModifiableError):
         drafts.modify.execute(ModifyFlowCommand(original.id, name="beta"))
+
+
+def test_a_draft_removing_an_asset_reconciles_no_account(drafts: Drafts) -> None:
+    draft = drafts.assigned_draft(assets=("ETH", "SOL"))
+
+    modified = drafts.modify.execute(ModifyFlowCommand(draft.id, assets=("SOL",)))
+
+    assert modified.configuration.assets == ("SOL",)
+    assert drafts.removal.recording.recorded == []

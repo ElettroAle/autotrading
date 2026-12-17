@@ -10,11 +10,8 @@ import {
   paintedColourOf,
 } from '../../../support/colours';
 import type { DashboardPages } from '../../../support/dashboard-pages';
-import { aStoppedFlow } from '../../../support/every-page';
 import { Then, When } from '../../../support/fixtures';
 
-// The flow the scenarios open: a stopped flow of the user.
-const THE_FLOW = 'prova-btc';
 const HISTORIES = ['Cicli', 'Posizioni chiuse', 'Ordini'];
 const LEAST_MARK_WIDTH = 2;
 
@@ -83,13 +80,6 @@ Then(
     await expect(group.getByRole('tab', { selected: true })).toHaveText('Cicli');
   },
 );
-
-When('{string} apre la pagina del flusso', async ({ dashboard, memory }, account: string) => {
-  memory.flow = THE_FLOW;
-  aStoppedFlow(account, THE_FLOW);
-  await dashboard.openFlowAs(account, THE_FLOW);
-  await expect(dashboard.flowName()).toHaveText(THE_FLOW);
-});
 
 Then(
   'la barra delle schede sta su una riga e la pagina non scorre in orizzontale',

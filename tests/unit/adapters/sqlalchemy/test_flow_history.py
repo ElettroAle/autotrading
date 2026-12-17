@@ -154,30 +154,41 @@ def test_the_executions_are_grouped_by_their_order() -> None:
     assert found[FLOW] == []
 
 
+AN_ORDER_ROW = {
+    "id": ORDER,
+    "created_at": NOW,
+    "account_id": ACCOUNT,
+    "account_name": "principale",
+    "flow_id": None,
+    "flow_name": None,
+    "coin": "BTC",
+    "direction": "short",
+    "reduce_only": True,
+    "leverage": 5,
+    "requested_size": Decimal("0.01"),
+    "status": "PARTIALLY_FILLED",
+    "origin": "MANUAL",
+    "limit_price": None,
+}
+
+
 def test_an_order_row_reads_status_and_origin_in_the_words_of_the_orders_context() -> None:
     execution = OrderExecution(NOW, Decimal(91000), Decimal("0.01"), Decimal(1))
-    row = {
-        "id": ORDER,
-        "created_at": NOW,
-        "account_id": ACCOUNT,
-        "account_name": "principale",
-        "flow_id": None,
-        "flow_name": None,
-        "coin": "BTC",
-        "direction": "short",
-        "reduce_only": True,
-        "leverage": 5,
-        "requested_size": Decimal("0.01"),
-        "status": "PARTIALLY_FILLED",
-        "origin": "MANUAL",
-    }
 
-    entry = order_entry_of(row, [execution])
+    entry = order_entry_of(AN_ORDER_ROW, [execution])
 
     assert (entry.status, entry.origin, entry.closing) == ("eseguito in parte", "comando manuale", True)
     assert (entry.flow_id, entry.flow_name, entry.account_name) == (None, None, "principale")
     assert (entry.asset, entry.direction, entry.leverage) == ("BTC", "short", 5)
     assert entry.executions == (execution,)
+    assert entry.limit_price is None
+
+
+def test_an_order_row_sent_at_limit_reads_the_price_it_waited_at() -> None:
+    # R1.5.7, ADR esecuzione-a-limite-nella-dashboard.
+    row = {**AN_ORDER_ROW, "limit_price": Decimal(90000)}
+
+    assert order_entry_of(row, []).limit_price == Decimal(90000)
 
 
 def where_of(sql: str) -> str:

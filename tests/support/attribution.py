@@ -21,7 +21,9 @@ from autotrading.application.flows.record_account_executions import (
 )
 from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition
 from autotrading.domain.flows.account_reconciliation import AccountReading
+from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow import Flow
+from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_state import FlowState
 from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.ledger import BalanceMovement, Execution, FlowTotals
@@ -35,14 +37,16 @@ from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepo
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_protection_levels import InMemoryFlowProtectionLevelsAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
 from tests.fakes.protection_closings import InMemoryProtectionClosingsAdapter
 from tests.fakes.protection_repository import ProtectionStore
 from tests.fakes.reconciliation_alarm_notices import FakeReconciliationAlarmNoticeAdapter
 from tests.fakes.reconciliation_repository import InMemoryReconciliationRepositoryAdapter
 from tests.fakes.unattributable_notices import FakeUnattributableAssetNoticeAdapter
+from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
-from tests.support.activity import READ_AT, an_activity
+from tests.support.activity import READ_AT, a_fill, a_position, account_readings, an_activity
 from tests.support.closings import closing_readings
 from tests.support.flows import a_configuration, a_flow
 
@@ -80,12 +84,13 @@ class AttributionBench:
         self.record = RecordAccountExecutionsUseCase(flows, self.exchange, self.orders, self.ledger)
         self.read_state = ReadFlowStateUseCase(
             flows,
-            self.exchange,
+            account_readings(self.exchange),
             self.ledger,
             OpenPositionRecords(
                 InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),
                 InMemoryFlowProtectionLevelsAdapter(ProtectionStore(), TENANT),
                 InMemoryWatchedPositionsAdapter(WatchedPositionStore(), FlowStore(), TENANT),
+                InMemoryFlowWaitingOrdersAdapter(WaitingOrderStore(), TENANT),
             ),
             closing_readings(TENANT),
         )
@@ -109,6 +114,7 @@ class AttributionBench:
         self.notify = NotifyUnattributableUseCase(
             self.thresholds, UnattributableNotices(self.position_notices, self.fill_notices)
         )
+        self.closed_by_cycles: list[tuple[FlowId, str, CloseReason]] = []
         self.new_items: tuple[UnattributableItem, ...] = ()
         self.state: FlowState | None = None
         self.recomputed: FlowTotals | None = None
@@ -168,6 +174,69 @@ class AttributionBench:
         assets = {self.flow(name).id: held for name, held in (open_assets or {}).items()}
         reading = AccountReading(account_id, READ_AT - timedelta(minutes=5), assets, reference_balance)
         self.readings.save_reading(reading)
+
+    def hold(self, name: str, asset: str) -> None:
+        """A long of one unit the flow opened with its own order: open on the exchange, in the ledger and at the last
+        reading of the account."""
+        flow = self.flow(name)
+        account_id, order = flow.assigned_account_id, uuid4()
+        self.orders.add(order, account_id, flow.id)
+        opening = a_fill(asset, order, fill_id=f"{asset}-opening", executed_at=READ_AT - timedelta(minutes=30))
+        self.extend(account_id, positions=(a_position(asset),), fills=(opening,))
+        self.record_executions(account_id)
+        self.previous_reading(account_id, {name: frozenset({asset})})
+
+    def close(self, name: str, asset: str, order: UUID | None) -> None:
+        """The long of the flow closes on the exchange with that order, or with one the platform did not send: the
+        position is gone from the account and its execution is published."""
+        account_id = self.flow(name).assigned_account_id
+        closing = a_fill(
+            asset,
+            order,
+            fill_id=f"{asset}-closing",
+            size=Decimal(-1),
+            start_position=Decimal(1),
+            realized_pnl=Decimal(4),
+            fee=Decimal("0.1"),
+            executed_at=READ_AT - timedelta(minutes=1),
+        )
+        self.exchange.executions.setdefault(account_id, []).append(closing)
+        activity = self.activity_of(account_id)
+        held = tuple(position for position in activity.positions if position.asset != asset)
+        self.show(account_id, replace(activity, positions=held))
+
+    def close_by_cycle(self, name: str, asset: str) -> None:
+        """A cycle of the flow closes its long with an order of the platform and records the closing in the history with
+        the reason of the agent, as the cycle does when the exchange confirms the order (ADR 0055)."""
+        flow, order = self.flow(name), uuid4()
+        self.orders.add(order, flow.assigned_account_id, flow.id)
+        self.close(name, asset, order)
+        self.closed_by_cycles.append((flow.id, asset, CloseReason.AGENT))
+
+    def reconcile_together(self, name: str) -> None:
+        """The reconciliation at the end of the cycle has recorded the new executions of the account, and not saved its
+        reading yet, when the periodic check reconciles the same account whole; then the first one goes on and finds
+        the reading the second saved (Bug 825)."""
+        self.record_executions(self.flow(name).assigned_account_id)
+        self.run_cycle(name)
+        self.run_cycle(name)
+
+    def history(self, name: str) -> list[tuple[str, CloseReason]]:
+        """The closings in the history of the flow, with the reason the history keeps (R1.7.2): those its cycles
+        recorded and those the reconciliations found, every closing outside the platform as such."""
+        flow_id = self.flow(name).id
+        by_cycles = [(asset, reason) for owner, asset, reason in self.closed_by_cycles if owner == flow_id]
+        outside = [
+            (closing.asset, CloseReason.OUTSIDE_PLATFORM)
+            for closing in self.closed.closed
+            if closing.flow_id == flow_id
+        ]
+        by_protection = [
+            (closing.asset, closing.reason)
+            for closing in self.closed_by_protection.closed
+            if closing.flow_id == flow_id
+        ]
+        return [*by_cycles, *outside, *by_protection]
 
     def consult(self, name: str) -> None:
         self.state = self.read_state.execute(ReadFlowStateCommand(self.flow(name).id))

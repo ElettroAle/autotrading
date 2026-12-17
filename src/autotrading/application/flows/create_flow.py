@@ -2,6 +2,7 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import TypedDict
 from uuid import UUID
 
 from autotrading.application.flows.errors import FlowNameInUseError
@@ -18,6 +19,7 @@ from autotrading.application.flows.tradable_assets import require_tradable
 from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import FIRST_VERSION, Flow
 from autotrading.domain.flows.flow_configuration import FlowConfiguration, assets_of
 from autotrading.domain.flows.flow_memory import FlowMemory
@@ -155,6 +157,32 @@ class ConsecutiveLossLimitRequest:
         return limit if given is None else given
 
 
+class ExecutionParts(TypedDict):
+    """The execution of a configuration and its wait, as the configuration names them."""
+
+    execution: ExecutionMode
+    limit_wait_minutes: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionRequest:
+    """How the orders of the agent go to the exchange, as the user gives it; a part not given keeps the value it has,
+    at market for a new flow (R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso).
+
+    The limit chosen without a wait takes four hours, the cycle interval when shorter; at market the wait is left out.
+    """
+
+    mode: ExecutionMode | None = None
+    limit_wait_minutes: int | None = None
+
+    def applied_to(
+        self, mode: ExecutionMode, limit_wait_minutes: int | None, cycle_interval: CycleInterval
+    ) -> ExecutionParts:
+        chosen = _given(self.mode, mode)
+        wait = chosen.wait_minutes(_given(self.limit_wait_minutes, limit_wait_minutes), cycle_interval)
+        return ExecutionParts(execution=chosen, limit_wait_minutes=wait)
+
+
 def _given[T](sent: T | None, current: T) -> T:
     return current if sent is None else sent
 
@@ -203,6 +231,8 @@ class CreateFlowCommand:
     account_exposure_for_agent: bool = False
     # Nothing given: the agent does not see the cost of opening and closing a position (R5.5.6).
     fees_for_agent: bool = False
+    # Nothing given: at market (R1.5.6).
+    execution: ExecutionRequest = field(default_factory=ExecutionRequest)
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,10 +272,11 @@ class CreateFlowUseCase:
             raise FlowNameInUseError
 
     def _configuration(self, command: CreateFlowCommand) -> FlowConfiguration:
+        cycle_interval = CycleInterval.of(command.cycle_minutes)
         return FlowConfiguration(
             version=FIRST_VERSION,
             assets=assets_of(command.assets),
-            cycle_interval=CycleInterval.of(command.cycle_minutes),
+            cycle_interval=cycle_interval,
             model=self._checks.models.execute(command.model, command.model_parameters),
             sources=tuple(self._source(request) for request in command.sources),
             instructions=command.instructions.strip(),
@@ -272,6 +303,7 @@ class CreateFlowUseCase:
             consecutive_loss_limit=command.consecutive_loss_limit.applied_to(None),
             account_exposure_for_agent=command.account_exposure_for_agent,
             fees_for_agent=command.fees_for_agent,
+            **command.execution.applied_to(ExecutionMode.MARKET, None, cycle_interval),
         )
 
     def _source(self, request: SourceRequest) -> SourceSelection:

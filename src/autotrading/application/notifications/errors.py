@@ -167,3 +167,18 @@ class InboxCursorInvalidError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("cursore delle notifiche non valido")
+
+
+class AgentMessagesHourlyLimitReachedError(ApplicationError):
+    """The tenant received the most messages of an agent an hour admits: nothing is notified, the agent writes later
+    (R6.6.2)."""
+
+    status_code = 429
+
+    def __init__(self, maximum: int) -> None:
+        super().__init__(f"raggiunto il massimo di {maximum} messaggi di un agente in un'ora")
+        self._maximum = maximum
+
+    @property
+    def details(self) -> Mapping[str, object]:
+        return {"maximum": self._maximum}

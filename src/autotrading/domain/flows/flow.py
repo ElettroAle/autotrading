@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -136,6 +136,16 @@ class Flow(TenantOwned):
         A stopped flow runs no cycle, so it leaves the asset free.
         """
         return self.account_id == account_id and self.status.not_stopped and self.configuration.covers(asset)
+
+    def held[T](self, positions: Iterable[T], asset_of: Callable[[T], str]) -> tuple[T, ...]:
+        """The positions of the account that belong to the flow: those on its assets, while it holds the account.
+
+        A flow that does not hold its account has none: whoever takes its assets after it was archived trades them for
+        itself (ADR 0124, ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso).
+        """
+        if not self.status.holds_account:
+            return ()
+        return self.configuration.held(positions, asset_of)
 
     def belongs_to(self, account_id: UUID) -> bool:
         """Assigned to the account and out of draft: a draft takes nothing on its account until it starts (ADR 0124)."""

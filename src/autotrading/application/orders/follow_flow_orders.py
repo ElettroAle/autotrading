@@ -1,5 +1,7 @@
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.orders.ports import (
@@ -8,6 +10,7 @@ from autotrading.application.orders.ports import (
     PositionOpenedNoticePort,
 )
 from autotrading.domain.orders.client_order_id import ClientOrderId
+from autotrading.domain.orders.execution_shares import ExecutionShares
 from autotrading.domain.orders.order import Order
 
 
@@ -21,6 +24,8 @@ class FollowFlowOrdersCommand:
     unprotected: frozenset[ClientOrderId] = frozenset()
     # The assets whose closing reverses the position (R1.4.10).
     reversals: frozenset[str] = frozenset()
+    # How each order sent at limit was executed, at limit and at the market price (R1.5.6).
+    shares: Mapping[ClientOrderId, ExecutionShares] = field(default_factory=lambda: frozendict({}))
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +66,7 @@ class FollowFlowOrdersUseCase:
                 execution,
                 unprotected=order.id in command.unprotected,
                 reversing=market_order.coin in command.reversals,
+                shares=_told_shares(command, order),
             )
             return
         self._followers.openings.execute(
@@ -70,4 +76,13 @@ class FollowFlowOrdersUseCase:
             market_order.direction.value,
             order.request.leverage,
             execution.value,
+            _told_shares(command, order),
         )
+
+
+def _told_shares(command: FollowFlowOrdersCommand, order: Order) -> tuple[Decimal, Decimal, Decimal] | None:
+    """The shares of the order in the form they have outside this context: the followers know no type of it."""
+    shares = command.shares.get(order.id)
+    if shares is None:
+        return None
+    return shares.parts()

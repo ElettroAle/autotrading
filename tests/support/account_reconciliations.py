@@ -35,6 +35,7 @@ from tests.fakes.protection_closings import InMemoryProtectionClosingsAdapter
 from tests.fakes.protection_repository import ProtectionStore
 from tests.fakes.reconciliation_alarm_notices import FakeReconciliationAlarmNoticeAdapter
 from tests.fakes.reconciliation_repository import InMemoryReconciliationRepositoryAdapter
+from tests.fakes.waiting_order_runs import FakeAccountWaitingOrdersAdapter
 from tests.support.activity import READ_AT
 from tests.support.flows import a_configuration, a_flow
 
@@ -61,21 +62,21 @@ class Bench:
         self.readings = InMemoryReconciliationRepositoryAdapter()
         self.intervals = FakeAccountReconciliationIntervalsAdapter({ACCOUNT, OTHER_ACCOUNT})
         self.lock = InMemoryAccountReconciliationLockAdapter()
+        self.waiting = FakeAccountWaitingOrdersAdapter()
         # The locks of the cycles of the flows, which the check never takes.
         self.cycles = InMemoryFlowLockAdapter()
         self.clock = FakeClockAdapter(READ_AT)
         self.notices = Notices()
         flows = InMemoryFlowRepositoryAdapter(self.store, TENANT)
         thresholds = FakeAccountThresholdsAdapter({ACCOUNT: "principale", OTHER_ACCOUNT: "secondario"})
-        ledger = InMemoryFlowLedgerAdapter()
+        self.ledger = ledger = InMemoryFlowLedgerAdapter()
+        self.orders = InMemoryPlatformOrdersAdapter(ProtectionStore())
         reconcile_account = ReconcileAccountUseCase(
             flows,
             self.activity,
             self.readings,
             InMemoryClosedPositionsAdapter(),
-            RecordAccountExecutionsUseCase(
-                flows, self.activity, InMemoryPlatformOrdersAdapter(ProtectionStore()), ledger
-            ),
+            RecordAccountExecutionsUseCase(flows, self.activity, self.orders, ledger),
             ledger,
             InMemoryProtectionClosingsAdapter(),
             ReconciliationAlarmPorts(thresholds, thresholds, FakeReconciliationAlarmNoticeAdapter()),
@@ -86,6 +87,7 @@ class Bench:
             OpenAccountReadings(self.readings, self.intervals, self.clock),
             self.lock,
             AccountReconciliation(reconcile_account, self.notices),
+            self.waiting,
         )
         self.for_cycle = ReconcileAccountForCycleUseCase(
             AccountReconciliation(reconcile_account, self.notices), AccountReconciliationExclusion(flows, self.lock)

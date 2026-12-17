@@ -13,6 +13,7 @@ from autotrading.domain.orders.flow_order import FlowClosing, FlowOpening, FlowO
 from autotrading.domain.orders.order import Order
 from autotrading.domain.orders.protection_note import ProtectionNote
 from autotrading.domain.orders.protection_request import ProtectionRequest
+from autotrading.domain.orders.waiting_order import WaitingOrder
 
 
 class ExecuteCycleOrdersUseCase:
@@ -20,8 +21,9 @@ class ExecuteCycleOrdersUseCase:
     (R1.5.5, R1.7.2, R1.8.2).
 
     First every position of the flow without a stop loss gets the default one (R3.1.2). What the step returns is what
-    the cycle records: the orders sent, the notes of the protection and the attempts that failed before an order went
-    through (ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo).
+    the cycle records: the orders sent, those a flow at limit left waiting on the exchange (R1.5.6), the notes of the
+    protection and the attempts that failed before an order went through (ADR
+    errori-temporanei-ritentati-in-ogni-passo-del-ciclo).
     """
 
     def __init__(
@@ -34,7 +36,7 @@ class ExecuteCycleOrdersUseCase:
         self._follow = follow
         self._protect_open = protect_open
 
-    def execute(self, cycle: CycleOrdersPort) -> tuple[Order | ProtectionNote | FailedOrderAttempt, ...]:
+    def execute(self, cycle: CycleOrdersPort) -> tuple[Order | WaitingOrder | ProtectionNote | FailedOrderAttempt, ...]:
         protected = self._protect_open.execute(
             ProtectOpenPositionsCommand(
                 cycle.account_id, cycle.flow_id, tuple(cycle.assets), cycle.default_stop_loss_percent
@@ -43,7 +45,9 @@ class ExecuteCycleOrdersUseCase:
         built = _FlowOrderOf(cycle.default_stop_loss_percent, cycle.default_take_profit_percent)
         orders = tuple(order.order_with(built.opening, FlowClosing, built.update) for order in cycle.orders)
         sent = self._execute.execute(
-            ExecuteFlowOrdersCommand(cycle.account_id, cycle.flow_id, cycle.planned_at, orders)
+            ExecuteFlowOrdersCommand(
+                cycle.account_id, cycle.flow_id, cycle.planned_at, orders, cycle.limit_wait_minutes
+            )
         )
         reversals = frozenset(order.asset for order in orders if isinstance(order, FlowClosing) and order.reversing)
         self._follow.execute(
@@ -51,7 +55,7 @@ class ExecuteCycleOrdersUseCase:
                 cycle.flow_id, cycle.flow_name, cycle.planned_at, sent.orders, sent.unprotected, reversals
             )
         )
-        return (*sent.orders, *protected, *sent.notes, *sent.failed_attempts)
+        return (*sent.orders, *sent.waiting, *protected, *sent.notes, *sent.failed_attempts)
 
 
 class _FlowOrderOf:

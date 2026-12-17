@@ -13,6 +13,7 @@ from autotrading.domain.flows.errors import (
     RepeatedSourceError,
     SourceNotSelectedError,
 )
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.flow_setting import FlowSetting
 from autotrading.domain.flows.memory_entry import AssetMemory
@@ -86,6 +87,9 @@ class FlowConfiguration:
     account_exposure_for_agent: bool = False
     # Off unless the user turns it on: the agent does not see the cost of opening and closing a position (R5.5.6).
     fees_for_agent: bool = False
+    # At market unless the user chooses the limit; the wait exists only at limit, in whole minutes (R1.5.6).
+    execution: ExecutionMode = ExecutionMode.MARKET
+    limit_wait_minutes: int | None = None
 
     def __post_init__(self) -> None:
         names = [source.name for source in self.sources]
@@ -102,6 +106,7 @@ class FlowConfiguration:
             raise MaxConsecutiveFailuresOutOfRangeError
         _check_max_loss(self.max_daily_loss_percent, FlowSetting.MAX_DAILY_LOSS)
         _check_max_loss(self.max_drawdown_percent, FlowSetting.MAX_DRAWDOWN)
+        self.execution.check_wait(self.limit_wait_minutes, self.cycle_interval)
 
     @property
     def assigned_capital(self) -> Decimal:

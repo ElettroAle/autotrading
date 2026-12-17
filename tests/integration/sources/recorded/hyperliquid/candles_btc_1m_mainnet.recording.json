@@ -1,0 +1,18 @@
+{
+  "origin": "live",
+  "recorded_at": "2026-12-11T13:24:54Z",
+  "method": "POST",
+  "url": "https://api.hyperliquid.xyz/info",
+  "request_body": {
+    "type": "candleSnapshot",
+    "req": {
+      "coin": "BTC",
+      "interval": "1m",
+      "startTime": 1796995170000,
+      "endTime": 1796995494123
+    }
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "answer": "candles_btc_1m_mainnet.json"
+}

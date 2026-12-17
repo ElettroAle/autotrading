@@ -6,8 +6,6 @@ from autotrading.adapters.inbound.api.amounts import amount_text
 from autotrading.domain.flows.operations import Operation
 
 NO_FLOW = "nessun flusso"
-PURCHASE = "acquisto"
-SALE = "vendita"
 HEADER = (
     "istante",
     "flusso",
@@ -20,13 +18,6 @@ HEADER = (
     "PnL realizzato",
     "funding",
 )
-
-
-def side_of(operation: Operation) -> str | None:
-    size = operation.size
-    if size is None:
-        return None
-    return PURCHASE if size > 0 else SALE
 
 
 def csv_lines(operations: Iterable[Operation]) -> Iterator[str]:
@@ -43,7 +34,7 @@ def _cells(operation: Operation) -> tuple[str, ...]:
         operation.flow or NO_FLOW,
         operation.asset,
         operation.kind,
-        side_of(operation) or "",
+        operation.side or "",
         "" if size is None else amount_text(abs(size)),
         "" if price is None else amount_text(price),
         amount_text(operation.fee),

@@ -81,6 +81,13 @@ export const flowSchema = z.object({
   account_exposure_for_agent: z.boolean(),
   // Off unless the user turns it on: the agent does not see the cost of a position (R5.5.6).
   fees_for_agent: z.boolean(),
+  // At market unless the user chooses the limit; the wait is null at market, and the default is the one the flow would
+  // take at limit without a wait given (R1.5.7, ADR esecuzione-a-limite-nella-dashboard).
+  execution: z.object({
+    mode: z.enum(['market', 'limit']),
+    limit_wait_minutes: z.number().nullable(),
+    default_limit_wait_minutes: z.number(),
+  }),
 });
 
 export type Flow = z.infer<typeof flowSchema>;
