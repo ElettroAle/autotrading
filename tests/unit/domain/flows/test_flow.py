@@ -233,3 +233,23 @@ def test_the_active_sources_are_every_adapter_of_every_source_in_the_order_of_th
 
 def test_a_configuration_without_sources_has_no_active_source() -> None:
     assert a_configuration().active_sources == ()
+
+
+@pytest.mark.parametrize("status", [FlowStatus.STOPPED, FlowStatus.ACTIVE, FlowStatus.PAUSED])
+def test_a_flow_holding_its_account_has_the_positions_on_its_assets(status: FlowStatus) -> None:
+    flow = a_flow(TenantId(uuid4()), status=status, configuration=a_configuration(assets=("BTC", "SOL")))
+
+    assert flow.held(["BTC", "ETH", "SOL"], str) == ("BTC", "SOL")
+
+
+def test_an_archived_flow_has_no_position_whoever_trades_its_assets() -> None:
+    """ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso."""
+    flow = a_flow(TenantId(uuid4()), status=FlowStatus.ARCHIVED, configuration=a_configuration(assets=("BTC",)))
+
+    assert flow.held(["BTC", "ETH"], str) == ()
+
+
+def test_a_draft_has_no_position_on_the_account_assigned_to_it() -> None:
+    draft = replace(a_flow(TenantId(uuid4()), configuration=a_configuration(assets=("BTC",))), status=FlowStatus.DRAFT)
+
+    assert draft.held(["BTC"], str) == ()

@@ -9,6 +9,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from autotrading.adapters.outbound.hyperliquid.exchange import MARGIN_CURRENCY as HYPERLIQUID_SETTLEMENT_CURRENCY
+from autotrading.adapters.outbound.process_memory.composition import process_memory_market_data_adapters
 from autotrading.adapters.outbound.process_memory.cycle_notices import (
     ProcessMemoryCycleNoticesAdapter,
     ProcessMemoryOpeningBlockedNoticeAdapter,
@@ -47,7 +48,11 @@ from autotrading.application.flows.read_account_executions import ReadAccountExe
 from autotrading.application.flows.read_cycle_account import ReadCycleAccountUseCase
 from autotrading.application.flows.read_cycle_flow import CycleAccountReadings, ReadCycleFlowUseCase
 from autotrading.application.flows.read_cycle_flow_state import ReadCycleFlowStateUseCase
-from autotrading.application.flows.read_flow_state import ClosingReadings, ReadFlowStateUseCase
+from autotrading.application.flows.read_flow_state import (
+    AccountReadings,
+    ClosingReadings,
+    ReadFlowStateUseCase,
+)
 from autotrading.application.flows.read_round_trip_cost import ReadRoundTripCostUseCase
 from autotrading.application.flows.reconcile_account import ReconcileAccountUseCase
 from autotrading.application.flows.reconcile_account_for_cycle import (
@@ -55,7 +60,10 @@ from autotrading.application.flows.reconcile_account_for_cycle import (
     AccountReconciliationExclusion,
     ReconcileAccountForCycleUseCase,
 )
-from autotrading.application.flows.reconcile_open_accounts import OpenAccountReadings, ReconcileOpenAccountsUseCase
+from autotrading.application.flows.reconcile_open_accounts import (
+    OpenAccountReadings,
+    ReconcileOpenAccountsUseCase,
+)
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
 from autotrading.application.flows.record_cycle_equity import RecordCycleEquityUseCase
 from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
@@ -82,8 +90,11 @@ from autotrading.application.notifications.notify_unattributable_position import
     NotifyUnattributablePositionUseCase,
 )
 from autotrading.application.notifications.ports import FlowStatusPort
+from autotrading.application.orders.cancel_flow_waiting_orders import CancelFlowWaitingOrdersUseCase
+from autotrading.application.orders.conclude_flow_waiting_orders import ConcludeFlowWaitingOrdersUseCase
 from autotrading.application.orders.execute_cycle_orders import ExecuteCycleOrdersUseCase
 from autotrading.application.orders.execute_flow_orders import ExecuteFlowOrdersUseCase, FlowOrderProtection
+from autotrading.application.orders.follow_account_waiting_orders import FollowAccountWaitingOrdersUseCase
 from autotrading.application.orders.follow_flow_orders import FlowOrderFollowers, FollowFlowOrdersUseCase
 from autotrading.application.orders.move_flow_stop import MoveFlowStopUseCase
 from autotrading.application.orders.open_trading_access import OpenTradingAccessUseCase
@@ -93,6 +104,7 @@ from autotrading.application.orders.protect_open_positions import ProtectOpenPos
 from autotrading.application.orders.record_waiting_protections import RecordWaitingProtectionsUseCase
 from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
 from autotrading.application.sources.list_sources import ListSourcesUseCase, SourceSystems
+from autotrading.application.sources.ports import MarketDataPort
 from autotrading.domain.accounts.credentials import Credentials
 from autotrading.domain.agent.agent_context import MessageRole
 from autotrading.domain.agent.provider_name import ProviderName
@@ -115,7 +127,6 @@ from tests.fakes.consecutive_failures import InMemoryConsecutiveFailuresAdapter
 from tests.fakes.credential_opener import FakeCredentialOpenerAdapter
 from tests.fakes.cycles import (
     FakeClockAdapter,
-    InMemoryAccountReconciliationLockAdapter,
     InMemoryCycleCheckpointsAdapter,
     InMemoryFlowLockAdapter,
 )
@@ -129,6 +140,7 @@ from tests.fakes.flow_repository import (
     InMemoryFlowRepositoryAdapter,
     InMemoryFlowTimingAdapter,
 )
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
 from tests.fakes.key_expiries import InMemoryKeyExpiriesAdapter
 from tests.fakes.market_data import FakeMarketDataAdapter
@@ -234,7 +246,7 @@ class FlowCycles:
         # One lock per installation, as the advisory locks of PostgreSQL: a cycle asked for now meets the one running.
         self.lock = InMemoryFlowLockAdapter()
         # One lock per account, apart from the flows: two reconciliations of an account never write the ledger together.
-        self.account_locks = InMemoryAccountReconciliationLockAdapter()
+        self.account_locks = self.platform.account_locks
         self.directory = ThreadsPlannedFlowsAdapter()
         self.model = FakeModelCallAdapter()
         self.pause = FakePauseAdapter()
@@ -250,6 +262,8 @@ class FlowCycles:
         self.prices = FakePriceHistoryAdapter()
         self.forecaster = FakePriceForecasterAdapter()
         self.market = FakeMarketDataAdapter()
+        # The market data the sources read: the exchange itself, unless a scenario mounts the memory the worker has.
+        self.market_data: MarketDataPort = self.market
         self.platform.source_systems = self.systems()
         self.forecasts: dict[TenantId, InMemoryForecastRepositoryAdapter] = {}
         self.samples: dict[TenantId, InMemorySampleRepositoryAdapter] = {}
@@ -286,7 +300,8 @@ class FlowCycles:
         protections = InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id)
         protection_levels = InMemoryFlowProtectionLevelsAdapter(platform.protections, tenant_id)
         watched = InMemoryWatchedPositionsAdapter(platform.watched_positions, platform.flows, tenant_id)
-        records = OpenPositionRecords(exit_plans, protection_levels, watched)
+        waiting = InMemoryFlowWaitingOrdersAdapter(platform.waiting_orders, tenant_id)
+        records = OpenPositionRecords(exit_plans, protection_levels, watched, waiting)
         order_exchanges = {HYPERLIQUID: connection_of(platform.order_exchange, platform.protection_exchange)}
         cancel_protections = platform.cancel_protections(tenant_id)
         record_executions = self.record_executions_of(tenant_id)
@@ -308,7 +323,7 @@ class FlowCycles:
             ReadCycleFlowStateUseCase(
                 ReadFlowStateUseCase(
                     flows,
-                    activity,
+                    AccountReadings(activity, HYPERLIQUID_SETTLEMENT_CURRENCY),
                     platform.ledger,
                     records,
                     ClosingReadings(closed_positions, self.clock.now),
@@ -331,6 +346,7 @@ class FlowCycles:
                 UpdateFlowProtectionUseCase(order_exchanges, protections),
             ),
             retry,
+            platform.place_waiting_orders(tenant_id, order_exchanges),
         )
         follow_flow_orders = FollowFlowOrdersUseCase(
             FlowOrderFollowers(
@@ -342,7 +358,9 @@ class FlowCycles:
         return TenantCyclePorts(
             flows=flows,
             pause=InMemoryAutomaticPauseAdapter(platform.flows, tenant_id),
+            waiting_orders=CancelFlowWaitingOrdersUseCase(platform.waiting_orders_of(tenant_id)),
             start_cycle=StartCycleFlowUseCase(
+                ConcludeFlowWaitingOrdersUseCase(platform.waiting_orders_of(tenant_id)),
                 reconcile_for_cycle,
                 read_cycle_flow,
                 ReadRoundTripCostUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
@@ -462,6 +480,7 @@ class FlowCycles:
             ),
             self.account_locks,
             self.reconciliation_of(tenant_id, closing_notice, self.record_executions_of(tenant_id)),
+            FollowAccountWaitingOrdersUseCase(platform.waiting_orders_of(tenant_id)),
         )
 
     def trailing_stops_of(self, tenant_id: TenantId) -> FollowTrailingStopsUseCase:
@@ -511,11 +530,15 @@ class FlowCycles:
             self.news,
             self.prices,
             self.forecaster,
-            self.market,
+            self.market_data,
             tuple(self.whales.values()),
             tuple(self.volumes.values()),
             tuple(self.socials.values()),
         )
+
+    def remember_the_market(self) -> None:
+        """The market data as the worker composes them: the exchange behind the memory of the process (Bug 819)."""
+        self.market_data = process_memory_market_data_adapters(self.market)
 
     def samples_of(self, tenant_id: TenantId) -> InMemorySampleRepositoryAdapter:
         return self.samples.setdefault(tenant_id, InMemorySampleRepositoryAdapter())

@@ -27,6 +27,8 @@ TRAILING_MAX_PROFIT = "massimo profitto raggiunto nel contesto dell'agente"
 CONSECUTIVE_LOSS_LIMIT = "blocco delle riaperture dopo perdite consecutive"
 ACCOUNT_EXPOSURE_FOR_AGENT = "esposizione del conto nel contesto dell'agente"
 FEES_FOR_AGENT = "commissioni nel contesto dell'agente"
+EXECUTION = "esecuzione"
+LIMIT_WAIT = "tempo di attesa"
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +73,10 @@ def _money(amount: Decimal | None) -> str:
 
 def _count(count: int | None) -> str:
     return NONE if count is None else str(count)
+
+
+def _minutes(minutes: int | None) -> str:
+    return NONE if minutes is None else f"{minutes} minuti"
 
 
 def _percent(percent: Decimal | None) -> str:
@@ -122,4 +128,6 @@ _PARTS: tuple[tuple[str, Callable[[FlowConfiguration], str]], ...] = (
     (CONSECUTIVE_LOSS_LIMIT, lambda configuration: str(configuration.consecutive_loss_limit or NONE)),
     (ACCOUNT_EXPOSURE_FOR_AGENT, lambda configuration: "sì" if configuration.account_exposure_for_agent else "no"),
     (FEES_FOR_AGENT, lambda configuration: "sì" if configuration.fees_for_agent else "no"),
+    (EXECUTION, lambda configuration: configuration.execution.label),
+    (LIMIT_WAIT, lambda configuration: _minutes(configuration.limit_wait_minutes)),
 )

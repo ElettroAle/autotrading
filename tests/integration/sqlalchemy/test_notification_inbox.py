@@ -11,9 +11,11 @@ from sqlalchemy import Engine
 from autotrading.adapters.outbound.sqlalchemy.notification_inbox import SqlAlchemyNotificationInboxAdapter
 from autotrading.adapters.outbound.sqlalchemy.tenant_repository import SqlAlchemyTenantRepositoryAdapter
 from autotrading.application.notifications.errors import InboxNotificationNotFoundError
+from autotrading.domain.notifications.agent_message import AgentMessage
 from autotrading.domain.notifications.inbox_notification import INBOX_RETENTION, InboxNotificationId
 from autotrading.domain.notifications.inbox_page import INBOX_PAGE_SIZE
 from autotrading.domain.notifications.notification import Amount, Notification
+from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.notifications.notification_target import NotificationTarget
 from autotrading.domain.tenancy.tenant import Tenant
 from autotrading.domain.tenancy.user_id import UserId
@@ -124,3 +126,20 @@ def test_keeping_a_notification_forgets_those_older_than_the_retention(database:
         "al-limite: ciclo fallito",
     ]
     assert [kept.title for kept in bruno.list(None).notifications] == ["di-bruno: ciclo fallito"]
+
+
+def test_the_messages_of_an_agent_are_counted_after_an_instant_in_the_bell_of_the_tenant_alone(
+    database: Engine,
+) -> None:
+    """ADR messaggio-di-un-agente-come-tipo-di-evento-del-conto: the bell keeps the type of each event."""
+    inbox, other = new_tenant(database), new_tenant(database)
+    message = Notification.agent_message(AgentMessage("Controllo", "Tutto bene"))
+    for minutes in (61, 60, 30, 1):
+        inbox.add(message, NINE - timedelta(minutes=minutes))
+    inbox.add(failed("alfa"), NINE)
+    inbox.add(Notification.test(), NINE)
+    other.add(message, NINE)
+
+    assert inbox.count_since(NotificationEvent.AGENT_MESSAGE, NINE - timedelta(minutes=60)) == 2
+    assert inbox.count_since(NotificationEvent.CYCLE_FAILED, NINE - timedelta(minutes=60)) == 1
+    assert other.count_since(NotificationEvent.AGENT_MESSAGE, NINE - timedelta(minutes=60)) == 1

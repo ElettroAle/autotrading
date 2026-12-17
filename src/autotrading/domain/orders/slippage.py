@@ -24,3 +24,7 @@ class Slippage:
     @classmethod
     def default(cls) -> Slippage:
         return cls.percent(DEFAULT_PERCENT)
+
+    def against(self, price: Decimal, *, is_buy: bool) -> Decimal:
+        """The price moved against an order by the slippage: up for a buy, down for a sell."""
+        return price * (1 + self.fraction) if is_buy else price * (1 - self.fraction)

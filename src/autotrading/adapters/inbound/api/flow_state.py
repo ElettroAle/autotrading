@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
@@ -17,6 +18,7 @@ from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.flow_results import FlowResults
 from autotrading.domain.flows.flow_return import FlowReturn
 from autotrading.domain.flows.flow_state import FlowState
+from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 
 
 class FlowPositionResponse(BaseModel):
@@ -60,10 +62,37 @@ class FlowPositionResponse(BaseModel):
         )
 
 
+class FlowWaitingOrderResponse(BaseModel):
+    """An order at limit of the flow still waiting on the exchange: what it buys or sells, whether it opens or closes a
+    position, at which price, how much of it the exchange executed so far and when its wait expires (R1.5.6).
+    """
+
+    asset: str
+    side: str
+    kind: str
+    price: str
+    size: str
+    filled_size: str
+    expires_at: datetime
+
+    @classmethod
+    def of(cls, order: FlowWaitingOrder) -> FlowWaitingOrderResponse:
+        return cls(
+            asset=order.asset,
+            side=order.order_side,
+            kind=order.kind,
+            price=amount_text(order.price),
+            size=amount_text(order.size),
+            filled_size=amount_text(order.filled_size),
+            expires_at=order.expires_at,
+        )
+
+
 class FlowStateResponse(BaseModel):
     """The state of a flow attributed from the exchange at the request (R1.6.1), with its results in the period asked
-    for (R6.4.2), why its openings are suspended, null when they are not (R3.3.2), and the openings blocked on a side
-    after consecutive losses, none without the limit (R5.5.2); amounts as strings (ADR 0018).
+    for (R6.4.2), why its openings are suspended, null when they are not (R3.3.2), the openings blocked on a side
+    after consecutive losses, none without the limit (R5.5.2), and its orders at limit still waiting, whose margin is
+    out of the available liquidity (R1.5.6); amounts as strings (ADR 0018).
     """
 
     flow_id: UUID
@@ -81,6 +110,7 @@ class FlowStateResponse(BaseModel):
     summary: FlowResultsResponse
     openings_suspension: OpeningsSuspensionResponse | None
     reopening_blocks: list[ReopeningBlockResponse]
+    waiting_orders: list[FlowWaitingOrderResponse]
 
     @classmethod
     def of(cls, results: FlowResults) -> FlowStateResponse:
@@ -100,6 +130,7 @@ class FlowStateResponse(BaseModel):
             summary=FlowResultsResponse.of(results),
             openings_suspension=OpeningsSuspensionResponse.of(results.openings_suspension),
             reopening_blocks=[ReopeningBlockResponse.of(block) for block in state.reopening_blocks],
+            waiting_orders=[FlowWaitingOrderResponse.of(order) for order in state.waiting_orders],
         )
 
 

@@ -16,6 +16,7 @@ from autotrading.domain.notifications.linked_chat import LinkedChat
 from autotrading.domain.notifications.mail_server import MailServer
 from autotrading.domain.notifications.notification import Notification
 from autotrading.domain.notifications.notification_email import NotificationEmail
+from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.notifications.notification_link import NotificationLink
 from autotrading.domain.notifications.notification_target import NotificationTarget
 from autotrading.domain.notifications.outbox_message import EmailMessage, OutboxMessage
@@ -325,6 +326,11 @@ class NotificationInboxPort(Protocol):
         ...
 
     def unread_count(self) -> int: ...
+
+    def count_since(self, event: NotificationEvent, since: datetime) -> int:
+        """How many notifications of the type of event the bell keeps from after the instant (ADR
+        messaggio-di-un-agente-come-tipo-di-evento-del-conto)."""
+        ...
 
     def mark_read(self, notification_id: InboxNotificationId) -> None:
         """Marks the notification read; one read before keeps the instant it was first read. Raises

@@ -150,8 +150,17 @@ class MarketDataPort(Protocol):
         """
         ...
 
+    def snapshots(self) -> Mapping[str, MarketSnapshot]:
+        """Mark price, mid price, open interest and funding rate now of every asset the exchange lists, by the name of
+        the asset, from one reading (ADR valori-correnti-del-mercato-letti-una-volta-per-raccolta). Raises
+        SourceUnavailableError.
+        """
+        ...
+
     def snapshot(self, asset: str) -> MarketSnapshot:
-        """Mark price, mid price, open interest and funding rate now. Raises SourceUnavailableError."""
+        """Mark price, mid price, open interest and funding rate now. Raises SourceUnavailableError, also for an asset
+        the exchange does not list.
+        """
         ...
 
 
@@ -327,6 +336,17 @@ class ConcurrentCallsPort(Protocol):
     def call_within[R](self, call: Callable[[], R], seconds: float) -> R:
         """The answer of the call; a call still running at the end of the wait is abandoned and raises
         SourceUnansweredError, a call that fails with an error of the project raises it."""
+        ...
+
+
+class ParallelReadsPort(Protocol):
+    """The reads of one group asked together, as the market readings of an asset (ADR
+    letture-di-mercato-di-un-asset-in-parallelo). It has no wait of its own: the wait of the source in the cycle stays
+    the only one (R1.2.5)."""
+
+    def read_all[R](self, reads: Mapping[str, Callable[[], R]]) -> dict[str, R]:
+        """The answer of every read by its name, once every read has answered; when reads fail with an error of the
+        project, raises the one of the first name in the order received."""
         ...
 
 

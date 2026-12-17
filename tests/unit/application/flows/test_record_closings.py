@@ -74,9 +74,9 @@ class Bench:
             flows, self.openings, closed_positions, self.notices, self.exit_plans, self.cancellation
         )
 
-    def close_in_cycle(self) -> None:
+    def close_in_cycle(self, shares: tuple[Decimal, Decimal, Decimal] | None = None) -> None:
         fill = Executed(Decimal(102000), CLOSED, Decimal("0.05"), Decimal("1.5"))
-        self.cycle_closing.execute(self.flow.id.value, CYCLE, "BTC", fill)
+        self.cycle_closing.execute(self.flow.id.value, CYCLE, "BTC", fill, shares=shares)
 
     def close_by_protection(
         self, reason: CloseReason = CloseReason.STOP_LOSS, realized_pnl: Decimal = Decimal("-5.1")
@@ -259,3 +259,20 @@ def test_a_closing_by_protection_beyond_the_value_of_the_position_is_told_and_lo
     assert bench.history.positions == []
     (record,) = caplog.records
     assert record.getMessage() == "esito della chiusura per protezione non rappresentabile"
+
+
+TOLD = (Decimal(101950), Decimal("0.0003"), Decimal("0.0002"))
+
+
+def test_a_cycle_closing_sent_at_limit_is_told_with_how_it_was_executed(bench: Bench) -> None:
+    bench.openings.openings[bench.flow.id, "BTC"] = OPENING
+
+    bench.close_in_cycle(TOLD)
+
+    assert bench.notices.shares == [TOLD]
+
+
+def test_a_cycle_closing_at_limit_the_flow_never_opened_is_told_with_how_it_was_executed(bench: Bench) -> None:
+    bench.close_in_cycle(TOLD)
+
+    assert bench.notices.shares == [TOLD]

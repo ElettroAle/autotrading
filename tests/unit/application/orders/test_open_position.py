@@ -19,7 +19,7 @@ from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
 from tests.fakes.trading_access import FakeTradingAccessAdapter
 from tests.support.exchange_connections import connection_of
-from tests.support.trading import HYPERLIQUID, VERIFICATION, new_access
+from tests.support.trading import HYPERLIQUID, ORDER_BOOK, VERIFICATION, new_access
 
 SLIPPAGE = Slippage.percent(Decimal(2))
 
@@ -184,3 +184,14 @@ def test_an_unreachable_exchange_records_nothing(
         use_case.execute(opening(account_id))
 
     assert orders.orders == []
+
+
+def test_the_order_is_sent_with_the_market_read_with_its_order_book(
+    use_case: OpenPositionUseCase, exchange: FakeOrderExchangeAdapter, account_id: UUID
+) -> None:
+    exchange.depths["BTC"] = ORDER_BOOK
+
+    use_case.execute(opening(account_id))
+
+    assert exchange.order_market_readings == ["BTC"]
+    assert [market.depth for market in exchange.priced_on] == [ORDER_BOOK]

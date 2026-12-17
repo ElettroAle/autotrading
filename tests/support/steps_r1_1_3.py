@@ -1,4 +1,5 @@
 import threading
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -9,8 +10,14 @@ from autotrading.application.flows.get_flow_version import GetFlowVersionCommand
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.cycle_record import CycleOutcome
 from autotrading.domain.flows.errors import ExposureLimitRequiredError
+from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_status import FlowStatus
+from autotrading.domain.flows.trade_side import TradeSide
+from tests.fakes.flow_repository import InMemoryFlowRepositoryAdapter
 from tests.fakes.model_call import HELD_SECONDS
+from tests.support.activity import a_position, an_activity
+from tests.support.asset_removal import AssetRemoval
+from tests.support.attribution import amount, step
 from tests.support.flow_cycles import FlowCycles
 from tests.support.flow_steps import *  # noqa: F403 - the steps of flow creation, shared by the features
 from tests.support.flow_steps import names, provider_key_registered
@@ -218,3 +225,65 @@ def new_version_with_both_exposures(
 @then("la modifica viene rifiutata perché serve almeno un limite di esposizione")
 def refused_without_exposure(lifecycle: Lifecycle) -> None:
     assert isinstance(lifecycle.error, ExposureLimitRequiredError)
+
+
+# ADR riconciliazione-prima-di-togliere-un-asset-dal-flusso: the scenarios of Bug 834.
+def removal_of(platform: Platform, user: str) -> AssetRemoval:
+    """The ledger and the orders of the platform, recorded as the worker records them."""
+    flows = InMemoryFlowRepositoryAdapter(platform.flows, platform.tenant_of(user))
+    return AssetRemoval(flows, platform.account_activity, platform.platform_orders, platform.ledger)
+
+
+def flow_owning(platform: Platform, user: str, asset: str) -> Flow:
+    (owner,) = (flow for flow in platform.use_cases_of(user).list_flows.execute() if asset in flow.configuration.assets)
+    return owner
+
+
+@given(step(r'che il flusso "{flow}" ha aperto uno short di {a} "{asset}" registrato tra le sue operazioni'))
+def short_recorded(platform: Platform, lifecycle: Lifecycle, flow: str, a: str, asset: str) -> None:
+    owner = flow_named(platform, lifecycle.user, flow)
+    account_id = owner.assigned_account_id
+    removal_of(platform, lifecycle.user).opened(account_id, owner.id, asset, -amount(a))
+    position = replace(a_position(asset, size=amount(a)), side=TradeSide.SHORT)
+    platform.account_activity.activities[account_id] = an_activity(positions=(position,))
+    assert platform.ledger.totals_of((owner.id,))[owner.id].expected(asset) == -amount(a)
+
+
+@given(
+    step(
+        r'che "anna" ha chiuso a mano la posizione "{asset}" con un profitto di {a} USDC prima della riconciliazione'
+        r" del conto"
+    )
+)
+def closed_by_hand(platform: Platform, lifecycle: Lifecycle, asset: str, a: str) -> None:
+    owner = flow_owning(platform, lifecycle.user, asset)
+    removal_of(platform, lifecycle.user).closed_by_hand(owner.assigned_account_id, owner.id, asset, amount(a))
+    platform.account_activity.activities[owner.assigned_account_id] = an_activity()
+
+
+@given(
+    step(
+        r'che la posizione "{asset}" non compare più sul conto ma l\'exchange non ha ancora pubblicato la sua chiusura'
+    )
+)
+def closing_not_yet_published(platform: Platform, lifecycle: Lifecycle, asset: str) -> None:
+    account_id = flow_owning(platform, lifecycle.user, asset).assigned_account_id
+    platform.account_activity.activities[account_id] = an_activity()
+
+
+@then(quoted('il flusso "{name}" ha la versione di configurazione {version} con asset "{assets}"'))
+def version_with_assets(platform: Platform, lifecycle: Lifecycle, name: str, version: str, assets: str) -> None:
+    configuration = flow_named(platform, lifecycle.user, name).configuration
+    assert (configuration.version, configuration.assets) == (int(version), names(assets))
+
+
+@then(step(r'il PnL realizzato del flusso "{flow}" è {a} USDC'))
+def realized_pnl_of(platform: Platform, lifecycle: Lifecycle, flow: str, a: str) -> None:
+    owner = flow_named(platform, lifecycle.user, flow)
+    assert platform.ledger.totals_of((owner.id,))[owner.id].realized_pnl == amount(a)
+
+
+@then(quoted('il flusso "{name}" non aspetta più una posizione su "{asset}"'))
+def no_position_expected(platform: Platform, lifecycle: Lifecycle, name: str, asset: str) -> None:
+    flow = flow_named(platform, lifecycle.user, name)
+    assert platform.ledger.totals_of((flow.id,))[flow.id].expected(asset) == 0

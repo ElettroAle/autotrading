@@ -20,6 +20,7 @@ from autotrading.application.flows.errors import (
 from autotrading.application.tenancy.errors import CrossTenantAccessError
 from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_name import FlowName
@@ -79,6 +80,26 @@ def test_a_saved_flow_reads_back_with_its_whole_configuration(database: Engine) 
     repository.add(flow)
 
     assert repository.list() == [flow]
+
+
+def test_the_execution_and_its_wait_are_saved_in_the_columns_of_each_version(database: Engine) -> None:
+    # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
+    tenant_id, account_id = new_account(database)
+    repository = SqlAlchemyFlowRepositoryAdapter(database, tenant_id)
+    flow = a_flow(tenant_id, account_id=account_id)
+    repository.add(flow)
+    at_limit = flow.reconfigured(replace(flow.configuration, execution=ExecutionMode.LIMIT, limit_wait_minutes=10))
+
+    repository.add_version(at_limit)
+
+    assert repository.get(flow.id) == at_limit
+    assert repository.list() == [at_limit]
+    assert repository.version(flow.id, 1) == flow.configuration
+    assert repository.version(flow.id, 2) == at_limit.configuration
+    assert [
+        (row["version"], row["execution"], row["limit_wait_minutes"])
+        for row in sorted(rows_of(database, flow_versions, tenant_id), key=lambda row: row["version"])
+    ] == [(1, "market", None), (2, "limit", 10)]
 
 
 def test_the_flows_are_listed_by_name_with_their_status(database: Engine) -> None:

@@ -206,7 +206,7 @@ def values_one_per_line(notices: Notices) -> None:
 
 @then(quoted('in fondo "{status}"'))
 def status_at_the_bottom(notices: Notices, status: str) -> None:
-    assert notices.last_message()[-1] == status
+    assert notices.last_message()[-1] == status, notices.received()
 
 
 @then(quoted('la notifica inizia con "{icon}"'))

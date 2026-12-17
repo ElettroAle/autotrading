@@ -28,3 +28,10 @@ def test_the_side_follows_direction_and_purpose(direction: Direction, reduce_onl
     order = MarketOrder("BTC", direction, Decimal(1), Slippage.default(), reduce_only=reduce_only)
 
     assert order.is_buy is is_buy
+
+
+def test_a_direction_buys_to_open_a_long_and_to_close_a_short() -> None:
+    assert Direction.LONG.buys(reduce_only=False)
+    assert Direction.SHORT.buys(reduce_only=True)
+    assert not Direction.LONG.buys(reduce_only=True)
+    assert not Direction.SHORT.buys(reduce_only=False)

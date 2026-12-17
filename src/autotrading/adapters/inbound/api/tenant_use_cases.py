@@ -63,7 +63,7 @@ from autotrading.application.flows.list_flows import ListFlowsUseCase
 from autotrading.application.flows.list_reconciliation_alarms import ListReconciliationAlarmsUseCase
 from autotrading.application.flows.list_tradable_assets import ListTradableAssetsUseCase
 from autotrading.application.flows.list_unattributable import ListUnattributableUseCase
-from autotrading.application.flows.modify_flow import ModifyFlowUseCase
+from autotrading.application.flows.modify_flow import AssetRemovalPorts, ModifyFlowUseCase
 from autotrading.application.flows.ports import (
     AccountActivityPort,
     AccountDeviationThresholdPort,
@@ -87,6 +87,7 @@ from autotrading.application.flows.ports import (
     FlowRepositoryPort,
     FlowSummaryPort,
     FlowTimingPort,
+    FlowWaitingOrdersPort,
     HistoricalClosedPositionsPort,
     HistoricalCyclesPort,
     HistoricalOrdersPort,
@@ -111,7 +112,11 @@ from autotrading.application.flows.read_flow_cost import ReadFlowCostUseCase
 from autotrading.application.flows.read_flow_equity import ReadFlowEquityUseCase
 from autotrading.application.flows.read_flow_memory import ReadFlowMemoryUseCase
 from autotrading.application.flows.read_flow_results import FlowPeriodPorts, ReadFlowResultsUseCase
-from autotrading.application.flows.read_flow_state import ClosingReadings, ReadFlowStateUseCase
+from autotrading.application.flows.read_flow_state import (
+    AccountReadings,
+    ClosingReadings,
+    ReadFlowStateUseCase,
+)
 from autotrading.application.flows.read_flow_statistics import ReadFlowStatisticsUseCase
 from autotrading.application.flows.read_forecast_accuracy import ReadForecastAccuracyUseCase
 from autotrading.application.flows.read_free_capital import ReadFreeCapitalUseCase
@@ -161,6 +166,11 @@ from autotrading.application.notifications.remove_notification_email import Remo
 from autotrading.application.notifications.request_link_code import RequestLinkCodeUseCase
 from autotrading.application.notifications.request_test_email import RequestTestEmailUseCase
 from autotrading.application.notifications.resolve_alert import ResolveAlertUseCase
+from autotrading.application.notifications.send_agent_message import (
+    AgentMessageHistory,
+    SendAgentMessageUseCase,
+    TenantChannels,
+)
 from autotrading.application.notifications.send_linked_chat_test_notification import (
     SendLinkedChatTestNotificationUseCase,
 )
@@ -169,7 +179,11 @@ from autotrading.application.notifications.set_mail_server import SetMailServerU
 from autotrading.application.notifications.set_notification_email import SetNotificationEmailUseCase
 from autotrading.application.notifications.unlink_chat import UnlinkChatUseCase
 from autotrading.application.orders.close_position import ClosePositionUseCase
-from autotrading.application.orders.ports import ManualClosingRecorderPort, PositionClosingPort
+from autotrading.application.orders.ports import (
+    ManualClosingRecorderPort,
+    PositionClosingPort,
+    WaitingOrdersCancellationPort,
+)
 from autotrading.application.sources.configure_source_adapter import ConfigureSourceAdapterUseCase
 from autotrading.application.sources.get_source import GetSourceUseCase
 from autotrading.application.sources.list_source_credentials import ListSourceCredentialsUseCase
@@ -185,6 +199,7 @@ from autotrading.application.sources.request_source_trial import RequestSourceTr
 from autotrading.application.sources.set_source_credentials_expiry import SetSourceCredentialsExpiryUseCase
 from autotrading.application.verification.ports import VerificationPort
 from autotrading.application.verification.run_verification import RunVerificationUseCase
+from autotrading.domain.notifications.agent_message_limit import AgentMessageLimit
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 
@@ -200,6 +215,8 @@ class TenantPorts:
     virtual_balances: Mapping[str, VirtualBalancePort]
     account_state: AccountStatePort
     position_closing: PositionClosingPort
+    # The orders at limit waiting on an asset, cancelled by the worker before a manual closing (R1.5.6).
+    waiting_cancellation: WaitingOrdersCancellationPort
     manual_closings: ManualClosingRecorderPort
     verification: VerificationPort
     # The sources with the adapters the installation composes (R4.1.1).
@@ -243,6 +260,8 @@ class TenantPorts:
     protection_levels: FlowProtectionLevelsPort
     # The positions watched for the stop that follows the price, with the largest profit each reached (R5.5.1).
     watched_positions: WatchedPositionsPort
+    # The orders at limit of a flow still waiting on the exchange, which its state lists (R1.5.6).
+    waiting_orders: FlowWaitingOrdersPort
     cycle_history: CycleHistoryPort
     decision_history: DecisionHistoryPort
     flow_directory: FlowDirectoryPort
@@ -264,6 +283,8 @@ class TenantPorts:
     alerts: AlertRepositoryPort
     alert_resolution: AlertResolutionPort
     notification_inbox: NotificationInboxPort
+    # The most messages of an agent a tenant receives in an hour, a setting of the installation (R6.6.2).
+    agent_message_limit: AgentMessageLimit
     environment: str
     settlement_currency: str
 
@@ -371,6 +392,8 @@ class TenantUseCases:
     count_unread_notifications: CountUnreadNotificationsUseCase
     mark_notification_read: MarkNotificationReadUseCase
     mark_all_notifications_read: MarkAllNotificationsReadUseCase
+    # Only the MCP server calls it: the API has no route for it (R6.6.2).
+    send_agent_message: SendAgentMessageUseCase
 
     @classmethod
     def on(cls, tenant_id: TenantId, ports: TenantPorts) -> TenantUseCases:
@@ -380,9 +403,11 @@ class TenantUseCases:
         key_services = ProviderKeyServices(ports.model_catalogs, ports.provider_key_sealer)
         read_flow_state = ReadFlowStateUseCase(
             ports.flows,
-            ports.account_activity,
+            AccountReadings(ports.account_activity, ports.settlement_currency),
             ports.flow_ledger,
-            OpenPositionRecords(ports.exit_plans, ports.protection_levels, ports.watched_positions),
+            OpenPositionRecords(
+                ports.exit_plans, ports.protection_levels, ports.watched_positions, ports.waiting_orders
+            ),
             ClosingReadings(ports.closed_positions, ports.clock),
         )
         return cls(
@@ -404,9 +429,11 @@ class TenantUseCases:
                 ports.flows,
                 ports.account_removal,
                 StopFlowUseCase(ports.flows, CloseFlowPositionsUseCase(ports.closing_ports), ports.alert_resolution),
-                ArchiveFlowUseCase(ports.flows, ports.alert_resolution),
+                ArchiveFlowUseCase(ports.flows, ports.alert_resolution, ports.closing_ports.waiting),
             ),
-            close_position=ClosePositionUseCase(ports.position_closing, ports.manual_closings),
+            close_position=ClosePositionUseCase(
+                ports.position_closing, ports.manual_closings, ports.waiting_cancellation
+            ),
             run_verification=RunVerificationUseCase(ports.verification),
             list_sources=ports.sources,
             list_source_offers=source_offers,
@@ -468,14 +495,22 @@ class TenantUseCases:
             choose_notification_channel=ChooseNotificationChannelUseCase(ports.channel_preferences),
             set_flow_channel_exception=SetFlowChannelExceptionUseCase(ports.channel_preferences, ports.notified_flows),
             remove_flow_channel_exception=RemoveFlowChannelExceptionUseCase(ports.channel_preferences),
-            modify_flow=ModifyFlowUseCase(ports.flows, ports.flow_checks, ports.account_activity),
+            modify_flow=ModifyFlowUseCase(
+                ports.flows,
+                ports.flow_checks,
+                AssetRemovalPorts(ports.account_activity, ports.ledger_recording, ports.flow_ledger),
+            ),
             get_flow_version=GetFlowVersionUseCase(ports.flows),
             list_flow_versions=ListFlowVersionsUseCase(ports.flows),
             compare_flow_versions=CompareFlowVersionsUseCase(ports.flows),
             change_flow_status=ChangeFlowStatusUseCase(
-                ports.flows, ports.running_verifications, ports.flow_checks.accounts, ports.alert_resolution
+                ports.flows,
+                ports.running_verifications,
+                ports.flow_checks.accounts,
+                ports.alert_resolution,
+                ports.closing_ports.waiting,
             ),
-            archive_flow=ArchiveFlowUseCase(ports.flows, ports.alert_resolution),
+            archive_flow=ArchiveFlowUseCase(ports.flows, ports.alert_resolution, ports.closing_ports.waiting),
             stop_flow=StopFlowUseCase(
                 ports.flows, CloseFlowPositionsUseCase(ports.closing_ports), ports.alert_resolution
             ),
@@ -579,4 +614,11 @@ class TenantUseCases:
             count_unread_notifications=CountUnreadNotificationsUseCase(ports.notification_inbox),
             mark_notification_read=MarkNotificationReadUseCase(ports.notification_inbox),
             mark_all_notifications_read=MarkAllNotificationsReadUseCase(ports.notification_inbox),
+            send_agent_message=SendAgentMessageUseCase(
+                AgentMessageHistory(ports.notification_inbox, ports.clock, ports.agent_message_limit),
+                TenantChannels(
+                    ports.channel_preferences, ports.linked_chats, ports.notification_emails, ports.mail_servers
+                ),
+                ports.notifier,
+            ),
         )

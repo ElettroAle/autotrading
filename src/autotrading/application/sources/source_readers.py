@@ -1,7 +1,7 @@
 from autotrading.application.sources.collect_source import Reader
 from autotrading.application.sources.forecast_asset import ForecastAssetUseCase
 from autotrading.application.sources.list_sources import SourceSystems
-from autotrading.application.sources.ports import ForecastRepositoryPort, SourceReaderPort
+from autotrading.application.sources.ports import ForecastRepositoryPort, ParallelReadsPort, SourceReaderPort
 from autotrading.application.sources.read_forecast import ReadForecastUseCase
 from autotrading.application.sources.read_indicators import ReadIndicatorsUseCase
 from autotrading.application.sources.read_news import ReadNewsUseCase
@@ -21,13 +21,14 @@ from autotrading.domain.sources.whale import WHALE
 
 
 def readers_of(
-    systems: SourceSystems, forecasts: ForecastRepositoryPort, cycle_minutes: int
+    systems: SourceSystems, forecasts: ForecastRepositoryPort, reads: ParallelReadsPort, cycle_minutes: int
 ) -> dict[Reader, SourceReaderPort]:
     """The reader of every adapter of every source, by the source and the name the adapter declares: the same for the
     cycles and for the trials (R4.1.1, R6.3.1, ADR prova-di-un-adapter-di-fonte-nel-worker).
 
-    The indicators read candles of the cycle interval, the large transfers and the aggressive trades of the volumes its
-    last interval (R1.3.3, R5.1.1, R5.1.2); the forecasts are recorded only for a flow (R1.3.5).
+    The indicators read candles of the cycle interval, with the market readings of an asset asked together (ADR
+    letture-di-mercato-di-un-asset-in-parallelo), the large transfers and the aggressive trades of the volumes its last
+    interval (R1.3.3, R5.1.1, R5.1.2); the forecasts are recorded only for a flow (R1.3.5).
     """
     market = systems.market.declaration().name
     readers: dict[Reader, SourceReaderPort] = {
@@ -39,7 +40,7 @@ def readers_of(
         ForecastAssetUseCase(systems.prices, systems.forecaster, forecasts)
     )
     readers[INDICATORS.name, systems.market.indicators_declaration().name] = ReadIndicatorsUseCase(
-        systems.market, cycle_minutes
+        systems.market, reads, cycle_minutes
     )
     readers[PIVOTS.name, market] = ReadPivotsUseCase(systems.market)
     for whales in systems.whales:

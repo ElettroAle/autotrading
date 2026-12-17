@@ -7,6 +7,7 @@ from autotrading.domain.notifications.notification_channel import (
     NotificationChannel,
     in_order,
     missing_links_of,
+    reachable_of,
 )
 
 TELEGRAM, EMAIL = NotificationChannel.TELEGRAM, NotificationChannel.EMAIL
@@ -74,3 +75,31 @@ def test_a_set_of_channels_misses_the_links_of_each_of_its_channels_in_order(
     links = missing_links_of(channels, chat_linked=False, email_indicated=False, mail_server_configured=False)
 
     assert links == missing
+
+
+@pytest.mark.parametrize(
+    ("channels", "chat_linked", "email_indicated", "mail_server_configured", "reachable"),
+    [
+        (frozenset({EMAIL, TELEGRAM}), True, True, True, (TELEGRAM, EMAIL)),
+        (frozenset({EMAIL, TELEGRAM}), True, True, False, (TELEGRAM,)),
+        (frozenset({EMAIL, TELEGRAM}), False, True, True, (EMAIL,)),
+        (frozenset({EMAIL}), True, False, True, ()),
+        (frozenset({TELEGRAM}), True, False, False, (TELEGRAM,)),
+        (NO_CHANNEL, True, True, True, ()),
+    ],
+)
+def test_the_reachable_channels_are_the_chosen_ones_missing_nothing_in_order(
+    channels: Channels,
+    chat_linked: bool,
+    email_indicated: bool,
+    mail_server_configured: bool,
+    reachable: tuple[NotificationChannel, ...],
+) -> None:
+    found = reachable_of(
+        channels,
+        chat_linked=chat_linked,
+        email_indicated=email_indicated,
+        mail_server_configured=mail_server_configured,
+    )
+
+    assert found == reachable

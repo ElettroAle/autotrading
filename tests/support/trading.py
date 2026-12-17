@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from autotrading.application.orders.open_position import OpenPositionCommand, OpenPositionUseCase
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.order import Order, OrderOrigin, OrderSource
 from autotrading.domain.orders.slippage import Slippage
@@ -19,6 +20,10 @@ from tests.support.exchange_connections import connection_of
 
 HYPERLIQUID = "Hyperliquid"
 VERIFICATION = OrderSource(OrderOrigin.VERIFICATION)
+# An order book as the exchange gives it with the market read for an order (R6.3.3).
+ORDER_BOOK = MarketDepth(
+    bids=(DepthLevel(Decimal(99990), Decimal(2)),), asks=(DepthLevel(Decimal(100010), Decimal(2)),)
+)
 
 
 def new_access(exchange: str = HYPERLIQUID) -> TradingAccess:

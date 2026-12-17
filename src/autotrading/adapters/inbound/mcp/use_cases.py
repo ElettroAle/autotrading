@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 
 from autotrading.application.accounts.list_accounts import ListAccountsUseCase
+from autotrading.application.accounts.read_account_state import ReadAccountStateUseCase
+from autotrading.application.accounts.register_account import RegisterAccountUseCase
 from autotrading.application.flows.archive_flow import ArchiveFlowUseCase
 from autotrading.application.flows.cash_out_profits import CashOutProfitsUseCase
 from autotrading.application.flows.change_allocated_capital import ChangeAllocatedCapitalUseCase
@@ -11,6 +13,7 @@ from autotrading.application.flows.get_flow import GetFlowUseCase
 from autotrading.application.flows.import_flow_strategy import ImportFlowStrategyUseCase
 from autotrading.application.flows.list_closed_positions import ListClosedPositionsUseCase
 from autotrading.application.flows.list_cycles import ListCyclesUseCase
+from autotrading.application.flows.list_flow_operations import ListFlowOperationsUseCase
 from autotrading.application.flows.list_flow_overviews import ListFlowOverviewsUseCase
 from autotrading.application.flows.modify_flow import ModifyFlowUseCase
 from autotrading.application.flows.rank_flows import RankFlowsUseCase
@@ -21,12 +24,16 @@ from autotrading.application.flows.read_flow_statistics import ReadFlowStatistic
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
 from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsUseCase
 from autotrading.application.flows.stop_flow import StopFlowUseCase
+from autotrading.application.notifications.send_agent_message import SendAgentMessageUseCase
+from autotrading.application.orders.close_position import ClosePositionUseCase
+from autotrading.application.sources.list_source_offers import ListSourceOffersUseCase
 
 
 @dataclass(frozen=True, slots=True)
 class McpUseCases:
     """The use cases of one request that the tools call: the same instances the API builds for the tenant of the
-    request, so the same rules hold. No use case that reads or changes a credential is here.
+    request, so the same rules hold. No use case that reads or changes a credential is here, but the registration of an
+    account: its tool gives it no credentials (ADR strumento-mcp-per-il-conto-simulato).
     """
 
     list_flow_overviews: ListFlowOverviewsUseCase
@@ -50,3 +57,14 @@ class McpUseCases:
     change_allocated_capital: ChangeAllocatedCapitalUseCase
     request_on_demand_cycle: RequestOnDemandCycleUseCase
     resume_flow_openings: ResumeFlowOpeningsUseCase
+    # The message of an agent to the user, the only one that is no operation on the flows (R6.6.2).
+    send_agent_message: SendAgentMessageUseCase
+    # The registration of an account, which the tool of the simulated account calls without credentials (R6.6.3).
+    register_account: RegisterAccountUseCase
+    # The live state of an account, the ledger of a flow, the sources a flow may have and the manual closing of a
+    # position, as the dashboard reads and commands them (R6.6.4, ADR
+    # strumenti-mcp-per-conti-operazioni-fonti-e-chiusura).
+    read_account_state: ReadAccountStateUseCase
+    list_flow_operations: ListFlowOperationsUseCase
+    list_source_offers: ListSourceOffersUseCase
+    close_position: ClosePositionUseCase
