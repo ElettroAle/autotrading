@@ -1,12 +1,13 @@
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 
 from autotrading.domain.agent.decision import TradeDirection
 from autotrading.domain.agent.errors import InvalidAgentContextError
+from autotrading.domain.agent.exit_plan import ExitPlan
 
 MINUTE = timedelta(minutes=1)
 
@@ -24,7 +25,8 @@ class ModelMessage:
 
 @dataclass(frozen=True, slots=True)
 class PositionView:
-    """An open position of the flow as the exchange shows it."""
+    """An open position of the flow as the exchange shows it, with the exit plan in force (R3.1.1) and the largest
+    unrealized profit it reached, only when the user wants the agent to see it (R5.5.1)."""
 
     asset: str
     direction: TradeDirection
@@ -34,27 +36,42 @@ class PositionView:
     mark_price: Decimal
     unrealized_pnl: Decimal
     liquidation_price: Decimal | None
+    exit_plan: ExitPlan = field(default_factory=ExitPlan)
+    max_profit: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class FlowStateView:
-    """The state of the flow alone: never the balance of the account, never another flow (R1.4.3)."""
+    """The state of the flow alone: never the balance of the account (R1.4.3); with the openings blocked after
+    consecutive losses, as the flow tells them (R5.5.2), and the exposure of the other flows of the account and the cost
+    of opening and closing a position only when the user wants the agent to see them, as the flow tells them (R5.5.5,
+    R5.5.6).
+    """
 
     currency: str
     allocated_capital: Decimal
     funds: Decimal
     available_liquidity: Decimal
     total_value: Decimal
-    return_percent: Decimal
+    # None when no return can be measured (R3.4.3).
+    return_percent: Decimal | None
     positions: tuple[PositionView, ...]
+    reopening_blocks: tuple[str, ...] = ()
+    account_exposure: str | None = None
+    # In percent of the value of the position.
+    round_trip_cost_percent: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class SourceData:
-    """The values one active source collected in the cycle; asset is None for a source of the whole market."""
+    """The values one adapter of an active source collected in the cycle; asset is None for a source of the whole
+    market. The agent reads the source and the adapter of every datum (R4.1.1). An aggregate of several adapters has
+    no weight of its own (R5.1.2).
+    """
 
     source: str
-    weight: int
+    adapter: str
+    weight: int | None
     asset: str | None
     values: Mapping[str, str]
 
@@ -118,19 +135,35 @@ def _counted(amount: int, one: str, many: str) -> str:
 
 
 def _state_document(state: FlowStateView) -> dict[str, object]:
+    # Without a block in force the line is not there, and the state is the one of before (ADR
+    # controllo-delle-riaperture-dopo-perdite-consecutive).
+    blocked = {} if not state.reopening_blocks else {"riaperture_ferme": list(state.reopening_blocks)}
+    # Without the option the line is not there, and the state is the one of before (ADR
+    # esposizione-degli-altri-flussi-nel-contesto-dell-agente).
+    exposure = {} if state.account_exposure is None else {"esposizione_degli_altri_flussi": state.account_exposure}
+    # Without the option the line is not there, and the state is the one of before (ADR
+    # costo-di-andata-e-ritorno-nel-contesto-dell-agente).
+    cost = state.round_trip_cost_percent
+    round_trip = {} if cost is None else {"costo_di_andata_e_ritorno_percento": str(cost)}
     return {
         "valuta": state.currency,
         "capitale_allocato": str(state.allocated_capital),
         "soldi_del_flusso": str(state.funds),
         "liquidita_disponibile": str(state.available_liquidity),
         "valore_complessivo": str(state.total_value),
-        "rendimento_dall_avvio_percento": str(state.return_percent),
+        "rendimento_dall_avvio_percento": None if state.return_percent is None else str(state.return_percent),
         "posizioni_aperte": [_position_document(position) for position in state.positions],
+        **blocked,
+        **exposure,
+        **round_trip,
     }
 
 
 def _position_document(position: PositionView) -> dict[str, object]:
-    liquidation = position.liquidation_price
+    liquidation, plan = position.liquidation_price, position.exit_plan
+    # Without the option the line is not there, and the state is the one of before (ADR
+    # massimo-profitto-raggiunto-nello-stato-della-posizione).
+    reached = {} if position.max_profit is None else {"massimo_profitto_raggiunto": str(position.max_profit)}
     return {
         "asset": position.asset,
         "direzione": position.direction.value,
@@ -139,9 +172,26 @@ def _position_document(position: PositionView) -> dict[str, object]:
         "prezzo_di_ingresso": str(position.entry_price),
         "prezzo_di_mercato": str(position.mark_price),
         "pnl_non_realizzato": str(position.unrealized_pnl),
-        "prezzo_di_liquidazione": None if liquidation is None else str(liquidation),
+        "prezzo_di_liquidazione": _text_or_none(liquidation),
+        "obiettivo": _text_or_none(plan.target),
+        "stop": _text_or_none(plan.stop),
+        "invalidazione": plan.invalidation,
+        **reached,
     }
 
 
+def _text_or_none(price: Decimal | None) -> str | None:
+    return None if price is None else str(price)
+
+
 def _source_document(source: SourceData) -> dict[str, object]:
-    return {"fonte": source.source, "peso": source.weight, "asset": source.asset, "valori": dict(source.values)}
+    # A presence, not a computation: an aggregate has no weight of its own (R5.1.2).
+    weight = source.weight
+    weighted: dict[str, object] = {} if weight is None else {"peso": weight}
+    return {
+        "fonte": source.source,
+        "adapter": source.adapter,
+        **weighted,
+        "asset": source.asset,
+        "valori": dict(source.values),
+    }

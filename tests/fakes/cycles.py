@@ -5,7 +5,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -13,9 +13,12 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
 
 from autotrading.application.flows.pause_affected_flows import PauseAffectedFlowsCommand
+from autotrading.application.flows.pause_flows_on_expired_keys import PauseFlowsOnExpiredKeysCommand
 from autotrading.application.flows.ports import (
     CycleJob,
+    FailedModelCall,
     FlowSnapshot,
+    ReversedExecutions,
     RiskReview,
     ScheduledFlow,
     SourceReading,
@@ -24,19 +27,26 @@ from autotrading.application.flows.ports import (
 )
 from autotrading.domain.errors import AutotradingError, ErrorScope
 from autotrading.domain.flows.call_cost import CallCost
-from autotrading.domain.flows.cycle_filter import CycleDecision, CycleFilter
-from autotrading.domain.flows.cycle_record import AbsentSource, CycleOutcome, CycleRecord
+from autotrading.domain.flows.cycle_filter import CycleFilter
+from autotrading.domain.flows.cycle_record import AbsentSource, CycleOutcome, CycleRecord, FailedAttempt
 from autotrading.domain.flows.cycle_schedule import CycleSchedule
 from autotrading.domain.flows.cycle_step import CycleStep
+from autotrading.domain.flows.decision_filter import DecisionFilter
 from autotrading.domain.flows.flow_cost import CycleCost
+from autotrading.domain.flows.memory_entry import AssetMemory
+from autotrading.domain.flows.recorded_decision import DatedDecision, DecidedCycle, DecisionAction, RecordedDecision
+from autotrading.domain.flows.selections import ActiveSource
 from autotrading.domain.flows.statistics_period import TimeWindow
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.flow_repository import FlowStore
+from tests.support.source_selections import adapter_of
 
 ACTIVE, PAUSED = "attivo", "in pausa"
 TENANT = TenantId(UUID("00000000-0000-4000-8000-000000000001"))
 # A silent source or a held cycle gives up after this many real seconds: a broken cycle fails the test, never hangs it.
 LONGEST_HOLD = 3.0
+FAKE_CONFIDENCE = 70
 
 
 class FakeTransientError(AutotradingError):
@@ -49,7 +59,7 @@ class FakeTransientError(AutotradingError):
 class FakePermanentError(AutotradingError):
     """A permanent error of an account or of a provider: the bridge pauses the flows that share it."""
 
-    permanent = True
+    declared_permanent = True
 
     def __init__(self, message: str, account: str | None = None, provider: str | None = None) -> None:
         super().__init__(message)
@@ -67,11 +77,17 @@ def account_id_of(name: str) -> UUID:
 
 
 class FakeClockAdapter:
-    def __init__(self, now: datetime) -> None:
+    """Stands still, unless the test makes every reading a step later than the one before, as time passes during a
+    call it measures (R6.3.1)."""
+
+    def __init__(self, now: datetime, step: timedelta = timedelta(0)) -> None:
         self.current = now
+        self.step = step
 
     def now(self) -> datetime:
-        return self.current
+        current = self.current
+        self.current += self.step
+        return current
 
 
 class InMemoryCycleRepositoryAdapter:
@@ -129,11 +145,36 @@ class InMemoryCycleRepositoryAdapter:
         return [
             CycleCost(record.planned_at, record.cost)
             for record in self.records
-            if record.flow_id == flow_id and record.cost is not None
+            if record.flow_id == flow_id and record.model_called
         ]
 
     def costs_within(self, flow_id: UUID, window: TimeWindow) -> list[CycleCost]:
         return [cost for cost in self.costs(flow_id) if window.contains(cost.planned_at)]
+
+    def last_decided(self, flow_id: UUID) -> DecidedCycle | None:
+        decided = (
+            record
+            for record in self.newest(flow_id, 0, len(self.records))
+            if record.outcome is CycleOutcome.COMPLETED and record.decisions
+        )
+        latest = next(decided, None)
+        return None if latest is None else DecidedCycle(latest.planned_at, latest.decisions)
+
+    def decisions_matching(
+        self, flow_id: UUID, criteria: DecisionFilter, window: TimeWindow, offset: int, limit: int
+    ) -> list[DatedDecision]:
+        matched = [
+            DatedDecision(record.planned_at, decision)
+            for record in self.newest(flow_id, 0, len(self.records))
+            if record.outcome is CycleOutcome.COMPLETED and window.contains(record.planned_at)
+            for decision in sorted(record.decisions, key=lambda decision: decision.asset)
+            if criteria.matches(decision)
+        ]
+        return matched[offset : offset + limit]
+
+    def decisions_count(self, flow_id: UUID, criteria: DecisionFilter, window: TimeWindow) -> int:
+        every = sum(len(record.decisions) for record in self.records)
+        return len(self.decisions_matching(flow_id, criteria, window, 0, every))
 
 
 class InMemoryCycleHistoryAdapter:
@@ -165,6 +206,17 @@ class InMemoryCycleHistoryAdapter:
     def costs_within(self, flow_id: UUID, window: TimeWindow) -> list[CycleCost]:
         return self._cycles.costs_within(flow_id, window) if self._owns(flow_id) else []
 
+    def last_decided(self, flow_id: UUID) -> DecidedCycle | None:
+        return self._cycles.last_decided(flow_id) if self._owns(flow_id) else None
+
+    def decisions_matching(
+        self, flow_id: UUID, criteria: DecisionFilter, window: TimeWindow, offset: int, limit: int
+    ) -> list[DatedDecision]:
+        return self._cycles.decisions_matching(flow_id, criteria, window, offset, limit) if self._owns(flow_id) else []
+
+    def decisions_count(self, flow_id: UUID, criteria: DecisionFilter, window: TimeWindow) -> int:
+        return self._cycles.decisions_count(flow_id, criteria, window) if self._owns(flow_id) else 0
+
     def _owns(self, flow_id: UUID) -> bool:
         return any(flow.id.value == flow_id for flow in self._flows.of(self._tenant_id))
 
@@ -186,6 +238,38 @@ class InMemoryFlowLockAdapter:
     def hold(self, flow_id: UUID) -> Iterator[bool]:
         with self._guard:
             lock = self._locks.setdefault(flow_id, threading.Lock())
+        acquired = lock.acquire(blocking=False)
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                lock.release()
+
+
+class InMemoryAccountReconciliationLockAdapter:
+    """One lock per account, as the advisory locks of PostgreSQL, apart from the locks of the flows: the reconciliation
+    of a cycle waits for the one running, at most LONGEST_HOLD real seconds, and the periodic one gives up at once."""
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._locks: dict[UUID, threading.Lock] = {}
+
+    def _lock_of(self, account_id: UUID) -> threading.Lock:
+        with self._guard:
+            return self._locks.setdefault(account_id, threading.Lock())
+
+    @contextmanager
+    def hold(self, account_id: UUID) -> Iterator[None]:
+        lock = self._lock_of(account_id)
+        assert lock.acquire(timeout=LONGEST_HOLD), "la riconciliazione del conto non si è mai liberata"
+        try:
+            yield
+        finally:
+            lock.release()
+
+    @contextmanager
+    def try_hold(self, account_id: UUID) -> Iterator[bool]:
+        lock = self._lock_of(account_id)
         acquired = lock.acquire(blocking=False)
         try:
             yield acquired
@@ -238,18 +322,28 @@ class FakeFlow:
 
 
 class Failures:
-    """Errors a step raises once, for one flow."""
+    """Errors a step raises for one flow: once, a number of times in a row, or at every call."""
 
     def __init__(self) -> None:
-        self._failures: dict[tuple[UUID, CycleStep], AutotradingError] = {}
+        self._failures: dict[tuple[UUID, CycleStep], list[AutotradingError]] = {}
+        self._always: dict[tuple[UUID, CycleStep], AutotradingError] = {}
 
     def fail_once(self, flow_id: UUID, step: CycleStep, error: AutotradingError) -> None:
-        self._failures[flow_id, step] = error
+        self.fail(flow_id, step, error, times=1)
+
+    def fail(self, flow_id: UUID, step: CycleStep, error: AutotradingError, *, times: int) -> None:
+        self._failures[flow_id, step] = [error] * times
+
+    def fail_always(self, flow_id: UUID, step: CycleStep, error: AutotradingError) -> None:
+        self._always[flow_id, step] = error
 
     def raise_if_failing(self, flow_id: UUID, step: CycleStep) -> None:
-        error = self._failures.pop((flow_id, step), None)
-        if error is not None:
-            raise error
+        always = self._always.get((flow_id, step))
+        if always is not None:
+            raise always
+        pending = self._failures.get((flow_id, step), [])
+        if pending:
+            raise pending.pop(0)
 
 
 class FakeCycleStartAdapter:
@@ -278,6 +372,23 @@ class FakeFlowActivityAdapter:
         return self._flows.flows[flow_id].status == ACTIVE
 
 
+class FakeExpiredKeysAdapter:
+    """No key of the flows has expired, unless a test names the flows whose key has: those it pauses (R6.2.2)."""
+
+    def __init__(self, flows: FakeFlowsAdapter) -> None:
+        self._flows = flows
+        self.expired_for: dict[UUID, str] = {}
+
+    def execute(self, command: PauseFlowsOnExpiredKeysCommand) -> bool:
+        flow_id = command.flow_id
+        reason = None if flow_id is None else self.expired_for.get(flow_id)
+        if flow_id is None or reason is None:
+            return False
+        flow = self._flows.flows[flow_id]
+        flow.status, flow.pause_reason = PAUSED, reason
+        return True
+
+
 class FakeFlowsAdapter:
     """The flows context as the cycle sees it: schedules, state, pause."""
 
@@ -298,7 +409,8 @@ class FakeFlowsAdapter:
         self.reads.append(flow_id)
         self._failures.raise_if_failing(flow_id, CycleStep.READ_FLOW_STATE)
         flow = self.flows[flow_id]
-        return FlowSnapshot(flow.sources, {"flow": flow.name, "positions": sorted(flow.positions)})
+        sources = tuple(ActiveSource(source, adapter_of(source)) for source in flow.sources)
+        return FlowSnapshot(sources, {"flow": flow.name, "positions": sorted(flow.positions)})
 
     def update(
         self,
@@ -311,7 +423,7 @@ class FakeFlowsAdapter:
         return {"flow": self.flows[flow_id].name, "executions": len(executions)}
 
     def execute(self, command: PauseAffectedFlowsCommand) -> None:
-        failing = self.flows[command.flow_id]
+        failing = None if command.flow_id is None else self.flows[command.flow_id]
         for flow in self.flows.values():
             involved = (
                 flow is failing
@@ -323,7 +435,10 @@ class FakeFlowsAdapter:
 
 
 class FakeSourcesAdapter:
-    """Sources that answer at once, fail, answer late or never answer until the test ends."""
+    """Sources that answer at once, fail, answer late or never answer until the test ends.
+
+    It counts the sources asked at the same time: the most at once tells whether they were asked in parallel.
+    """
 
     def __init__(self, seconds: float) -> None:
         self._seconds = seconds
@@ -331,9 +446,23 @@ class FakeSourcesAdapter:
         self.late: dict[str, float] = {}
         self.failing: dict[str, AutotradingError] = {}
         self.released = threading.Event()
+        self._asking = 0
+        self.most_at_once = 0
+        self._counting = threading.Lock()
 
-    def execute(self, request: SourceRequest, source: str) -> object:
+    def execute(self, request: SourceRequest, active: ActiveSource) -> object:
+        with self._counting:
+            self._asking += 1
+            self.most_at_once = max(self.most_at_once, self._asking)
+        try:
+            return self._answer(request, active)
+        finally:
+            with self._counting:
+                self._asking -= 1
+
+    def _answer(self, request: SourceRequest, active: ActiveSource) -> object:
         flow_id = request.flow_id
+        source = active.source
         if source in self.silent:
             self.released.wait(LONGEST_HOLD)
         if source in self.late:
@@ -388,28 +517,54 @@ class FakeAgentAdapter:
 
 
 class FakeRiskAdapter:
-    """Approves every decision as an order."""
+    """Approves every decision as an order; reversing, it leaves the opening of a reversal waiting among them."""
 
     def __init__(self, failures: Failures) -> None:
         self.snapshots: list[FlowSnapshot] = []
+        self.reversing = False
         self._failures = failures
 
     def execute(self, flow_id: UUID, snapshot: FlowSnapshot, decisions: object) -> RiskReview:
         self._failures.raise_if_failing(flow_id, CycleStep.RISK_CHECK)
         self.snapshots.append(snapshot)
         assert isinstance(decisions, list)
-        return RiskReview(tuple(decisions), {asset: "approvata" for asset in decisions})
+        return RiskReview(tuple(decisions), {asset: "approvata" for asset in decisions}, reversing=self.reversing)
+
+
+class FakeReversalAdapter:
+    """Opens again every order it is given, once the orders of the cycle are sent; or fails, once, with its error."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[UUID, datetime, datetime, tuple[object, ...]]] = []
+        self.failing: AutotradingError | None = None
+        # The attempts the reversal tells it retried before its readings went through.
+        self.failed_attempts: tuple[FailedAttempt, ...] = ()
+
+    def execute(
+        self, flow_id: UUID, planned_at: datetime, anchor: datetime, orders: Sequence[object]
+    ) -> ReversedExecutions:
+        failing, self.failing = self.failing, None
+        if failing is not None:
+            raise failing
+        self.calls.append((flow_id, planned_at, anchor, tuple(orders)))
+        return ReversedExecutions(
+            tuple({"reopened": order} for order in orders),
+            {order: "riaperta" for order in orders},
+            self.failed_attempts,
+        )
 
 
 class FakeOrderAdapter:
     def __init__(self, failures: Failures) -> None:
         self.sent: list[tuple[UUID, datetime, object]] = []
         self.unanswered: set[str] = set()
+        # The attempts the orders context tells it retried, among the executions as the real one gives them.
+        self.failed_attempts: tuple[FailedAttempt, ...] = ()
         self._failures = failures
 
     def execute(self, flow_id: UUID, planned_at: datetime, orders: Sequence[object]) -> Sequence[object]:
         self._failures.raise_if_failing(flow_id, CycleStep.ORDER_EXECUTION)
-        return [self._executed(flow_id, planned_at, order) for order in orders]
+        return [*(self._executed(flow_id, planned_at, order) for order in orders), *self.failed_attempts]
 
     def _executed(self, flow_id: UUID, planned_at: datetime, order: object) -> object:
         if order in self.unanswered:
@@ -424,12 +579,41 @@ class FakeCycleJournalAdapter:
 
     def __init__(self) -> None:
         self.cost: CallCost | None = CallCost(1000, 200, Decimal("0.002"))
+        self.attempts: int | None = 1
+        self.failed: FailedModelCall | None = None
+        self.failures: list[AutotradingError] = []
+        self.memory: tuple[AssetMemory, ...] | None = None
 
     def describe(self, step: CycleStep, result: object) -> dict[str, object]:
         return {"step": step.value, "result": repr(result)}
 
     def call_cost(self, decision: object) -> CallCost | None:  # noqa: ARG002 - the same cost for every call
         return self.cost
+
+    def call_attempts(self, decision: object) -> int | None:  # noqa: ARG002 - the same attempts for every call
+        return self.attempts
+
+    def failed_call(self, error: AutotradingError) -> FailedModelCall | None:
+        """The same failed call for every error, keeping the errors it was asked about."""
+        self.failures.append(error)
+        return self.failed
+
+    def failed_attempts(self, step: CycleStep, result: object) -> tuple[FailedAttempt, ...]:  # noqa: ARG002
+        """The failed attempts the fake orders put among their executions, as they are."""
+        items = result if isinstance(result, list | tuple) else ()
+        return tuple(item for item in items if isinstance(item, FailedAttempt))
+
+    def recorded_decisions(self, decision: object) -> tuple[RecordedDecision, ...]:
+        """Every asset the fake agent decided is a long opening, with the confidence of the fake."""
+        assets = decision if isinstance(decision, list) else []
+        return tuple(
+            RecordedDecision(asset, DecisionAction.OPEN, TradeSide.LONG, FAKE_CONFIDENCE, f"apertura di {asset}")
+            for asset in assets
+        )
+
+    def received_memory(self, context: object) -> tuple[AssetMemory, ...] | None:  # noqa: ARG002 - one for every context
+        """The same memory for every context, the one the test gives."""
+        return self.memory
 
 
 class InMemoryCycleEquityAdapter:
@@ -452,6 +636,19 @@ class RecordedCycleFailuresAdapter:
         self.told.append((flow_id, reason))
 
 
+class RecordedConsecutiveFailurePausesAdapter:
+    """The failed cycles that asked for the pause after consecutive failures, with the failures told by then."""
+
+    def __init__(self, notices: RecordedCycleFailuresAdapter) -> None:
+        self.asked: list[tuple[UUID, AutotradingError]] = []
+        self.told_before: list[list[tuple[UUID, str]]] = []
+        self._notices = notices
+
+    def execute(self, flow_id: UUID, error: AutotradingError) -> None:
+        self.asked.append((flow_id, error))
+        self.told_before.append(list(self._notices.told))
+
+
 class InMemoryCycleCheckpointsAdapter:
     """The checkpoints of the cycles kept in memory, serialized as the checkpointer in PostgreSQL serializes them."""
 
@@ -466,23 +663,9 @@ class InMemoryCycleCheckpointsAdapter:
         yield self.saver
 
 
-# The actions of the agent as the journal of the cycle records them in the document of the decision (R1.7.1).
-RECORDED_ACTIONS = {CycleDecision.OPENING: "apri", CycleDecision.CLOSING: "chiudi", CycleDecision.HOLDING: "mantieni"}
-
-
 def _matches(record: CycleRecord, criteria: CycleFilter) -> bool:
     return (
         (criteria.outcome is None or record.outcome is criteria.outcome)
-        and (criteria.decision is None or _decided(record, criteria.decision))
+        and (criteria.decision is None or criteria.decision.taken_in(record.decisions))
         and criteria.window.contains(record.planned_at)
     )
-
-
-def _decided(record: CycleRecord, decision: CycleDecision) -> bool:
-    document = record.document(CycleStep.AGENT_DECISION) or {}
-    decisions = document.get("decisioni", [])
-    items = decisions if isinstance(decisions, list) else []
-    actions = {item.get("action") for item in items if isinstance(item, dict)}
-    if decision is CycleDecision.NONE:
-        return not actions
-    return RECORDED_ACTIONS[decision] in actions

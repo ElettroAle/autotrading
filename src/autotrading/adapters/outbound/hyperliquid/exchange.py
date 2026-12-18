@@ -1,5 +1,6 @@
 import secrets
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import cast
 
@@ -12,6 +13,7 @@ from hyperliquid.utils.constants import MAINNET_API_URL, TESTNET_API_URL
 from hyperliquid.utils.error import ClientError, ServerError
 from hyperliquid.utils.types import Cloid
 
+from autotrading.adapters.outbound.hyperliquid.market_metadata import _MarketMetadata
 from autotrading.adapters.outbound.hyperliquid.user_state import _UserPosition, in_account_mode, user_state_of
 from autotrading.application.accounts.errors import (
     CredentialFieldMalformedError,
@@ -30,7 +32,7 @@ from autotrading.domain.accounts.credentials import Credentials
 from autotrading.domain.accounts.position import Position, PositionSide
 from autotrading.domain.flows.cycle_access import CycleAccess
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.verification.reading import AccountReading, PositionReading
 from autotrading.domain.verification.verification_access import VerificationAccess
 
@@ -75,14 +77,29 @@ CREDENTIAL_FIELDS = (
 class HyperliquidSdkAdapter:
     """The official Hyperliquid SDK, the only client of the exchange (rule tech-hyperliquid).
 
-    The adapters of the folder take it in their constructor; a test hands them a subclass that answers for the exchange.
+    One for the process, created by the composition and handed to every adapter of the folder; a test hands them a
+    subclass that answers for the exchange. Every use builds a new client, whose HTTP session is not shared between
+    threads, with the market metadata of its network already read, so building it asks nothing of the network (Bug 635,
+    ADR metadati-di-mercato-hyperliquid-riusati-dal-client-unico).
     """
 
+    def __init__(self, metadata: _MarketMetadata | None = None) -> None:
+        self._metadata = metadata or _MarketMetadata()
+
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> Exchange:
-        return Exchange(wallet, base_url, account_address=account_address, timeout=timeout)
+        metadata = self._metadata.of(base_url, timeout)
+        return Exchange(
+            wallet,
+            base_url,
+            meta=metadata.meta,
+            account_address=account_address,
+            spot_meta=metadata.spot_meta,
+            timeout=timeout,
+        )
 
     def info(self, base_url: str, timeout: float) -> Info:
-        return Info(base_url, skip_ws=True, timeout=timeout)
+        metadata = self._metadata.of(base_url, timeout)
+        return Info(base_url, skip_ws=True, meta=metadata.meta, spot_meta=metadata.spot_meta, timeout=timeout)
 
 
 class HyperliquidExchangeAdapter:
@@ -132,6 +149,27 @@ class HyperliquidExchangeAdapter:
             raise ExchangeUnavailableError from error
         return _account_state_of(perps, mode, spot)
 
+    def reads_credential_expiry(self) -> bool:
+        """Hyperliquid tells until when every API wallet approved by an account works (R6.2.2)."""
+        return True
+
+    def credential_expiry(self, credentials: Credentials) -> date | None:
+        """The day the API wallet of the credentials stops working, from the agents the account approved (ADR
+        scadenza-delle-chiavi-letta-o-indicata); none when the account signs for itself or the exchange lists no
+        validity for the wallet.
+        """
+        address = _address_of(credentials)
+        wallet = _wallet_of(credentials)
+        if wallet.address.lower() == address.lower():
+            return None
+        try:
+            agents = self._sdk.info(self._base_url, self._timeout).extra_agents(address)
+        except ClientError as error:
+            raise ExchangeRejectedCredentialsError(_masked(str(error.error_message), credentials)) from error
+        except (ServerError, requests.RequestException) as error:
+            raise ExchangeUnavailableError from error
+        return _validity_of(agents, wallet.address)
+
     def verification_reading(self, access: VerificationAccess) -> AccountReading:
         """The same reading for the verification procedure, which keeps only the reason of a failure (ADR 0024)."""
         try:
@@ -155,7 +193,7 @@ class HyperliquidExchangeAdapter:
         try:
             state = self.read_state(Credentials(access.fields))
         except ExchangeRejectedCredentialsError as error:
-            raise FlowCredentialsRefusedError from error
+            raise FlowCredentialsRefusedError(error.exchange_message) from error
         except ExchangeUnavailableError as error:
             raise FlowExchangeUnavailableError from error
         return CycleAccount(
@@ -174,6 +212,7 @@ class HyperliquidExchangeAdapter:
                 )
                 for position in state.positions
             ),
+            balance=state.balance.amount,
         )
 
 
@@ -265,6 +304,19 @@ def _require_signer_of(role: object, signer: str, address: str) -> None:
 def _require_not_agent(declared: object) -> None:
     if declared == AGENT_ROLE:
         raise ExchangeRejectedCredentialsError(SIGNER_IS_AGENT_MESSAGE)
+
+
+def _validity_of(agents: object, signer: str) -> date | None:
+    """The day, in UTC, the agent of the signer is valid until: the exchange gives it in milliseconds."""
+    try:
+        entries = cast("Sequence[Mapping[str, object]]", agents)
+        valid_until = next(
+            (entry["validUntil"] for entry in entries if str(entry["address"]).lower() == signer.lower()), None
+        )
+        return None if valid_until is None else datetime.fromtimestamp(int(str(valid_until)) / 1000, UTC).date()
+    except (KeyError, TypeError, ValueError, OverflowError) as error:
+        # An answer of unexpected shape is a fault of the exchange, never a reason to report an invented date.
+        raise ExchangeUnavailableError from error
 
 
 def _account_state_of(perps: object, mode: object, spot: object) -> AccountState:

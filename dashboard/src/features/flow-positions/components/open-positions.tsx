@@ -1,4 +1,8 @@
+import { useSearchParams } from 'react-router';
+
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { DETAIL_VALUE, DETAILS_GRID } from '@/components/ui/details-list';
+import { DirectionLabel } from '@/components/ui/direction-label';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { formatAmount, formatPrice } from '@/utils/format-amount';
@@ -7,12 +11,24 @@ import { useFlowState, type OpenPosition } from '../api/get-flow-state';
 
 import { PnlAmount, PnlPercent } from './pnl';
 
+const NONE = '—';
+
+const priceOrNone = (price: string | null): string => (price === null ? NONE : formatPrice(price));
+
 const columnsIn = (currency: string): DataTableColumn<OpenPosition>[] => [
   { header: 'Asset', cell: (position) => position.asset },
-  { header: 'Direzione', cell: (position) => position.side },
+  { header: 'Direzione', cell: (position) => <DirectionLabel value={position.side} /> },
   { header: 'Dimensione', cell: (position) => formatAmount(position.size) },
   { header: 'Leva', cell: (position) => position.leverage },
   { header: 'Prezzo di ingresso', cell: (position) => formatPrice(position.entry_price) },
+  { header: 'Obiettivo', cell: (position) => priceOrNone(position.target_price) },
+  { header: 'Stop', cell: (position) => priceOrNone(position.stop_price) },
+  // Empty when the API gives no value: the dashboard computes nothing (ADR stop-che-segue-il-prezzo-nella-dashboard).
+  {
+    header: 'Massimo profitto raggiunto',
+    cell: ({ max_profit_reached: reached }) =>
+      reached === null ? NONE : `${formatAmount(reached)} ${currency}`,
+  },
   { header: 'Margine', cell: (position) => `${formatAmount(position.margin)} ${currency}` },
   {
     header: 'PnL',
@@ -21,9 +37,24 @@ const columnsIn = (currency: string): DataTableColumn<OpenPosition>[] => [
   { header: 'PnL %', cell: (position) => <PnlPercent percent={position.unrealized_pnl_percent} /> },
 ];
 
-/** The positions the flow holds now, as the exchange shows them through the state of the flow (R2.2.4). */
+// The condition that invalidates the opening is a text of the agent: it wraps under the position (R3.1.1).
+const invalidationOf = ({ invalidation }: OpenPosition) =>
+  invalidation === null ? undefined : (
+    <dl className={DETAILS_GRID}>
+      <dt className="font-medium text-slate-600">Invalidazione</dt>
+      <dd className={DETAIL_VALUE}>{invalidation}</dd>
+    </dl>
+  );
+
+/**
+ * The positions the flow holds now, as the exchange shows them through the state of the flow (R2.2.4), with the exit
+ * plan in force of each (ADR piano-di-uscita-nella-dashboard).
+ */
 export const OpenPositions = ({ flowId }: { flowId: string }) => {
   const state = useFlowState(flowId);
+  // The link of a notification points at the position by its asset (ADR posizione-evidenziata-dall-indirizzo).
+  const [search] = useSearchParams();
+  const asset = search.get('asset');
   if (state.isPending) {
     return <Loading />;
   }
@@ -37,6 +68,8 @@ export const OpenPositions = ({ flowId }: { flowId: string }) => {
       columns={columnsIn(state.data.currency)}
       rows={state.data.positions}
       rowKey={(position) => position.asset}
+      rowDetail={invalidationOf}
+      highlightedRow={(position) => position.asset === asset}
       empty="Nessuna posizione aperta."
     />
   );

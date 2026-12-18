@@ -25,6 +25,9 @@ class ForecastRequest(BaseModel):
     history_days: int = Field(ge=1)
     points: list[PricePointBody] = Field(min_length=MINIMUM_POINTS)
     horizons_minutes: list[int] = Field(min_length=1)
+    # The points are the daily candles of the horizons of a day or more, or the finest candles of the shorter ones:
+    # never both, as one model learns one series (ADR orizzonti-lunghi-del-forecast).
+    daily_candles: bool = False
 
 
 class HorizonForecast(BaseModel):
@@ -57,7 +60,8 @@ def create_application(models: ForecastModels | None = None) -> FastAPI:
             (prophet_model.PricePoint(point.at, point.price) for point in request.points), key=lambda p: p.at
         )
         horizons = tuple(timedelta(minutes=minutes) for minutes in request.horizons_minutes)
-        results = forecasts.forecast(ModelKey(request.asset, request.history_days), points, horizons)
+        key = ModelKey(request.asset, request.history_days, request.daily_candles)
+        results = forecasts.forecast(key, points, horizons)
         return ForecastResponse(
             forecasts=[
                 HorizonForecast(

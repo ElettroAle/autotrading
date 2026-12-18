@@ -11,7 +11,9 @@ from autotrading.domain.agent.model_parameter import ChoiceParameter, ModelParam
 
 
 class ModelParameterResponse(BaseModel):
-    """A range has minimum and maximum, a choice its values; the default is always there."""
+    """A range has minimum and maximum, a choice its values; the default and the description, the text of its info
+    button (ADR descrizioni-dei-parametri-di-fonti-e-modelli), are always there.
+    """
 
     key: str
     label: str
@@ -20,10 +22,16 @@ class ModelParameterResponse(BaseModel):
     maximum: str | None = None
     whole: bool | None = None
     choices: list[str] | None = None
+    description: str
 
     @classmethod
     def of(cls, parameter: ModelParameter) -> ModelParameterResponse:
-        response = cls(key=parameter.key, label=parameter.label, default=str(parameter.default))
+        response = cls(
+            key=parameter.key,
+            label=parameter.label,
+            default=str(parameter.default),
+            description=parameter.description,
+        )
         if isinstance(parameter, RangeParameter):
             response.minimum, response.maximum = str(parameter.minimum), str(parameter.maximum)
             response.whole = parameter.whole
@@ -53,6 +61,8 @@ class ProviderResponse(BaseModel):
     name: str
     key_registered: bool
     key_fields: list[ProviderKeyFieldResponse]
+    # False where a gateway reads the expiry of the keys: the registration does not ask it (R6.2.2).
+    expiry_editable: bool
 
     @classmethod
     def of(cls, listing: ProviderListing) -> ProviderResponse:
@@ -60,7 +70,12 @@ class ProviderResponse(BaseModel):
             ProviderKeyFieldResponse(name=field.name, label=field.label, secret=field.secret)
             for field in listing.key_fields
         ]
-        return cls(name=listing.provider.value, key_registered=listing.key_registered, key_fields=fields)
+        return cls(
+            name=listing.provider.value,
+            key_registered=listing.key_registered,
+            key_fields=fields,
+            expiry_editable=listing.expiry_editable,
+        )
 
 
 class ModelCatalogResponse(BaseModel):

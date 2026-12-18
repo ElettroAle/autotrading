@@ -8,13 +8,14 @@ from uuid import UUID, uuid4
 import pytest
 
 from autotrading.application.flows.archive_flow import ArchiveFlowUseCase
+from autotrading.application.flows.close_flow_positions import CloseFlowPositionsUseCase, ClosingPorts
 from autotrading.application.flows.errors import AccountToRemoveNotFoundError, FlowExchangeUnavailableError
 from autotrading.application.flows.ports import AccountRemovalPorts, PositionToClose
 from autotrading.application.flows.remove_account_with_flows import (
     RemoveAccountWithFlowsCommand,
     RemoveAccountWithFlowsUseCase,
 )
-from autotrading.application.flows.stop_flow import StopFlowUseCase, StopPorts
+from autotrading.application.flows.stop_flow import StopFlowUseCase
 from autotrading.domain.accounts.account import Account
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.closed_position import CloseReason, PositionEnd
@@ -26,13 +27,16 @@ from autotrading.domain.flows.errors import (
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.stop_outcome import ClosingFill, PositionOpening
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
 from tests.fakes.account_repository import AccountStore, InMemoryAccountRepositoryAdapter, RemovedAccount
+from tests.fakes.alert_repository import InMemoryAlertRepositoryAdapter
 from tests.fakes.closed_position_repository import ClosedPositionStore, InMemoryClosedPositionRepositoryAdapter
+from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepositoryAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.position_closed_notices import FakePositionClosedNoticeAdapter
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.accounts import an_account
 from tests.support.flows import a_configuration, a_flow
 from tests.support.position_closings import ClosingAnswer, closed_by, refused
@@ -100,12 +104,22 @@ class Removal:
         repository = InMemoryFlowRepositoryAdapter(self.flows, TENANT)
         account_repository = InMemoryAccountRepositoryAdapter(self.accounts, TENANT)
         closed_positions = InMemoryClosedPositionRepositoryAdapter(self.closed, TENANT)
-        stop_ports = StopPorts(self.cycles, self.closings, OpeningOfEveryAsset(), closed_positions, self.notices)
+        closing_ports = ClosingPorts(
+            self.cycles,
+            self.closings,
+            OpeningOfEveryAsset(),
+            closed_positions,
+            self.notices,
+            InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),
+            FakeWaitingOrdersAdapter(),
+        )
+
+        alerts = InMemoryAlertRepositoryAdapter({}, TENANT)
         self.use_case = RemoveAccountWithFlowsUseCase(
             repository,
             AccountRemovalPorts(self.positions, account_repository),
-            StopFlowUseCase(repository, stop_ports),
-            ArchiveFlowUseCase(repository),
+            StopFlowUseCase(repository, CloseFlowPositionsUseCase(closing_ports), alerts),
+            ArchiveFlowUseCase(repository, alerts, FakeWaitingOrdersAdapter()),
         )
 
     def an_account(self, tenant_id: TenantId = TENANT) -> Account:
@@ -241,7 +255,7 @@ def test_a_confirmed_removal_stops_the_flows_then_removes_the_account_then_archi
     assert removal.closings.closed == [(account.id.value, "BTC", USER), (account.id.value, "ETH", USER)]
     assert len(removal.cycles.waited) == 2
     assert [position.reason for position in removal.closed.positions] == [CloseReason.ACCOUNT_REMOVAL] * 2
-    assert [(name, asset) for name, asset, _ in removal.notices.told] == [("attivo", "BTC"), ("pausa", "ETH")]
+    assert [(name, asset) for name, asset, _, _ in removal.notices.told] == [("attivo", "BTC"), ("pausa", "ETH")]
     assert removal.accounts.accounts == []
     statuses = removal.statuses()
     assert [statuses[name] for name in ("attivo", "pausa", "fermo", "altro conto")] == [

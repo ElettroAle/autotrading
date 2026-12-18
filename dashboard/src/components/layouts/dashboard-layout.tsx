@@ -1,8 +1,10 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 
+import { Icon } from '@/components/ui/icons/icon';
 import { RefreshBar } from '@/components/ui/refresh-bar';
 import { paths } from '@/config/paths';
+import { useOpenAlertsCount } from '@/hooks/use-open-alerts-count';
 import { usePageData } from '@/hooks/use-page-data';
 
 import { AppHeader } from './app-header';
@@ -12,6 +14,8 @@ type NavigationEntry = {
   readonly to: string;
   /** The beginnings of the paths of the area of the entry: its sub-pages light it up too. */
   readonly area: readonly string[];
+  /** The entry shows how many alerts are open (ADR pagina-avvisi-nella-dashboard). */
+  readonly countsOpenAlerts?: boolean;
 };
 
 type NavigationGroup = { readonly heading?: string; readonly entries: readonly NavigationEntry[] };
@@ -29,11 +33,23 @@ const NAVIGATION: readonly NavigationGroup[] = [
       },
       { name: 'Conti', to: paths.accounts.getHref(), area: [paths.accounts.path] },
       { name: 'Storico', to: paths.history.getHref(), area: [paths.history.path] },
+      {
+        name: 'Avvisi',
+        to: paths.alerts.getHref(),
+        area: [paths.alerts.path],
+        countsOpenAlerts: true,
+      },
+      { name: 'Fonti', to: paths.sources.getHref(), area: [paths.sources.path] },
     ],
   },
   {
     heading: 'Impostazioni',
     entries: [
+      {
+        name: 'Generale',
+        to: paths.generalSettings.getHref(),
+        area: [paths.generalSettings.path],
+      },
       { name: 'Chiavi', to: paths.providerKeys.getHref(), area: [paths.providerKeys.path] },
       { name: 'Notifiche', to: paths.notifications.getHref(), area: [paths.notifications.path] },
     ],
@@ -46,6 +62,24 @@ const isWithin = (pathname: string, start: string): boolean =>
 
 const isCurrentArea = (entry: NavigationEntry, pathname: string): boolean =>
   entry.area.some((start) => isWithin(pathname, start));
+
+// No number with no alert open: the entry asks for attention only when something waits for the user.
+const OpenAlertsCount = () => {
+  const { data: count = 0 } = useOpenAlertsCount();
+  if (count === 0) {
+    return null;
+  }
+  // The space keeps the name of the link a sentence for screen readers: «Avvisi 2 aperti».
+  return (
+    <>
+      {' '}
+      <span className="ml-1 rounded-full bg-red-700 px-2 py-0.5 text-xs font-semibold text-white">
+        {count}
+        <span className="sr-only"> aperti</span>
+      </span>
+    </>
+  );
+};
 
 const NavigationLinks = ({
   entries,
@@ -69,6 +103,7 @@ const NavigationLinks = ({
               }`}
             >
               {entry.name}
+              {entry.countsOpenAlerts === true && <OpenAlertsCount />}
             </Link>
           </li>
         );
@@ -98,23 +133,34 @@ const NavigationGroupLinks = ({ group }: { group: NavigationGroup }) => {
 /**
  * A page of the data of the user: navigation at the side on a wide screen, folded into a menu under 768 pixels, and
  * the data of the page reread on request or by itself (ADR 0119). The menu gathers the areas in groups and marks the
- * area of the page, its sub-pages included (ADR 0160).
+ * area of the page, its sub-pages included (ADR 0160); «Esci» is in the menu of the user, in the bar on top (ADR
+ * area-utente-in-alto-a-destra).
  */
-export const DashboardLayout = ({ title, children }: { title: string; children: ReactNode }) => {
+export const DashboardLayout = ({
+  title,
+  backTo,
+  children,
+}: {
+  title: string;
+  /** Where «Indietro» leads from the page the dashboard was opened on, the main page when not given (ADR 0145). */
+  backTo?: string;
+  children: ReactNode;
+}) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const navigationId = useId();
   const pageData = usePageData();
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <AppHeader>
+      <AppHeader backTo={backTo} withNotifications>
         <button
           type="button"
           aria-expanded={menuOpen}
           aria-controls={navigationId}
+          aria-label="Menu"
           onClick={() => setMenuOpen((open) => !open)}
-          className="rounded border border-slate-300 px-2 py-1 text-sm md:hidden"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded border border-slate-300 md:hidden"
         >
-          Menu
+          <Icon name="menu" />
         </button>
       </AppHeader>
       <div className="md:flex">

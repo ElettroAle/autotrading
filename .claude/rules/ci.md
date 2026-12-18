@@ -43,3 +43,8 @@ Decisioni in `docs/adr/0001`-`0013`, `0084`, `0113` e `0114`. Requisiti in `spec
 - `tools/` contiene gli script Python della pipeline: fuori dall'esagono, stessi principi di codice,
   unit test in `tests/unit/tools/`. Ogni errore discende da `tools.errors.PipelineError`.
 - Workflow validati con actionlint prima del commit.
+- Il job `test` esegue ogni test scritto, integrazione contro sistemi veri compresa: il comando di pytest esclude
+  solo il marker `pipeline`, nessun test si salta (ADR nessun-test-escluso-o-saltato, ADR
+  test-testnet-con-ordini-cancellati, regola verificata in `tests/architecture/`). I sistemi veri chiamati sono la
+  testnet Hyperliquid per `orders` e `accounts`, in sola lettura, e i fornitori IA; le fonti girano su risposte registrate, mai dal vivo (ADR
+  fonti-provate-su-risposte-registrate).

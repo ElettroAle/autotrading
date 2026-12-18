@@ -18,7 +18,7 @@ from tests.fakes.account_activity import FakeAccountActivityAdapter
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
-from tests.support.activity import READ_AT, a_fill, a_payment
+from tests.support.activity import READ_AT, a_fill, a_movement, a_payment
 from tests.support.flows import a_configuration, a_flow
 
 TENANT = TenantId(uuid4())
@@ -49,8 +49,8 @@ class Bench:
         return order
 
     def record(self) -> list[tuple[str, ExecutionKind]]:
-        entries = self.use_case.execute(RecordAccountExecutionsCommand(ACCOUNT))
-        return [(entry.execution.fill_id, entry.kind) for entry in entries]
+        recorded = self.use_case.execute(RecordAccountExecutionsCommand(ACCOUNT))
+        return [(entry.execution.fill_id, entry.kind) for entry in recorded.entries]
 
 
 @pytest.fixture
@@ -105,9 +105,35 @@ def test_what_the_overlap_reads_again_is_not_recorded_twice(bench: Bench) -> Non
     bench.exchange.funding[ACCOUNT] = [a_payment("BTC", Decimal(-1))]
     bench.record()
 
-    assert bench.record() == []
+    again = bench.use_case.execute(RecordAccountExecutionsCommand(ACCOUNT))
+
+    assert (again.entries, again.funding) == ((), ())
     assert bench.ledger.realized(flow.id) == Decimal(5)
     assert len(bench.ledger.funding[ACCOUNT]) == 1
+
+
+# ADR movimenti-del-conto-nel-registro-con-cursore: the movements of the balance are read with the executions.
+def test_the_movements_since_the_cursor_less_the_overlap_enter_the_ledger_once(bench: Bench) -> None:
+    bench.ledger.cursors[ACCOUNT] = EARLIER
+    old = a_movement(Decimal(100), movement_id="0xold", moved_at=EARLIER - OVERLAP - timedelta(seconds=1))
+    late = a_movement(Decimal(200), movement_id="0xlate", moved_at=EARLIER - OVERLAP)
+    bench.exchange.movements[ACCOUNT] = [old, late]
+
+    recorded = bench.use_case.execute(RecordAccountExecutionsCommand(ACCOUNT))
+    again = bench.use_case.execute(RecordAccountExecutionsCommand(ACCOUNT))
+
+    assert recorded.movements == (late,)
+    assert again.movements == ()
+    assert bench.ledger.movements[ACCOUNT] == [late]
+
+
+def test_a_movement_moves_the_cursor_as_an_execution_does(bench: Bench) -> None:
+    bench.exchange.executions[ACCOUNT] = [a_fill("BTC", None, executed_at=EARLIER)]
+    bench.exchange.movements[ACCOUNT] = [a_movement(Decimal(200))]
+
+    bench.record()
+
+    assert bench.ledger.cursors[ACCOUNT] == READ_AT
 
 
 def test_without_anything_new_the_ledger_is_not_written(bench: Bench) -> None:
@@ -187,8 +213,9 @@ def test_the_funding_of_the_position_of_the_flow_adds_to_its_totals(bench: Bench
     bench.exchange.executions[ACCOUNT] = [a_fill("BTC", order, size=Decimal(1), executed_at=EARLIER)]
     bench.exchange.funding[ACCOUNT] = [a_payment("BTC", Decimal("-0.25"))]
 
-    bench.record()
+    recorded = bench.use_case.execute(RecordAccountExecutionsCommand(ACCOUNT))
 
+    assert [(entry.payment.amount, entry.flow_id) for entry in recorded.funding] == [(Decimal("-0.25"), flow.id)]
     assert bench.ledger.totals[flow.id].funding == Decimal("-0.25")
     assert bench.ledger.recomputed(flow.id) == bench.ledger.totals[flow.id]
 

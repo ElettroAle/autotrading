@@ -3,6 +3,7 @@ import logging
 import httpx
 
 from autotrading.domain.notifications.notification import Notification
+from autotrading.domain.notifications.notification_target import NotificationTarget
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 TIMEOUT_SECONDS = 10.0
@@ -29,7 +30,7 @@ class WorkerNotificationAdapter:
         try:
             response = self._client.post(
                 f"/tenants/{self._tenant_id.value}/notifications",
-                json={"subject": notification.subject, "event": notification.event},
+                json=_body_of(notification),
                 headers={"Authorization": f"Bearer {self._token}"},
                 timeout=TIMEOUT_SECONDS,
             )
@@ -44,3 +45,29 @@ class WorkerNotificationAdapter:
             "invio della notifica al worker fallito",
             extra={"tenant_id": str(self._tenant_id.value), "subject": notification.subject, "cause": cause},
         )
+
+
+def _body_of(notification: Notification) -> dict[str, object]:
+    event = notification.event
+    status = notification.flow_status
+    return {
+        "subject": notification.subject,
+        "headline": notification.headline,
+        "icon": notification.icon,
+        "lines": [{"label": line.label, "value": line.value} for line in notification.lines],
+        "flow_status": None if status is None else status.text,
+        "event": None if event is None else event.value,
+        "targets": [_target_body(target) for target in notification.targets],
+    }
+
+
+def _target_body(target: NotificationTarget) -> dict[str, str | None]:
+    """A page the notification leads to: the worker alone composes its link (ADR
+    destinazioni-delle-notifiche-nella-dashboard).
+    """
+    return {
+        "kind": target.kind.value,
+        "owner_id": str(target.owner_id),
+        "asset": target.asset,
+        "closed_at": None if target.closed_at is None else target.closed_at.isoformat(),
+    }

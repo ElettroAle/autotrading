@@ -1,5 +1,7 @@
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.orders.ports import (
@@ -7,6 +9,8 @@ from autotrading.application.orders.ports import (
     OrderRejectedNoticePort,
     PositionOpenedNoticePort,
 )
+from autotrading.domain.orders.client_order_id import ClientOrderId
+from autotrading.domain.orders.execution_shares import ExecutionShares
 from autotrading.domain.orders.order import Order
 
 
@@ -16,6 +20,12 @@ class FollowFlowOrdersCommand:
     flow_name: str
     cycle: datetime
     orders: tuple[Order, ...]
+    # The closings of the positions the exchange would not protect with a stop loss (R3.1.2).
+    unprotected: frozenset[ClientOrderId] = frozenset()
+    # The assets whose closing reverses the position (R1.4.10).
+    reversals: frozenset[str] = frozenset()
+    # How each order sent at limit was executed, at limit and at the market price (R1.5.6).
+    shares: Mapping[ClientOrderId, ExecutionShares] = field(default_factory=lambda: frozendict({}))
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,15 +52,37 @@ class FollowFlowOrdersUseCase:
 
     def _follow(self, command: FollowFlowOrdersCommand, order: Order) -> None:
         if order.rejection is not None:
-            self._followers.rejections.execute(command.flow_name, order.rejection.exchange_message)
+            self._followers.rejections.execute(command.flow_id, command.flow_name, order.rejection.exchange_message)
             return
         execution = order.execution
         if execution is None:
             return
         market_order = order.request.market_order
         if market_order.reduce_only:
-            self._followers.closings.execute(command.flow_id, command.cycle, market_order.coin, execution)
+            self._followers.closings.execute(
+                command.flow_id,
+                command.cycle,
+                market_order.coin,
+                execution,
+                unprotected=order.id in command.unprotected,
+                reversing=market_order.coin in command.reversals,
+                shares=_told_shares(command, order),
+            )
             return
         self._followers.openings.execute(
-            command.flow_name, market_order.coin, market_order.direction.value, order.request.leverage, execution.value
+            command.flow_id,
+            command.flow_name,
+            market_order.coin,
+            market_order.direction.value,
+            order.request.leverage,
+            execution.value,
+            _told_shares(command, order),
         )
+
+
+def _told_shares(command: FollowFlowOrdersCommand, order: Order) -> tuple[Decimal, Decimal, Decimal] | None:
+    """The shares of the order in the form they have outside this context: the followers know no type of it."""
+    shares = command.shares.get(order.id)
+    if shares is None:
+        return None
+    return shares.parts()

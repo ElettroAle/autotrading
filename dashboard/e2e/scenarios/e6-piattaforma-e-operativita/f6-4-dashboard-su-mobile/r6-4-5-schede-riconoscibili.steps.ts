@@ -10,11 +10,8 @@ import {
   paintedColourOf,
 } from '../../../support/colours';
 import type { DashboardPages } from '../../../support/dashboard-pages';
-import { aStoppedFlow } from '../../../support/every-page';
 import { Then, When } from '../../../support/fixtures';
 
-// The flow the scenarios open: a stopped flow of the user.
-const THE_FLOW = 'prova-btc';
 const HISTORIES = ['Cicli', 'Posizioni chiuse', 'Ordini'];
 const LEAST_MARK_WIDTH = 2;
 
@@ -84,13 +81,6 @@ Then(
   },
 );
 
-When('{string} apre la pagina del flusso', async ({ dashboard, memory }, account: string) => {
-  memory.flow = THE_FLOW;
-  aStoppedFlow(account, THE_FLOW);
-  await dashboard.openFlowAs(account, THE_FLOW);
-  await expect(dashboard.flowName()).toHaveText(THE_FLOW);
-});
-
 Then(
   'la barra delle schede sta su una riga e la pagina non scorre in orizzontale',
   async ({ dashboard }) => {
@@ -106,3 +96,16 @@ Then(
     ).toBeLessThanOrEqual(width);
   },
 );
+
+When(
+  'sceglie con la freccia a destra la scheda dopo {string}',
+  async ({ dashboard }, name: string) => {
+    await dashboard.historyTab(name).focus();
+    await dashboard.page.keyboard.press('ArrowRight');
+  },
+);
+
+Then('la scheda {string} è scelta e ha il fuoco', async ({ dashboard }, name: string) => {
+  await expect(dashboard.historyTab(name)).toHaveAttribute('aria-selected', 'true');
+  await expect(dashboard.historyTab(name)).toBeFocused();
+});

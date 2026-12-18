@@ -62,6 +62,42 @@ describe('DataTable', () => {
     expect(label).toHaveClass('md:hidden');
   });
 
+  it('shows the detail of a row under it, across every column, and no detail where the row has none', () => {
+    render(
+      <DataTable
+        label="Frutti"
+        columns={COLUMNS}
+        rows={FRUITS}
+        rowKey={(fruit) => fruit.name}
+        rowDetail={(fruit) => (fruit.name === 'mela' ? `dettaglio di ${fruit.name}` : undefined)}
+      />,
+    );
+
+    const rows = within(screen.getByRole('table', { name: 'Frutti' })).getAllByRole('row');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'NomeColore',
+      'NomemelaColorerossa',
+      'dettaglio di mela',
+      'NomebananaColoregialla',
+    ]);
+    expect(within(rows[2] as HTMLElement).getByRole('cell')).toHaveAttribute('colspan', '2');
+  });
+
+  it('shows the detail of a row that leads to a detail too', () => {
+    inRouter(
+      <DataTable
+        label="Frutti"
+        columns={COLUMNS}
+        rows={FRUITS}
+        rowKey={(fruit) => fruit.name}
+        rowHref={(fruit) => `/frutti/${fruit.name}`}
+        rowDetail={(fruit) => `dettaglio di ${fruit.name}`}
+      />,
+    );
+
+    expect(screen.getByText('dettaglio di banana')).toBeInTheDocument();
+  });
+
   it('says there is nothing to show', () => {
     render(
       <DataTable
@@ -255,5 +291,75 @@ describe('DataTable', () => {
       expect(screen.getByRole('group', { name: 'Filtri di Frutti' })).toBeInTheDocument();
       expect(screen.getByText('Nessun frutto.')).toBeInTheDocument();
     });
+  });
+  // ADR posizione-evidenziata-dall-indirizzo: the row an address points at stands out by colour and by text.
+  it('marks the highlighted row as current, with a text besides the colour, and brings it into focus', () => {
+    render(
+      <DataTable
+        label="Frutti"
+        columns={COLUMNS}
+        rows={FRUITS}
+        rowKey={(fruit) => fruit.name}
+        highlightedRow={(fruit) => fruit.name === 'banana'}
+      />,
+    );
+
+    const [, apple, banana] = screen.getAllByRole('row');
+    expect(banana).toHaveAttribute('aria-current', 'true');
+    expect(banana).toHaveClass('bg-amber-50');
+    expect(within(banana as HTMLElement).getByText('Dalla notifica')).toBeInTheDocument();
+    expect(banana).toHaveFocus();
+    expect(apple).not.toHaveAttribute('aria-current');
+    expect(within(apple as HTMLElement).queryByText('Dalla notifica')).not.toBeInTheDocument();
+  });
+
+  it('scrolls the highlighted row into view', () => {
+    const scrolled: Element[] = [];
+    // jsdom lays nothing out and has no scrollIntoView: the test lends one that records the element.
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+
+    render(
+      <DataTable
+        label="Frutti"
+        columns={COLUMNS}
+        rows={FRUITS}
+        rowKey={(fruit) => fruit.name}
+        highlightedRow={(fruit) => fruit.name === 'mela'}
+      />,
+    );
+
+    Element.prototype.scrollIntoView = original;
+    expect(scrolled).toEqual([screen.getAllByRole('row')[1]]);
+  });
+
+  it('highlights a row that leads to a detail too', () => {
+    inRouter(
+      <DataTable
+        label="Frutti"
+        columns={COLUMNS}
+        rows={FRUITS}
+        rowKey={(fruit) => fruit.name}
+        rowHref={(fruit) => `/frutti/${fruit.name}`}
+        highlightedRow={(fruit) => fruit.name === 'mela'}
+      />,
+    );
+
+    const [, apple] = screen.getAllByRole('row');
+    expect(apple).toHaveAttribute('aria-current', 'true');
+    expect(apple).toHaveFocus();
+  });
+
+  it('highlights no row without the prop', () => {
+    render(
+      <DataTable label="Frutti" columns={COLUMNS} rows={FRUITS} rowKey={(fruit) => fruit.name} />,
+    );
+
+    expect(screen.getAllByRole('row').filter((row) => row.hasAttribute('aria-current'))).toEqual(
+      [],
+    );
+    expect(screen.queryByText('Dalla notifica')).not.toBeInTheDocument();
   });
 });

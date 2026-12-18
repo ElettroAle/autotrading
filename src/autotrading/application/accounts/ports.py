@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Protocol
 
@@ -8,6 +9,7 @@ from autotrading.domain.accounts.account_state import AccountState
 from autotrading.domain.accounts.credential_field import CredentialField
 from autotrading.domain.accounts.credentials import Credentials
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
+from autotrading.domain.accounts.virtual_balance import VirtualBalance
 
 
 class ExchangePort(Protocol):
@@ -27,6 +29,34 @@ class ExchangePort(Protocol):
         """Reads balance, margin and positions, proving the credentials work on the exchange.
 
         Raises ExchangeRejectedCredentialsError with the message of the exchange, or ExchangeUnavailableError.
+        """
+        ...
+
+    def reads_credential_expiry(self) -> bool:
+        """True when the exchange tells until when credentials work: then the user never gives the date (R6.2.2)."""
+        ...
+
+    def credential_expiry(self, credentials: Credentials) -> date | None:
+        """The day, in UTC, the credentials stop working as the exchange tells it; none when it tells none for them.
+
+        Raises ExchangeRejectedCredentialsError with the message of the exchange, or ExchangeUnavailableError.
+        """
+        ...
+
+
+class VirtualBalancePort(Protocol):
+    """The virtual balance of the accounts of the tenant on an exchange that holds one instead of funds (R6.3.2), bound
+    to the tenant of the request like every port of owned data.
+    """
+
+    def open(self, account_id: AccountId, balance: VirtualBalance) -> None:
+        """The account starts from the balance, with nothing open."""
+        ...
+
+    def reset(self, account_id: AccountId, balance: VirtualBalance) -> None:
+        """Every position of the account closed and every order cancelled, then the balance brought to the one given.
+
+        Raises AccountNotFoundError for an account the exchange does not hold for the tenant.
         """
         ...
 

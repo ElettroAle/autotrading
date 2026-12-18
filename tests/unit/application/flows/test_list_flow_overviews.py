@@ -6,9 +6,11 @@ import pytest
 
 from autotrading.application.flows.errors import FlowExchangeUnavailableError
 from autotrading.application.flows.list_flow_overviews import ListFlowOverviewsCommand, ListFlowOverviewsUseCase
-from autotrading.application.flows.ports import FlowSummary
-from autotrading.application.flows.read_flow_results import ReadFlowResultsUseCase
+from autotrading.application.flows.ports import FlowSummary, OpenPositionRecords
+from autotrading.application.flows.read_flow_results import FlowPeriodPorts, ReadFlowResultsUseCase
 from autotrading.application.flows.read_flow_state import ReadFlowStateUseCase
+from autotrading.application.flows.read_next_cycle import ReadNextCycleUseCase
+from autotrading.application.flows.read_openings_suspension import ReadOpeningsSuspensionUseCase
 from autotrading.domain.flows.cycle_record import CycleOutcome, CycleRecord
 from autotrading.domain.flows.cycle_schedule import CycleSchedule
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
@@ -18,11 +20,21 @@ from autotrading.domain.flows.flow_return import FlowReturn
 from autotrading.domain.flows.ledger import FlowTotals
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.account_activity import FakeAccountActivityAdapter
+from tests.fakes.account_thresholds import FakeAccountThresholdsAdapter
 from tests.fakes.cycles import InMemoryCycleRepositoryAdapter
 from tests.fakes.equity_snapshots import EquitySnapshotStore, InMemoryEquitySnapshotRepositoryAdapter
+from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepositoryAdapter
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
-from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
-from tests.support.activity import CURRENCY, a_position, an_activity
+from tests.fakes.flow_protection_levels import InMemoryFlowProtectionLevelsAdapter
+from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter, InMemoryFlowTimingAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
+from tests.fakes.openings_suspension import InMemoryOpeningsSuspensionAdapter
+from tests.fakes.protection_repository import ProtectionStore
+from tests.fakes.reconciliation_repository import InMemoryReconciliationRepositoryAdapter
+from tests.fakes.waiting_orders import WaitingOrderStore
+from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
+from tests.support.activity import CURRENCY, a_position, account_readings, an_activity
+from tests.support.closings import closing_readings
 from tests.support.flows import a_configuration, a_flow
 
 STARTED = datetime(2026, 11, 12, 10, 0, tzinfo=UTC)
@@ -48,8 +60,30 @@ class Bench:
         self.ledger = InMemoryFlowLedgerAdapter()
         self.equity = InMemoryEquitySnapshotRepositoryAdapter(EquitySnapshotStore(), TENANT)
         flows = InMemoryFlowRepositoryAdapter(self.store, TENANT)
+        suspension = ReadOpeningsSuspensionUseCase(
+            flows,
+            InMemoryOpeningsSuspensionAdapter(self.store, TENANT),
+            InMemoryReconciliationRepositoryAdapter(),
+            FakeAccountThresholdsAdapter({ACCOUNT: "test-1"}),
+            lambda: NOW,
+        )
         results = ReadFlowResultsUseCase(
-            ReadFlowStateUseCase(flows, self.activity, self.ledger), self.equity, self.history, lambda: NOW
+            ReadFlowStateUseCase(
+                flows,
+                account_readings(self.activity),
+                self.ledger,
+                OpenPositionRecords(
+                    InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),
+                    InMemoryFlowProtectionLevelsAdapter(ProtectionStore(), TENANT),
+                    InMemoryWatchedPositionsAdapter(WatchedPositionStore(), FlowStore(), TENANT),
+                    InMemoryFlowWaitingOrdersAdapter(WaitingOrderStore(), TENANT),
+                ),
+                closing_readings(TENANT),
+            ),
+            suspension,
+            ReadNextCycleUseCase(flows, InMemoryFlowTimingAdapter(self.store, TENANT), lambda: NOW),
+            FlowPeriodPorts(self.equity, self.history),
+            lambda: NOW,
         )
         self.use_case = ListFlowOverviewsUseCase(self.summaries, self.history, results, "dev", lambda: NOW)
 
@@ -60,7 +94,9 @@ class Bench:
             TENANT, account_id=ACCOUNT, configuration=a_configuration(assets=("BTC",), allocated_capital=capital)
         )
         self.store.flows.append(flow)
-        summary = FlowSummary(flow.id.value, "alfa", "test-1", status, None, "openrouter/deepseek-chat", schedule, 1)
+        summary = FlowSummary(
+            flow.id.value, "alfa", "test-1", status, None, "openrouter/deepseek-chat", schedule, 1, ("BTC",)
+        )
         self.summaries.summaries.append(summary)
         return flow, summary
 
@@ -132,7 +168,7 @@ def test_a_draft_has_neither_capital_nor_return_and_reads_no_account(bench: Benc
     draft = a_flow(TENANT, account_id=ACCOUNT).duplicated()
     bench.store.flows.append(draft)
     bench.summaries.summaries.append(
-        FlowSummary(draft.id.value, "alfa (copia)", "", "bozza", None, "openrouter/deepseek-chat", None, 1)
+        FlowSummary(draft.id.value, "alfa (copia)", "", "bozza", None, "openrouter/deepseek-chat", None, 1, ())
     )
 
     [overview] = bench.use_case.execute(ListFlowOverviewsCommand())

@@ -5,12 +5,33 @@ from string import Formatter
 from typing import TYPE_CHECKING
 
 from autotrading.domain.flows.errors import MalformedSystemPromptError, UnknownPromptPlaceholderError
+from autotrading.domain.flows.memory_entry import AssetMemory
 from autotrading.domain.flows.risk_limits import LOWEST_LEVERAGE
+from autotrading.domain.flows.selections import (
+    DEFAULT_WEIGHT,
+    MAXIMUM_WEIGHT,
+    MINIMUM_WEIGHT,
+    ActiveSource,
+    SourceSelection,
+)
 
 if TYPE_CHECKING:
     from autotrading.domain.flows.flow_configuration import FlowConfiguration
 
 LIST_SEPARATOR = ", "
+# The model decides with the weights: the platform only tells it what a weight means, never computes on it (Bug 622).
+SOURCE_WEIGHTS_RULE = (
+    f"- il peso di una fonte è un intero da {MINIMUM_WEIGHT} a {MAXIMUM_WEIGHT}, predefinito {DEFAULT_WEIGHT}:"
+    " l'importanza relativa che l'utente dà a ogni fonte;",
+    "- quando le fonti sono in disaccordo prevale quella col peso più alto, non il numero dei segnali;",
+    "- più valori della stessa fonte (per esempio medie, MACD e RSI degli indicatori) contano come una fonte sola, col"
+    " suo peso;",
+    "- le istruzioni del flusso prevalgono sui pesi quando li contraddicono;",
+    "- nel ragionamento di un'apertura nomina la fonte che ha deciso la direzione quando le fonti erano in disaccordo;",
+    "- una voce senza peso è un aggregato: riassume gli adapter elencati della sua fonte, ciascuno col suo peso;",
+)
+NO_ACTIVE_SOURCE = "nessuna fonte attiva"
+MEMORY_HEADING = "Memoria del flusso, le tue decisioni precedenti per asset, dalla più recente:"
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +42,34 @@ class PromptSubject:
 
     configuration: FlowConfiguration
     actions: tuple[str, ...]
+    # None with the memory of the flow off (R5.3.4).
+    memory: tuple[AssetMemory, ...] | None = None
+
+
+def _source_weights(sources: tuple[SourceSelection, ...]) -> str:
+    """The rule of the weights and the weight of every adapter of every active source, in the order of the
+    configuration (R1.3.2, R4.1.1).
+    """
+    weights = (
+        LIST_SEPARATOR.join(
+            f"{ActiveSource(source.name, adapter.name).label} {adapter.weight}"
+            for source in sources
+            for adapter in source.adapters
+        )
+        or NO_ACTIVE_SOURCE
+    )
+    return "\n".join((*SOURCE_WEIGHTS_RULE, f"- pesi delle fonti attive del flusso: {weights};"))
+
+
+def _memory(memory: tuple[AssetMemory, ...] | None) -> str:
+    """A block for every asset with something to remember, its summary lines first; an empty text with the memory off
+    or without anything (R5.3.4, R5.3.7, ADR memoria-del-flusso-con-riepilogo-e-altri-asset).
+    """
+    remembered = tuple(asset for asset in memory or () if not asset.is_empty)
+    if not remembered:
+        return ""
+    blocks = ("\n".join((f"{asset.asset}:", *(f"- {line}" for line in asset.lines))) for asset in remembered)
+    return "\n".join((MEMORY_HEADING, *blocks))
 
 
 class PromptPlaceholder(StrEnum):
@@ -60,6 +109,17 @@ class PromptPlaceholder(StrEnum):
         lambda subject: LIST_SEPARATOR.join(subject.configuration.assets),
     )
 
+    SOURCE_WEIGHTS = (
+        "source_weights",
+        "la regola del peso delle fonti e i pesi delle fonti attive del flusso",
+        lambda subject: _source_weights(subject.configuration.sources),
+    )
+    MEMORY = (
+        "memory",
+        "la memoria del flusso: le decisioni precedenti per asset con il loro motivo ed esito, vuota se non attiva",
+        lambda subject: _memory(subject.memory),
+    )
+
     @property
     def slot(self) -> str:
         """The placeholder as the text of the prompt writes it."""
@@ -76,15 +136,34 @@ DEFAULT_SYSTEM_PROMPT = "\n".join(
         f"- leva da {LOWEST_LEVERAGE} a {PromptPlaceholder.MAX_LEVERAGE.slot};",
         f"- una decisione per ciascun asset del flusso: {PromptPlaceholder.ASSETS.slot};",
         "- la chiusura è sempre totale;",
+        "- obiettivo, stop e invalidazione di un'apertura sono facoltativi: per un long lo stop sta sotto il prezzo di"
+        " mercato e l'obiettivo sopra, per uno short il contrario; il piano in vigore di ogni posizione aperta è nello"
+        " stato del flusso;",
+        "- aggiorna cambia il piano di una posizione aperta: obiettivo, stop e invalidazione nuovi, null lascia quelli"
+        " in vigore; togli_obiettivo vero toglie l'obiettivo; lo stop non si toglie e non va oltre lo stop predefinito"
+        " del flusso;",
+        "- inverti chiude per intero la posizione aperta dell'asset e nello stesso ciclo apre il lato opposto, con"
+        " quota, leva, obiettivo, stop e invalidazione come apri: la direzione è quella opposta alla posizione aperta;",
+        PromptPlaceholder.SOURCE_WEIGHTS.slot,
         "- le posizioni aperte si valutano e si gestiscono solo con prezzo di mercato e PnL non realizzato dello stato"
         " del flusso, letti dall'exchange del conto: i prezzi delle fonti possono venire da un'altra rete o piazza e"
         " servono solo a stimare la direzione del mercato.",
         "",
+        PromptPlaceholder.MEMORY.slot,
+        "",
         "Rispondi solo con un oggetto JSON in questo formato:",
         '{{"decisioni": [{{"asset": "<asset>", "azione": "<una delle azioni ammesse>", "direzione": "long|short",'
         ' "quota": <frazione dei soldi del flusso da impegnare come margine, da 0 a 1>,'
-        ' "leva": <intero>, "ragionamento": "<perché>"}}]}}',
-        "direzione, quota e leva servono solo per apri; il ragionamento serve sempre.",
+        ' "leva": <intero>, "obiettivo": <prezzo obiettivo o null>, "stop": <prezzo di stop o null>,'
+        """ "invalidazione": "<condizione che invalida l'apertura>" o null,"""
+        """ "togli_obiettivo": <true per togliere l'obiettivo, altrimenti false>,"""
+        ' "confidenza": <intero da 0 a 100, quanto sei convinto della decisione>,'
+        ' "motivo": "<una frase: per apri e inverti la tesi, per chiudi il fatto o il livello che ha causato la'
+        ' chiusura, per aggiorna cosa cambia e perché, per mantieni cosa aspetti>",'
+        ' "ragionamento": "<perché>"}}]}}',
+        "direzione serve solo per apri, quota e leva solo per apri e inverti; obiettivo, stop e invalidazione servono"
+        " solo per apri, inverti e aggiorna, togli_obiettivo solo per aggiorna; il motivo, il ragionamento e la"
+        " confidenza servono sempre.",
     )
 )
 

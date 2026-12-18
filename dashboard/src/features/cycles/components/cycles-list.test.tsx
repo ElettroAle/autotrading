@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { aCompletedCycle, aFailedCycle, STEPS } from '@/testing/mocks/cycles';
 import { fakePlatform } from '@/testing/mocks/platform';
 import { server } from '@/testing/mocks/server';
+import { requestedFrom } from '@/testing/requested-from';
 import { renderApp } from '@/testing/test-utils';
 
 const LAST = new Date('2026-11-14T09:07:00Z');
@@ -25,6 +26,10 @@ describe('CyclesList', () => {
     fakePlatform.giveFlowTo('anna', 'alfa');
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('lists the cycles from the most recent, with instant, outcome and decisions', async () => {
     fakePlatform.recordCycles('alfa', cyclesBack(3).reverse());
     await renderApp({ account: 'anna', url: '/flows/flow-alfa/cycles' });
@@ -33,6 +38,30 @@ describe('CyclesList', () => {
     expect(first).toHaveTextContent('14/11/2026, 10:07:00');
     expect(first).toHaveTextContent('concluso');
     expect(first).toHaveTextContent('apri long BTC');
+  });
+
+  it('shows the action and the direction of each decision with their icons (R6.5.3)', async () => {
+    fakePlatform.recordCycles('alfa', cyclesBack(1));
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa/cycles' });
+
+    const [first] = await rowsOf();
+    expect(
+      within(within(first as HTMLElement).getByText('apri')).getByRole('img', { hidden: true }),
+    ).toHaveAttribute('data-icon', 'plus');
+    expect(
+      within(within(first as HTMLElement).getByText('long')).getByRole('img', { hidden: true }),
+    ).toHaveAttribute('data-icon', 'arrow-up');
+  });
+
+  // R6.5.2, ADR pulsante-esegui-ora-nella-pagina-del-flusso.
+  it('marks a cycle the user asked for now, and only that one', async () => {
+    const asked = { ...aCompletedCycle(LAST), trigger: 'on_demand' as const };
+    fakePlatform.recordCycles('alfa', [asked, aCompletedCycle(new Date(LAST.getTime() - QUARTER))]);
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa/cycles' });
+
+    const [first, second] = await rowsOf();
+    expect(first).toHaveTextContent('14/11/2026, 10:07:00 · su richiesta');
+    expect(second).not.toHaveTextContent('su richiesta');
   });
 
   it('leads from each cycle to its own page', async () => {
@@ -59,6 +88,25 @@ describe('CyclesList', () => {
       'href',
       '/flows/flow-alfa/cycles',
     );
+  });
+
+  // ADR intervallo-delle-liste-fissato-alla-scelta-del-periodo: a minute that passes before the next page leaves the
+  // interval of the list as it was when the period was chosen.
+  it('asks the next page in the same interval when a minute passes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(LAST.getTime() + 60_000) });
+    fakePlatform.giveFlowTo('anna', 'minuto');
+    fakePlatform.recordCycles('minuto', cyclesBack(60));
+    const asked = requestedFrom('*/flows/flow-minuto/cycles');
+    const user = userEvent.setup();
+    await renderApp({ account: 'anna', url: '/flows/flow-minuto/cycles?period=7d' });
+    expect(await rowsOf()).toHaveLength(50);
+
+    vi.setSystemTime(Date.now() + 60_000);
+    await user.click(screen.getByRole('link', { name: 'Pagina successiva' }));
+
+    await screen.findByText('Pagina 2');
+    expect(await rowsOf()).toHaveLength(10);
+    expect(new Set(asked)).toEqual(new Set(['2026-11-07T09:08Z']));
   });
 
   it('reads an invalid page as the first', async () => {
@@ -169,13 +217,13 @@ describe('CyclesList', () => {
     const { router } = await renderApp({ account: 'anna', url: '/flows/flow-alfa/cycles' });
 
     const [row] = await rowsOf();
-    await user.click(within(row as HTMLElement).getByText('apri long BTC'));
+    await user.click(within(row as HTMLElement).getByText('BTC'));
 
     expect(router.state.location.pathname).toBe('/flows/flow-alfa/cycles/2026-11-14T09%3A07%3A00Z');
   });
 
   // ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune: the period of the page holds for the tab Cicli too.
-  // The API reads the days in UTC; the page shows the instants in the time zone of the browser, an hour ahead.
+  // The API reads the instants in UTC; the page shows them in the time zone of the browser, an hour ahead.
   const DAY_13_IN_ROME = /13\/11\/2026|14\/11\/2026, 00:/;
 
   describe('in the period of the page, ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune', () => {
@@ -183,7 +231,7 @@ describe('CyclesList', () => {
       fakePlatform.recordCycles('alfa', cyclesBack(200));
       await renderApp({
         account: 'anna',
-        url: '/flows/flow-alfa/cycles?period=range&from=2026-11-13&to=2026-11-13',
+        url: '/flows/flow-alfa/cycles?period=range&from=2026-11-13T00:00Z&to=2026-11-13T23:59Z',
       });
 
       const rows = await rowsOf();
@@ -195,18 +243,33 @@ describe('CyclesList', () => {
       fakePlatform.recordCycles('alfa', cyclesBack(200));
       await renderApp({
         account: 'anna',
-        url: '/flows/flow-alfa/cycles?period=7d&from=2026-11-13&to=2026-11-13',
+        url: '/flows/flow-alfa/cycles?period=7d&from=2026-11-13T00:00Z&to=2026-11-13T23:59Z',
       });
 
       const rows = await rowsOf();
       rows.forEach((row) => expect(row).toHaveTextContent(DAY_13_IN_ROME));
     });
 
+    // ADR periodo-al-minuto: the interval holds the cycles from its first minute to its last, both included.
+    it('lists only the cycles of the minutes of the interval', async () => {
+      fakePlatform.recordCycles('alfa', cyclesBack(200));
+      await renderApp({
+        account: 'anna',
+        url: '/flows/flow-alfa/cycles?period=7d&from=2026-11-14T08%3A22Z&to=2026-11-14T08%3A52Z',
+      });
+
+      await expect.poll(async () => (await rowsOf()).length).toBe(3);
+      const rows = await rowsOf();
+      ['09:52:00', '09:37:00', '09:22:00'].forEach((time, index) =>
+        expect(rows[index]).toHaveTextContent(`14/11/2026, ${time}`),
+      );
+    });
+
     it('says no cycle falls in the period', async () => {
       fakePlatform.recordCycles('alfa', cyclesBack(1));
       await renderApp({
         account: 'anna',
-        url: '/flows/flow-alfa/cycles?period=range&from=2026-10-01&to=2026-10-02',
+        url: '/flows/flow-alfa/cycles?period=range&from=2026-10-01T00:00Z&to=2026-10-02T23:59Z',
       });
 
       expect(await screen.findByText('Nessun ciclo nel periodo scelto.')).toBeInTheDocument();
@@ -215,11 +278,11 @@ describe('CyclesList', () => {
     it('waits for both days of a range', async () => {
       await renderApp({
         account: 'anna',
-        url: '/flows/flow-alfa/cycles?period=range&from=2026-10-01',
+        url: '/flows/flow-alfa/cycles?period=range&from=2026-10-01T00:00Z',
       });
 
       expect(
-        await screen.findByText("Scegli il primo e l'ultimo giorno dell'intervallo."),
+        await screen.findByText("Scegli l'inizio e la fine dell'intervallo."),
       ).toBeInTheDocument();
       expect(screen.queryByRole('table', { name: 'Cicli' })).not.toBeInTheDocument();
     });

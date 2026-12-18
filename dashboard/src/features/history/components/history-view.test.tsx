@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -119,8 +119,8 @@ describe('HistoryView', () => {
     await user.selectOptions(screen.getByLabelText('Asset'), 'ETH');
     await user.selectOptions(screen.getByLabelText('Periodo'), 'Intervallo');
     expect(screen.getByText(/Scegli il giorno iniziale e il giorno finale/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Dal'), '2026-11-10');
-    await user.type(screen.getByLabelText('Al'), '2026-11-20');
+    fireEvent.change(screen.getByLabelText('Dal'), { target: { value: '2026-11-10T00:00' } });
+    fireEvent.change(screen.getByLabelText('Al'), { target: { value: '2026-11-20T23:59' } });
 
     await waitFor(async () => expect(await rowsOf('Posizioni chiuse')).toHaveLength(11));
     const rows = await rowsOf('Posizioni chiuse');
@@ -185,6 +185,26 @@ describe('HistoryView', () => {
     expect(within(execution as HTMLElement).getByText('0,000123457')).toBeInTheDocument();
   });
 
+  it('shows the direction of closed positions and orders with its icon (R6.5.3)', async () => {
+    records().closedPositions.push(aHistoryPosition(ALFA, 'BTC', dayOf(1)));
+    records().orders.push(aHistoryOrder(ALFA, 'BTC', dayOf(1), []));
+    const user = userEvent.setup();
+    await renderApp({ account: 'anna', url: '/history?tab=closed-positions' });
+
+    const [position] = await rowsOf('Posizioni chiuse');
+    expect(
+      within(within(position as HTMLElement).getByText('long')).getByRole('img', { hidden: true }),
+    ).toHaveAttribute('data-icon', 'arrow-up');
+    expect(position).toHaveTextContent('long 2x');
+    await user.click(tab('Ordini'));
+    await rowsOf('Ordini');
+    await user.selectOptions(screen.getByLabelText('Conto'), 'principale');
+    const [order] = await rowsOf('Ordini');
+    expect(
+      within(within(order as HTMLElement).getByText('long')).getByRole('img', { hidden: true }),
+    ).toHaveAttribute('data-icon', 'arrow-up');
+  });
+
   it('shows an order of no flow, a closing and an order without executions', async () => {
     const order = aHistoryOrder(ALFA, 'ETH', dayOf(2), []);
     const single = aHistoryOrder(ALFA, 'BTC', dayOf(1), [
@@ -203,6 +223,27 @@ describe('HistoryView', () => {
     expect(second).toHaveTextContent('1 esecuzione');
   });
 
+  // ADR esecuzione-a-limite-nella-dashboard: an order concluded partly at limit and partly at market is two orders,
+  // each with what it executed; the dashboard sums nothing (R1.5.7).
+  it('tells how each order was executed: at limit with its price, or at market', async () => {
+    records().orders.push(
+      aHistoryOrder(ALFA, 'BTC', dayOf(2), [anExecution(dayOf(2), '90010', '0.001', '0.04')]),
+      aHistoryOrder(
+        ALFA,
+        'BTC',
+        dayOf(1),
+        [anExecution(dayOf(1), '90000', '0.001', '0.01')],
+        '90000',
+      ),
+    );
+    await renderApp({ account: 'anna', url: '/history?tab=orders' });
+
+    const orders = await screen.findByRole('table', { name: 'Ordini' });
+    const rowWith = (execution: RegExp) => within(orders).getByRole('row', { name: execution });
+    expect(rowWith(/A mercato/)).toHaveTextContent('02/11/2026');
+    expect(rowWith(/A limite a 90\.000/)).toHaveTextContent('01/11/2026');
+  });
+
   it('loads 50 rows at a time, the next ones on request', async () => {
     records().cycles.push(
       ...Array.from({ length: 60 }, (_, index) =>
@@ -217,6 +258,47 @@ describe('HistoryView', () => {
 
     await waitFor(async () => expect(await rowsOf('Cicli')).toHaveLength(60));
     expect(screen.queryByRole('button', { name: 'Carica altri' })).not.toBeInTheDocument();
+  });
+
+  it('shows the totals of every closed position of the search, not only of the page (Bug 569)', async () => {
+    records().closedPositions.push(
+      ...Array.from({ length: 30 }, (_, index) => index + 1).flatMap((day) =>
+        ['BTC', 'ETH'].map((asset) => aHistoryPosition(ownerAt(day), asset, dayOf(day))),
+      ),
+    );
+    const user = userEvent.setup();
+    await renderApp({ account: 'anna', url: '/history?tab=closed-positions' });
+
+    expect(await rowsOf('Posizioni chiuse')).toHaveLength(50);
+    const totals = screen.getByLabelText('Totali della ricerca');
+    expect(totals).toHaveTextContent('Totale PnL+600');
+    expect(totals).toHaveTextContent('Totale commissioni25,2');
+    await user.click(screen.getByRole('button', { name: 'Carica altri' }));
+    await waitFor(async () => expect(await rowsOf('Posizioni chiuse')).toHaveLength(60));
+    expect(screen.getByLabelText('Totali della ricerca')).toHaveTextContent('Totale PnL+600');
+
+    await user.selectOptions(screen.getByLabelText('Asset'), 'ETH');
+    await waitFor(async () => expect(await rowsOf('Posizioni chiuse')).toHaveLength(30));
+    expect(screen.getByLabelText('Totali della ricerca')).toHaveTextContent('Totale PnL+300');
+    expect(screen.getByLabelText('Totali della ricerca')).toHaveTextContent('12,6');
+  });
+
+  it('shows the fees of every order of the search', async () => {
+    records().orders.push(
+      ...Array.from({ length: 60 }, (_, index) =>
+        aHistoryOrder(ALFA, 'BTC', new Date(FIRST + index * 3600_000), [
+          anExecution(dayOf(1), '91000.5', '0.015', '0.41'),
+          anExecution(dayOf(1), '91001', '0.005', '0.14'),
+        ]),
+      ),
+    );
+    await renderApp({ account: 'anna', url: '/history?tab=orders' });
+
+    await rowsOf('Ordini');
+    expect(screen.getAllByText('2 esecuzioni')).toHaveLength(50);
+    const totals = screen.getByLabelText('Totali della ricerca');
+    expect(totals).toHaveTextContent('Totale commissioni33');
+    expect(totals).not.toHaveTextContent('Totale PnL');
   });
 
   it('says why the API refuses a search, a version without its flow', async () => {

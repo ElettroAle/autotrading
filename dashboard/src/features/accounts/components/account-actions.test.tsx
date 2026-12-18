@@ -13,15 +13,12 @@ const SECRET_LABEL = "Chiave dell'API wallet";
 const ADDRESS_LABEL = 'Indirizzo del conto';
 const CONFIRM_REMOVAL = 'Conferma la rimozione';
 
-const accountItem = async (name: string): Promise<HTMLElement> => {
-  const table = await screen.findByRole('table', { name: 'Conti' });
-  const row = within(table)
-    .getAllByRole('row')
-    .find((candidate) => within(candidate).queryByRole('cell', { name }) !== null);
-  if (row === undefined) {
-    throw new Error(`no row for ${name}`);
-  }
-  return row;
+// The element of the account in the list, with its menu «Azioni» (ADR elenco-dei-conti-e-pagina-del-conto).
+const accountItem = (name: string): Promise<HTMLElement> => screen.findByRole('article', { name });
+
+const chooseAction = async (item: HTMLElement, name: string, action: string) => {
+  await userEvent.click(within(item).getByRole('button', { name: `Azioni del conto ${name}` }));
+  await userEvent.click(within(item).getByRole('menuitem', { name: action }));
 };
 
 const accountNames = (account: string) =>
@@ -31,7 +28,7 @@ const NO_ACCOUNT = 'Nessun conto registrato.';
 
 const replaceCredentials = async (name: string, secretKey: string) => {
   const item = await accountItem(name);
-  await userEvent.click(within(item).getByRole('button', { name: 'Sostituisci le credenziali' }));
+  await chooseAction(item, name, 'Sostituisci le credenziali');
   await userEvent.type(within(item).getByLabelText(SECRET_LABEL), secretKey);
   await userEvent.click(within(item).getByRole('button', { name: 'Sostituisci' }));
   return item;
@@ -39,7 +36,7 @@ const replaceCredentials = async (name: string, secretKey: string) => {
 
 const askRemoval = async (name: string) => {
   const item = await accountItem(name);
-  await userEvent.click(within(item).getByRole('button', { name: 'Rimuovi' }));
+  await chooseAction(item, name, 'Rimuovi');
   const dialog = within(item).getByRole('alertdialog', { name: `Rimozione del conto ${name}` });
   await userEvent.click(within(dialog).getByRole('button', { name: CONFIRM_REMOVAL }));
   return item;
@@ -58,9 +55,9 @@ describe('AccountActions', () => {
 
     const item = await replaceCredentials('principale', SECRET_KEY);
 
-    expect(await within(item).findByRole('status')).toHaveTextContent(
-      'Credenziali del conto principale sostituite',
-    );
+    expect(
+      await within(item).findByText('Credenziali del conto principale sostituite'),
+    ).toHaveAttribute('role', 'status');
     expect(within(item).queryByLabelText(SECRET_LABEL)).not.toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain(SECRET_KEY);
   });
@@ -70,7 +67,7 @@ describe('AccountActions', () => {
     await renderApp({ account: 'anna', url: ACCOUNTS });
     const item = await accountItem('principale');
 
-    await userEvent.click(within(item).getByRole('button', { name: 'Sostituisci le credenziali' }));
+    await chooseAction(item, 'principale', 'Sostituisci le credenziali');
 
     const form = within(item).getByRole('form', { name: 'Nuove credenziali del conto principale' });
     expect(within(form).queryByLabelText(ADDRESS_LABEL)).not.toBeInTheDocument();
@@ -84,15 +81,17 @@ describe('AccountActions', () => {
     await renderApp({ account: 'anna', url: ACCOUNTS });
     const item = await accountItem('principale');
 
-    await userEvent.click(within(item).getByRole('button', { name: 'Sostituisci le credenziali' }));
+    await chooseAction(item, 'principale', 'Sostituisci le credenziali');
     await userEvent.type(within(item).getByLabelText(ADDRESS_LABEL), ADDRESS);
     await userEvent.type(within(item).getByLabelText(SECRET_LABEL), SECRET_KEY);
     await userEvent.click(within(item).getByRole('button', { name: 'Sostituisci' }));
 
-    expect(await within(item).findByRole('status')).toHaveTextContent(
-      'Credenziali del conto principale sostituite',
+    expect(
+      await within(item).findByText('Credenziali del conto principale sostituite'),
+    ).toHaveAttribute('role', 'status');
+    expect(fakePlatform.accountNamed('principale').publicFields).toEqual(
+      expect.objectContaining({ account_address: ADDRESS }),
     );
-    expect(await within(item).findByText(ADDRESS)).toBeInTheDocument();
   });
 
   it('tells why the replacement was refused and empties the secret', async () => {
@@ -112,7 +111,7 @@ describe('AccountActions', () => {
     await renderApp({ account: 'anna', url: ACCOUNTS });
     const item = await accountItem('principale');
 
-    await userEvent.click(within(item).getByRole('button', { name: 'Sostituisci le credenziali' }));
+    await chooseAction(item, 'principale', 'Sostituisci le credenziali');
     await userEvent.click(within(item).getByRole('button', { name: 'Sostituisci' }));
 
     await waitFor(() =>
@@ -174,7 +173,7 @@ describe('AccountActions', () => {
     await renderApp({ account: 'anna', url: ACCOUNTS });
     const item = await accountItem('principale');
 
-    await userEvent.click(within(item).getByRole('button', { name: 'Rimuovi' }));
+    await chooseAction(item, 'principale', 'Rimuovi');
     await userEvent.click(within(item).getByRole('button', { name: 'Annulla' }));
 
     expect(within(item).queryByRole('alertdialog')).not.toBeInTheDocument();

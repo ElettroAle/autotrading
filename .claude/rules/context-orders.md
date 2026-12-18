@@ -23,12 +23,16 @@ paths:
 - Leva massima e passo della dimensione dell'asset vengono dall'exchange; le regole di controllo e
   di arrotondamento stanno nel domain. La quantità si arrotonda per difetto, ma per eccesso di un passo quando un
   valore che rispetta il minimo dell'exchange scenderebbe sotto di esso (ADR 0066).
-- Nessun nuovo tentativo automatico di un ordine fallito (R0.3.3).
+- Nessun nuovo tentativo automatico di un ordine rifiutato dall'exchange (R0.3.3). Nel ciclo un invio fallito per un errore temporaneo si ritenta con lo stesso `cloid`, dopo aver chiesto all'exchange se lo conosce (ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo); lo stesso vale per piazzamento, aggiornamento e cancellazione delle protezioni, e una cancellazione di un ordine che l'exchange non ha più vale come riuscita (ADR protezioni-ritentate-nel-ciclo).
 - Ogni posizione si apre con margine isolato (`MarginMode.per_position()`, ADR 0095): il caso d'uso lo passa
   alla porta con la leva.
 
 ## Porte del contesto
 
-`ExchangePort` (ordini, ricerca per identificativo, metadati degli asset), `OrderRepositoryPort`.
+Le porte dell'exchange sono divise fra lettura del mercato e operazioni del conto (ADR
+exchange-simulato-con-porte-di-lettura-e-scrittura): `MarketReaderPort` (mercato e metadati degli asset, senza
+l'accesso al conto), `OrderExchangePort` (posizione, leva, ordini e ricerca per identificativo, con l'accesso del conto),
+`ProtectionExchangePort` (protezioni), riunite per exchange in `ExchangeConnection`; `OrderAccountPort`,
+`OrderRepositoryPort`.
 Gli ordini approvati di un ciclo arrivano da `flows` come `CycleOrdersPort` con elementi `ApprovedOrderPort`;
 `ExecuteCycleOrdersUseCase` li invia e li segue (ADR 0098).

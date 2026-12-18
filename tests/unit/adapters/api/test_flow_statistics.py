@@ -10,8 +10,9 @@ from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
 from autotrading.domain.flows.cycle_record import CycleOutcome, CycleRecord
+from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.flow import Flow
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from tests.support.flows import a_flow
 from tests.support.identity_provider import IdentityProvider
 from tests.support.platform import Platform
@@ -89,6 +90,7 @@ def test_the_statistics_of_a_flow_answer_with_amounts_as_text(client_of: Client,
         "total_fees": "3",
         "model_cost_usd": "1.2",
         "model_calls_without_cost": 0,
+        "return_percent": None,
     }
 
 
@@ -131,7 +133,7 @@ def test_a_range_takes_its_days_from_from_and_to(client_of: Client, platform: Pl
     close(platform, flow, "-4", timedelta(days=2))
     day = (platform.now - timedelta(days=10)).date().isoformat()
 
-    params = {"period": "range", "from": day, "to": day}
+    params = {"period": "range", "from": f"{day}T00:00Z", "to": f"{day}T23:59Z"}
     body = anna.get(f"/flows/{flow.id.value}/statistics", params=params).json()
 
     assert (body["won"], body["operations"]) == (1, 1)
@@ -141,11 +143,11 @@ def test_an_invalid_period_answers_400_with_the_reason(client_of: Client, platfo
     anna = client_of("anna")
     flow = flow_of(platform, "anna")
 
-    params = {"period": "range", "from": "2026-11-03", "to": "2026-11-01"}
+    params = {"period": "range", "from": "2026-11-03T10:00Z", "to": "2026-11-03T09:59Z"}
     response = anna.get(f"/flows/{flow.id.value}/statistics", params=params)
 
     assert response.status_code == 400
-    assert reason_of(response) == {"detail": "periodo non valido: il giorno iniziale è successivo al giorno finale"}
+    assert reason_of(response) == {"detail": "periodo non valido: l'inizio è successivo alla fine"}
 
 
 def test_the_statistics_of_a_flow_of_another_user_do_not_exist(client_of: Client, platform: Platform) -> None:
@@ -155,3 +157,23 @@ def test_the_statistics_of_a_flow_of_another_user_do_not_exist(client_of: Client
 
     assert response.status_code == 404
     assert reason_of(response) == {"detail": "flusso non trovato"}
+
+
+def worth(platform: Platform, flow: Flow, value: str, age: timedelta) -> None:
+    planned_at = platform.now - age
+    zero = Decimal(0)
+    snapshot = EquitySnapshot(flow.id.value, planned_at, Decimal(value), zero, zero, zero, zero)
+    platform.equity_snapshots.snapshots[flow.tenant_id, flow.id.value, planned_at] = snapshot
+
+
+def test_the_return_of_the_period_answers_in_percent_with_two_decimals(client_of: Client, platform: Platform) -> None:
+    # ADR rendimento-del-periodo-nelle-statistiche.
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    worth(platform, flow, "800", timedelta(days=20))
+    worth(platform, flow, "1000", timedelta(days=6))
+    worth(platform, flow, "1080", timedelta(0))
+
+    body = anna.get(f"/flows/{flow.id.value}/statistics", params={"period": "7d"}).json()
+
+    assert body["return_percent"] == "8.00"

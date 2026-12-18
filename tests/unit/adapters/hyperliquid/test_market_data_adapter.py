@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, override
@@ -14,7 +14,8 @@ from autotrading.adapters.outbound.hyperliquid.market_data import MARKET_DATA, H
 from autotrading.application.sources.errors import SourceUnavailableError, TimeframeNotSupportedError
 from autotrading.domain.sources.candle import Candle
 from autotrading.domain.sources.market_snapshot import MarketSnapshot
-from autotrading.domain.sources.pivot_levels import DailyRange
+from autotrading.domain.sources.regime_data import REGIME_PARAMETERS
+from autotrading.domain.sources.source_adapter_declaration import SourceAdapterDeclaration
 from autotrading.domain.sources.timeframe import Timeframe
 
 NOW = datetime(2026, 11, 12, 10, 7, tzinfo=UTC)
@@ -27,7 +28,8 @@ BTC_CONTEXT = {"markPx": "74572.0", "midPx": "74697.0", "openInterest": "59.7660
 
 
 def candle(open_ms: int, close: str, minutes: int = 15, **values: str) -> dict[str, Any]:
-    return {"t": open_ms, "T": open_ms + minutes * MINUTE_MS - 1, "c": close, "v": "2.5", "s": "BTC", **values}
+    candle = {"t": open_ms, "T": open_ms + minutes * MINUTE_MS - 1, "c": close, "v": "2.5", "h": "110", "l": "90"}
+    return {**candle, "s": "BTC", **values}
 
 
 @dataclass
@@ -38,6 +40,7 @@ class FakeSdk(HyperliquidSdkAdapter):
     contexts: Any = field(default_factory=lambda: [{"universe": [{"name": "ETH"}, {"name": "BTC"}]}, [{}, BTC_CONTEXT]])
     failure: Exception | None = None
     calls: list[tuple[str, Any]] = field(default_factory=list)
+    context_requests: int = 0
 
     @override
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
@@ -54,6 +57,7 @@ class FakeSdk(HyperliquidSdkAdapter):
         return self.page
 
     def meta_and_asset_ctxs(self) -> Any:
+        self.context_requests += 1
         return self.contexts
 
 
@@ -61,13 +65,29 @@ def adapter(sdk: FakeSdk) -> HyperliquidMarketDataAdapter:
     return HyperliquidMarketDataAdapter(TESTNET_API_URL, sdk)
 
 
-def test_the_candles_are_the_closed_ones_with_close_and_volume() -> None:
+def test_the_market_data_declare_the_adapter_of_indicators_and_pivots_without_configuration_and_with_history() -> None:
+    assert adapter(FakeSdk()).declaration() == SourceAdapterDeclaration(
+        "Hyperliquid",
+        "Dati di mercato pubblici di Hyperliquid: candele chiuse, mark price, open interest e funding rate.",
+        (),
+        (),
+        offers_history=True,
+    )
+
+
+def test_as_adapter_of_the_indicators_the_market_data_declare_the_regime_parameters_too() -> None:
+    declared = adapter(FakeSdk())
+
+    assert declared.indicators_declaration() == replace(declared.declaration(), parameters=REGIME_PARAMETERS)
+
+
+def test_the_candles_are_the_closed_ones_with_close_volume_high_and_low() -> None:
     closed = NOW_MS - 22 * MINUTE_MS
     sdk = FakeSdk(page=[candle(closed, "100.5"), candle(closed + 15 * MINUTE_MS, "101")])
 
     candles = adapter(sdk).candles("BTC", FIFTEEN, 2, NOW)
 
-    assert candles == [Candle(NOW - timedelta(minutes=7), Decimal("100.5"), Decimal("2.5"))]
+    assert candles == [Candle(NOW - timedelta(minutes=7), Decimal("100.5"), Decimal("2.5"), Decimal(110), Decimal(90))]
     assert sdk.calls == [
         ("info", (TESTNET_API_URL, TIMEOUT_SECONDS)),
         ("candles_snapshot", ("BTC", "15m", NOW_MS - 3 * 15 * MINUTE_MS, NOW_MS)),
@@ -132,33 +152,63 @@ def test_an_interval_hyperliquid_does_not_publish_is_refused_before_asking() -> 
     assert sdk.calls == []
 
 
+def test_the_snapshots_read_the_current_values_of_every_asset_in_one_request() -> None:
+    eth = {"markPx": "3000.5", "midPx": "3001", "openInterest": "12.5", "funding": "-0.0001"}
+    sdk = FakeSdk(contexts=[{"universe": [{"name": "ETH"}, {"name": "BTC"}]}, [eth, BTC_CONTEXT]])
+
+    snapshots = adapter(sdk).snapshots()
+
+    assert snapshots == {
+        "ETH": MarketSnapshot(Decimal("3000.5"), Decimal(3001), Decimal("12.5"), Decimal("-0.0001")),
+        "BTC": MarketSnapshot(Decimal("74572.0"), Decimal("74697.0"), Decimal("59.76604"), Decimal("0.0005882896")),
+    }
+    assert sdk.context_requests == 1
+
+
+@pytest.mark.parametrize("without_values", [{**BTC_CONTEXT, "midPx": None}, {}, {**BTC_CONTEXT, "markPx": None}])
+def test_an_asset_the_exchange_lists_without_its_current_values_is_left_out_of_the_snapshots(
+    without_values: dict[str, Any],
+) -> None:
+    sdk = FakeSdk(contexts=[{"universe": [{"name": "MATIC"}, {"name": "BTC"}]}, [without_values, BTC_CONTEXT]])
+
+    assert list(adapter(sdk).snapshots()) == ["BTC"]
+
+
+def test_the_snapshot_of_an_asset_is_read_from_the_snapshots_of_every_asset() -> None:
+    sdk = FakeSdk()
+    market = adapter(sdk)
+
+    assert market.snapshot("BTC") == market.snapshots()["BTC"]
+    assert sdk.context_requests == 2
+
+
+def test_an_asset_the_exchange_does_not_list_makes_the_source_unavailable() -> None:
+    with pytest.raises(SourceUnavailableError) as raised:
+        adapter(FakeSdk()).snapshot("ZZZ")
+
+    assert str(raised.value) == f"fonte non raggiungibile: {MARKET_DATA}"
+
+
+@pytest.mark.parametrize(
+    "contexts",
+    [
+        [{"universe": [{"name": "BTC"}]}, []],
+        [{"universe": [{"name": "ETH"}, {"name": "BTC"}]}, [{**BTC_CONTEXT, "funding": "x"}, BTC_CONTEXT]],
+        [{"markets": []}, []],
+        None,
+    ],
+)
+def test_contexts_in_another_shape_make_the_snapshots_unavailable(contexts: Any) -> None:
+    with pytest.raises(SourceUnavailableError) as raised:
+        adapter(FakeSdk(contexts=contexts)).snapshots()
+
+    assert raised.value.source == MARKET_DATA
+
+
 def test_the_snapshot_reads_the_context_of_the_asset() -> None:
     assert adapter(FakeSdk()).snapshot("BTC") == MarketSnapshot(
         Decimal("74572.0"), Decimal("74697.0"), Decimal("59.76604"), Decimal("0.0005882896")
     )
-
-
-def test_the_previous_day_is_the_daily_candle_of_yesterday_utc() -> None:
-    yesterday = TODAY_MS - DAY_MS
-    sdk = FakeSdk(
-        page=[
-            candle(yesterday - DAY_MS, "1", 1440, h="2", l="0"),
-            candle(yesterday, "100", 1440, h="110", l="90"),
-            candle(TODAY_MS, "5", 1440, h="6", l="4"),
-        ]
-    )
-
-    day = adapter(sdk).previous_day("BTC", NOW)
-
-    assert day == DailyRange(high=Decimal(110), low=Decimal(90), close=Decimal(100))
-    assert sdk.calls[-1] == ("candles_snapshot", ("BTC", "1d", yesterday, TODAY_MS - 1))
-
-
-def test_a_previous_day_missing_makes_the_source_unavailable() -> None:
-    with pytest.raises(SourceUnavailableError) as raised:
-        adapter(FakeSdk(page=[candle(TODAY_MS, "5", 1440, h="6", l="4")])).previous_day("BTC", NOW)
-
-    assert raised.value.source == MARKET_DATA
 
 
 @pytest.mark.parametrize(
@@ -171,7 +221,7 @@ def test_an_exchange_that_does_not_answer_makes_the_source_unavailable(failure: 
     for read in (
         lambda: market.candles("BTC", FIFTEEN, 1, NOW),
         lambda: market.snapshot("BTC"),
-        lambda: market.previous_day("BTC", NOW),
+        market.snapshots,
     ):
         with pytest.raises(SourceUnavailableError) as raised:
             read()
@@ -190,12 +240,6 @@ def test_an_exchange_that_does_not_answer_makes_the_source_unavailable(failure: 
 def test_candles_in_another_shape_make_the_source_unavailable(page: list[Any]) -> None:
     with pytest.raises(SourceUnavailableError):
         adapter(FakeSdk(page=page)).candles("BTC", FIFTEEN, 1, NOW)
-
-
-@pytest.mark.parametrize("day", [{"t": "x"}, {"t": TODAY_MS - DAY_MS, "h": "1", "l": "x", "c": "1"}])
-def test_a_previous_day_in_another_shape_makes_the_source_unavailable(day: dict[str, Any]) -> None:
-    with pytest.raises(SourceUnavailableError):
-        adapter(FakeSdk(page=[day])).previous_day("BTC", NOW)
 
 
 @pytest.mark.parametrize(

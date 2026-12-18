@@ -31,7 +31,7 @@ Utente (tailnet) ──HTTPS──> Tailscale Serve ──> api (FastAPI) ──
                                             ├──> Hyperliquid (internet)
                                             └──> Entra ID (validazione token)
 worker (chiave privata) ──> PostgreSQL, Hyperliquid, litellm, forecaster (Prophet)
-fasi successive: dashboard
+dashboard (React, percorso /dashboard dello stesso nome HTTPS) ──> api
 ```
 
 ### Esagono dentro un servizio
@@ -76,10 +76,12 @@ src/autotrading/
       <verbo>_<oggetto>.py      un caso d'uso per modulo
   adapters/                     livello 3: tecnologie, ognuna incapsulata
     inbound/api/                FastAPI
+    inbound/mcp/                server MCP degli strumenti dei flussi (container mcp)
     outbound/<tecnologia>/      un sistema integrato per cartella: hyperliquid/, libsodium/, sqlalchemy/,
                                 json/, oidc/, threads/, system_clock/, telegram/, worker/, rss/,
-                                alternative_me/, coinmarketcap/, litellm/, openrouter/, forecaster/,
-                                apscheduler/
+                                alternative_me/, coinmarketcap/, arkham/, binance/, lunarcrush/, litellm/,
+                                openrouter/, forecaster/, apscheduler/, smtp/, dashboard/, grafana_cloud/,
+                                process_memory/
   bootstrap.py                  composition root
 tests/                          vedi .claude/rules/tests.md
 specs/                          vedi .claude/rules/specs.md
@@ -121,6 +123,9 @@ Le dipendenze puntano solo verso il centro: `adapters` ──> `application` ─
   d'uso e da `application` importa solo `ports.py` ed `errors.py`. Unica eccezione il decorator: riceve la
   stessa porta che dichiara di realizzare, per aggiungere un comportamento; prima di un decorator con
   effetti si valuta l'outbox.
+- **Una cache è un decorator della stessa porta, in una cartella propria** (es. `process_memory/` per la
+  memoria del processo), montato dalla composition; il suo stato lo crea una volta la composition e non sta
+  in variabili di modulo (ADR cache-delle-letture-del-conto-come-decorator-in-memoria).
 - **Niente ponti tra contesti.** Il contesto che usa un dato di un altro dichiara le sue porte, con i suoi
   errori, nel proprio `ports.py`; l'adapter della tecnologia che ha il dato le realizza nella sua cartella
   (un adapter può realizzare più porte); la sequenza sta nel caso d'uso.
@@ -180,6 +185,10 @@ regola ha eccezioni per nome**.
   `bootstrap.py` (eccezione per nome, anche nei contratti di import-linter); nessun costruttore riceve la
   `ConfigurationSource`; in `bootstrap.py` la sorgente va solo alle funzioni `*_adapters` (se ne legge al
   più `environment()`) e nessun testo ha la forma di un nome di variabile.
+- Nessun test escluso o saltato: nessun `pytest.skip`, `skipif`, `xfail`, `importorskip` né `mark.skip` nei test
+  Python, nessun `.skip`, `.todo`, `.fixme` né `.only` nei test della dashboard, nessun `@wip` nei `.feature`; la
+  pipeline esclude solo il marker `pipeline` e un test con un marker che la pipeline esclude è una violazione
+  (ADR nessun-test-escluso-o-saltato).
 
 Ogni regola ha un esempio che la viola e uno conforme. Le violazioni esistenti sono elencate per nome in
 `tests/architecture/known_violations.py`, ciascuna con il Bug che la elimina. L'elenco può solo
@@ -204,11 +213,16 @@ allenta e l'elenco non cresce senza approvazione del proprietario.
 - **Solo eccezioni tipizzate del progetto.** Ogni errore sollevato discende da `AutotradingError`.
   Mai `raise` di eccezioni di sistema (`ValueError`, `KeyError`, `RuntimeError`, `Exception`, ...).
 - **L'errore dichiara la propria risposta.** `AutotradingError` porta `status_code` (400 se non lo
-  ridefinisce), `permanent` (falso se non lo ridefinisce: un errore permanente mette in pausa i flussi,
-  R1.2.4) e `details` (dati che la risposta aggiunge al motivo). Ogni errore si definisce nel livello che
+  ridefinisce), `permanent` (un errore permanente mette in pausa i flussi, R1.2.4) e `details` (dati che la
+  risposta aggiunge al motivo). Ogni errore si definisce nel livello che
   lo solleva e ridefinisce solo ciò che differisce dal padre. Un solo handler centrale per servizio
   risponde in Problem Details (RFC 9457): nessuna mappa da errore a stato fuori dall'errore (ADR 0027).
 - **Una traduzione conserva la causa**: `raise <ErroreTipizzato> from error`.
+- **La permanenza la decide l'errore base.** `AutotradingError` calcola `permanent` dal codice del sistema
+  esterno conservato nella causa (`raise … from error`): 401, 402 e 403 sono sempre permanenti, 429 e 5xx sempre
+  temporanei; per ogni altro codice, o senza codice, vale ciò che l'errore dichiara (temporaneo se non lo dichiara).
+  Gli adapter non decidono la permanenza; l'override in una sottoclasse è un'eccezione che richiede
+  l'approvazione del proprietario (ADR permanenza-decisa-dall-errore-base).
 - **Le eccezioni delle librerie** si catturano solo nell'adapter che usa quella libreria e si
   traducono subito nell'errore tipizzato dichiarato dal contratto della porta.
 - **Fail fast, early return.** Si valida all'ingresso e si esce subito; niente `else` dopo un `return`
@@ -220,7 +234,15 @@ allenta e l'elenco non cresce senza approvazione del proprietario.
 - **Nomi auto esplicativi ed espressivi.** Il nome dice l'intenzione; niente abbreviazioni inventate.
 - **Commenti solo se indispensabili, e solo per il razionale** (il perché), mai per descrivere cosa
   fa il codice.
-- Pochi parametri; SOLID dove cambia una scelta, non citato.
+- **SOLID e Clean Code sempre** (decisione del proprietario, 24 novembre 2026): responsabilità singola per classe e
+  per metodo, estensione senza modificare ciò che funziona, sottotipi sostituibili, interfacce piccole e specifiche,
+  dipendenze dalle astrazioni (le porte). Funzioni corte, pochi parametri, un livello di astrazione per funzione,
+  nessun effetto nascosto.
+- **Nessuna duplicazione.** La stessa conoscenza (elenco di campi, mappatura, regola, sequenza di passi) vive in un
+  solo punto: si estrae in un tipo, una funzione o una classe base condivisa nel livello giusto, mai copiata. Fra due
+  cartelle adapter che non si importano, ciò che entrambe ripetono va nel livello interno che entrambe usano (il
+  comando o il caso d'uso), non duplicato nei due adapter. Il controllo di duplicazione della pipeline (soglia 3% sul
+  codice nuovo) è un minimo, non un obiettivo.
 - Una cartella di ruolo contiene solo tipi di quel ruolo. Nessuna cartella `common`/`utils`/`shared`.
 - Tipizzazione completa, mypy strict senza `Any` e senza `type: ignore` non motivati.
 
@@ -232,8 +254,9 @@ nomi di [bulletproof-react](https://github.com/alan2207/bulletproof-react): `src
 ──> codice condiviso, mai il contrario, nessun import tra funzionalità, nessun barrel file, import assoluti `@/`. Le
 cartelle `utils` e simili sono ammesse solo dentro `dashboard/`: la regola sulle cartelle generiche resta per il Python.
 Container `dashboard` servito sul percorso `/dashboard` dello stesso nome HTTPS di `api` (ADR 0117); accesso Entra come
-SPA con PKCE tramite MSAL, token in `sessionStorage`, autorizzazione solo sull'API (ADR 0118). Controlli come passi dei
-job obbligatori esistenti. Dettagli in `.claude/rules/tech-dashboard.md`.
+SPA con PKCE tramite MSAL, cache MSAL in `localStorage` con CSP rigida, autorizzazione solo sull'API (ADR 0118, ADR
+accesso-persistente-con-cache-msal-in-localstorage). Controlli come passi dei job obbligatori esistenti.
+Dettagli in `.claude/rules/tech-dashboard.md`.
 
 ## Multi-tenancy
 
@@ -245,7 +268,10 @@ l'adapter. Dettagli in `.claude/rules/context-tenancy.md`.
 
 Unit test per ogni tipo di produzione, scenari Gherkin eseguiti sui casi d'uso con adapter finti,
 test di integrazione per ogni adapter contro la tecnologia vera, test architetturale. Ogni prova si
-vede rossa prima di diventare verde. Dettagli in `.claude/rules/tests.md`.
+vede rossa prima di diventare verde. Ogni test scritto gira nella pipeline a ogni PR e nessuno si salta: i test
+contro sistemi veri (testnet, fornitori IA) girano solo lì, in locale si eseguono i test mirati. Le fonti si provano su
+risposte vere registrate, senza chiamate dal vivo (ADR fonti-provate-su-risposte-registrate). Dettagli in
+`.claude/rules/tests.md`.
 
 ## Sicurezza (vincoli del proprietario)
 
@@ -291,22 +317,29 @@ Feature `F<n>.<m>`, User Story `R<n>.<m>.<k>`; il tag di ogni elemento è il suo
 | `context-agent.md` | contesto `agent` (F1.4) |
 | `context-notifications.md` | contesto `notifications` (F1.8) |
 | `tech-fastapi.md` | `adapters/inbound/api/**` |
+| `tech-mcp.md` | `adapters/inbound/mcp/**` |
 | `tech-hyperliquid.md` | `adapters/outbound/hyperliquid/**` |
 | `tech-libsodium.md` | `adapters/outbound/libsodium/**` |
 | `tech-json.md` | `adapters/outbound/json/**` |
 | `tech-telegram.md` | `adapters/outbound/telegram/**` |
+| `tech-smtp.md` | `adapters/outbound/smtp/**` |
 | `tech-worker.md` | `adapters/outbound/worker/**` |
 | `tech-rss.md` | `adapters/outbound/rss/**` |
 | `tech-alternative-me.md` | `adapters/outbound/alternative_me/**` |
 | `tech-coinmarketcap.md` | `adapters/outbound/coinmarketcap/**` |
+| `tech-arkham.md` | `adapters/outbound/arkham/**` |
+| `tech-binance.md` | `adapters/outbound/binance/**` |
+| `tech-lunarcrush.md` | `adapters/outbound/lunarcrush/**` |
 | `tech-system-clock.md` | `adapters/outbound/system_clock/**` |
 | `tech-litellm.md` | `adapters/outbound/litellm/**` |
 | `tech-oidc.md` | `adapters/outbound/oidc/**` |
 | `tech-threads.md` | `adapters/outbound/threads/**` |
 | `tech-apscheduler.md` | `adapters/outbound/apscheduler/**` |
 | `tech-openrouter.md` | `adapters/outbound/openrouter/**` |
+| `tech-process-memory.md` | `adapters/outbound/process_memory/**` |
 | `tech-forecaster.md` | `forecaster/**`, `adapters/outbound/forecaster/**` |
-| `tech-dashboard.md` | `dashboard/**` |
+| `tech-grafana-cloud.md` | `adapters/outbound/grafana_cloud/**` |
+| `tech-dashboard.md` | `dashboard/**`, `adapters/outbound/dashboard/**` |
 | `tech-sqlalchemy.md` | `adapters/outbound/sqlalchemy/**`, `migrations/**` |
 | `ci.md` | `.github/**`, `deploy/**`, `tools/**`, `Dockerfile` |
 | `tests.md` | `tests/**` |

@@ -38,10 +38,55 @@ describe('OpenPositions', () => {
       'Dimensione0,01',
       'Leva3',
       'Prezzo di ingresso60.000',
+      'Obiettivo—',
+      'Stop—',
+      'Massimo profitto raggiunto—',
       'Margine200 USDC',
       'PnL+12 USDC',
       'PnL %+6,00%',
     ]);
+  });
+
+  it.each([
+    ['long', 'arrow-up'],
+    ['short', 'arrow-down'],
+  ])('shows the direction %s with its icon (R6.5.3)', async (side, icon) => {
+    fakePlatform.holdPositions('alfa', [anOpenPosition({ side })]);
+    await renderApp({ account: 'anna', url: URL });
+
+    const [, direction] = await cellsOfFirstRow();
+    expect(
+      within(within(direction as HTMLElement).getByText(side)).getByRole('img', { hidden: true }),
+    ).toHaveAttribute('data-icon', icon);
+  });
+
+  // ADR piano-di-uscita-nella-dashboard: the plan grows the shared table, its invalidation is a detail of the row.
+  it('shows the exit plan in force: target and stop as prices, the invalidation under the position', async () => {
+    fakePlatform.holdPositions('alfa', [
+      anOpenPosition({
+        target: '63000',
+        stop: '58500.5',
+        invalidation: 'chiusura a 4 ore sotto 59000',
+      }),
+    ]);
+    await renderApp({ account: 'anna', url: URL });
+
+    const cells = await cellsOfFirstRow();
+    expect(cells[5]?.textContent).toBe('Obiettivo63.000');
+    expect(cells[6]?.textContent).toBe('Stop58.500,5');
+    const table = screen.getByRole('table', { name: 'Posizioni aperte' });
+    const [, , detail] = within(table).getAllByRole('row');
+    expect(detail).toHaveTextContent('Invalidazionechiusura a 4 ore sotto 59000');
+  });
+
+  // ADR stop-che-segue-il-prezzo-nella-dashboard: the largest profit reached as the API gives it, empty without it.
+  it('shows the largest profit the position reached, in the currency of the account (R5.5.1)', async () => {
+    fakePlatform.holdPositions('alfa', [anOpenPosition({ stop: '61740', maxProfit: '30.5' })]);
+    await renderApp({ account: 'anna', url: URL });
+
+    const cells = await cellsOfFirstRow();
+    expect(cells[6]?.textContent).toBe('Stop61.740');
+    expect(cells[7]?.textContent).toBe('Massimo profitto raggiunto30,5 USDC');
   });
 
   it('rounds an entry price averaged over several fills (Bug 431)', async () => {
@@ -91,5 +136,30 @@ describe('OpenPositions', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'exchange non raggiungibile, riprovare',
     );
+  });
+
+  // ADR posizione-evidenziata-dall-indirizzo: the link of a notification points at the position by its asset.
+  describe('the position of the address', () => {
+    it('highlights the row of the asset of the address', async () => {
+      fakePlatform.holdPositions('alfa', [
+        anOpenPosition({ asset: 'BTC' }),
+        anOpenPosition({ asset: 'ETH' }),
+      ]);
+      await renderApp({ account: 'anna', url: `${URL}?asset=ETH` });
+
+      const table = await screen.findByRole('table', { name: 'Posizioni aperte' });
+      const eth = within(table).getByRole('row', { current: true });
+      expect(within(eth).getByText('ETH')).toBeInTheDocument();
+      expect(within(eth).getByText('Dalla notifica')).toBeInTheDocument();
+      expect(eth).toHaveFocus();
+    });
+
+    it('highlights no row when the asset of the address is not held any more', async () => {
+      fakePlatform.holdPositions('alfa', [anOpenPosition({ asset: 'BTC' })]);
+      await renderApp({ account: 'anna', url: `${URL}?asset=ETH` });
+
+      const table = await screen.findByRole('table', { name: 'Posizioni aperte' });
+      expect(within(table).queryByRole('row', { current: true })).not.toBeInTheDocument();
+    });
   });
 });

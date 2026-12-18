@@ -120,8 +120,9 @@ When(
     await dashboard.openHistoryTab('Posizioni chiuse');
     await dashboard.chooseFilter('Asset', asset);
     await dashboard.chooseFilter('Periodo', 'Intervallo');
-    await dashboard.typeFilter('Dal', isoDay(first));
-    await dashboard.typeFilter('Al', isoDay(last));
+    // From the first minute of the first day to the last minute of the last (ADR periodo-al-minuto).
+    await dashboard.typeFilter('Dal', `${isoDay(first)}T00:00`);
+    await dashboard.typeFilter('Al', `${isoDay(last)}T23:59`);
   },
 );
 
@@ -149,6 +150,34 @@ When(
     await openHistoryAs(dashboard, account, `?tab=closed-positions&asset=${asset}`);
   },
 );
+
+When(
+  '{string} interroga le posizioni chiuse del flusso {string}',
+  async ({ dashboard }, account: string, flow: string) => {
+    await openHistoryAs(dashboard, account);
+    await dashboard.openHistoryTab('Posizioni chiuse');
+    await dashboard.chooseFilter('Flusso', flow);
+  },
+);
+
+Then('ottiene le prime {int} posizioni', async ({ dashboard }, count: number) => {
+  await expect(dashboard.historyRows('Posizioni chiuse')).toHaveCount(count);
+  await expect(dashboard.page.getByRole('button', { name: 'Carica altri' })).toBeVisible();
+});
+
+// The amounts are written as the page shows them: the PnL with its sign, the decimal comma.
+Then(
+  /^il totale del PnL è (\S+) e quello delle commissioni (\S+)$/,
+  async ({ dashboard }, pnl: string, fees: string) => {
+    await expect(dashboard.historyTotal('Totale PnL')).toHaveText(pnl);
+    await expect(dashboard.historyTotal('Totale commissioni')).toHaveText(fees);
+  },
+);
+
+Then(/^il totale delle commissioni degli ordini è (\S+)$/, async ({ dashboard }, fees: string) => {
+  await expect(dashboard.historyTotal('Totale commissioni')).toHaveText(fees);
+  await expect(dashboard.historyTotal('Totale PnL')).toHaveCount(0);
+});
 
 Then('ottiene solo i cicli dal {int} novembre in poi', async ({ dashboard }, since: number) => {
   const rows = dashboard.historyRows('Cicli');
@@ -207,3 +236,72 @@ Then('non ottiene alcuna posizione del flusso {string}', async ({ dashboard }, f
   await expect(dashboard.page.getByText('Nessuna posizione chiusa trovata.')).toBeVisible();
   await expect(dashboard.historyRows('Posizioni chiuse').filter({ hasText: flow })).toHaveCount(0);
 });
+
+Given(
+  'che {string} ha anche il flusso {string} con posizioni chiuse su {string}',
+  async ({}, account: string, flow: string, asset: string) => {
+    fakePlatform.giveFlowTo(account, flow);
+    fakePlatform.changeFlow(flow, { assets: [asset] });
+    const owner = ownerOf(account, flow);
+    const records = fakePlatform.recordsOf(account);
+    for (let day = 1; day <= DAYS_OF_NOVEMBER; day += 1) {
+      records.closedPositions.push(aHistoryPosition(owner, asset, dayOfNovember(day)));
+    }
+  },
+);
+
+// The choices reach the page in a single task, before it shows any of them, as the clicks of a quick user (Bug 291).
+When(
+  /^"([^"]+)" sceglie in rapida successione il flusso "([^"]+)", l'asset "([^"]+)" e le posizioni chiuse$/,
+  async ({ dashboard }, account: string, flow: string, asset: string) => {
+    await openHistoryAs(dashboard, account);
+    const filters = [dashboard.filter('Flusso'), dashboard.filter('Asset')];
+    for (const filter of filters) {
+      await expect(filter).toBeEnabled();
+    }
+    const [flowFilter, assetFilter, tab] = await Promise.all(
+      [...filters, dashboard.historyTab('Posizioni chiuse')].map((locator) =>
+        locator.elementHandle(),
+      ),
+    );
+    await dashboard.page.evaluate(
+      ({ elements, choices }) => {
+        const [flowSelect, assetSelect, tabButton] = elements as [
+          HTMLSelectElement,
+          HTMLSelectElement,
+          HTMLElement,
+        ];
+        const choose = (select: HTMLSelectElement, label: string): void => {
+          const option = [...select.options].find((candidate) => candidate.text === label);
+          select.value = option?.value ?? '';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        choose(flowSelect, choices.flow);
+        choose(assetSelect, choices.asset);
+        tabButton.click();
+      },
+      { elements: [flowFilter, assetFilter, tab], choices: { flow, asset } },
+    );
+  },
+);
+
+Then(
+  /^ottiene solo le posizioni del flusso "([^"]+)" su "([^"]+)", con tutte le scelte nell'indirizzo$/,
+  async ({ dashboard }, flow: string, asset: string) => {
+    await expect(dashboard.historyTab('Posizioni chiuse')).toHaveAttribute('aria-selected', 'true');
+    await expect(dashboard.filter('Flusso').locator('option:checked')).toHaveText(flow);
+    await expect(dashboard.filter('Asset').locator('option:checked')).toHaveText(asset);
+    const search = new URL(dashboard.page.url()).searchParams;
+    expect(search.get('tab')).toBe('closed-positions');
+    expect(search.get('asset')).toBe(asset);
+    expect(search.get('flow')).toBe(fakePlatform.flowNamed(flow).id);
+    const rows = dashboard.historyRows('Posizioni chiuse');
+    await expect(rows).toHaveCount(DAYS_OF_NOVEMBER);
+    await expect(rows).toHaveText(
+      Array.from(
+        { length: DAYS_OF_NOVEMBER },
+        () => new RegExp(`${flow}.*${asset}|${asset}.*${flow}`),
+      ),
+    );
+  },
+);

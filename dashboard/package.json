@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@azure/msal-browser": "5.29.1",
+    "@azure/msal-browser": "5.31.2",
     "@azure/msal-react": "5.8.2",
     "@hookform/resolvers": "7.0.6",
     "@tanstack/react-query": "5.107.1",
+    "lucide-react": "1.91.0",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -30,6 +31,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "@vitest/coverage-v8": "5.1.0",
+    "better-npm-audit": "4.2.1",
     "eslint": "9.39.5",
     "eslint-config-prettier": "10.1.8",
     "eslint-import-resolver-typescript": "4.4.5",
@@ -52,7 +54,7 @@
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.8"
+      "minimatch": "11.0.10"
     },
     "openapi-typescript": {
       "typescript": "$typescript"
@@ -71,6 +73,7 @@
     "check:api-client": "openapi-typescript openapi.json --output src/lib/api-schema.d.ts --check",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:stability": "node -e \"const {spawnSync}=require('node:child_process');for(let run=1;run<=10;run++){console.log('Esecuzione '+run+' di 10, ordine casuale, worker predefiniti');const {status}=spawnSync('npx vitest run --project browser --sequence.shuffle',{stdio:'inherit',shell:true});if(status!==0){process.exit(status??1)}}\"",
     "test:scenarios": "bddgen && playwright test"
   },
   "engines": {

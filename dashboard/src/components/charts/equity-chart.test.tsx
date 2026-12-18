@@ -1,15 +1,19 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 
+import { MIN_DOT_RADIUS } from './chart-frame';
 import {
   ABOVE_COLOR,
+  BASELINE_DASH,
   BELOW_COLOR,
+  CHANGE_COLOR,
   chosenRange,
   equityAt,
   EquityChart,
   selectionMoved,
   selectionStarted,
   splitOffset,
+  timeDomainOf,
   tooltipLabel,
   tooltipValue,
   type ChartEvent,
@@ -111,9 +115,17 @@ describe('the tooltip of a point', () => {
 });
 
 const FAILED: ChartEvent = {
+  kind: 'failed-cycle',
   instant: '2026-11-12T09:35:00Z',
   label: 'Ciclo fallito del 12/11/2026, 10:35:00',
   to: '/flows/alfa/cycles/2026-11-12T09:35:00Z',
+};
+
+const CASH_OUT: ChartEvent = {
+  kind: 'capital-change',
+  instant: '2026-11-12T09:35:00Z',
+  label: 'incasso, 100 USDC',
+  to: '/flows/alfa/capital',
 };
 
 const renderWithEvents = (events: readonly ChartEvent[]) => {
@@ -135,11 +147,90 @@ describe('the events on the chart, ADR cicli-falliti-sull-equity-curve', () => {
     expect(mark).toContainHTML(`stroke="${BELOW_COLOR}"`);
   });
 
+  // ADR rendimento-composto-tra-le-variazioni-di-capitale: a change of the capital is marked on its instant too, with
+  // a mark of its own that no one takes for a failed cycle.
+  it('marks a change of the capital on its instant with a mark of its own, named by its label', async () => {
+    renderWithEvents([FAILED, CASH_OUT]);
+
+    const mark = await screen.findByRole('link', { name: CASH_OUT.label });
+    expect(mark).toHaveAttribute('href', CASH_OUT.to);
+    expect(mark).toHaveAttribute('data-instant', CASH_OUT.instant);
+    expect(mark).toContainHTML(`fill="${CHANGE_COLOR}"`);
+    expect(mark).not.toContainHTML(`stroke="${BELOW_COLOR}"`);
+    expect(screen.getByRole('link', { name: FAILED.label })).toHaveAttribute(
+      'data-instant',
+      FAILED.instant,
+    );
+  });
+
   it('draws no mark without events', async () => {
     renderWithEvents([]);
     await screen.findAllByRole('img');
 
     expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+});
+
+// ADR legenda-condivisa-dei-grafici: below the chart the shared legend names each mark the chart draws, with the same
+// mark; the marks of the events only when the period has one of them.
+describe('the legend of the chart, ADR legenda-condivisa-dei-grafici', () => {
+  const legendEntries = () =>
+    within(screen.getByRole('list', { name: 'Legenda' })).getAllByRole('listitem');
+  const markOf = (label: string) =>
+    within(legendEntries().find((item) => item.textContent === label) as HTMLElement).getByRole(
+      'img',
+      { hidden: true },
+    );
+
+  it('names the points and the initial capital, always', () => {
+    render(<EquityChart points={POINTS} baseline={300} />);
+
+    expect(legendEntries().map((item) => item.textContent)).toEqual([
+      'sopra il capitale iniziale',
+      'sotto il capitale iniziale',
+      'capitale iniziale',
+    ]);
+  });
+
+  it('draws each entry with the mark of the chart', () => {
+    render(<EquityChart points={POINTS} baseline={300} />);
+
+    expect(markOf('sopra il capitale iniziale')).toContainHTML(`fill="${ABOVE_COLOR}"`);
+    expect(markOf('sotto il capitale iniziale')).toContainHTML(`fill="${BELOW_COLOR}"`);
+    expect(markOf('capitale iniziale')).toContainHTML(`stroke-dasharray="${BASELINE_DASH}"`);
+  });
+
+  it('names a failed cycle and a change of the capital when the period has them', async () => {
+    renderWithEvents([FAILED, CASH_OUT]);
+    await screen.findByRole('link', { name: FAILED.label });
+
+    expect(legendEntries().map((item) => item.textContent)).toEqual([
+      'sopra il capitale iniziale',
+      'sotto il capitale iniziale',
+      'capitale iniziale',
+      'ciclo fallito',
+      'variazione di capitale',
+    ]);
+    expect(markOf('ciclo fallito')).toContainHTML(`stroke="${BELOW_COLOR}"`);
+    expect(markOf('variazione di capitale')).toContainHTML(`fill="${CHANGE_COLOR}"`);
+  });
+
+  it('names only the kind of event the period has', async () => {
+    renderWithEvents([CASH_OUT, { ...CASH_OUT, instant: '2026-11-12T09:40:00Z' }]);
+    await screen.findAllByRole('link');
+
+    expect(legendEntries().map((item) => item.textContent)).toEqual([
+      'sopra il capitale iniziale',
+      'sotto il capitale iniziale',
+      'capitale iniziale',
+      'variazione di capitale',
+    ]);
+  });
+
+  it('has no legend without points', () => {
+    render(<EquityChart points={[]} baseline={300} />);
+
+    expect(screen.queryByRole('list', { name: 'Legenda' })).not.toBeInTheDocument();
   });
 });
 
@@ -273,5 +364,110 @@ describe('the selection of an interval, ADR intervallo-trascinando-sull-equity-c
     render(<EquityChart points={POINTS} baseline={300} />);
 
     expect(screen.getByRole('figure', { name: 'Equity curve' })).not.toHaveClass('touch-pan-y');
+  });
+});
+
+// ADR equity-curve-larga-come-lo-schermo: the chart is as wide as the room it has, never wider, whatever its points; the
+// points shrink as they crowd.
+describe('the width of the chart, ADR equity-curve-larga-come-lo-schermo', () => {
+  const HOUR = 60 * 60 * 1000;
+  const MANY_POINTS = Array.from({ length: 300 }, (_, index) => ({
+    plannedAt: new Date(Date.parse('2026-10-01T00:00:00Z') + index * HOUR).toISOString(),
+    equity: 300 + (index % 7),
+  }));
+
+  // A browser measures the room of the chart, and tells it again whenever the room changes.
+  const onAScreen = (width: number) => {
+    class MeasuringObserver {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe() {
+        const entry = {
+          contentRect: DOMRect.fromRect({ width, height: 320 }),
+        } as ResizeObserverEntry;
+        this.callback([entry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', MeasuringObserver);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ width, height: 320 }),
+    );
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('follows the width of its room with many points, without scrolling sideways', async () => {
+    onAScreen(360);
+    render(<EquityChart points={MANY_POINTS} baseline={300} onSelect={() => undefined} />);
+
+    const figure = screen.getByRole('figure', { name: 'Equity curve' });
+    await waitFor(() => {
+      expect(within(figure).getByRole('application')).toHaveAttribute('width', '360');
+    });
+    expect(figure).not.toHaveClass('overflow-x-auto');
+  });
+
+  it('draws smaller points when they are many for its width', async () => {
+    onAScreen(360);
+    render(<EquityChart points={MANY_POINTS} baseline={300} />);
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('img', { name: /^Equity / })[0]).toHaveAttribute(
+        'r',
+        String(MIN_DOT_RADIUS),
+      );
+    });
+  });
+
+  it('keeps the points at full size when they have room', async () => {
+    onAScreen(1280);
+    render(<EquityChart points={POINTS} baseline={300} />);
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('img', { name: /^Equity / })[0]).toHaveAttribute('r', '4');
+    });
+  });
+});
+
+// ADR periodi-brevi-nel-selettore-condiviso: a short period may hold one cycle or none, and the chart says so itself.
+describe('a period with one cycle or none, ADR periodi-brevi-nel-selettore-condiviso', () => {
+  const ONE_POINT = [{ plannedAt: '2026-11-16T09:55:00Z', equity: 305 }];
+
+  it('shows the only point as a full size mark inside the chart', () => {
+    render(<EquityChart points={ONE_POINT} baseline={300} />);
+
+    const point = screen.getByRole('img', { name: /^Equity 305 / });
+    const left = Number(point.getAttribute('cx'));
+    expect(point).toHaveAttribute('r', '4');
+    expect(left).toBeGreaterThan(72);
+    expect(left).toBeLessThan(720);
+  });
+
+  it('centres the axis of time on the only point', () => {
+    expect(timeDomainOf([Date.parse('2026-11-16T09:55:00Z')])).toEqual([
+      Date.parse('2026-11-16T09:25:00Z'),
+      Date.parse('2026-11-16T10:25:00Z'),
+    ]);
+  });
+
+  it('keeps the axis of time from the first to the last instant with more of them', () => {
+    expect(timeDomainOf([3, 1, 2])).toEqual([1, 3]);
+  });
+
+  it('says there is no cycle in the period without points', () => {
+    render(<EquityChart points={[]} baseline={300} />);
+
+    expect(screen.getByText('Nessun ciclo nel periodo')).toBeInTheDocument();
+    expect(screen.queryByRole('figure', { name: 'Equity curve' })).not.toBeInTheDocument();
+  });
+
+  it('says what the page tells it without points', () => {
+    render(<EquityChart points={[]} baseline={300} empty="Nessun ciclo ancora eseguito" />);
+
+    expect(screen.getByText('Nessun ciclo ancora eseguito')).toBeInTheDocument();
   });
 });

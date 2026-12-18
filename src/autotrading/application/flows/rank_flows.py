@@ -1,6 +1,6 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 
 from autotrading.application.flows.ports import (
     ClosedPositionRepositoryPort,
@@ -8,6 +8,8 @@ from autotrading.application.flows.ports import (
     EquitySnapshotRepositoryPort,
     FlowRepositoryPort,
 )
+from autotrading.domain.flows.capital_change import CapitalChange
+from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_cost import FlowCost
 from autotrading.domain.flows.flow_ranking import FlowRanking, ranked_by_return
@@ -21,8 +23,8 @@ class RankFlowsCommand:
     """The period of the ranking, the same periods as the statistics (ADR 0122)."""
 
     period: str = StatisticsPeriodKind.ALL.value
-    first_day: date | None = None
-    last_day: date | None = None
+    since: datetime | None = None
+    until: datetime | None = None
 
 
 # A draft has never run and an archived flow is over: neither competes with the flows at work.
@@ -31,7 +33,7 @@ _OUT_OF_RANKING = frozenset({FlowStatus.DRAFT, FlowStatus.ARCHIVED})
 
 class RankFlowsUseCase:
     """The ranking of the flows of the tenant neither drafts nor archived with a cycle in the period, from the highest
-    return (R2.4.2, ADR 0135).
+    return compounded across the changes of the capital (R2.4.2, ADR 0135, R3.4.3).
     """
 
     def __init__(
@@ -49,20 +51,28 @@ class RankFlowsUseCase:
         self._clock = clock
 
     def execute(self, command: RankFlowsCommand) -> tuple[FlowRanking, ...]:
-        period = StatisticsPeriod.named(command.period, command.first_day, command.last_day)
-        window = period.window(self._clock())
-        return ranked_by_return(self._rankings(window))
+        period = StatisticsPeriod.named(command.period, command.since, command.until)
+        now = self._clock()
+        return ranked_by_return(self._rankings(period.window(now), now))
 
-    def _rankings(self, window: TimeWindow) -> Iterator[FlowRanking]:
+    def _rankings(self, window: TimeWindow, now: datetime) -> Iterator[FlowRanking]:
         for flow in self._flows.list():
             if flow.status in _OUT_OF_RANKING:
                 continue
-            snapshots = self._equity.of_flow(flow.id.value, window)
+            snapshots = self._equity.of_flow(flow.id.value, window.ending_by(now))
             if not snapshots:
                 continue
-            yield FlowRanking.of(flow.id.value, flow.name.value, snapshots, self._statistics(flow, window))
+            changes = self._flows.capital_changes_of((flow.id,)).get(flow.id, ())
+            statistics = self._statistics(flow, window, snapshots, changes)
+            yield FlowRanking.of(flow.id.value, flow.name.value, snapshots, statistics, changes)
 
-    def _statistics(self, flow: Flow, window: TimeWindow) -> FlowStatistics:
+    def _statistics(
+        self,
+        flow: Flow,
+        window: TimeWindow,
+        snapshots: Sequence[EquitySnapshot],
+        changes: Iterable[CapitalChange],
+    ) -> FlowStatistics:
         positions = self._positions.closed_within(flow.id, window)
         cost = FlowCost.of(self._history.costs_within(flow.id.value, window))
-        return FlowStatistics.of(positions, cost)
+        return FlowStatistics.of(positions, cost, snapshots, changes)

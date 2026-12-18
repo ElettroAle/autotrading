@@ -55,12 +55,13 @@ const accountOf = (account: string, name: string) =>
 
 const reopenWithAccount = async (dashboard: DashboardPages, name: string): Promise<void> => {
   await dashboard.openAccounts();
-  await expect(dashboard.accountRow(name)).toBeVisible();
+  await expect(dashboard.accountItem(name)).toBeVisible();
 };
 
-// The removal is asked in a window first; the API decides whether it needs a second confirmation (ADR 0130).
+// The removal is asked in a window first, from the menu of the account in the list; the API decides whether it needs a
+// second confirmation (ADR 0130, ADR elenco-dei-conti-e-pagina-del-conto).
 const requestRemoval = async (dashboard: DashboardPages, name: string): Promise<void> => {
-  await dashboard.accountRow(name).getByRole('button', { name: 'Rimuovi' }).click();
+  await dashboard.chooseAccountAction(name, 'Rimuovi');
   await dashboard
     .confirmation(`Rimozione del conto ${name}`)
     .getByRole('button', { name: CONFIRM_REMOVAL })
@@ -143,8 +144,8 @@ When(
   async ({ dashboard, memory }, account: string, name: string) => {
     expectSignedIn(memory, account);
     memory.secret = OTHER_SECRET_KEY;
-    const item = dashboard.accountRow(name);
-    await item.getByRole('button', { name: 'Sostituisci le credenziali' }).click();
+    const item = dashboard.accountItem(name);
+    await dashboard.chooseAccountAction(name, 'Sostituisci le credenziali');
     await dashboard.field("Chiave dell'API wallet", item).fill(OTHER_SECRET_KEY);
     await item.getByRole('button', { name: 'Sostituisci', exact: true }).click();
   },
@@ -155,10 +156,7 @@ When(
   async ({ dashboard, memory }, account: string, name: string) => {
     expectSignedIn(memory, account);
     memory.subject = name;
-    await dashboard
-      .accountRow(name)
-      .getByRole('button', { name: 'Sostituisci le credenziali' })
-      .click();
+    await dashboard.chooseAccountAction(name, 'Sostituisci le credenziali');
   },
 );
 
@@ -176,7 +174,9 @@ Then(
 Then(
   "il conto {string} mostra l'indirizzo con cui è registrato",
   async ({ dashboard }, name: string) => {
-    const cell = await dashboard.accountCell(name, ON_EXCHANGE);
+    // The public fields are a detail of the account: they show on the overview of its page.
+    await dashboard.openAccount(name);
+    const cell = dashboard.accountPageDetail(ON_EXCHANGE);
     await expect(cell).toContainText(ADDRESS_LABEL);
     await expect(cell).toContainText(VALID_ADDRESS);
   },
@@ -203,7 +203,7 @@ Then(
   "il conto {string} compare nell'elenco con il suo saldo",
   async ({ dashboard }, name: string) => {
     const { balance } = fakePlatform.accountNamed(name);
-    await expect(await dashboard.accountCell(name, 'Saldo')).toContainText(
+    await expect(dashboard.accountItemDetail(name, 'Saldo (con risultato aperto)')).toContainText(
       `${formatAmount(String(balance))} USDC`,
     );
   },
@@ -211,7 +211,7 @@ Then(
 
 Then("il conto non compare nell'elenco", async ({ dashboard, memory }) => {
   expect(accountOf(memory.account, REJECTED_ACCOUNT)).toBeUndefined();
-  await expect(dashboard.accountRow(REJECTED_ACCOUNT)).toHaveCount(0);
+  await expect(dashboard.accountItem(REJECTED_ACCOUNT)).toHaveCount(0);
 });
 
 Then('la dashboard conferma la sostituzione', async ({ dashboard }) => {
@@ -221,7 +221,7 @@ Then('la dashboard conferma la sostituzione', async ({ dashboard }) => {
 Then(
   "il conto {string} non compare più nell'elenco",
   async ({ dashboard, memory }, name: string) => {
-    await expect(dashboard.accountRow(name)).toHaveCount(0);
+    await expect(dashboard.accountItem(name)).toHaveCount(0);
     expect(accountOf(memory.account, name)).toBeUndefined();
   },
 );
@@ -232,5 +232,52 @@ Then(
     await expect(dashboard.confirmation(`Rimozione del conto ${memory.subject}`)).toContainText(
       `${REMOVAL_WITH_FLOWS}${flow}`,
     );
+  },
+);
+
+Then(
+  "il conto {string} mostra nell'elenco nome, rete, stato della riconciliazione, saldo, capitale libero e il menu delle azioni",
+  async ({ dashboard }, name: string) => {
+    const item = dashboard.accountItem(name);
+    await expect(item.getByRole('link', { name, exact: true })).toBeVisible();
+    await expect(dashboard.accountNetwork(name)).toBeVisible();
+    await expect(item.getByRole('status', { name: 'Stato della riconciliazione' })).toBeVisible();
+    await expect(dashboard.accountItemDetail(name, 'Saldo (con risultato aperto)')).toBeVisible();
+    await expect(dashboard.accountItemDetail(name, 'Capitale libero')).toBeVisible();
+    await expect(
+      item.getByRole('button', { name: `Azioni del conto ${name}`, exact: true }),
+    ).toBeVisible();
+    // The rest of the account is on its page: no form and no tab in the list (Bug 616).
+    await expect(item.getByRole('textbox')).toHaveCount(0);
+    await expect(dashboard.page.getByRole('navigation', { name: 'Schede del conto' })).toHaveCount(
+      0,
+    );
+  },
+);
+
+When(
+  "{string} apre il conto {string} dall'elenco",
+  async ({ dashboard, memory }, account: string, name: string) => {
+    expectSignedIn(memory, account);
+    await reopenWithAccount(dashboard, name);
+    await dashboard.openAccount(name);
+  },
+);
+
+Then(
+  'la pagina del conto ha le schede {string}, {string}, {string} e {string} e mostra {string}',
+  async (
+    { dashboard },
+    first: string,
+    second: string,
+    third: string,
+    fourth: string,
+    shown: string,
+  ) => {
+    const tabs = dashboard.page
+      .getByRole('navigation', { name: 'Schede del conto' })
+      .getByRole('link');
+    await expect(tabs).toHaveText([first, second, third, fourth]);
+    await expect(dashboard.accountTab(shown)).toHaveAttribute('aria-current', 'page');
   },
 );

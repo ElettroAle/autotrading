@@ -4,7 +4,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Engine, RowMapping, func, select, update
+from sqlalchemy import Engine, RowMapping, func, select, text, update
 
 from autotrading.adapters.outbound.sqlalchemy.account_repository import SqlAlchemyAccountRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.automatic_pause import SqlAlchemyAutomaticPauseAdapter
@@ -185,8 +185,8 @@ def forecast_of(flow: Flow, horizon: ForecastHorizon, made_at: datetime) -> Pric
 def test_a_forecast_expires_with_its_horizon_and_records_its_actual_price(database: Engine) -> None:
     flow = new_flow(database)
     repository = SqlAlchemyForecastRepositoryAdapter(database, flow.tenant_id)
-    short = forecast_of(flow, ForecastHorizon.MINUTES_15, PLANNED)
-    long = forecast_of(flow, ForecastHorizon.HOUR_1, PLANNED)
+    short = forecast_of(flow, ForecastHorizon(15), PLANNED)
+    long = forecast_of(flow, ForecastHorizon(60), PLANNED)
     repository.add(short)
     repository.add(long)
 
@@ -200,7 +200,7 @@ def test_a_forecast_expires_with_its_horizon_and_records_its_actual_price(databa
 def test_a_forecast_reads_back_whole(database: Engine) -> None:
     flow = new_flow(database)
     repository = SqlAlchemyForecastRepositoryAdapter(database, flow.tenant_id)
-    forecast = replace(forecast_of(flow, ForecastHorizon.HOUR_1, PLANNED), history_days=3, shortened=True)
+    forecast = replace(forecast_of(flow, ForecastHorizon(60), PLANNED), history_days=3, shortened=True)
     repository.add(forecast)
 
     assert repository.expired_without_actual(PLANNED + timedelta(days=1)) == [forecast]
@@ -208,9 +208,7 @@ def test_a_forecast_reads_back_whole(database: Engine) -> None:
 
 def test_the_forecasts_of_a_tenant_are_invisible_to_the_others(database: Engine) -> None:
     flow, other = new_flow(database), new_flow(database)
-    SqlAlchemyForecastRepositoryAdapter(database, flow.tenant_id).add(
-        forecast_of(flow, ForecastHorizon.MINUTES_15, PLANNED)
-    )
+    SqlAlchemyForecastRepositoryAdapter(database, flow.tenant_id).add(forecast_of(flow, ForecastHorizon(15), PLANNED))
 
     assert (
         SqlAlchemyForecastRepositoryAdapter(database, other.tenant_id).expired_without_actual(
@@ -218,6 +216,15 @@ def test_the_forecasts_of_a_tenant_are_invisible_to_the_others(database: Engine)
         )
         == []
     )
+
+
+def test_the_forecasts_awaiting_their_actual_price_are_served_by_a_partial_index(database: Engine) -> None:
+    # ADR indice-delle-previsioni-in-attesa-e-patrimonio-con-limite-superiore.
+    query = text("SELECT indexdef FROM pg_indexes WHERE indexname = 'forecasts_awaiting_actual'")
+    with database.connect() as connection:
+        definition = connection.execute(query).scalar_one()
+
+    assert definition.endswith("forecasts USING btree (tenant_id, made_at) WHERE (actual_price IS NULL)")
 
 
 def test_the_timing_of_a_flow_tells_its_anchor_and_its_pause_reason(database: Engine) -> None:

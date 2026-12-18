@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import date
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -9,6 +10,7 @@ from autotrading.adapters.inbound.api.accounts import CredentialsReplacementRequ
 from autotrading.adapters.inbound.api.app import HealthReport, create_api
 from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
 from autotrading.domain.accounts.credentials import Credentials
+from autotrading.domain.accounts.key_expiry import KeyExpiry
 from autotrading.domain.accounts.position import Position, PositionSide
 from tests.fakes.exchange import READ_AT, REDACTED_REJECTION
 from tests.support.credentials import hyperliquid_credentials
@@ -80,6 +82,12 @@ def test_the_list_shows_the_accounts_of_the_tenant(
             "allocated_capital": "0",
             "currency": "USDC",
             "public_fields": {"account_address": credentials.value("account_address")},
+            "expiry": None,
+            "expiry_status": "unknown",
+            "days_left": None,
+            "expiry_editable": True,
+            "max_direction_exposure_percent": None,
+            "reconciliation_interval_minutes": 5,
         }
     ]
 
@@ -324,3 +332,128 @@ def test_a_removed_name_can_be_registered_again(client_of: Client, account_id: s
     )
 
     assert response.status_code == 201
+
+
+def test_the_user_gives_the_expiry_the_exchange_does_not_read_and_the_list_shows_its_state(
+    client_of: Client, account_id: str
+) -> None:
+    anna = client_of("anna")
+
+    response = anna.put(f"/accounts/{account_id}/expiry", json={"expires_on": "2026-12-08"})
+    [listed] = anna.get("/accounts").json()
+    details = anna.get(f"/accounts/{account_id}").json()
+
+    assert response.status_code == 204
+    assert (listed["expiry"], listed["expiry_status"], listed["days_left"], listed["expiry_editable"]) == (
+        {"expires_on": "2026-12-08", "source": "entered"},
+        "expiring",
+        28,
+        True,
+    )
+    assert details["expiry"] == listed["expiry"]
+
+
+def test_the_expiry_the_exchange_reads_is_shown_and_cannot_be_given(
+    client_of: Client, platform: Platform, account_id: str
+) -> None:
+    platform.hyperliquid.reads_expiry = True
+    account = platform.account_named("anna", "test-1")
+    platform.accounts.accounts[:] = [account.with_expiry(KeyExpiry.read(date(2026, 11, 9)))]
+    anna = client_of("anna")
+
+    response = anna.put(f"/accounts/{account_id}/expiry", json={"expires_on": "2026-12-08"})
+    [listed] = anna.get("/accounts").json()
+
+    assert (response.status_code, reason_of(response)) == (
+        409,
+        {"detail": "la scadenza di queste credenziali la legge l'exchange"},
+    )
+    assert (listed["expiry"], listed["expiry_status"], listed["days_left"], listed["expiry_editable"]) == (
+        {"expires_on": "2026-11-09", "source": "read"},
+        "expired",
+        -1,
+        False,
+    )
+
+
+def test_the_expiry_of_an_account_of_another_tenant_is_not_found(client_of: Client, account_id: str) -> None:
+    response = client_of("bruno").put(f"/accounts/{account_id}/expiry", json={"expires_on": "2026-12-08"})
+
+    assert response.status_code == 404
+
+
+def test_the_replacement_carries_the_expiry_given_with_the_new_credentials(
+    client_of: Client, platform: Platform, account_id: str, credentials: Credentials
+) -> None:
+    anna = client_of("anna")
+
+    response = anna.put(
+        f"/accounts/{account_id}/credentials", json={**rotated(platform, credentials), "expires_on": "2027-03-15"}
+    )
+
+    assert response.status_code == 200
+    assert anna.get(f"/accounts/{account_id}").json()["expiry"] == {"expires_on": "2027-03-15", "source": "entered"}
+
+
+def test_the_max_direction_exposure_is_set_shown_and_taken_away(client_of: Client, account_id: str) -> None:
+    """R5.5.5, ADR esposizione-massima-per-direzione-del-conto."""
+    anna = client_of("anna")
+
+    set_response = anna.put(f"/accounts/{account_id}/max-direction-exposure", json={"percent": "62.5"})
+    [listed] = anna.get("/accounts").json()
+    removed = anna.put(f"/accounts/{account_id}/max-direction-exposure", json={"percent": None})
+    details = anna.get(f"/accounts/{account_id}").json()
+
+    assert (set_response.status_code, removed.status_code) == (204, 204)
+    assert listed["max_direction_exposure_percent"] == "62.5"
+    assert details["max_direction_exposure_percent"] is None
+
+
+def test_a_max_direction_exposure_not_above_zero_is_refused_with_the_reason(client_of: Client, account_id: str) -> None:
+    response = client_of("anna").put(f"/accounts/{account_id}/max-direction-exposure", json={"percent": "0"})
+
+    assert (response.status_code, reason_of(response)) == (
+        422,
+        {"detail": "l'esposizione massima per direzione è maggiore di 0", "percent": "0"},
+    )
+
+
+def test_the_max_direction_exposure_of_an_account_of_another_tenant_is_not_found(
+    client_of: Client, account_id: str
+) -> None:
+    response = client_of("bruno").put(f"/accounts/{account_id}/max-direction-exposure", json={"percent": "60"})
+
+    assert response.status_code == 404
+
+
+def test_the_reconciliation_interval_is_set_and_shown(client_of: Client, account_id: str) -> None:
+    """ADR intervallo-di-riconciliazione-del-conto: the reading of the account always carries the interval."""
+    anna = client_of("anna")
+
+    before = anna.get(f"/accounts/{account_id}").json()
+    response = anna.put(f"/accounts/{account_id}/reconciliation-interval", json={"minutes": 15})
+    [listed] = anna.get("/accounts").json()
+
+    assert before["reconciliation_interval_minutes"] == 5
+    assert response.status_code == 204
+    assert listed["reconciliation_interval_minutes"] == 15
+
+
+@pytest.mark.parametrize("minutes", [0, 1441])
+def test_a_reconciliation_interval_out_of_range_is_refused_with_the_reason(
+    client_of: Client, account_id: str, minutes: int
+) -> None:
+    response = client_of("anna").put(f"/accounts/{account_id}/reconciliation-interval", json={"minutes": minutes})
+
+    assert (response.status_code, reason_of(response)) == (
+        422,
+        {"detail": "intervallo di riconciliazione da 1 a 1440 minuti", "minutes": minutes},
+    )
+
+
+def test_the_reconciliation_interval_of_an_account_of_another_tenant_is_not_found(
+    client_of: Client, account_id: str
+) -> None:
+    response = client_of("bruno").put(f"/accounts/{account_id}/reconciliation-interval", json={"minutes": 15})
+
+    assert response.status_code == 404

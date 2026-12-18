@@ -8,6 +8,7 @@ import pytest
 
 from autotrading.adapters.outbound.openrouter.model_call import OpenRouterModelCallAdapter
 from autotrading.application.agent.errors import (
+    ModelAnswerTruncatedError,
     ModelCreditExhaustedError,
     ModelKeyRejectedError,
     ModelUnavailableError,
@@ -146,8 +147,75 @@ def test_a_refusal_that_echoes_the_key_never_carries_it() -> None:
     [({"choices": []}, None), ({"choices": [{"message": {"content": None}}], "usage": USAGE}, None), (None, "<html>")],
 )
 def test_an_answer_in_another_shape_is_transient(body: object, text: str | None) -> None:
-    with pytest.raises(ModelUnavailableError, match="risposta del fornitore inattesa"):
+    with pytest.raises(ModelUnavailableError, match="risposta del fornitore inattesa") as raised:
         call(OpenRouter(200, body, text))
+
+    assert not raised.value.permanent
+
+
+# ADR-errore-di-openrouter-nella-risposta: the error OpenRouter puts in an answer is the reason, not a generic one.
+@pytest.mark.parametrize("code", [429, 500, 502, 503])
+def test_an_error_in_an_answer_with_a_code_is_transient_with_the_message_of_openrouter(code: int) -> None:
+    body = {"error": {"code": code, "message": "Provider   returned\nerror"}}
+
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(OpenRouter(200, body))
+
+    assert raised.value.original == f"{code} Provider returned error"
+    assert str(raised.value) == f"fornitore IA non raggiungibile: openrouter: {code} Provider returned error"
+    assert (raised.value.sent, raised.value.usage) == (True, None)
+    assert not raised.value.permanent
+
+
+@pytest.mark.parametrize("code", [None, "provider_error", True])
+def test_an_error_in_an_answer_without_a_numeric_code_is_transient_with_its_message(code: object) -> None:
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(OpenRouter(200, {"error": {"code": code, "message": "Upstream model overloaded"}}))
+
+    assert raised.value.original == "Upstream model overloaded"
+    assert raised.value.sent
+
+
+def test_an_error_in_an_answer_keeps_the_usage_openrouter_reported() -> None:
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(OpenRouter(200, {"error": {"code": 502, "message": "Provider returned error"}, "usage": USAGE}))
+
+    assert raised.value.usage == ModelUsage(2000, 500, Decimal("0.0031"))
+    assert raised.value.original == "502 Provider returned error"
+
+
+@pytest.mark.parametrize(
+    ("code", "failure"),
+    [(401, ModelKeyRejectedError), (403, ModelKeyRejectedError), (402, ModelCreditExhaustedError)],
+)
+def test_an_error_in_an_answer_with_a_blocking_code_is_permanent(code: int, failure: type[Exception]) -> None:
+    with pytest.raises(failure) as raised:
+        call(OpenRouter(200, {"error": {"code": code, "message": "denied"}}))
+
+    assert getattr(raised.value, "permanent", False)
+
+
+def test_an_error_in_an_answer_that_echoes_the_key_never_carries_it() -> None:
+    message = f"bad header Bearer {KEY.value('api_key')}"
+
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(OpenRouter(200, {"error": {"code": 500, "message": message}}))
+
+    assert KEY.value("api_key") not in str(raised.value)
+    assert raised.value.original.startswith("500 bad header Bearer")
+
+
+def test_an_error_in_an_answer_is_limited_like_every_message_of_openrouter() -> None:
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(OpenRouter(200, {"error": {"message": "x" * 1000}}))
+
+    assert raised.value.original == "x" * 300
+
+
+@pytest.mark.parametrize("error", [{"code": 502}, "Provider returned error", {"message": 7}])
+def test_an_error_in_an_answer_without_a_message_is_transient(error: object) -> None:
+    with pytest.raises(ModelUnavailableError):
+        call(OpenRouter(200, {"error": error}))
 
 
 def test_a_timeout_is_transient_and_never_carries_the_request() -> None:
@@ -170,3 +238,107 @@ def test_a_refused_connection_is_transient_and_never_carries_the_request() -> No
         adapter.call(MODEL, KEY, {}, MESSAGES, FORMAT)
 
     assert raised.value.__cause__ is None
+
+
+# ADR-uso-riportato-nell-errore-della-chiamata-al-modello: a call OpenRouter may have charged says so in its error.
+def test_an_answer_without_text_keeps_the_usage_openrouter_reported() -> None:
+    body = {"choices": [{"message": {"role": "assistant", "content": None}}], "usage": USAGE}
+
+    with pytest.raises(ModelUnavailableError, match="risposta del fornitore inattesa") as raised:
+        call(OpenRouter(200, body))
+
+    assert raised.value.usage == ModelUsage(2000, 500, Decimal("0.0031"))
+    assert raised.value.sent
+
+
+@pytest.mark.parametrize(
+    ("body", "text"),
+    [
+        ({"choices": []}, None),
+        ({"choices": [{"message": {"content": ANSWER}}], "usage": {"prompt_tokens": -1, "completion_tokens": 2}}, None),
+        (None, "<html>"),
+    ],
+    ids=["no-usage", "invalid-usage", "not-json"],
+)
+def test_an_answer_without_a_readable_usage_was_sent_without_usage(body: object, text: str | None) -> None:
+    with pytest.raises(ModelUnavailableError, match="risposta del fornitore inattesa") as raised:
+        call(OpenRouter(200, body, text))
+
+    assert (raised.value.usage, raised.value.sent) == (None, True)
+
+
+def test_a_refusal_after_the_request_went_out_was_sent_without_usage() -> None:
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(OpenRouter(503, {"error": {"code": 503, "message": "busy"}}))
+
+    assert (raised.value.usage, raised.value.sent) == (None, True)
+
+
+def test_a_timeout_after_the_request_went_out_was_sent_without_usage() -> None:
+    def slow(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout(TIMED_OUT, request=request)
+
+    adapter = OpenRouterModelCallAdapter(httpx.Client(transport=httpx.MockTransport(slow)))
+    with pytest.raises(ModelUnavailableError) as raised:
+        adapter.call(MODEL, KEY, {}, MESSAGES, FORMAT)
+
+    assert (raised.value.usage, raised.value.sent) == (None, True)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout],
+    ids=["refused", "connect-timeout", "pool-timeout"],
+)
+def test_a_request_that_never_went_out_was_not_sent(failure: type[httpx.TransportError]) -> None:
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise failure(REFUSED, request=request)
+
+    adapter = OpenRouterModelCallAdapter(httpx.Client(transport=httpx.MockTransport(unreachable)))
+    with pytest.raises(ModelUnavailableError) as raised:
+        adapter.call(MODEL, KEY, {}, MESSAGES, FORMAT)
+
+    assert not raised.value.sent
+
+
+# ADR-risposta-del-modello-interrotta-dal-limite-di-token: an answer cut at the token limit says so, with its usage.
+def cut(content: str | None) -> dict[str, object]:
+    return {
+        "choices": [{"finish_reason": "length", "message": {"role": "assistant", "content": content}}],
+        "usage": {"prompt_tokens": 2000, "completion_tokens": 2048, "cost": 0.004},
+    }
+
+
+@pytest.mark.parametrize("content", [None, "", '{"decisioni": [{"asset": "BT'], ids=["no-text", "empty", "partial"])
+def test_an_answer_cut_at_the_token_limit_names_the_limit_of_the_call(content: str | None) -> None:
+    with pytest.raises(ModelAnswerTruncatedError) as raised:
+        call(OpenRouter(200, cut(content)))
+
+    assert raised.value.max_tokens == 2048
+    assert str(raised.value) == (
+        "risposta del modello interrotta dal limite di 2048 token: alza max_tokens o abbassa il ragionamento del flusso"
+    )
+    assert (raised.value.usage, raised.value.sent) == (ModelUsage(2000, 2048, Decimal("0.004")), True)
+    assert not raised.value.permanent
+
+
+def test_an_answer_cut_without_settings_names_the_default_limit() -> None:
+    with pytest.raises(ModelAnswerTruncatedError) as raised:
+        call(OpenRouter(200, cut(None)), {})
+
+    assert raised.value.max_tokens == 4096
+
+
+def test_an_answer_finished_by_the_model_is_not_cut() -> None:
+    body = {"choices": [{"finish_reason": "stop", "message": {"content": ANSWER}}], "usage": USAGE}
+
+    assert call(OpenRouter(200, body)).text == ANSWER
+
+
+def test_an_answer_cut_without_a_readable_usage_is_an_unexpected_answer() -> None:
+    body = {"choices": [{"finish_reason": "length", "message": {"content": None}}]}
+
+    with pytest.raises(ModelUnavailableError, match="risposta del fornitore inattesa") as raised:
+        call(OpenRouter(200, body))
+
+    assert not isinstance(raised.value, ModelAnswerTruncatedError)

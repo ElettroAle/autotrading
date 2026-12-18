@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -20,7 +20,7 @@ from autotrading.domain.flows.history import (
     OrderHistoryEntry,
 )
 from autotrading.domain.flows.statistics_period import StatisticsPeriod, TimeWindow
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
@@ -87,11 +87,15 @@ def test_accepts_a_version_of_a_flow() -> None:
 
 
 def test_the_query_reads_the_window_of_the_period_at_the_given_instant() -> None:
-    period = StatisticsPeriod.named("range", date(2026, 11, 10), date(2026, 11, 20))
+    period = StatisticsPeriod.named(
+        "range", datetime(2026, 11, 10, 8, 30, tzinfo=UTC), datetime(2026, 11, 20, 18, 45, tzinfo=UTC)
+    )
 
     query = HistoryQuery.of(HistoryFilter(period=period), NOW, None)
 
-    assert query.window == TimeWindow(datetime(2026, 11, 10, tzinfo=UTC), datetime(2026, 11, 21, tzinfo=UTC))
+    assert query.window == TimeWindow(
+        datetime(2026, 11, 10, 8, 30, tzinfo=UTC), datetime(2026, 11, 20, 18, 46, tzinfo=UTC)
+    )
     assert query.limit == HISTORY_PAGE_SIZE == 50
     assert query.after is None
 
@@ -148,3 +152,10 @@ def test_an_empty_page_has_no_next() -> None:
 
     assert page.entries == ()
     assert page.next is None
+
+
+def test_only_the_query_without_a_cursor_reads_the_first_page() -> None:
+    first = HistoryQuery.of(HistoryFilter(), NOW, None)
+    later = HistoryQuery.of(HistoryFilter(), NOW, HistoryCursor(NOW, FLOW))
+
+    assert (first.first_page, later.first_page) == (True, False)

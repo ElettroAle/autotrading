@@ -1,17 +1,27 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
-from autotrading.application.agent.errors import ModelKeyMissingError
+from autotrading.application.agent.errors import ModelKeyMissingError, ModelUnavailableError
 from autotrading.application.agent.model_gateways import ModelGateways, gateway_of
-from autotrading.application.agent.ports import ProviderKeyOpenerPort, ProviderKeyRepositoryPort
+from autotrading.application.agent.ports import (
+    ModelReply,
+    PausePort,
+    ProviderKeyOpenerPort,
+    ProviderKeyRepositoryPort,
+)
 from autotrading.domain.agent.agent_context import AgentContext
 from autotrading.domain.agent.agent_response import AgentResponse
 from autotrading.domain.agent.answer_format import DECISIONS_FORMAT
 from autotrading.domain.agent.model_parameter import ParameterValue
-from autotrading.domain.agent.model_usage import ModelUsage
+from autotrading.domain.agent.model_usage import ModelPrices, ModelSpend, ModelUsage
 from autotrading.domain.agent.provider_key import ProviderKey
 from autotrading.domain.agent.provider_name import ProviderName
+
+# Up to three more calls after the first, each after a longer pause, as the owner asked (R1.4.9): a provider that is
+# down a moment is up again within the cycle, one that stays down fails the cycle (ADR
+# tentativi-del-modello-registrati-nel-ciclo).
+RETRY_PAUSES_SECONDS = (2.0, 8.0, 30.0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,36 +33,72 @@ class AskAgentCommand:
 
 @dataclass(frozen=True, slots=True)
 class AgentAnswer:
-    """The answer of the agent as the cycle keeps it, with what the call consumed and cost (R1.4.4-R1.4.6)."""
+    """The answer of the agent as the cycle keeps it, with what the calls consumed and cost and how many calls it took
+    (R1.4.4-R1.4.6, R1.4.9).
+    """
 
     response: AgentResponse
     usage: ModelUsage
     cost_usd: Decimal | None
+    attempts: int
 
 
 class AskAgentUseCase:
     """Asks the model of the flow with the key of the tenant, in the worker, and reads its answer (R1.4.3-R1.4.6).
 
-    One call per cycle: a failing call fails the cycle, never retried in the same cycle (R1.4.5). The gateway that
-    calls is the one whose catalog holds the model of the flow (ADR 0109).
+    A failure of the provider that is not permanent, an answer that arrived unreadable included, is asked again in the
+    same cycle, up to three times and after a longer pause each time, even if the provider may have charged it (R1.4.9,
+    ADR tentativi-del-modello-registrati-nel-ciclo). An answer read but not conforming is not a failure and is not asked
+    again (R1.4.5). The gateway that calls is the one whose catalog holds the model of the flow (ADR 0109).
     """
 
-    def __init__(self, gateways: ModelGateways, keys: ProviderKeyRepositoryPort, opener: ProviderKeyOpenerPort) -> None:
+    def __init__(
+        self,
+        gateways: ModelGateways,
+        keys: ProviderKeyRepositoryPort,
+        opener: ProviderKeyOpenerPort,
+        pause: PausePort,
+    ) -> None:
         self._gateways = gateways
         self._keys = keys
         self._opener = opener
+        self._pause = pause
 
     def execute(self, command: AskAgentCommand) -> AgentAnswer:
         definition, gateway = gateway_of(self._gateways, command.model)
         key = self._key_of(definition.provider)
-        reply = gateway.model_call().call(
-            definition.name, key, command.settings, command.context.messages(), DECISIONS_FORMAT
+        call = gateway.model_call()
+        reply, spend = self._reply_of(
+            lambda: call.call(definition.name, key, command.settings, command.context.messages(), DECISIONS_FORMAT),
+            definition.prices,
         )
+        answered = spend.with_call(reply.usage, reply.usage.cost_usd(definition.prices))
         return AgentAnswer(
             AgentResponse.read(reply.text, command.context.assets),
-            reply.usage,
-            reply.usage.cost_usd(definition.prices),
+            reply.usage.plus(spend.usage),
+            answered.cost_usd,
+            answered.attempts,
         )
+
+    def _reply_of(self, ask: Callable[[], ModelReply], prices: ModelPrices | None) -> tuple[ModelReply, ModelSpend]:
+        """The reply, with what the failed calls before it spent; every failed call the provider may have charged
+        carries its cost, priced as an answered one (R1.4.6).
+        """
+        spend = ModelSpend()
+        for pause in RETRY_PAUSES_SECONDS:
+            try:
+                return ask(), spend
+            except ModelUnavailableError as error:
+                failed = error.priced(prices)
+                spend = failed.spent_after(spend)
+                if error.permanent:
+                    raise failed.with_spend(spend) from error
+            self._pause.pause(pause)
+        try:
+            return ask(), spend
+        except ModelUnavailableError as error:
+            failed = error.priced(prices)
+            raise failed.with_spend(failed.spent_after(spend)) from error
 
     def _key_of(self, provider: ProviderName) -> ProviderKey:
         registered = self._keys.get(provider)

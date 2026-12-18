@@ -6,6 +6,7 @@ import pytest
 
 from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference, differences
+from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.errors import (
     ArchivedFlowNotModifiableError,
@@ -15,11 +16,16 @@ from autotrading.domain.flows.errors import (
 )
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_action import FlowAction
+from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.flow_status import FlowStatus
+from autotrading.domain.flows.minimum_confidence import MinimumConfidence
+from autotrading.domain.flows.openings_resume import OpeningsResume
+from autotrading.domain.flows.protection_defaults import ProtectionDefaults
 from autotrading.domain.flows.risk_limits import RiskLimits
-from autotrading.domain.flows.selections import ModelSelection, SourceSelection
+from autotrading.domain.flows.selections import AdapterSelection, ModelSelection, SourceSelection
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.support.flows import a_configuration, a_flow
+from tests.support.source_selections import a_source
 
 TENANT = TenantId.new()
 ACCOUNT = uuid4()
@@ -142,7 +148,7 @@ def test_two_equal_versions_have_no_difference() -> None:
 def test_every_part_that_changes_is_reported_in_the_order_of_the_configuration() -> None:
     before = replace(
         a_configuration(assets=("BTC", "ETH")),
-        sources=(SourceSelection("notizie", 5, {"numero_notizie": 10, "eta_massima_ore": 24}),),
+        sources=(a_source("notizie", 5, {"numero_notizie": 10, "eta_massima_ore": 24}),),
         instructions="prudente",
     )
     after = replace(
@@ -150,9 +156,19 @@ def test_every_part_that_changes_is_reported_in_the_order_of_the_configuration()
         cycle_interval=CycleInterval(30),
         model=ModelSelection("anthropic/claude-sonnet", {"temperature": Decimal("0.5"), "max_tokens": Decimal(900)}),
         instructions="aggressivo",
-        risk_limits=RiskLimits(3, None, Decimal("12.50")),
+        risk_limits=RiskLimits(3, None, Decimal("12.50"), Decimal(30), Decimal("0.5")),
         bring_to_minimum=True,
         system_prompt="{instructions}",
+        max_consecutive_failures=3,
+        max_daily_loss_percent=Decimal(5),
+        max_drawdown_percent=Decimal("12.5"),
+        openings_resume=OpeningsResume.NEXT_DAY,
+        protection_defaults=ProtectionDefaults(Decimal("2.5"), Decimal(10)),
+        minimum_confidence=MinimumConfidence(60),
+        memory=FlowMemory(active=True, decisions=5, days=14),
+        consecutive_loss_limit=ConsecutiveLossLimit(2, 24, 120),
+        account_exposure_for_agent=True,
+        fees_for_agent=True,
     )
 
     assert differences(before, after) == (
@@ -160,24 +176,63 @@ def test_every_part_that_changes_is_reported_in_the_order_of_the_configuration()
         ConfigurationDifference("intervallo di ciclo", "15 minuti", "30 minuti"),
         ConfigurationDifference("modello", "openrouter/deepseek-chat", "anthropic/claude-sonnet"),
         ConfigurationDifference("parametri del modello", "temperature 1", "max_tokens 900, temperature 0.5"),
-        ConfigurationDifference("fonti", "notizie (peso 5, eta_massima_ore 24, numero_notizie 10)", "nessuno"),
+        ConfigurationDifference("fonti", "notizie · RSS (peso 5, eta_massima_ore 24, numero_notizie 10)", "nessuno"),
         ConfigurationDifference("istruzioni", "prudente", "aggressivo"),
         ConfigurationDifference("leva massima", "5", "3"),
         ConfigurationDifference("esposizione massima del margine", "10%", "nessuno"),
         ConfigurationDifference("esposizione massima del valore", "nessuno", "12,5%"),
+        ConfigurationDifference("esposizione complessiva massima del margine", "nessuno", "30%"),
+        ConfigurationDifference("esposizione complessiva massima del valore", "nessuno", "0,5%"),
         ConfigurationDifference("capitale allocato", "100", "250,50"),
         ConfigurationDifference("porta al minimo", "no", "sì"),
         ConfigurationDifference("system prompt", "predefinito", "{instructions}"),
+        ConfigurationDifference("cicli falliti consecutivi massimi", "nessuno", "3"),
+        ConfigurationDifference("perdita giornaliera massima", "nessuno", "5%"),
+        ConfigurationDifference("perdita massima dal picco", "nessuno", "12,5%"),
+        ConfigurationDifference("ripresa delle aperture", "manuale", "il giorno dopo"),
+        ConfigurationDifference("stop loss predefinito", "5%", "2,5%"),
+        ConfigurationDifference("take profit predefinito", "nessuno", "10%"),
+        ConfigurationDifference("confidenza minima", "nessuna", "60"),
+        ConfigurationDifference(
+            "memoria",
+            "non attiva",
+            "attiva, 5 decisioni, 14 giorni, motivo fino a 160 caratteri, solo aperture, chiusure e inversioni",
+        ),
+        ConfigurationDifference(
+            "blocco delle riaperture dopo perdite consecutive",
+            "nessuno",
+            "2 perdite consecutive in 24 ore, blocco di 120 minuti, ambito asset",
+        ),
+        ConfigurationDifference("esposizione del conto nel contesto dell'agente", "no", "sì"),
+        ConfigurationDifference("commissioni nel contesto dell'agente", "no", "sì"),
     )
 
 
 def test_several_sources_and_no_parameter_are_written_in_full() -> None:
     before = replace(a_configuration(), model=ModelSelection("openrouter/deepseek-chat"))
-    after = replace(before, sources=(SourceSelection("indicatori", 2), SourceSelection("pivot")))
+    after = replace(before, sources=(a_source("indicatori", 2), a_source("pivot")))
 
     assert differences(before, after) == (
-        ConfigurationDifference("fonti", "nessuno", "indicatori (peso 2); pivot (peso 5)"),
+        ConfigurationDifference("fonti", "nessuno", "indicatori · Hyperliquid (peso 2); pivot · Hyperliquid (peso 5)"),
     )
     assert differences(before, replace(before, model=ModelSelection("openrouter/deepseek-chat", {"t": "alto"}))) == (
         ConfigurationDifference("parametri del modello", "nessuno", "t alto"),
+    )
+
+
+def test_a_list_parameter_of_a_source_is_written_as_a_list() -> None:
+    before = replace(a_configuration(), model=ModelSelection("openrouter/deepseek-chat"))
+    after = replace(
+        before,
+        sources=(
+            SourceSelection(
+                "indicatori", (AdapterSelection("Hyperliquid", 5, {"lunghezza_serie": 10, "tendenza_giorni": (7, 30)}),)
+            ),
+        ),
+    )
+
+    assert differences(before, after) == (
+        ConfigurationDifference(
+            "fonti", "nessuno", "indicatori · Hyperliquid (peso 5, lunghezza_serie 10, tendenza_giorni [7, 30])"
+        ),
     )

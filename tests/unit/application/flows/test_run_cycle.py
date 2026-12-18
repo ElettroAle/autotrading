@@ -7,11 +7,13 @@ from uuid import UUID
 
 import pytest
 
+from autotrading.application.flows.errors import CycleInProgressError, FlowKeyExpiredError, FlowNotActiveError
 from autotrading.application.flows.ports import RiskReview
 from autotrading.application.flows.run_cycle import RunCycleCommand, RunCycleUseCase
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.cycle_record import AbsentSource, CycleFailure, CycleOutcome, CycleRecord
 from autotrading.domain.flows.cycle_step import CycleStep
+from autotrading.domain.flows.cycle_trigger import CycleTrigger
 from tests.fakes.cycles import ACTIVE, PAUSED, FakePermanentError, FakeTransientError
 from tests.support.cycles import Cycles, at
 
@@ -167,7 +169,7 @@ def test_the_status_is_read_once_the_flow_is_held(cycles: Cycles) -> None:
     guards = replace(cycles.guards(), lock=StopAtTheLockAdapter(cycles))
     command = RunCycleCommand(cycles.id_of("alfa"), cycles.flow("alfa").schedule, at("10:22:00"))
 
-    assert RunCycleUseCase(cycles.graph(), guards, cycles.equity).execute(command) is None
+    assert RunCycleUseCase(cycles.graph(), guards, cycles.equity, cycles.notices).execute(command) is None
     assert (cycles.flows.reads, cycles.agent.calls, cycles.records.records) == ([], [], [])
 
 
@@ -185,7 +187,7 @@ def test_the_absent_sources_are_recorded(cycles: Cycles) -> None:
     record = run(cycles)
 
     assert record is not None
-    assert record.absent_sources == (AbsentSource("notizie", "fonte giù"),)
+    assert record.absent_sources == (AbsentSource("notizie", "fonte giù", "RSS"),)
     assert cycles.context.composed[cycles.id_of("alfa")].absent == record.absent_sources
 
 
@@ -197,7 +199,7 @@ def test_the_sources_wait_follows_the_interval(cycles: Cycles) -> None:
     record = run(cycles)
 
     assert record is not None
-    assert record.absent_sources == (AbsentSource("notizie", "nessuna risposta entro 30 secondi"),)
+    assert record.absent_sources == (AbsentSource("notizie", "nessuna risposta entro 30 secondi", "RSS"),)
 
 
 # A source that fails is absent, never a failed cycle (R1.2.5); the record of the cycle closes it.
@@ -208,7 +210,7 @@ FAILING_STEPS = [step for step in CycleStep if step not in {CycleStep.COLLECT_SO
 def test_a_transient_error_fails_the_cycle_at_its_step(cycles: Cycles, step: CycleStep) -> None:
     flow_id = cycles.id_of("alfa")
     cycles.agent.decisions[flow_id] = ["BTC"]
-    cycles.failures.fail_once(flow_id, step, FakeTransientError("timeout"))
+    cycles.failures.fail_always(flow_id, step, FakeTransientError("timeout"))
 
     record = run(cycles)
 
@@ -255,7 +257,7 @@ def test_a_defect_is_neither_recorded_nor_hidden(cycles: Cycles) -> None:
 
 def test_every_recorded_cycle_is_logged(cycles: Cycles, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="autotrading.cycles")
-    cycles.failures.fail_once(cycles.id_of("alfa"), CycleStep.RISK_CHECK, FakeTransientError("timeout"))
+    cycles.failures.fail_always(cycles.id_of("alfa"), CycleStep.RISK_CHECK, FakeTransientError("timeout"))
 
     run(cycles)
 
@@ -281,6 +283,33 @@ def test_a_completed_cycle_is_not_told(cycles: Cycles) -> None:
     assert cycles.failure_notices.told == []
 
 
+def test_a_transient_error_asks_for_the_pause_after_consecutive_failures_once_told(cycles: Cycles) -> None:
+    flow_id = cycles.id_of("alfa")
+    error = FakeTransientError("timeout")
+    cycles.failures.fail_once(flow_id, CycleStep.AGENT_DECISION, error)
+
+    run(cycles)
+
+    assert cycles.consecutive_failures.asked == [(flow_id, error)]
+    assert cycles.consecutive_failures.told_before == [[(flow_id, "timeout")]]
+
+
+def test_a_permanent_error_does_not_count_towards_the_consecutive_failures(cycles: Cycles) -> None:
+    error = FakePermanentError("credito esaurito presso openrouter", provider="openrouter")
+    cycles.failures.fail_once(cycles.id_of("alfa"), CycleStep.AGENT_DECISION, error)
+
+    with pytest.raises(FakePermanentError):
+        run(cycles)
+
+    assert cycles.consecutive_failures.asked == []
+
+
+def test_a_completed_cycle_does_not_ask_for_the_pause_after_consecutive_failures(cycles: Cycles) -> None:
+    run(cycles)
+
+    assert cycles.consecutive_failures.asked == []
+
+
 def test_a_completed_cycle_records_the_equity_of_the_state_at_its_end(cycles: Cycles) -> None:
     run(cycles)
 
@@ -294,7 +323,7 @@ def test_a_completed_cycle_records_the_equity_of_the_state_at_its_end(cycles: Cy
 def test_a_cycle_failed_after_reading_the_state_records_the_equity_of_the_state_read(
     cycles: Cycles, step: CycleStep
 ) -> None:
-    cycles.failures.fail_once(cycles.id_of("alfa"), step, FakeTransientError("timeout"))
+    cycles.failures.fail_always(cycles.id_of("alfa"), step, FakeTransientError("timeout"))
 
     run(cycles)
 
@@ -311,7 +340,7 @@ def test_the_equity_of_a_failed_cycle_follows_its_record(cycles: Cycles) -> None
 
 
 def test_a_cycle_failed_reading_the_state_records_no_equity(cycles: Cycles) -> None:
-    cycles.failures.fail_once(cycles.id_of("alfa"), CycleStep.READ_FLOW_STATE, FakeTransientError("timeout"))
+    cycles.failures.fail_always(cycles.id_of("alfa"), CycleStep.READ_FLOW_STATE, FakeTransientError("timeout"))
 
     run(cycles)
 
@@ -324,3 +353,130 @@ def test_a_skipped_cycle_records_no_equity(cycles: Cycles) -> None:
         run(cycles)
 
     assert cycles.equity.recorded == []
+
+
+def run_on_demand(cycles: Cycles) -> CycleRecord | None:
+    cycles.clock.current = at("10:40:00")
+    command = RunCycleCommand(
+        cycles.id_of("alfa"), cycles.flow("alfa").schedule, at("10:40:00"), CycleTrigger.ON_DEMAND
+    )
+    return cycles.run_cycle().execute(command)
+
+
+def test_a_planned_cycle_is_recorded_as_planned(cycles: Cycles) -> None:
+    record = run(cycles)
+
+    assert record is not None
+    assert record.trigger is CycleTrigger.SCHEDULED
+
+
+def test_a_cycle_asked_for_now_runs_every_step_and_is_recorded_as_asked(cycles: Cycles) -> None:
+    record = run_on_demand(cycles)
+
+    assert record is not None
+    assert (record.planned_at, record.outcome, record.steps) == (
+        at("10:40:00"),
+        CycleOutcome.COMPLETED,
+        tuple(CycleStep),
+    )
+    assert record.trigger is CycleTrigger.ON_DEMAND
+    assert cycles.records.records == [record]
+
+
+@pytest.mark.parametrize("status", [PAUSED, "fermo"])
+def test_a_cycle_asked_for_now_on_a_flow_not_active_is_refused(cycles: Cycles, status: str) -> None:
+    cycles.flow("alfa").status = status
+
+    with pytest.raises(FlowNotActiveError):
+        run_on_demand(cycles)
+
+    assert (cycles.flows.reads, cycles.agent.calls, cycles.records.records) == ([], [], [])
+
+
+def test_a_cycle_asked_for_now_while_another_runs_is_refused_and_not_recorded_as_skipped(cycles: Cycles) -> None:
+    with cycles.lock.hold(cycles.id_of("alfa")), pytest.raises(CycleInProgressError):
+        run_on_demand(cycles)
+
+    assert (cycles.agent.calls, cycles.records.records, cycles.equity.recorded) == ([], [], [])
+
+
+def test_a_permanent_error_of_a_cycle_asked_for_now_pauses_the_flows_and_is_raised(cycles: Cycles) -> None:
+    # Fail fast also for the cycle the user asks for: the only handler records, pauses and raises (context-flows.md).
+    error = FakePermanentError("credito esaurito presso openrouter", provider="openrouter")
+    cycles.failures.fail_once(cycles.id_of("alfa"), CycleStep.AGENT_DECISION, error)
+
+    with pytest.raises(FakePermanentError) as raised:
+        run_on_demand(cycles)
+
+    assert raised.value is error
+    record = cycles.last_record("alfa")
+    assert record.failure == CycleFailure(CycleStep.AGENT_DECISION, "FakePermanentError", str(error))
+    assert record.trigger is CycleTrigger.ON_DEMAND
+    assert (cycles.flow("alfa").status, cycles.flow("alfa").pause_reason) == (PAUSED, str(error))
+
+
+def test_a_flow_that_uses_an_expired_key_goes_in_pause_before_its_cycle_starts_and_leaves_no_trace(
+    cycles: Cycles,
+) -> None:
+    """R6.2.2: the pause of a revoked key (R1.2.4), before any step reads the flow."""
+    cycles.expired_keys.expired_for[cycles.id_of("alfa")] = "chiave openrouter scaduta"
+
+    assert run(cycles) is None
+
+    assert (cycles.flow("alfa").status, cycles.flow("alfa").pause_reason) == (PAUSED, "chiave openrouter scaduta")
+    assert (cycles.flows.reads, cycles.agent.calls, cycles.records.records) == ([], [], [])
+
+
+def test_a_cycle_asked_for_now_on_a_flow_with_an_expired_key_is_refused(cycles: Cycles) -> None:
+    cycles.expired_keys.expired_for[cycles.id_of("alfa")] = "chiave openrouter scaduta"
+
+    with pytest.raises(FlowKeyExpiredError) as raised:
+        run_on_demand(cycles)
+
+    assert (raised.value.status_code, str(raised.value)) == (409, "una chiave del flusso è scaduta")
+    assert cycles.flow("alfa").status == PAUSED
+
+
+# The notices of the cycle (ADR notifiche-del-ciclo-dopo-lo-stato-registrato): released as its last step, once its
+# record and its equity are saved, so the state of the flow they end with is the one after the events they tell.
+
+
+def test_a_completed_cycle_releases_its_notices_once_its_equity_is_recorded(cycles: Cycles) -> None:
+    run(cycles)
+
+    assert cycles.notices.releases == [(1, 1, 0, [])]
+
+
+def test_a_failed_cycle_releases_its_notices_after_its_record_its_equity_and_its_failure(cycles: Cycles) -> None:
+    cycles.failures.fail_always(cycles.id_of("alfa"), CycleStep.ORDER_EXECUTION, FakeTransientError("timeout"))
+
+    run(cycles)
+
+    assert cycles.notices.releases == [(1, 1, 1, [])]
+
+
+def test_a_cycle_failed_reading_the_state_releases_its_notices_without_an_equity(cycles: Cycles) -> None:
+    cycles.failures.fail_always(cycles.id_of("alfa"), CycleStep.READ_FLOW_STATE, FakeTransientError("timeout"))
+
+    run(cycles)
+
+    assert cycles.notices.releases == [(1, 0, 1, [])]
+
+
+def test_a_permanent_error_releases_the_notices_after_the_pause_and_is_raised(cycles: Cycles) -> None:
+    error = FakePermanentError("credito esaurito presso openrouter", provider="openrouter")
+    cycles.failures.fail_once(cycles.id_of("alfa"), CycleStep.ORDER_EXECUTION, error)
+
+    with pytest.raises(FakePermanentError):
+        run(cycles)
+
+    assert cycles.notices.releases == [(1, 1, 1, ["alfa"])]
+
+
+def test_a_cycle_that_never_runs_its_steps_releases_nothing(cycles: Cycles) -> None:
+    with cycles.lock.hold(cycles.id_of("alfa")):
+        run(cycles)
+    cycles.flow("alfa").status = PAUSED
+    run(cycles)
+
+    assert cycles.notices.releases == []

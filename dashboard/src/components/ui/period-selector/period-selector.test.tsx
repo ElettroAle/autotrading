@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 
@@ -34,7 +34,7 @@ describe('PeriodSelector', () => {
   it('starts from the whole life', () => {
     renderAt('/flows/alfa');
 
-    expect(screen.getByLabelText('Periodo')).toHaveDisplayValue('Tutta la vita');
+    expect(screen.getByLabelText('Periodo')).toHaveDisplayValue("Dall'inizio");
     expect(periodRead()).toEqual({ kind: 'all', from: '', to: '' });
   });
 
@@ -47,21 +47,78 @@ describe('PeriodSelector', () => {
     expect(periodRead()).toEqual({ kind: '7d', from: '', to: '' });
   });
 
+  // ADR periodi-brevi-nel-selettore-condiviso: the short periods ride in the address as the API names them.
+  it('keeps a short period in the query string of the page', async () => {
+    renderAt('/flows/alfa');
+
+    await userEvent.selectOptions(screen.getByLabelText('Periodo'), '1 ora');
+
+    expect(searchShown()).toBe('?period=1h');
+    expect(periodRead()).toEqual({ kind: '1h', from: '', to: '' });
+  });
+
+  it('offers the periods from the shortest', () => {
+    renderAt('/flows/alfa');
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      '30 minuti',
+      '1 ora',
+      '6 ore',
+      '12 ore',
+      '24 ore',
+      '7 giorni',
+      '30 giorni',
+      "Dall'inizio",
+      'Intervallo',
+    ]);
+  });
+
+  // ADR periodo-di-6-ore-e-dall-inizio: the last 6 hours ride in the address as 6h.
+  it('keeps the last 6 hours in the query string of the page as 6h', async () => {
+    renderAt('/flows/alfa');
+
+    await userEvent.selectOptions(screen.getByLabelText('Periodo'), '6 ore');
+
+    expect(searchShown()).toBe('?period=6h');
+    expect(periodRead()).toEqual({ kind: '6h', from: '', to: '' });
+  });
+
+  // ADR periodo-di-6-ore-e-dall-inizio: an address saved with the whole life still opens on it, now named so.
+  it('opens an address saved with the whole life on the period named from the start', () => {
+    renderAt('/flows/alfa?period=all');
+
+    expect(screen.getByLabelText('Periodo')).toHaveDisplayValue("Dall'inizio");
+    expect(periodRead()).toEqual({ kind: 'all', from: '', to: '' });
+  });
+
   it('reads the period the page opens with', () => {
     renderAt('/flows/alfa?period=30d');
 
     expect(screen.getByLabelText('Periodo')).toHaveDisplayValue('30 giorni');
   });
 
-  it('asks the days of a range and keeps them in the query string', async () => {
+  // ADR periodo-al-minuto: the menu asks the date and the time of each end, in the time zone of the browser.
+  it('asks the date and time of each end of a range and keeps them in UTC in the query string', async () => {
     renderAt('/flows/alfa');
 
     await userEvent.selectOptions(screen.getByLabelText('Periodo'), 'Intervallo');
-    await userEvent.type(screen.getByLabelText('Dal'), '2026-11-01');
-    await userEvent.type(screen.getByLabelText('Al'), '2026-11-03');
+    fireEvent.change(screen.getByLabelText('Dal'), { target: { value: '2026-11-01T09:15' } });
+    fireEvent.change(screen.getByLabelText('Al'), { target: { value: '2026-11-03T11:40' } });
 
-    expect(searchShown()).toBe('?period=range&from=2026-11-01&to=2026-11-03');
-    expect(periodRead()).toEqual({ kind: 'range', from: '2026-11-01', to: '2026-11-03' });
+    expect(screen.getByLabelText('Dal')).toHaveAttribute('type', 'datetime-local');
+    expect(searchShown()).toBe('?period=range&from=2026-11-01T08%3A15Z&to=2026-11-03T10%3A40Z');
+    expect(periodRead()).toEqual({
+      kind: 'range',
+      from: '2026-11-01T08:15Z',
+      to: '2026-11-03T10:40Z',
+    });
+  });
+
+  it('shows the ends of a range of the address in the time zone of the browser', () => {
+    renderAt('/flows/alfa?period=range&from=2026-11-01T08%3A15Z&to=2026-11-03T10%3A40Z');
+
+    expect(screen.getByLabelText('Dal')).toHaveValue('2026-11-01T09:15');
+    expect(screen.getByLabelText('Al')).toHaveValue('2026-11-03T11:40');
   });
 
   it('makes every field as wide as a phone and as wide as its choices on a wide screen', () => {
@@ -75,7 +132,7 @@ describe('PeriodSelector', () => {
   it('forgets the days when a period other than a range is chosen', async () => {
     renderAt('/flows/alfa?period=range&from=2026-11-01&to=2026-11-03');
 
-    await userEvent.selectOptions(screen.getByLabelText('Periodo'), 'Tutta la vita');
+    await userEvent.selectOptions(screen.getByLabelText('Periodo'), "Dall'inizio");
 
     expect(searchShown()).toBe('');
     expect(screen.queryByLabelText('Dal')).not.toBeInTheDocument();

@@ -11,6 +11,7 @@ from sqlalchemy import create_engine
 
 from autotrading.adapters.outbound.libsodium.opener import SodiumCredentialOpenerAdapter
 from autotrading.adapters.outbound.libsodium.provider_key_opener import SodiumProviderKeyOpenerAdapter
+from autotrading.adapters.outbound.libsodium.source_secrets_opener import SodiumSourceSecretsOpenerAdapter
 from autotrading.application.agent.errors import ModelCreditExhaustedError
 from autotrading.application.flows.errors import (
     FlowCredentialsRejectedError,
@@ -23,6 +24,7 @@ from autotrading.application.flows.record_flow_closing import RecordFlowClosingU
 from autotrading.application.flows.record_outside_closing import RecordOutsideClosingUseCase
 from autotrading.application.flows.run_cycle import RunCycleUseCase
 from autotrading.application.notifications.notify import NotifyUseCase
+from autotrading.application.notifications.notify_flow_event import NotifyFlowEventUseCase
 from autotrading.application.notifications.notify_order_rejected import NotifyOrderRejectedUseCase
 from autotrading.application.notifications.notify_position_closed import NotifyPositionClosedUseCase
 from autotrading.application.notifications.notify_position_opened import NotifyPositionOpenedUseCase
@@ -39,10 +41,14 @@ from autotrading.domain.flows.closed_position import CloseReason, PositionEnd
 from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_status import FlowStatus
+from autotrading.domain.flows.round_trip_cost import RoundTripCost
 from autotrading.domain.flows.stop_outcome import PositionOpening
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.notifications.chat_id import ChatId
 from autotrading.domain.notifications.linked_chat import LinkedChat
+from autotrading.domain.notifications.notification import Amount, Notification
+from autotrading.domain.notifications.notification_link import NotificationLink
+from autotrading.domain.notifications.notification_target import NotificationTarget
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.market_order import MarketOrder
@@ -51,11 +57,13 @@ from autotrading.domain.orders.rejection import Rejection
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.closed_position_repository import ClosedPositionStore, InMemoryClosedPositionRepositoryAdapter
+from tests.fakes.exit_plan_repository import InMemoryExitPlanRepositoryAdapter
 from tests.fakes.flow_repository import InMemoryFlowRepositoryAdapter
 from tests.fakes.model_catalog import InMemoryModelCatalogAdapter
 from tests.fakes.model_gateway import FakeModelGatewayAdapter
+from tests.fakes.notification_link import FakeNotificationLinkAdapter
 from tests.fakes.outbox import InMemoryOutboxAdapter
-from tests.fakes.price_forecaster import FakePriceForecasterAdapter
+from tests.fakes.protection_cancellation import FakeProtectionCancellationAdapter
 from tests.support.activity import a_fill, a_movement, a_position, an_activity
 from tests.support.cycle_composition import TenantCyclePorts
 from tests.support.flow_cycles import FlowCycles, at
@@ -67,6 +75,8 @@ CHAT = ChatId(4242)
 PLANNED_AT = at("10:15")
 OPENED_AT = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
 CLOSED_AT = datetime(2026, 11, 12, 10, 5, tzinfo=UTC)
+# The text of a notification names no flow or account by its id: these tests read only the text.
+TEXT_ONLY_ID = uuid4()
 ANCHOR = at("10:00")
 OPENING = PositionOpening(TradeSide.LONG, 2, Decimal(50), PositionEnd(Decimal(100), OPENED_AT, at("09:00")), Decimal(1))
 
@@ -91,6 +101,7 @@ class World:
         self.flow = self.cycles.add_flow(USER, "alfa")
         self.tenant_id = self.flow.tenant_id
         self.cycles.platform.chats[self.tenant_id] = LinkedChat(self.tenant_id, CHAT)
+        self.exit_plans = InMemoryExitPlanRepositoryAdapter(self.cycles.platform.exit_plans, self.tenant_id)
         self.openings = ScriptedOpenings(OPENING)
         self.closed = ClosedPositionStore()
 
@@ -104,9 +115,15 @@ class World:
         assert tenant_id == self.tenant_id
         ports = self.cycles.ports_of(self.tenant_id)
         followers = FlowOrderFollowers(
-            NotifyOrderRejectedUseCase(ports.notify),
-            NotifyPositionOpenedUseCase(ports.notify, "USDC"),
-            RecordFlowClosingUseCase(self.flows, self.openings, self.history, self.closing_notice(ports.notify)),
+            NotifyOrderRejectedUseCase(self.of_flow(ports.notify)),
+            NotifyPositionOpenedUseCase(self.of_flow(ports.notify), "USDC"),
+            RecordFlowClosingUseCase(
+                self.flows,
+                self.openings,
+                self.history,
+                self.closing_notice(self.of_flow(ports.notify)),
+                self.exit_plans,
+            ),
         )
         return replace(
             ports,
@@ -123,8 +140,11 @@ class World:
     def history(self) -> InMemoryClosedPositionRepositoryAdapter:
         return InMemoryClosedPositionRepositoryAdapter(self.closed, self.tenant_id)
 
+    def of_flow(self, notify: NotifyUseCase) -> NotifyFlowEventUseCase:
+        return NotifyFlowEventUseCase(notify, self.cycles.platform.flow_status)
+
     @staticmethod
-    def closing_notice(notify: NotifyUseCase) -> NotifyPositionClosedUseCase:
+    def closing_notice(notify: NotifyFlowEventUseCase) -> NotifyPositionClosedUseCase:
         return NotifyPositionClosedUseCase(notify, "USDC")
 
     @property
@@ -159,6 +179,15 @@ def an_execution(*, price: str = "100.4", pnl: str = "4.20") -> Execution:
     return Execution(Decimal("0.5"), Decimal(price), Decimal("0.3"), Decimal(pnl), CLOSED_AT)
 
 
+def usdc(value: str) -> Amount:
+    return Amount(Decimal(value), "USDC")
+
+
+def closed_with(pnl: str) -> str:
+    """The notification of a closing of BTC by alfa that is no event of its own."""
+    return Notification.position_closed(TEXT_ONLY_ID, "alfa", "BTC", usdc(pnl), "agente", CLOSED_AT).text
+
+
 # FollowFlowOrdersUseCase
 
 
@@ -170,7 +199,7 @@ def follow(world: World, order: Order) -> None:
 def test_an_executed_opening_is_notified_with_its_value_in_whole_units(world: World) -> None:
     follow(world, an_order(reduce_only=False, execution=an_execution()))
 
-    assert world.received == ["alfa: aperta long BTC, leva 3, 50 USDC"]
+    assert world.received == [Notification.position_opened(TEXT_ONLY_ID, "alfa", "BTC", "long", 3, usdc("50")).text]
     assert world.closed.positions == []
 
 
@@ -179,7 +208,9 @@ def test_a_rejected_order_is_notified_with_the_message_of_the_exchange(world: Wo
 
     follow(world, an_order(reduce_only=True, rejection=rejection))
 
-    assert world.received == ["alfa: ordine rifiutato, Insufficient margin to place order."]
+    assert world.received == [
+        Notification.order_rejected(TEXT_ONLY_ID, "alfa", "Insufficient margin to place order.").text
+    ]
     assert world.closed.positions == []
 
 
@@ -200,7 +231,7 @@ def test_an_executed_closing_enters_the_history_with_its_cycle_and_is_notified(w
     assert closed.fees == Decimal("1.3")
     assert closed.pnl == Decimal("4.20")
     assert world.openings.asked == [(world.flow.id, "BTC")]
-    assert world.received == ["alfa: chiusa BTC, PnL 4,20 USDC"]
+    assert world.received == [closed_with("4.20")]
 
 
 def test_a_closing_without_an_opening_of_the_flow_is_notified_but_has_no_history(world: World) -> None:
@@ -209,7 +240,45 @@ def test_a_closing_without_an_opening_of_the_flow_is_notified_but_has_no_history
     follow(world, an_order(reduce_only=True, execution=an_execution()))
 
     assert world.closed.positions == []
-    assert world.received == ["alfa: chiusa BTC, PnL 4,20 USDC"]
+    assert world.received == [closed_with("4.20")]
+
+
+def links_to(world: World, *targets: NotificationTarget) -> tuple[NotificationLink, ...]:
+    links = world.cycles.platform.links
+    return tuple(NotificationLink(target.label, links.address_of(target)) for target in targets)
+
+
+def test_an_executed_opening_leads_to_its_flow_and_to_the_open_position(world: World) -> None:
+    """ADR destinazioni-delle-notifiche-nella-dashboard: the cycle tells the opening by the id of its flow."""
+    world.cycles.platform.links.dashboard = True
+    flow_id = world.flow.id.value
+
+    follow(world, an_order(reduce_only=False, execution=an_execution()))
+
+    assert world.cycles.platform.messenger.links_received_by(CHAT) == [
+        links_to(world, NotificationTarget.flow(flow_id), NotificationTarget.open_position(flow_id, "BTC"))
+    ]
+
+
+def test_an_executed_closing_leads_to_the_closed_position_by_the_instant_it_closed(world: World) -> None:
+    world.cycles.platform.links.dashboard = True
+    flow_id = world.flow.id.value
+
+    follow(world, an_order(reduce_only=True, execution=an_execution()))
+
+    assert world.cycles.platform.messenger.links_received_by(CHAT) == [
+        links_to(world, NotificationTarget.flow(flow_id), NotificationTarget.closed_position(flow_id, "BTC", CLOSED_AT))
+    ]
+
+
+def test_a_failed_cycle_leads_to_its_flow(world: World) -> None:
+    world.cycles.platform.links.dashboard = True
+
+    world.ports_of(world.tenant_id).cycle_failure.execute(world.flow.id.value, "timeout")
+
+    assert world.cycles.platform.messenger.links_received_by(CHAT) == [
+        links_to(world, NotificationTarget.flow(world.flow.id.value))
+    ]
 
 
 # RecordOutsideClosingUseCase
@@ -220,8 +289,10 @@ def outside(world: World, pnl: str) -> OutsideClosing:
 
 
 def closed_positions(world: World) -> RecordOutsideClosingUseCase:
-    notice = World.closing_notice(world.ports.notify)
-    return RecordOutsideClosingUseCase(world.flows, world.openings, world.history, notice)
+    notice = World.closing_notice(world.of_flow(world.ports.notify))
+    return RecordOutsideClosingUseCase(
+        world.flows, world.openings, world.history, notice, world.exit_plans, FakeProtectionCancellationAdapter()
+    )
 
 
 def test_a_position_closed_outside_enters_the_history_from_the_opening_of_the_flow(world: World) -> None:
@@ -237,7 +308,7 @@ def test_a_position_closed_outside_enters_the_history_from_the_opening_of_the_fl
     assert closed.closing == PositionEnd(Decimal(90), CLOSED_AT, None)
     assert closed.pnl == Decimal(-10)
     assert world.openings.asked == [(world.flow.id, "BTC")]
-    assert world.received == ["alfa: chiusa BTC, PnL -10 USDC"]
+    assert world.received == [closed_with("-10")]
 
 
 def test_a_position_the_flow_never_opened_has_no_history(world: World, caplog: pytest.LogCaptureFixture) -> None:
@@ -249,7 +320,7 @@ def test_a_position_the_flow_never_opened_has_no_history(world: World, caplog: p
     assert world.closed.positions == []
     assert [record.getMessage() for record in caplog.records] == ["posizione chiusa fuori senza apertura del flusso"]
     assert caplog.records[0].__dict__["asset"] == "BTC"
-    assert world.received == ["alfa: chiusa BTC, PnL -10 USDC"]
+    assert world.received == [closed_with("-10")]
 
 
 def test_a_loss_beyond_the_value_of_the_position_implies_no_price(
@@ -260,7 +331,7 @@ def test_a_loss_beyond_the_value_of_the_position_implies_no_price(
 
     assert world.closed.positions == []
     assert [record.getMessage() for record in caplog.records] == ["esito della chiusura fuori non rappresentabile"]
-    assert world.received == ["alfa: chiusa BTC, PnL -100 USDC"]
+    assert world.received == [closed_with("-100")]
 
 
 # NotifyCycleFailureUseCase
@@ -269,7 +340,7 @@ def test_a_loss_beyond_the_value_of_the_position_implies_no_price(
 def test_a_failed_cycle_is_told_with_the_name_of_its_flow_and_its_message(world: World) -> None:
     world.ports_of(world.tenant_id).cycle_failure.execute(world.flow.id.value, "timeout")
 
-    assert world.received == ["alfa: ciclo fallito, timeout"]
+    assert world.received == [Notification.cycle_failed(TEXT_ONLY_ID, "alfa", "timeout").text]
 
 
 # PauseAffectedFlowsUseCase
@@ -285,15 +356,18 @@ def test_every_flow_an_exhausted_credit_pauses_is_notified(world: World) -> None
         "alfa": FlowStatus.PAUSED,
         "beta": FlowStatus.PAUSED,
     }
-    assert sorted(world.received) == sorted(f"{flow.name.value}: in pausa, {error}" for flow in (world.flow, other))
+    assert sorted(world.received) == sorted(
+        Notification.flow_paused(TEXT_ONLY_ID, name, str(error), TEXT_ONLY_ID).text
+        for name in (world.flow.name.value, other.name.value)
+    )
 
 
 def test_a_refusal_of_the_credentials_pauses_the_flows_of_the_account(world: World) -> None:
-    error = FlowCredentialsRejectedError("test-1", world.flow.assigned_account_id)
+    error = FlowCredentialsRejectedError("test-1", world.flow.assigned_account_id, "API wallet scaduto")
 
     world.pause(error)
 
-    assert world.received == [f"alfa: in pausa, {error}"]
+    assert world.received == [Notification.flow_paused(TEXT_ONLY_ID, "alfa", str(error), TEXT_ONLY_ID).text]
 
 
 def test_an_incomplete_ledger_pauses_every_flow_of_the_account_and_no_other(world: World) -> None:
@@ -308,7 +382,9 @@ def test_an_incomplete_ledger_pauses_every_flow_of_the_account_and_no_other(worl
         "alfa": FlowStatus.PAUSED,
         "beta": FlowStatus.ACTIVE,
     }
-    assert world.received == ["alfa: in pausa, registro delle esecuzioni incompleto"]
+    assert world.received == [
+        Notification.flow_paused(TEXT_ONLY_ID, "alfa", "registro delle esecuzioni incompleto", TEXT_ONLY_ID).text
+    ]
 
 
 # StartCycleFlowUseCase: the beginning of the flow
@@ -330,6 +406,29 @@ def test_a_flow_not_stamped_yet_began_at_the_anchor_of_its_cycles(world: World) 
     del world.cycles.platform.flows.first_starts[world.flow.id]
 
     assert started_at(world) == at("10:00")
+
+
+# StartCycleFlowUseCase: the fee of the account for the agent (R5.5.6)
+
+
+def started_flow(world: World) -> CycleFlow:
+    snapshot = world.ports.start_cycle.execute(world.flow.id.value, ANCHOR)
+    assert isinstance(snapshot.state, CycleFlow)
+    return snapshot.state
+
+
+def test_with_the_option_on_the_cycle_starts_from_the_fee_of_the_account_read_once(world: World) -> None:
+    world.cycles.reconfigure("alfa", lambda configuration: replace(configuration, fees_for_agent=True))
+    reader = world.cycles.platform.activity_reader
+    reader.market_order_fee_rates[world.address] = Decimal("0.0004")
+
+    assert started_flow(world).round_trip_cost == RoundTripCost.of_rate(Decimal("0.0004"))
+    assert reader.fee_readings == [world.address]
+
+
+def test_with_the_option_off_the_cycle_reads_no_fee(world: World) -> None:
+    assert started_flow(world).round_trip_cost == RoundTripCost()
+    assert world.cycles.platform.activity_reader.fee_readings == []
 
 
 # StartCycleFlowUseCase: the position the flow expects (Bug 155)
@@ -411,13 +510,17 @@ def update(world: World) -> object:
     return world.ports.end_cycle.execute(world.flow.id.value, ANCHOR, ())
 
 
-def test_what_no_flow_explains_is_notified_once_at_the_end_of_the_cycle(world: World) -> None:
+def test_what_no_flow_explains_is_notified_once_at_the_end_of_the_cycle_but_a_change_within_the_threshold(
+    world: World,
+) -> None:
     reader = world.cycles.platform.activity_reader
     update(world)
     reader.executions[world.address] = [a_fill("ETH", None, executed_at=CLOSED_AT)]
+    # The declared withdrawal explains 25.50 of the balance; the 5 left are within the threshold (R3.3.1).
+    reader.movements[world.address] = [a_movement(Decimal("-25.5"), moved_at=CLOSED_AT)]
     reader.activities[world.address] = an_activity(
+        balance=Decimal("979.5"),
         positions=(a_position("SOL"),),
-        movements=(a_movement(Decimal("-25.5"), moved_at=CLOSED_AT),),
         read_at=CLOSED_AT + timedelta(minutes=1),
     )
 
@@ -426,9 +529,8 @@ def test_what_no_flow_explains_is_notified_once_at_the_end_of_the_cycle(world: W
 
     assert sorted(world.received) == sorted(
         [
-            "test-1: posizione non attribuibile su SOL",
-            "test-1: esecuzione non attribuibile su ETH",
-            "test-1: movimento non attribuibile di -25,50 USDC",
+            Notification.unattributable_position(TEXT_ONLY_ID, "test-1", "SOL").text,
+            Notification.unattributable_fill(TEXT_ONLY_ID, "test-1", "ETH").text,
         ]
     )
 
@@ -442,7 +544,22 @@ def test_a_position_of_the_flow_closed_outside_is_notified_with_its_pnl(world: W
 
     update(world)
 
-    assert world.received == ["alfa: chiusa BTC, PnL -10 USDC", "test-1: esecuzione non attribuibile su BTC"]
+    assert world.received == [closed_with("-10"), Notification.unattributable_fill(TEXT_ONLY_ID, "test-1", "BTC").text]
+
+
+def test_a_case_no_flow_explains_leads_to_the_alert_it_opened(world: World) -> None:
+    world.cycles.platform.links.dashboard = True
+    reader = world.cycles.platform.activity_reader
+    update(world)
+    reader.executions[world.address] = [a_fill("ETH", None, executed_at=CLOSED_AT)]
+    reader.activities[world.address] = an_activity(read_at=CLOSED_AT + timedelta(minutes=1))
+
+    update(world)
+
+    [alert] = world.cycles.platform.alerts[world.tenant_id]
+    assert alert.cause.resource.resource_id == world.flow.assigned_account_id
+    alerts = links_to(world, NotificationTarget.alert(alert.id.value))
+    assert world.cycles.platform.messenger.links_received_by(CHAT) == [alerts]
 
 
 def test_an_exchange_out_of_reach_leaves_the_reconciliation_and_the_state_to_the_next_cycle(
@@ -474,10 +591,10 @@ def test_the_worker_composes_for_every_tenant_the_cycle_of_its_flows() -> None:
     catalog = InMemoryModelCatalogAdapter(scenario_catalog())
     worker = cycle_of(
         create_engine("sqlite://"),
-        (SodiumCredentialOpenerAdapter({}), SodiumProviderKeyOpenerAdapter({})),
-        ("dev", Slippage.default(), dev_installation_on_testnet()[1]),
-        InMemoryOutboxAdapter(),
-        ({"models": FakeModelGatewayAdapter(catalog)}, FakePriceForecasterAdapter()),
+        (SodiumCredentialOpenerAdapter({}), SodiumProviderKeyOpenerAdapter({}), SodiumSourceSecretsOpenerAdapter({})),
+        ("dev", Slippage.default(), dev_installation_on_testnet()[1], dev_installation_on_testnet()[3]),
+        (InMemoryOutboxAdapter(), FakeNotificationLinkAdapter()),
+        ({"models": FakeModelGatewayAdapter(catalog)}, dev_installation_on_testnet()[2]),
     )
 
     assert isinstance(worker(TenantId.new()), RunCycleUseCase)

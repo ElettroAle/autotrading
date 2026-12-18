@@ -75,12 +75,15 @@ class FlowCredentialsFieldMissingError(ApplicationError):
 
 
 class FlowCredentialsRefusedError(ApplicationError):
-    """The exchange refuses the credentials a cycle proves: the cycle names the account in the error it raises."""
+    """The exchange refuses the credentials a cycle proves, with its reason already masked: the cycle names the account
+    in the error it raises.
+    """
 
     status_code = 422
 
-    def __init__(self) -> None:
+    def __init__(self, reason: str) -> None:
         super().__init__("credenziali rifiutate dall'exchange")
+        self.reason = reason
 
 
 class FlowExchangeUnavailableError(ApplicationError):
@@ -104,12 +107,13 @@ class FlowCredentialsRejectedError(ApplicationError):
     """
 
     status_code = 422
-    permanent = True
+    declared_permanent = True
 
-    def __init__(self, account: str, account_id: UUID) -> None:
-        super().__init__(f"credenziali del conto non valide: {account}")
+    def __init__(self, account: str, account_id: UUID, reason: str) -> None:
+        super().__init__(f"credenziali del conto non valide: {account} ({reason})")
         self.account = account
         self.account_id = account_id
+        self.reason = reason
 
     @property
     def scope(self) -> ErrorScope:
@@ -163,13 +167,23 @@ class OperationsCursorInvalidError(ApplicationError):
         super().__init__("pagina delle operazioni non valida")
 
 
+class UnattributableCursorInvalidError(ApplicationError):
+    """The `cursor` of a page of the record of what no flow explains is not one the platform gave (ADR
+    movimenti-non-spiegati-nel-riquadro-del-conto)."""
+
+    status_code = 422
+
+    def __init__(self) -> None:
+        super().__init__("pagina dei movimenti non spiegati non valida")
+
+
 class FlowPositionMismatchError(ApplicationError):
     """The position of the account on an asset of the flow is not the one the ledger of the flow expects: someone
     else traded it, so the flow sends no order and pauses until the user looks at it (Bug 155, ADR 0064).
     """
 
     status_code = 409
-    permanent = True
+    declared_permanent = True
 
     def __init__(self, mismatch: PositionMismatch) -> None:
         super().__init__(
@@ -185,7 +199,7 @@ class FlowLedgerIncompleteError(ApplicationError):
     """
 
     status_code = 409
-    permanent = True
+    declared_permanent = True
 
     def __init__(self, account_id: UUID) -> None:
         super().__init__("registro delle esecuzioni incompleto")
@@ -244,3 +258,61 @@ class HistoryCursorInvalidError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("pagina dello storico non valida")
+
+
+class ReconciliationAlarmNotOpenError(ApplicationError):
+    """The user confirms an account whose balance raised no alarm, or one already confirmed (R3.3.1)."""
+
+    status_code = 409
+
+    def __init__(self, account_name: str) -> None:
+        super().__init__(f"il conto {account_name} non ha un allarme di riconciliazione aperto")
+        self.account_name = account_name
+
+
+class FlowNotActiveError(ApplicationError):
+    """A cycle asked for now on a flow that runs no cycles: paused, stopped or a draft (R6.5.2)."""
+
+    status_code = 409
+
+    def __init__(self) -> None:
+        super().__init__("il flusso non è attivo")
+
+
+class CycleInProgressError(ApplicationError):
+    """A cycle asked for now while another cycle of the flow runs: two never overlap (R1.2.2, R6.5.2)."""
+
+    status_code = 409
+
+    def __init__(self) -> None:
+        super().__init__("un ciclo del flusso è già in corso")
+
+
+class FlowKeyExpiredError(ApplicationError):
+    """A cycle asked for now on a flow whose account or model uses an expired key: the flows of the key go in pause
+    instead (R6.2.2, ADR controllo-giornaliero-delle-scadenze)."""
+
+    status_code = 409
+
+    def __init__(self) -> None:
+        super().__init__("una chiave del flusso è scaduta")
+
+
+class OnDemandCycleFailedError(ApplicationError):
+    """A cycle asked for now stopped by a permanent error: recorded and the flow paused by the worker, which gives its
+    reason back (R6.5.2, R1.2.4). The cycle the request asked for did not complete because of what it depends on."""
+
+    status_code = 424
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"ciclo fallito: {reason}")
+        self.reason = reason
+
+
+class CycleWorkerUnavailableError(ApplicationError):
+    """The worker, the only service that runs the cycles, cannot be reached or answers in an unexpected shape."""
+
+    status_code = 503
+
+    def __init__(self) -> None:
+        super().__init__("servizio di esecuzione non raggiungibile, riprovare")

@@ -54,6 +54,24 @@ class InvalidRiskLimitError(FlowSettingError):
         self.label = label
 
 
+class TotalExposureOutOfRangeError(FlowSettingError):
+    def __init__(self, setting: FlowSetting) -> None:
+        super().__init__("l'esposizione complessiva massima va da 0,1 a 1000", setting)
+
+
+class MaxConsecutiveFailuresOutOfRangeError(FlowSettingError):
+    # The status the ADR of the maximum declares (ADR pausa-dopo-cicli-falliti-consecutivi); the field still names it.
+    status_code = 400
+
+    def __init__(self) -> None:
+        super().__init__("il massimo di cicli falliti consecutivi va da 1 a 100", FlowSetting.MAX_CONSECUTIVE_FAILURES)
+
+
+class MaxLossOutOfRangeError(FlowSettingError):
+    def __init__(self, setting: FlowSetting) -> None:
+        super().__init__("la perdita massima va da 0,1 a 100", setting)
+
+
 class SourceWeightOutOfRangeError(FlowSettingError):
     def __init__(self, source: str) -> None:
         super().__init__(f"peso fuori da 1-10: {source}", FlowSetting.SOURCES)
@@ -66,9 +84,133 @@ class RepeatedSourceError(FlowSettingError):
         self.source = source
 
 
+class SourceAdapterRequiredError(FlowSettingError):
+    """An active source without an adapter: the answer names the source, so the user sees it beside it (R4.1.1)."""
+
+    def __init__(self, source: str) -> None:
+        super().__init__(f"scegli almeno un adapter della fonte {source}", FlowSetting.SOURCES)
+        self.source = source
+
+    @property
+    def details(self) -> Mapping[str, object]:
+        return {**super().details, "source": self.source}
+
+
+class RepeatedSourceAdapterError(FlowSettingError):
+    def __init__(self, source: str, adapter: str) -> None:
+        super().__init__(f"adapter ripetuto nella fonte {source}: {adapter}", FlowSetting.SOURCES)
+        self.source = source
+        self.adapter = adapter
+
+
 class AllocatedCapitalNotPositiveError(FlowSettingError):
     def __init__(self) -> None:
         super().__init__("il capitale allocato deve essere positivo", FlowSetting.ALLOCATED_CAPITAL)
+
+
+class InvalidDefaultStopLossError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("lo stop loss predefinito va da 0,1 a 50", FlowSetting.DEFAULT_STOP_LOSS)
+
+
+class InvalidDefaultTakeProfitError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("il take profit predefinito è maggiore di 0", FlowSetting.DEFAULT_TAKE_PROFIT)
+
+
+class InvalidMinimumConfidenceError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("la confidenza minima va da 0 a 100", FlowSetting.MINIMUM_CONFIDENCE)
+
+
+class MemoryDecisionsOutOfRangeError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("le decisioni della memoria vanno da 1 a 50", FlowSetting.MEMORY_DECISIONS)
+
+
+class MemoryDaysOutOfRangeError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("i giorni della memoria vanno da 1 a 365", FlowSetting.MEMORY_DAYS)
+
+
+class MemoryTextLengthNotPositiveError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("la lunghezza del motivo della memoria è un intero positivo", FlowSetting.MEMORY_TEXT_LENGTH)
+
+
+class TrailingDistanceOutOfRangeError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("la distanza dello stop che segue va da 0,1 a 50", FlowSetting.TRAILING_STOP_DISTANCE)
+
+
+class TrailingActivationNotPositiveError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("l'attivazione dello stop che segue è maggiore di 0", FlowSetting.TRAILING_STOP_ACTIVATION)
+
+
+class TrailingActivationWithoutDistanceError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__(
+            "l'attivazione richiede la distanza dello stop che segue", FlowSetting.TRAILING_STOP_ACTIVATION
+        )
+
+
+class TrailingBreakevenNotPositiveError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("il pareggio è maggiore di 0", FlowSetting.TRAILING_STOP_BREAKEVEN)
+
+
+class ConsecutiveLossPartsApartError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__(
+            "perdite consecutive massime, finestra delle perdite e durata del blocco si impostano insieme",
+            FlowSetting.MAX_CONSECUTIVE_LOSSES,
+        )
+
+
+class MaxConsecutiveLossesBelowOneError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("le perdite consecutive massime sono almeno 1", FlowSetting.MAX_CONSECUTIVE_LOSSES)
+
+
+class LossWindowBelowOneHourError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("la finestra delle perdite è di almeno 1 ora", FlowSetting.LOSS_WINDOW_HOURS)
+
+
+class BlockBelowOneMinuteError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("la durata del blocco è di almeno 1 minuto", FlowSetting.BLOCK_MINUTES)
+
+
+class LossCountScopeNotAllowedError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("l'ambito del conteggio è asset oppure flusso", FlowSetting.LOSS_COUNT_SCOPE)
+
+
+class LimitWaitBelowMinimumError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("il tempo di attesa è di almeno 1 minuto", FlowSetting.LIMIT_WAIT)
+
+
+class LimitWaitAboveCycleIntervalError(FlowSettingError):
+    """A wait longer than the cycle: the next cycle would decide on a position still to form (R1.5.6)."""
+
+    def __init__(self, cycle_minutes: int) -> None:
+        super().__init__(
+            f"il tempo di attesa non supera l'intervallo del ciclo: {cycle_minutes} minuti", FlowSetting.LIMIT_WAIT
+        )
+        self.cycle_minutes = cycle_minutes
+
+
+class LimitWaitRequiredError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("l'esecuzione a limite richiede il tempo di attesa", FlowSetting.LIMIT_WAIT)
+
+
+class LimitWaitWithoutLimitExecutionError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("il tempo di attesa vale solo con l'esecuzione a limite", FlowSetting.LIMIT_WAIT)
 
 
 class CapitalAboveFreeCapitalError(FlowSettingError):
@@ -89,6 +231,24 @@ class CapitalBelowFlowMinimumError(FlowSettingError):
         self.minimum = minimum
 
 
+class FlowWithoutProfitsError(DomainError):
+    """The flow is worth no more than its capital: a cash-out would close its positions and free nothing (R3.4.1)."""
+
+    status_code = 409
+
+    def __init__(self, flow_name: str) -> None:
+        super().__init__(f"{flow_name} non ha profitti da incassare")
+        self.flow_name = flow_name
+
+
+class CashOutCapitalOutOfRangeError(DomainError):
+    """The capital a cash-out leaves to the flow is above zero and below its value, or nothing is freed (R3.4.1)."""
+
+    def __init__(self, value: str) -> None:
+        super().__init__(f"il capitale indicato è maggiore di 0 e minore del valore del flusso, {value}")
+        self.value = value
+
+
 class FlowCommandNotAllowedError(DomainError):
     status_code = 409
 
@@ -96,6 +256,16 @@ class FlowCommandNotAllowedError(DomainError):
         super().__init__(f"comando {command} non ammesso per un flusso {status}")
         self.command = command
         self.status = status
+
+
+class OpeningsNotSuspendedError(DomainError):
+    """A resume of the openings of a flow that are not suspended for maximum loss (R3.2.2)."""
+
+    status_code = 409
+
+    def __init__(self, flow: str) -> None:
+        super().__init__(f"le aperture di {flow} non sono sospese")
+        self.flow = flow
 
 
 class ArchiveOnlyStoppedError(DomainError):
@@ -123,18 +293,19 @@ class FlowAssignmentMissingError(DomainError):
         self.missing = missing
 
 
-class FlowNotDraftError(DomainError):
-    """Account, capital and assets of a flow already out of draft change only through their own commands."""
-
-    status_code = 409
-
-    def __init__(self) -> None:
-        super().__init__("conto, capitale e asset si assegnano solo a un flusso in bozza")
-
-
 class AccountNotChangeableError(FlowSettingError):
     def __init__(self) -> None:
         super().__init__("il conto di un flusso non si cambia", FlowSetting.ACCOUNT)
+
+
+class CapitalNotChangeableError(FlowSettingError):
+    """Out of draft the capital changes only with its own command, which keeps its history (R1.1.7)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "il capitale allocato di un flusso avviato si cambia con il comando del capitale",
+            FlowSetting.ALLOCATED_CAPITAL,
+        )
 
 
 class AssetsAssignedToOtherFlowError(FlowSettingError):
@@ -233,19 +404,19 @@ class UnknownStatisticsPeriodError(InvalidStatisticsPeriodError):
         super().__init__("scegliere tra " + ", ".join(periods))
 
 
-class DaysOutsideRangeError(InvalidStatisticsPeriodError):
+class BoundsOutsideRangeError(InvalidStatisticsPeriodError):
     def __init__(self) -> None:
-        super().__init__("i giorni valgono solo per un intervallo")
+        super().__init__("inizio e fine valgono solo per un intervallo")
 
 
-class RangeDaysRequiredError(InvalidStatisticsPeriodError):
+class RangeBoundsRequiredError(InvalidStatisticsPeriodError):
     def __init__(self) -> None:
-        super().__init__("un intervallo ha il giorno iniziale e il giorno finale")
+        super().__init__("un intervallo ha l'inizio e la fine")
 
 
 class RangeEndingBeforeStartError(InvalidStatisticsPeriodError):
     def __init__(self) -> None:
-        super().__init__("il giorno iniziale è successivo al giorno finale")
+        super().__init__("l'inizio è successivo alla fine")
 
 
 class InvalidCycleFilterError(DomainError):
@@ -262,6 +433,56 @@ class UnknownCycleDecisionError(InvalidCycleFilterError):
     def __init__(self, decisions: tuple[str, ...]) -> None:
         super().__init__("decisione non valida: scegliere tra " + ", ".join(decisions))
         self.decisions = decisions
+
+
+class InvalidRecordedDecisionError(DomainError):
+    """A decision of the agent the cycle cannot record as it is (R6.4.4, R6.5.4)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"decisione registrata non valida: {reason}")
+
+
+class DirectionWithoutOpeningError(InvalidRecordedDecisionError):
+    def __init__(self, direction: str, action: str) -> None:
+        super().__init__(f"direzione {direction} su un'azione {action}")
+        self.direction = direction
+        self.action = action
+
+
+class DecisionConfidenceOutOfRangeError(InvalidRecordedDecisionError):
+    def __init__(self, confidence: int, lowest: int, highest: int) -> None:
+        super().__init__(f"confidenza fuori da {lowest}-{highest}")
+        self.confidence = confidence
+        self.lowest = lowest
+        self.highest = highest
+
+
+class UnknownDecisionActionError(InvalidRecordedDecisionError):
+    def __init__(self, action: str) -> None:
+        super().__init__(f"azione sconosciuta: {action}")
+        self.action = action
+
+
+class UnknownDecisionDirectionError(InvalidRecordedDecisionError):
+    def __init__(self, direction: str) -> None:
+        super().__init__(f"direzione sconosciuta: {direction}")
+        self.direction = direction
+
+
+class InvalidDecisionFilterError(DomainError):
+    """A filter of the history of the decisions of a flow with a value no decision has (R6.5.5)."""
+
+
+class UnknownFilteredActionError(InvalidDecisionFilterError):
+    def __init__(self, actions: tuple[str, ...]) -> None:
+        super().__init__("azione non valida: scegliere tra " + ", ".join(actions))
+        self.actions = actions
+
+
+class UnknownFilteredDirectionError(InvalidDecisionFilterError):
+    def __init__(self, directions: tuple[str, ...]) -> None:
+        super().__init__("direzione non valida: scegliere tra " + ", ".join(directions))
+        self.directions = directions
 
 
 class InvalidClosedPositionFilterError(DomainError):
@@ -325,3 +546,12 @@ class MalformedSystemPromptError(FlowSettingError):
         super().__init__(
             "parentesi graffa senza la sua coppia: per scriverla nel testo raddoppiala", FlowSetting.SYSTEM_PROMPT
         )
+
+
+class EmergencyScopeAmbiguousError(DomainError):
+    """An emergency closing covers one flow, one account or every flow: never a flow and an account at once
+    (R3.2.3).
+    """
+
+    def __init__(self) -> None:
+        super().__init__("indicare un flusso o un conto, non entrambi")

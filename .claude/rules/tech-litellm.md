@@ -29,9 +29,11 @@ paths:
   capacità del modello, non un ramo per fornitore), altrimenti `json_object`; mai la validazione della libreria, che
   perderebbe risposta e costo (ADR risposta-del-modello-con-schema-rigido). Un intervallo unico di temperatura (0-2): un
   fornitore che accetta meno rifiuta la chiamata col suo motivo.
-- **Errori** (R1.2.3, R1.2.4): chiave rifiutata (401, 403) e credito esaurito (402, o 429 con la quota OpenAI esaurita
-  nel messaggio) sono permanenti; tempo scaduto, rete, ogni altro rifiuto (stato e messaggio originale) e risposta
-  inattesa sono transitori. Il nuovo tentativo è il ciclo successivo, mai un tentativo della libreria.
+- **Errori** (R1.2.3, R1.2.4): chiave rifiutata (401, 403) e credito esaurito (402) sono permanenti, come calcola l'errore
+  base dal codice della causa (ADR permanenza-decisa-dall-errore-base); un 429 non lo è mai; tempo scaduto, rete, ogni altro rifiuto (stato e messaggio originale) e risposta
+  inattesa sono transitori. Mai un tentativo della libreria: gli errori transitori li ritenta nel ciclo il caso d'uso,
+  fino a 3 volte con attese di 2, 8 e 30 secondi (R1.4.9, ADR ritentativo-del-modello-nel-ciclo, ADR
+  tentativi-del-modello-registrati-nel-ciclo).
 - **Catalogo dalla mappa dei modelli della libreria, mai scritto a mano**: i modelli di chat dei fornitori abilitati,
   col nome `<fornitore>/<modello>` (un modello che la mappa nomina con e senza fornitore si offre una volta),
   temperatura se la libreria la dichiara supportata, lunghezza massima della risposta, livello di ragionamento se
@@ -43,5 +45,5 @@ paths:
   usano i prezzi del catalogo.
 - `composition.py` espone `litellm_adapters()`; `configuration.py` la dataclass privata `_LiteLlmSettings` (fornitori
   abilitati, oggi `anthropic`, `deepseek`, `openai`, e tempo di attesa). Abilitare un fornitore è un nome lì.
-- Test di integrazione `-m providers`: la libreria chiama ogni fornitore abilitato con una chiave inventata, che il
-  fornitore rifiuta, nessuna spesa.
+- Test di integrazione (marker `integration`, nella pipeline a ogni PR): la libreria chiama ogni fornitore abilitato
+  con una chiave inventata, che il fornitore rifiuta, nessuna spesa.

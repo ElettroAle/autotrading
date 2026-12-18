@@ -52,7 +52,7 @@ describe('Strategy export and import', () => {
     fakePlatform.addUser('anna', { hasUserRole: true });
     fakePlatform.addFlow('anna', 'alfa', {
       model: 'openrouter/deepseek-chat',
-      sources: [{ name: 'indicatori', weight: 2 }],
+      sources: [{ name: 'indicatori', adapters: [{ name: 'Hyperliquid', weight: 2 }] }],
     });
   });
 
@@ -62,7 +62,7 @@ describe('Strategy export and import', () => {
 
   it('saves the strategy file of the flow under the name the API gives it', async () => {
     const saved = watchSavedFiles();
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa/versions' });
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa/settings' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Esporta' }));
 
@@ -80,7 +80,7 @@ describe('Strategy export and import', () => {
       ),
     );
     const saved = watchSavedFiles();
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa/versions' });
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa/settings' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Esporta' }));
 
@@ -90,7 +90,7 @@ describe('Strategy export and import', () => {
     expect(saved).toEqual([]);
   });
 
-  it('imports the file as a draft and opens it, ready for the assignment', async () => {
+  it('imports the file as a draft and opens it, leading to its configuration', async () => {
     const { router } = await renderApp({ account: 'anna' });
 
     await importAs('alfa bis', fileOf(JSON.stringify(exportedFromAlfa())));
@@ -98,8 +98,12 @@ describe('Strategy export and import', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/flows/flow-alfa%20bis'));
     expect(await screen.findByRole('heading', { level: 1, name: 'alfa bis' })).toBeVisible();
     expect(screen.getByText('Bozza')).toBeInTheDocument();
-    expect(screen.getByRole('form', { name: 'Assegnazione della bozza' })).toBeInTheDocument();
-    expect(fakePlatform.flowNamed('alfa bis').sources).toEqual([{ name: 'indicatori', weight: 2 }]);
+    expect(screen.getByRole('note', { name: 'Da configurare' })).toHaveTextContent(
+      "Prima dell'avvio mancano: conto, capitale allocato e asset",
+    );
+    expect(fakePlatform.flowNamed('alfa bis').sources).toEqual([
+      { name: 'indicatori', adapters: [{ name: 'Hyperliquid', weight: 2 }] },
+    ]);
   });
 
   it('sends the file as it is, the API decides whether it is valid', async () => {

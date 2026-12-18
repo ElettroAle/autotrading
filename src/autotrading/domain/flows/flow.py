@@ -1,14 +1,17 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.domain.flows.cycle_schedule import CycleSchedule
 from autotrading.domain.flows.errors import (
+    AccountNotChangeableError,
     ArchivedFlowNotModifiableError,
     ArchiveOnlyStoppedError,
+    CapitalNotChangeableError,
     FlowAssignmentMissingError,
     FlowCommandNotAllowedError,
-    FlowNotDraftError,
 )
 from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
@@ -31,8 +34,8 @@ ARCHIVABLE = frozenset({FlowStatus.STOPPED, FlowStatus.DRAFT})
 class Flow(TenantOwned):
     """An agent trading on one account of the tenant, with the configuration version in force (R1.1.1).
 
-    A draft has only the strategy; account, allocated capital and assets are required in every status the draft
-    reaches by starting (ADR 0124).
+    A draft may lack account, allocated capital and assets; they are required in every status the draft reaches by
+    starting (ADR 0124, ADR bozza-configurata-dall-editor-e-duplica-con-conto).
     """
 
     id: FlowId
@@ -68,6 +71,16 @@ class Flow(TenantOwned):
         return tuple(part for part, missing in parts if missing)
 
     @property
+    def missing_before_start(self) -> tuple[str, ...]:
+        """What the start still waits for: only a draft lacks its assignment.
+
+        ADR mancanze-della-bozza-dichiarate-dall-api.
+        """
+        if self.status is not FlowStatus.DRAFT:
+            return ()
+        return self.missing_assignment
+
+    @property
     def assigned_account_id(self) -> UUID:
         """The account of a flow that has one: every flow out of draft (ADR 0124)."""
         if self.account_id is None:
@@ -75,16 +88,43 @@ class Flow(TenantOwned):
         return self.account_id
 
     def duplicated(self) -> Flow:
-        """A new draft with the strategy of the version in force, its own history and no account (R2.4.1)."""
+        """A new draft with the strategy, the account and the capital of the version in force, its own history and no
+        asset: two flows of one account never share an asset (R2.4.1, RF-02.05, ADR
+        bozza-configurata-dall-editor-e-duplica-con-conto)."""
         name = FlowName(self.name.value + COPY_SUFFIX)
-        return Flow.drafted(self.tenant_id, name, FlowStrategy.of(self.configuration))
+        draft = Flow.drafted(self.tenant_id, name, FlowStrategy.of(self.configuration))
+        return draft.with_assignment(self.account_id, self.configuration.allocated_capital)
 
-    def assigned(self, account_id: UUID, capital: Decimal, assets: tuple[str, ...]) -> Flow:
-        """The draft with the account and, as its next version, the capital and the assets to start with (ADR 0124)."""
+    def with_assignment(self, account_id: UUID | None, capital: Decimal | None) -> Flow:
+        """The flow with the account and the capital sent, None keeping its own, in the same version.
+
+        A draft takes any of them, even one alone (ADR bozza-configurata-dall-editor-e-duplica-con-conto); a flow out of
+        draft keeps its account (R1.1.1) and changes its capital only with the command of the capital (R1.1.7).
+        """
+        account = self.account_id if account_id is None else account_id
+        allocated = self.configuration.allocated_capital if capital is None else capital
         if self.status is not FlowStatus.DRAFT:
-            raise FlowNotDraftError
-        configuration = replace(self.configuration, assets=assets, allocated_capital=capital)
-        return replace(self.reconfigured(configuration), account_id=account_id)
+            self._require_assignment_kept(account, allocated)
+            return self
+        return replace(self, account_id=account, configuration=replace(self.configuration, allocated_capital=allocated))
+
+    def renamed(self, name: FlowName) -> Flow:
+        """The flow with another name: the name is not part of the strategy, so the version stays (Bug 558)."""
+        self.require_modifiable()
+        return replace(self, name=name)
+
+    def _require_assignment_kept(self, account_id: UUID | None, capital: Decimal | None) -> None:
+        if account_id != self.account_id:
+            raise AccountNotChangeableError
+        if capital != self.configuration.allocated_capital:
+            raise CapitalNotChangeableError
+
+    def planned_schedule(self, anchor: datetime | None) -> CycleSchedule | None:
+        """The cycles of the flow from its last start or resume, one every interval of its configuration; only an active
+        flow stamped with its anchor plans any (R1.2.1, R1.7.3).
+        """
+        interval = timedelta(minutes=self.configuration.cycle_interval.minutes)
+        return CycleSchedule.planned(self.status.runs_cycles, anchor, interval)
 
     @property
     def model_provider(self) -> str:
@@ -96,6 +136,16 @@ class Flow(TenantOwned):
         A stopped flow runs no cycle, so it leaves the asset free.
         """
         return self.account_id == account_id and self.status.not_stopped and self.configuration.covers(asset)
+
+    def held[T](self, positions: Iterable[T], asset_of: Callable[[T], str]) -> tuple[T, ...]:
+        """The positions of the account that belong to the flow: those on its assets, while it holds the account.
+
+        A flow that does not hold its account has none: whoever takes its assets after it was archived trades them for
+        itself (ADR 0124, ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso).
+        """
+        if not self.status.holds_account:
+            return ()
+        return self.configuration.held(positions, asset_of)
 
     def belongs_to(self, account_id: UUID) -> bool:
         """Assigned to the account and out of draft: a draft takes nothing on its account until it starts (ADR 0124)."""

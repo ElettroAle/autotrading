@@ -7,9 +7,18 @@ import httpx
 from autotrading.application.sources.errors import SourceUnavailableError
 from autotrading.domain.sources.forecast import FORECAST
 from autotrading.domain.sources.price_forecast import ForecastHorizon, PriceHistory
+from autotrading.domain.sources.source_adapter_declaration import SourceAdapterDeclaration
 
 # The first fit of an asset takes seconds on one vCPU; the wait of the cycle bounds the source anyway.
 TIMEOUT_SECONDS = 60.0
+# The adapter of the forecast (R4.1.1): it forecasts from any history it is sent, a past one too.
+DECLARATION = SourceAdapterDeclaration(
+    "Prophet",
+    "Previsione di Prophet dal servizio forecaster dell'installazione, sullo storico dei prezzi dell'exchange.",
+    (),
+    (),
+    offers_history=True,
+)
 
 
 class _HorizonForecast(TypedDict):
@@ -26,6 +35,9 @@ class ForecasterPriceForecastAdapter:
 
     def __init__(self, client: httpx.Client) -> None:
         self._client = client
+
+    def declaration(self) -> SourceAdapterDeclaration:
+        return DECLARATION
 
     def predict(
         self, asset: str, history: PriceHistory, horizons: tuple[ForecastHorizon, ...]
@@ -53,5 +65,16 @@ def _request_of(asset: str, history: PriceHistory, horizons: tuple[ForecastHoriz
         "asset": asset,
         "history_days": history.requested_days,
         "points": [{"at": point.at.isoformat(), "price": str(point.price)} for point in history.points],
+        **_horizons_of(horizons),
+    }
+
+
+def _horizons_of(horizons: tuple[ForecastHorizon, ...]) -> dict[str, object]:
+    """Every horizon in minutes; those of a day or more say they come with the daily history (ADR
+    orizzonti-lunghi-del-forecast, ADR parametri-delle-fonti-come-liste-libere): the service keeps a model apart for
+    each kind of candles.
+    """
+    return {
         "horizons_minutes": [horizon.minutes for horizon in horizons],
+        "daily_candles": all(horizon.on_daily_candles for horizon in horizons),
     }

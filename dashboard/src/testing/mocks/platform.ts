@@ -1,8 +1,21 @@
-import { FAKE_SYSTEM_PROMPT, FAKE_TRADABLE_ASSETS } from './catalogs';
-import { aCompletedCycle, type FakeCycle } from './cycles';
+import { fakeAlerts } from './alerts';
+import { FAKE_SYSTEM_PROMPT } from './catalogs';
+import { fakeClock } from './clock';
+import { aCompletedCycle, type FakeAssetMemory, type FakeCycle } from './cycles';
 // The closed positions as the API lists them; FakeClosedPosition here is the history the statistics read (R2.2.6).
 import { emptyRecords, type FakeRecords } from './history';
-import type { FakeClosedPosition as ClosedPositionAnswer, FakeOpenPosition } from './positions';
+import type { FakeKeyExpiry } from './key-expiry';
+import { fakeNotificationChannels } from './notification-channels';
+import { fakeInbox } from './notification-inbox';
+import type {
+  FakeClosedPosition as ClosedPositionAnswer,
+  FakeOpenPosition,
+  FakeWaitingOrder,
+} from './positions';
+import { fakeReconciliation } from './reconciliation';
+import { fakeSourceCredentials } from './source-credentials';
+import type { FakeParameterValue } from './source-parameters';
+import { fakeSourceTrials } from './source-trials';
 
 /**
  * The platform behind the fakes: the users of the identity provider, their role, the accounts and the flows of their
@@ -28,6 +41,97 @@ export type FakeFlowHistory = {
 
 export type FakeEquityPoint = { readonly plannedAt: Date; readonly equity: number };
 
+/** How suspended openings resume: by the user, or on their own at the next midnight UTC (R3.2.2). */
+export type FakeOpeningsResume = 'manual' | 'next_day';
+
+/** The openings of a flow suspended for maximum loss, as the API says it (R3.2.2). */
+export type FakeOpeningsSuspension = { readonly reason: string; readonly suspendedAt: string };
+
+/** A block of the reopenings of one side in force, as the state of the flow gives it (R5.5.2). */
+export type FakeReopeningBlock = {
+  readonly side: 'long' | 'short';
+  readonly asset: string | null;
+  readonly consecutive_losses: number;
+  readonly until: string;
+  readonly text: string;
+};
+
+/**
+ * A price forecast the flow recorded (R1.3.5): asset, horizon, the instant it expires, the price it forecast and the
+ * actual price at that instant, null when never read.
+ */
+export type FakeForecast = {
+  readonly asset: string;
+  readonly horizonMinutes: number;
+  readonly expiresAt: Date;
+  readonly predictedPrice: number;
+  readonly actualPrice: number | null;
+};
+
+/**
+ * The memory of a flow: off unless the user turns it on, with the decisions per asset and the days (R5.3.4), the length
+ * of the motive, null for a whole motive, and whether it remembers every decision (R5.3.5); the summary and the
+ * other assets, off unless the user turns them on (R5.3.7).
+ */
+export type FakeMemory = {
+  readonly active: boolean;
+  readonly decisions: number;
+  readonly days: number;
+  readonly text_length: number | null;
+  readonly all_decisions: boolean;
+  readonly summary: boolean;
+  readonly other_assets: boolean;
+};
+
+export const DEFAULT_MEMORY: FakeMemory = {
+  active: false,
+  decisions: 10,
+  days: 30,
+  text_length: 160,
+  all_decisions: false,
+  summary: false,
+  other_assets: false,
+};
+
+/**
+ * The stop that follows the price of a flow: every part empty and the option off unless the user sets them (R5.5.1).
+ */
+export type FakeTrailingStop = {
+  readonly distance_percent: string | null;
+  readonly activation_percent: string | null;
+  readonly breakeven_percent: string | null;
+  readonly max_profit_in_context: boolean;
+};
+
+export const DEFAULT_TRAILING_STOP: FakeTrailingStop = {
+  distance_percent: null,
+  activation_percent: null,
+  breakeven_percent: null,
+  max_profit_in_context: false,
+};
+
+/** How the orders the agent decides go to the exchange, with the wait of an order at limit (R1.5.6). */
+export type FakeFlowExecution = {
+  readonly mode: 'market' | 'limit';
+  readonly limit_wait_minutes: number | null;
+};
+
+export const DEFAULT_EXECUTION: FakeFlowExecution = { mode: 'market', limit_wait_minutes: null };
+
+const DEFAULT_LIMIT_WAIT_MINUTES = 240;
+
+/** The wait a flow takes at limit when none is given: four hours, its cycle interval when shorter (R1.5.6). */
+export const defaultLimitWaitOf = (cycleMinutes: number): number =>
+  Math.min(DEFAULT_LIMIT_WAIT_MINUTES, cycleMinutes);
+
+/** The block of the reopenings after consecutive losses of a flow, null unless the user sets it (R5.5.2). */
+export type FakeConsecutiveLossLimit = {
+  readonly max_consecutive_losses: number;
+  readonly loss_window_hours: number;
+  readonly block_minutes: number;
+  readonly count_scope: 'asset' | 'flusso';
+} | null;
+
 export type FakeConfiguration = {
   readonly assets: string[];
   readonly cycleMinutes: number;
@@ -36,6 +140,19 @@ export type FakeConfiguration = {
   readonly maxLeverage: number;
   readonly allocatedCapital: string;
   readonly systemPrompt: string | null;
+  readonly maxConsecutiveFailures: number | null;
+  readonly maxDailyLossPercent: string | null;
+  readonly maxDrawdownPercent: string | null;
+  readonly openingsResume: FakeOpeningsResume;
+  readonly defaultStopLossPercent: string;
+  readonly defaultTakeProfitPercent: string | null;
+  readonly minimumConfidence: number | null;
+  readonly memory: FakeMemory;
+  readonly trailingStop: FakeTrailingStop;
+  readonly consecutiveLossLimit: FakeConsecutiveLossLimit;
+  readonly accountExposureForAgent: boolean;
+  readonly feesForAgent: boolean;
+  readonly execution: FakeFlowExecution;
 };
 
 export type FakeVersion = {
@@ -44,17 +161,32 @@ export type FakeVersion = {
   readonly configuration: FakeConfiguration;
 };
 
-export type FakeSource = {
+/** An adapter chosen for a source of a flow, with its weight and its parameters (R4.1.1). */
+export type FakeAdapterChoice = {
   readonly name: string;
   readonly weight: number;
-  readonly parameters?: Readonly<Record<string, number>>;
+  readonly parameters?: Readonly<Record<string, FakeParameterValue>>;
 };
+
+/** An active source of a flow with the adapters chosen (R4.1.1). */
+export type FakeSource = {
+  readonly name: string;
+  readonly adapters: FakeAdapterChoice[];
+};
+
+const copyOf = (source: FakeSource): FakeSource => ({
+  name: source.name,
+  adapters: source.adapters.map((adapter) => ({ ...adapter })),
+});
 
 /** The risk rules of a flow, as the API names them (R1.1.3). */
 export type FakeRiskLimits = {
   readonly maxLeverage: number;
   readonly maxMarginExposurePercent: string | null;
   readonly maxValueExposurePercent: string | null;
+  /** The overall limits on the sum of the open positions; null for none (R3.2.1). */
+  readonly maxTotalMarginExposurePercent: string | null;
+  readonly maxTotalValueExposurePercent: string | null;
 };
 
 export type FakeFlow = {
@@ -71,9 +203,34 @@ export type FakeFlow = {
   cycleMinutes: number;
   instructions: string;
   riskLimits: FakeRiskLimits;
+  /** The stop loss and take profit defaults of the flow, in percent of the entry price (R3.1.2). */
+  defaultStopLossPercent: string;
+  defaultTakeProfitPercent: string | null;
+  /** The confidence an opening needs at least, from 0 to 100; null for none (R3.1.4). */
+  minimumConfidence: number | null;
   bringToMinimum: boolean;
   /** The system prompt the user wrote; null follows the default of the platform (R1.4.8). */
   systemPrompt: string | null;
+  /** The failed cycles in a row after which the flow pauses; null keeps it trying (R3.2.4). */
+  maxConsecutiveFailures: number | null;
+  /** The maximum losses, null for none, and how the openings they suspend resume (R3.2.2). */
+  maxDailyLossPercent: string | null;
+  maxDrawdownPercent: string | null;
+  openingsResume: FakeOpeningsResume;
+  memory: FakeMemory;
+  trailingStop: FakeTrailingStop;
+  consecutiveLossLimit: FakeConsecutiveLossLimit;
+  /** The agent sees the exposure of the other flows of the account (R5.5.5). */
+  accountExposureForAgent: boolean;
+  /** The agent sees the round-trip cost of a position (R5.5.6). */
+  feesForAgent: boolean;
+  execution: FakeFlowExecution;
+  /** The blocks of the reopenings in force now, as the API reads them from the closings (R5.5.2). */
+  reopeningBlocks: FakeReopeningBlock[];
+  /** What the agent would receive of the memory if the cycle started now, for every asset (R5.3.4). */
+  remembered: FakeAssetMemory[];
+  /** The suspension of the openings in force, null when the flow may open (R3.2.2). */
+  openingsSuspension: FakeOpeningsSuspension | null;
   /** How many cycles the worker ran for the flow since the scenario started it (R2.4.1). */
   cycles: number;
   /** Why the flow paused, as the API says it (R1.2.4). */
@@ -83,6 +240,8 @@ export type FakeFlow = {
   readonly history: FakeFlowHistory;
   /** The equity every cycle of the flow recorded, in the order the scenario records it. */
   readonly equity: FakeEquityPoint[];
+  /** The price forecasts the flow recorded, whose error the API measures (R3.6.1). */
+  readonly forecasts: FakeForecast[];
   readonly versions: FakeVersion[];
 };
 
@@ -93,10 +252,36 @@ export type FakeFlow = {
 export type FakeAccount = {
   readonly id: string;
   readonly name: string;
-  readonly balance: number;
+  /** What the account holds; an account of the simulated exchange holds its virtual balance (R6.3.2). */
+  balance: number;
   publicFields: Record<string, string>;
+  /** The exchange of the account: the one the fake platform supports unless it is the simulated one (R6.3.2). */
+  exchange?: string;
   /** The currency the account settles in, which the results of its flows are written in (R6.4.2). */
   currency: string;
+  /** The expiry of its credentials, read by the exchange or entered; none when unknown (R6.2.2). */
+  expiry?: FakeKeyExpiry;
+  /** The exchange of the account does not read the expiry: the user gives it (R6.2.2). */
+  expiryEditable?: boolean;
+  /** The exposure of its flows on one side, in percent of the balance; none unless the user sets it (R5.5.5). */
+  maxDirectionExposurePercent?: string | null;
+  /** The reconciliation interval the user set, in minutes; the default of the API without (Bug 778). */
+  reconciliationIntervalMinutes?: number;
+};
+
+/**
+ * A row of the history of the capital of an account, as the API answers it (R3.4.2): a change of the capital of one of
+ * its flows, or a deposit or a withdrawal of the account, which has no flow and no capital before and after.
+ */
+export type FakeCapitalChange = {
+  readonly accountId: string;
+  readonly changed_at: string;
+  readonly flow_id: string | null;
+  readonly flow: string | null;
+  readonly reason: string;
+  readonly amount: string;
+  readonly previous: string | null;
+  readonly new: string | null;
 };
 
 /** What a scenario or a test changes of a flow: its status, why it paused and its capital. */
@@ -109,18 +294,40 @@ export type FakeFlowConfiguration = {
   assets: string[];
   cycle_minutes: number;
   model: { name: string; parameters: Record<string, string> };
-  sources: { name: string; weight: number; parameters: Readonly<Record<string, number>> }[];
+  sources: {
+    name: string;
+    adapters: {
+      name: string;
+      weight: number;
+      parameters: Readonly<Record<string, FakeParameterValue>>;
+    }[];
+  }[];
   instructions: string;
   risk_limits: {
     max_leverage: number;
     max_margin_exposure_percent: string | null;
     max_value_exposure_percent: string | null;
+    max_total_margin_exposure_percent: string | null;
+    max_total_value_exposure_percent: string | null;
   };
+  default_stop_loss_percent: string;
+  default_take_profit_percent: string | null;
+  minimum_confidence: number | null;
   allocated_capital: string | null;
   bring_to_minimum: boolean;
   system_prompt: string;
   system_prompt_is_default: boolean;
   system_prompt_placeholders: { name: string; description: string }[];
+  max_consecutive_failures: number | null;
+  max_daily_loss_percent: string | null;
+  max_drawdown_percent: string | null;
+  openings_resume: FakeOpeningsResume;
+  memory: FakeMemory;
+  trailing_stop: FakeTrailingStop;
+  consecutive_loss_limit: FakeConsecutiveLossLimit;
+  account_exposure_for_agent: boolean;
+  fees_for_agent: boolean;
+  execution: FakeFlowExecution & { readonly default_limit_wait_minutes: number };
 };
 
 /** The configuration of the flow in force, in the shape of the answers of the API. */
@@ -130,21 +337,55 @@ export const configurationOf = (flow: FakeFlow): FakeFlowConfiguration => ({
   assets: flow.assets,
   cycle_minutes: flow.cycleMinutes,
   model: { name: flow.model, parameters: flow.modelParameters },
-  sources: flow.sources.map((source) => ({ parameters: {}, ...source })),
+  sources: flow.sources.map((source) => ({
+    name: source.name,
+    adapters: source.adapters.map((adapter) => ({ parameters: {}, ...adapter })),
+  })),
   instructions: flow.instructions,
   risk_limits: {
     max_leverage: flow.riskLimits.maxLeverage,
     max_margin_exposure_percent: flow.riskLimits.maxMarginExposurePercent,
     max_value_exposure_percent: flow.riskLimits.maxValueExposurePercent,
+    max_total_margin_exposure_percent: flow.riskLimits.maxTotalMarginExposurePercent,
+    max_total_value_exposure_percent: flow.riskLimits.maxTotalValueExposurePercent,
   },
+  default_stop_loss_percent: flow.defaultStopLossPercent,
+  default_take_profit_percent: flow.defaultTakeProfitPercent,
+  minimum_confidence: flow.minimumConfidence,
   allocated_capital: flow.allocatedCapital === null ? null : String(flow.allocatedCapital),
   bring_to_minimum: flow.bringToMinimum,
   system_prompt: flow.systemPrompt ?? FAKE_SYSTEM_PROMPT.system_prompt,
   system_prompt_is_default: flow.systemPrompt === null,
   system_prompt_placeholders: FAKE_SYSTEM_PROMPT.system_prompt_placeholders,
+  max_consecutive_failures: flow.maxConsecutiveFailures,
+  max_daily_loss_percent: flow.maxDailyLossPercent,
+  max_drawdown_percent: flow.maxDrawdownPercent,
+  openings_resume: flow.openingsResume,
+  memory: { ...flow.memory },
+  trailing_stop: { ...flow.trailingStop },
+  consecutive_loss_limit: flow.consecutiveLossLimit,
+  account_exposure_for_agent: flow.accountExposureForAgent,
+  fees_for_agent: flow.feesForAgent,
+  execution: {
+    ...flow.execution,
+    default_limit_wait_minutes: defaultLimitWaitOf(flow.cycleMinutes),
+  },
 });
 
 export const emptyHistory = (): FakeFlowHistory => ({ closedPositions: [], modelCalls: [] });
+
+/** An email the mail server of a user delivered (R3.5.2, R3.5.5): the host it left from, too. */
+export type FakeEmail = { readonly to: string; readonly subject: string; readonly host: string };
+
+/** The mail server of a user, as the platform keeps it: the password stays on the platform (R3.5.5). */
+export type FakeMailServer = {
+  readonly host: string;
+  readonly port: number;
+  readonly security: 'STARTTLS' | 'TLS';
+  readonly username: string;
+  readonly sender: string;
+  readonly password: string;
+};
 
 /** A Telegram chat: Telegram numbers it, the scenarios name it, and it keeps what it received. */
 export type FakeChat = { readonly name: string; readonly id: number; readonly received: string[] };
@@ -161,7 +402,12 @@ const LINK_CODE_MINUTES = 15;
 const FIRST_CHAT_ID = 1001;
 
 /** The key of a provider of models, as the API shows it: the provider and when the key was saved, never the key. */
-export type FakeProviderKey = { readonly provider: string; registeredAt: string };
+export type FakeProviderKey = {
+  readonly provider: string;
+  registeredAt: string;
+  /** The expiry the user entered for the key; none when unknown (R6.2.2). */
+  expiry?: FakeKeyExpiry;
+};
 
 export const FAKE_EXCHANGE = 'Hyperliquid';
 
@@ -174,6 +420,8 @@ const registeredPublicFields = (): Record<string, string> => ({
 });
 /** The exchanges the fake platform supports, as the API lists them (ADR 0152). */
 export const FAKE_SUPPORTED_EXCHANGES: readonly string[] = [FAKE_EXCHANGE];
+/** The exchange that executes on the real market with a virtual balance, without credentials (R6.3.2). */
+export const SIMULATED_EXCHANGE = 'simulato';
 
 /** The networks the API names: the one the exchange is configured on, never deduced (Bug 277). */
 export type FakeNetwork = 'test' | 'real';
@@ -195,12 +443,6 @@ export type FlowOptions = Partial<Omit<FakeFlow, 'id' | 'name' | 'accountId'>> &
   readonly accountName?: string;
 };
 
-export type Assignment = {
-  readonly accountId: string;
-  readonly allocatedCapital: number;
-  readonly assets: string[];
-};
-
 /** The strategy file of a flow, as the API writes it: no account, capital, assets or keys (R2.5.2, ADR 0140). */
 export type FakeStrategyDocument = {
   readonly format: string;
@@ -208,7 +450,10 @@ export type FakeStrategyDocument = {
   readonly strategy: {
     readonly cycle_minutes?: number;
     readonly model?: { readonly name: string; readonly parameters: Record<string, string> };
-    readonly sources?: { readonly name: string; readonly weight: number }[];
+    readonly sources?: {
+      readonly name: string;
+      readonly adapters: { readonly name: string; readonly weight: number }[];
+    }[];
     readonly instructions?: string;
     readonly risk_limits?: Record<string, number | string | null>;
     readonly bring_to_minimum?: boolean;
@@ -216,6 +461,8 @@ export type FakeStrategyDocument = {
 };
 
 export const STRATEGY_FORMAT = 'autotrading-strategy';
+// The sources with their adapters came with the second version of the file (R4.1.1).
+const STRATEGY_FORMAT_VERSION = 2;
 
 /** The models the catalog of the fake platform offers: any other model is not available (R1.4.2). */
 export const FAKE_MODEL_CATALOG = new Set([
@@ -239,6 +486,12 @@ export const FAKE_FLOW_COMMANDS = ['pause', 'resume', 'stop', 'archive'] as cons
 
 export type FakeFlowCommand = (typeof FAKE_FLOW_COMMANDS)[number];
 
+/** The flow after a cash-out of its profits and what the cash-out freed (R3.4.1). */
+export type FakeCashOut = {
+  readonly flow: FakeFlow;
+  readonly freed: number;
+};
+
 type Transition = {
   readonly from: readonly string[];
   readonly to: string;
@@ -256,10 +509,16 @@ export const DEFAULT_RISK_LIMITS: FakeRiskLimits = {
   maxLeverage: 3,
   maxMarginExposurePercent: '10',
   maxValueExposurePercent: null,
+  maxTotalMarginExposurePercent: null,
+  maxTotalValueExposurePercent: null,
 };
 const DRAFT = 'bozza';
 const STOPPED = 'fermo';
 const ACTIVE = 'attivo';
+const SECOND = 1000;
+// The reasons the API gives when it refuses a cycle asked for now (R6.5.2).
+const FLOW_NOT_ACTIVE = 'il flusso non è attivo';
+const CYCLE_IN_PROGRESS = 'un ciclo del flusso è già in corso';
 const ARCHIVED = 'archiviato';
 const PAUSED = 'in pausa';
 
@@ -268,9 +527,15 @@ const TRANSITIONS: Record<FakeFlowCommand, Transition> = {
   pause: { from: [ACTIVE], to: PAUSED, refusal: refusedFor('pausa') },
   resume: { from: [PAUSED], to: ACTIVE, refusal: refusedFor('riprendi') },
   stop: { from: [ACTIVE, PAUSED], to: STOPPED, refusal: refusedFor('ferma') },
-  archive: { from: [STOPPED], to: ARCHIVED, refusal: () => 'si archivia solo un flusso fermo' },
+  archive: {
+    from: [STOPPED, DRAFT],
+    to: ARCHIVED,
+    refusal: () => 'si archivia solo un flusso fermo',
+  },
 };
-const TRADABLE_ASSETS = new Set(FAKE_TRADABLE_ASSETS);
+
+// Every flow, new or existing, has a stop loss default; 5% when nobody gave one (R3.1.2).
+const DEFAULT_STOP_LOSS_PERCENT = '5';
 
 export const FIRST_CONFIGURATION: FakeConfiguration = {
   assets: ['BTC'],
@@ -280,6 +545,19 @@ export const FIRST_CONFIGURATION: FakeConfiguration = {
   maxLeverage: 3,
   allocatedCapital: '100',
   systemPrompt: null,
+  maxConsecutiveFailures: null,
+  maxDailyLossPercent: null,
+  maxDrawdownPercent: null,
+  openingsResume: 'manual',
+  defaultStopLossPercent: DEFAULT_STOP_LOSS_PERCENT,
+  defaultTakeProfitPercent: null,
+  minimumConfidence: null,
+  memory: DEFAULT_MEMORY,
+  trailingStop: DEFAULT_TRAILING_STOP,
+  consecutiveLossLimit: null,
+  accountExposureForAgent: false,
+  feesForAgent: false,
+  execution: DEFAULT_EXECUTION,
 };
 
 const FIRST_CREATION = Date.UTC(2026, 10, 1, 9, 30);
@@ -303,20 +581,45 @@ const state = {
   users: new Map<string, FakeUser>(),
   chats: new Map<string, FakeChat>(),
   linkedChats: new Map<string, FakeChat>(),
+  notificationEmails: new Map<string, string>(),
+  sentEmails: [] as FakeEmail[],
+  mailServers: new Map<string, FakeMailServer>(),
+  mailLoginRefused: false,
   linkCodes: new Map<string, FakeLinkCode>(),
   cycles: new Map<string, FakeCycle[]>(),
+  cyclesInProgress: new Set<string>(),
+  workerClock: undefined as Date | undefined,
   openPositions: new Map<string, FakeOpenPosition[]>(),
+  waitingOrders: new Map<string, FakeWaitingOrder[]>(),
   closedPositions: new Map<string, ClosedPositionAnswer[]>(),
+  cashOuts: [] as string[],
+  emergencyClosings: [] as FakeEmergencyScope[],
+  capitalChanges: [] as FakeCapitalChange[],
   signingIn: undefined as string | undefined,
-  sessionsExpired: false,
+  identityProviderSession: undefined as string | undefined,
+  credentialPagesShown: 0,
+  refreshTokensExpired: false,
   exchangeReachable: true,
   exchangesListed: true,
   exchangeNetwork: 'test' as FakeNetwork,
   exchangeNetworkName: 'testnet',
+  exchangeReadsExpiry: true,
+  simulatedExchangeOffered: false,
   apiAnswers: true,
 };
 
 export const flowIdOf = (name: string): string => `flow-${name}`;
+
+/** What an emergency closing covers: one flow, the flows of one account, or every flow (R3.2.3). */
+export type FakeEmergencyScope = { readonly flowId?: string; readonly accountId?: string };
+
+/** What the emergency closing did to one flow, as the API answers it (R3.2.3). */
+export type FakeEmergencyOutcome = {
+  readonly flow: FakeFlow;
+  readonly closed: string[];
+};
+
+export const EMERGENCY_REASON = 'chiusura di emergenza';
 
 const userNamed = (account: string): FakeUser => {
   const user = state.users.get(account);
@@ -365,22 +668,39 @@ const draftOf = (
   allocatedCapital: null,
   model: strategy.model,
   modelParameters: { ...strategy.modelParameters },
-  sources: strategy.sources.map((source) => ({ ...source })),
+  sources: strategy.sources.map(copyOf),
   cycleMinutes: strategy.cycleMinutes,
   instructions: strategy.instructions ?? '',
   riskLimits: strategy.riskLimits ?? DEFAULT_RISK_LIMITS,
+  defaultStopLossPercent: DEFAULT_STOP_LOSS_PERCENT,
+  defaultTakeProfitPercent: null,
+  minimumConfidence: null,
   bringToMinimum: strategy.bringToMinimum ?? false,
   systemPrompt: null,
+  maxConsecutiveFailures: null,
+  maxDailyLossPercent: null,
+  maxDrawdownPercent: null,
+  openingsResume: 'manual',
+  memory: DEFAULT_MEMORY,
+  trailingStop: DEFAULT_TRAILING_STOP,
+  consecutiveLossLimit: null,
+  accountExposureForAgent: false,
+  feesForAgent: false,
+  execution: DEFAULT_EXECUTION,
+  reopeningBlocks: [],
+  remembered: [],
+  openingsSuspension: null,
   cycles: 0,
   pauseReason: null,
   currentCapital: 0,
   history: emptyHistory(),
   equity: [],
+  forecasts: [],
   versions: versionsWith({}),
 });
 
 const modelOfStrategy = (document: FakeStrategyDocument): string => {
-  if (document.format !== STRATEGY_FORMAT || document.format_version !== 1) {
+  if (document.format !== STRATEGY_FORMAT || document.format_version !== STRATEGY_FORMAT_VERSION) {
     throw new FakeRefusal(
       400,
       `formato del file non supportato: ${document.format} versione ${document.format_version}`,
@@ -422,6 +742,10 @@ const missingOf = (flow: FakeFlow): string[] =>
     flow.assets.length === 0 ? 'asset' : '',
   ].filter((part) => part !== '');
 
+/** What the start of the flow waits for, as the API declares it: only a draft lacks its assignment (Bug 560). */
+export const missingBeforeStartOf = (flow: FakeFlow): string[] =>
+  flow.status === DRAFT ? missingOf(flow) : [];
+
 // Bug 244: a stopped flow starts only if its capital fits in what the other flows of its account leave free.
 const requireFreeCapitalFor = (user: FakeUser, flow: FakeFlow): void => {
   const account = user.accounts.find((candidate) => candidate.id === flow.accountId);
@@ -451,20 +775,41 @@ const holderOf = (user: FakeUser, flow: FakeFlow): FakeFlow | undefined =>
 
 export const fakePlatform = {
   reset(): void {
+    fakeClock.release();
     state.users.clear();
     state.chats.clear();
     state.linkedChats.clear();
+    state.notificationEmails.clear();
+    state.sentEmails = [];
+    state.mailServers.clear();
+    state.mailLoginRefused = false;
     state.linkCodes.clear();
     state.cycles.clear();
+    state.cyclesInProgress.clear();
+    state.workerClock = undefined;
     state.openPositions.clear();
+    state.waitingOrders.clear();
     state.closedPositions.clear();
+    state.cashOuts.length = 0;
+    state.emergencyClosings.length = 0;
+    state.capitalChanges.length = 0;
     state.signingIn = undefined;
-    state.sessionsExpired = false;
+    state.identityProviderSession = undefined;
+    state.credentialPagesShown = 0;
+    state.refreshTokensExpired = false;
     state.exchangeReachable = true;
     state.exchangesListed = true;
     state.exchangeNetwork = 'test';
     state.exchangeNetworkName = 'testnet';
+    state.exchangeReadsExpiry = true;
+    state.simulatedExchangeOffered = false;
     state.apiAnswers = true;
+    fakeReconciliation.reset();
+    fakeNotificationChannels.reset();
+    fakeAlerts.reset();
+    fakeInbox.reset();
+    fakeSourceCredentials.reset();
+    fakeSourceTrials.reset();
   },
 
   addUser(account: string, { hasUserRole }: { hasUserRole: boolean }): void {
@@ -479,15 +824,24 @@ export const fakePlatform = {
     });
   },
 
-  /** The key of the user for the provider, saved at the instant: a new instant on every replacement. */
-  saveProviderKey(account: string, provider: string, registeredAt: string): FakeProviderKey {
+  /**
+   * The key of the user for the provider, saved at the instant: a new instant on every replacement, which keeps only the
+   * expiry given with the new key (R6.2.2).
+   */
+  saveProviderKey(
+    account: string,
+    provider: string,
+    registeredAt: string,
+    expiry?: FakeKeyExpiry,
+  ): FakeProviderKey {
     const user = userNamed(account);
     const saved = user.providerKeys.find((key) => key.provider === provider);
     if (saved !== undefined) {
       saved.registeredAt = registeredAt;
+      saved.expiry = expiry;
       return saved;
     }
-    const created = { provider, registeredAt };
+    const created = { provider, registeredAt, expiry };
     user.providerKeys.push(created);
     return created;
   },
@@ -525,13 +879,30 @@ export const fakePlatform = {
       cycleMinutes: 15,
       instructions: '',
       riskLimits: DEFAULT_RISK_LIMITS,
+      defaultStopLossPercent: DEFAULT_STOP_LOSS_PERCENT,
+      defaultTakeProfitPercent: null,
+      minimumConfidence: null,
       bringToMinimum: false,
       systemPrompt: null,
+      maxConsecutiveFailures: null,
+      maxDailyLossPercent: null,
+      maxDrawdownPercent: null,
+      openingsResume: 'manual',
+      memory: DEFAULT_MEMORY,
+      trailingStop: DEFAULT_TRAILING_STOP,
+      consecutiveLossLimit: null,
+      accountExposureForAgent: false,
+      feesForAgent: false,
+      execution: DEFAULT_EXECUTION,
+      reopeningBlocks: [],
+      remembered: [],
+      openingsSuspension: null,
       cycles: 0,
       pauseReason: null,
       currentCapital: 100,
       history: emptyHistory(),
       equity: [],
+      forecasts: [],
       versions: versionsWith({}),
       ...rest,
     };
@@ -611,6 +982,35 @@ export const fakePlatform = {
     return state.exchangeNetworkName;
   },
 
+  /** Whether the exchange reads the expiry of the credentials, as Hyperliquid does; the user gives it otherwise (R6.2.2). */
+  exchangeReadsExpiry(): boolean {
+    return state.exchangeReadsExpiry;
+  },
+
+  /** From now on the exchange does not read the expiry of the credentials: the user gives it (R6.2.2). */
+  stopReadingExpiry(): void {
+    state.exchangeReadsExpiry = false;
+  },
+
+  /** From now on the platform offers the simulated exchange too, as an installation that composes it (R6.3.2). */
+  offerSimulatedExchange(): void {
+    state.simulatedExchangeOffered = true;
+  },
+
+  offersSimulatedExchange(): boolean {
+    return state.simulatedExchangeOffered;
+  },
+
+  /** An account of the user on the simulated exchange, with the virtual balance given and no credentials (R6.3.2). */
+  addSimulatedAccount(account: string, name: string, balance: number): FakeAccount {
+    state.simulatedExchangeOffered = true;
+    const added = accountOf(userNamed(account), name);
+    added.exchange = SIMULATED_EXCHANGE;
+    added.balance = balance;
+    added.publicFields = {};
+    return added;
+  },
+
   /** A stopped flow of the user with the configuration given as the API writes it, the rest as the other flows. */
   addConfiguredFlow(
     account: string,
@@ -633,6 +1033,8 @@ export const fakePlatform = {
               maxLeverage: limits.max_leverage,
               maxMarginExposurePercent: limits.max_margin_exposure_percent,
               maxValueExposurePercent: limits.max_value_exposure_percent,
+              maxTotalMarginExposurePercent: limits.max_total_margin_exposure_percent,
+              maxTotalValueExposurePercent: limits.max_total_value_exposure_percent,
             },
           }),
       ...(configuration.allocated_capital == null
@@ -680,6 +1082,34 @@ export const fakePlatform = {
     state.cycles.set(flowId, [...(state.cycles.get(flowId) ?? []), aCompletedCycle(plannedAt)]);
   },
 
+  /** From now on the worker reads this instant as now: a cycle asked for now is planned at it (R6.5.2). */
+  setWorkerClock(instant: Date): void {
+    state.workerClock = instant;
+  },
+
+  /** A cycle of the flow is under way: a cycle asked for now is refused until it ends (R6.5.2). */
+  holdCycle(flowName: string): void {
+    state.cyclesInProgress.add(flowIdOf(flowName));
+  },
+
+  /**
+   * The worker runs a full cycle of the active flow now, planned at the instant of the request, and records it as asked
+   * for (R6.5.2); a flow not active or with a cycle under way refuses it, as the API does.
+   */
+  runCycleNow(user: FakeUser, flowId: string): FakeCycle {
+    const flow = flowOf(user, flowId);
+    if (flow.status !== ACTIVE) {
+      throw new FakeRefusal(409, FLOW_NOT_ACTIVE);
+    }
+    if (state.cyclesInProgress.has(flow.id)) {
+      throw new FakeRefusal(409, CYCLE_IN_PROGRESS);
+    }
+    const now = state.workerClock ?? new Date(Math.floor(Date.now() / SECOND) * SECOND);
+    const cycle: FakeCycle = { ...aCompletedCycle(now), trigger: 'on_demand' };
+    state.cycles.set(flow.id, [...(state.cycles.get(flow.id) ?? []), cycle]);
+    return cycle;
+  },
+
   /** From now on the API does not answer: every request fails on the network (R2.1.2). */
   stopApi(): void {
     state.apiAnswers = false;
@@ -705,6 +1135,15 @@ export const fakePlatform = {
 
   openPositionsOf(flowId: string): FakeOpenPosition[] {
     return state.openPositions.get(flowId) ?? [];
+  },
+
+  /** The orders at limit of the flow with the name still waiting on the exchange (R1.5.6). */
+  holdWaitingOrders(flowName: string, orders: FakeWaitingOrder[]): void {
+    state.waitingOrders.set(flowIdOf(flowName), orders);
+  },
+
+  waitingOrdersOf(flowId: string): FakeWaitingOrder[] {
+    return state.waitingOrders.get(flowId) ?? [];
   },
 
   /** The positions the flow with the name closed, in any order: the fake API serves them from the most recent. */
@@ -750,6 +1189,49 @@ export const fakePlatform = {
     return state.linkedChats.delete(account);
   },
 
+  /** The address the notifications of the user go to by email, if any (R3.5.2). */
+  notificationEmailOf(account: string): string | undefined {
+    return state.notificationEmails.get(account);
+  },
+
+  setNotificationEmail(account: string, address: string): void {
+    state.notificationEmails.set(account, address);
+  },
+
+  removeNotificationEmail(account: string): void {
+    state.notificationEmails.delete(account);
+  },
+
+  /** The mail server of the user, if any: without one the address is kept, but no email leaves (R3.5.5). */
+  mailServerOf(account: string): FakeMailServer | undefined {
+    return state.mailServers.get(account);
+  },
+
+  saveMailServer(account: string, server: FakeMailServer): void {
+    state.mailServers.set(account, server);
+  },
+
+  removeMailServer(account: string): void {
+    state.mailServers.delete(account);
+  },
+
+  /** Whether the mail servers refuse the login of the user, as for a wrong password. */
+  mailLoginRefused(): boolean {
+    return state.mailLoginRefused;
+  },
+
+  refuseMailLogin(): void {
+    state.mailLoginRefused = true;
+  },
+
+  sendEmail(email: FakeEmail): void {
+    state.sentEmails.push(email);
+  },
+
+  emailsTo(address: string): FakeEmail[] {
+    return state.sentEmails.filter((email) => email.to === address);
+  },
+
   issueLinkCode(account: string, now: Date): FakeLinkCode {
     const expiresAt = new Date(now.getTime() + LINK_CODE_MINUTES * 60_000).toISOString();
     const issued = { code: FAKE_LINK_CODE, expiresAt, link: `${FAKE_BOT_LINK}${FAKE_LINK_CODE}` };
@@ -787,7 +1269,13 @@ export const fakePlatform = {
     const original = flowOf(user, flowId);
     const name = `${original.name} (copia)`;
     requireFreeName(user, name);
-    const copy = draftOf(name, original);
+    // The copy keeps account and capital of the original, not its assets: two flows of one account never share
+    // one (RF-02.05, ADR bozza-configurata-dall-editor-e-duplica-con-conto).
+    const copy = {
+      ...draftOf(name, original),
+      accountId: original.accountId,
+      allocatedCapital: original.allocatedCapital,
+    };
     user.flows.push(copy);
     return copy;
   },
@@ -800,11 +1288,14 @@ export const fakePlatform = {
     const flow = flowOf(user, flowId);
     const document: FakeStrategyDocument = {
       format: STRATEGY_FORMAT,
-      format_version: 1,
+      format_version: STRATEGY_FORMAT_VERSION,
       strategy: {
         cycle_minutes: flow.cycleMinutes,
         model: { name: flow.model, parameters: {} },
-        sources: flow.sources.map((source) => ({ ...source, parameters: {} })),
+        sources: flow.sources.map((source) => ({
+          name: source.name,
+          adapters: source.adapters.map((adapter) => ({ ...adapter, parameters: {} })),
+        })),
         instructions: '',
         risk_limits: {
           max_leverage: 3,
@@ -826,41 +1317,14 @@ export const fakePlatform = {
     requireFreeName(user, flowName);
     const draft = draftOf(flowName, {
       model: modelOfStrategy(document),
-      sources: (document.strategy.sources ?? []).map(({ name, weight }) => ({ name, weight })),
+      sources: (document.strategy.sources ?? []).map(({ name, adapters }) => ({
+        name,
+        adapters: adapters.map((adapter) => ({ name: adapter.name, weight: adapter.weight })),
+      })),
       cycleMinutes: document.strategy.cycle_minutes ?? 15,
     });
     user.flows.push(draft);
     return draft;
-  },
-
-  assign(user: FakeUser, flowId: string, assignment: Assignment): FakeFlow {
-    const flow = flowOf(user, flowId);
-    if (flow.status !== DRAFT) {
-      throw new FakeRefusal(409, 'conto, capitale e asset si assegnano solo a un flusso in bozza');
-    }
-    const assets = [
-      ...new Set(assignment.assets.map((asset) => asset.trim().toUpperCase()).filter(Boolean)),
-    ];
-    if (assets.length === 0) {
-      throw new FakeRefusal(422, 'almeno un asset è obbligatorio');
-    }
-    const account = user.accounts.find((candidate) => candidate.id === assignment.accountId);
-    if (account === undefined) {
-      throw new FakeRefusal(404, 'conto non trovato');
-    }
-    const refused = assets.filter((asset) => !TRADABLE_ASSETS.has(asset));
-    if (refused.length > 0) {
-      throw new FakeRefusal(422, `asset non negoziabile sull'exchange: ${refused.join(', ')}`);
-    }
-    const free = freeCapital(user, account);
-    if (assignment.allocatedCapital > free) {
-      throw new FakeRefusal(422, `capitale allocato oltre il capitale libero: ${free} USDC`);
-    }
-    flow.accountId = account.id;
-    flow.allocatedCapital = assignment.allocatedCapital;
-    flow.assets = assets;
-    flow.version += 1;
-    return flow;
   },
 
   start(user: FakeUser, flowId: string): FakeFlow {
@@ -896,7 +1360,95 @@ export const fakePlatform = {
       state.openPositions.delete(flow.id);
     }
     flow.status = transition.to;
+    // The pause of the flow is over: its alert resolves on its own (R6.2.3).
+    if (command !== 'pause') {
+      fakeAlerts.resolveFlowPause(flow.id, new Date());
+    }
     return flow;
+  },
+
+  /**
+   * The cash-out of the profits of the flow, refused as the API refuses it: it closes every position, keeps the capital
+   * asked for, or the capital allocated now, and frees the rest of what the flow is worth (R3.4.1).
+   */
+  cashOut(user: FakeUser, flowId: string, capital: number | undefined): FakeCashOut {
+    const flow = flowOf(user, flowId);
+    const allocated = flow.allocatedCapital ?? 0;
+    if (flow.currentCapital <= allocated) {
+      throw new FakeRefusal(409, `${flow.name} non ha profitti da incassare`);
+    }
+    const kept = capital ?? allocated;
+    if (kept <= 0 || kept >= flow.currentCapital) {
+      throw new FakeRefusal(
+        400,
+        `il capitale indicato è maggiore di 0 e minore del valore del flusso, ${String(flow.currentCapital)} USDC`,
+      );
+    }
+    state.openPositions.delete(flow.id);
+    const freed = flow.currentCapital - kept;
+    flow.allocatedCapital = kept;
+    flow.currentCapital = kept;
+    state.cashOuts.push(flow.id);
+    return { flow, freed };
+  },
+
+  /**
+   * The flows an emergency closing covers, refused as the API refuses a flow or an account the user lacks: active or
+   * paused, of the flow, of the account or of every account (R3.2.3).
+   */
+  emergencyFlowsOf(user: FakeUser, scope: FakeEmergencyScope): FakeFlow[] {
+    if (scope.flowId !== undefined && scope.accountId !== undefined) {
+      throw new FakeRefusal(400, 'indicare un flusso o un conto, non entrambi');
+    }
+    if (scope.flowId !== undefined) {
+      flowOf(user, scope.flowId);
+    }
+    if (
+      scope.accountId !== undefined &&
+      !user.accounts.some((each) => each.id === scope.accountId)
+    ) {
+      throw new FakeRefusal(404, 'conto non trovato');
+    }
+    return user.flows.filter(
+      (flow) =>
+        (flow.status === ACTIVE || flow.status === PAUSED) &&
+        (scope.flowId === undefined || flow.id === scope.flowId) &&
+        (scope.accountId === undefined || flow.accountId === scope.accountId),
+    );
+  },
+
+  /** The emergency closing: every position of the flows of the scope closes, the active flows pause (R3.2.3). */
+  closeInEmergency(user: FakeUser, scope: FakeEmergencyScope): FakeEmergencyOutcome[] {
+    const outcomes = fakePlatform.emergencyFlowsOf(user, scope).map((flow) => {
+      const closed = fakePlatform.openPositionsOf(flow.id).map((position) => position.asset);
+      state.openPositions.delete(flow.id);
+      if (flow.status === ACTIVE) {
+        flow.status = PAUSED;
+        flow.pauseReason = EMERGENCY_REASON;
+      }
+      return { flow, closed };
+    });
+    state.emergencyClosings.push(scope);
+    return outcomes;
+  },
+
+  /** How many emergency closings the fake API ran. */
+  emergencyClosings(): number {
+    return state.emergencyClosings.length;
+  },
+
+  /** A row of the history of the capital, in any order: the fake API serves them from the most recent (R3.4.2). */
+  recordCapitalChange(change: FakeCapitalChange): void {
+    state.capitalChanges.push(change);
+  },
+
+  capitalChangesOfAccount(accountId: string): FakeCapitalChange[] {
+    return state.capitalChanges.filter((change) => change.accountId === accountId);
+  },
+
+  /** How many cash-outs of the flow with the name the fake API ran. */
+  cashOutsOf(flowName: string): number {
+    return state.cashOuts.filter((flowId) => flowId === flowIdOf(flowName)).length;
   },
 
   /** Time passes for the worker: every active flow runs one cycle per interval of its own. */
@@ -919,25 +1471,61 @@ export const fakePlatform = {
       : undefined;
   },
 
-  /** The account the user types on the sign-in page of the identity provider. */
+  /** The account the user types on the page of the credentials of the identity provider, used by the next sending. */
   signIn(account: string): void {
     state.signingIn = account;
   },
 
-  signingInAccount(): string | undefined {
-    return state.signingIn;
+  /** The account the user typed, once: a page of the credentials asked again waits for the user again. */
+  takeSigningInAccount(): string | undefined {
+    const account = state.signingIn;
+    state.signingIn = undefined;
+    return account;
   },
 
-  /** From now on the identity provider refuses to renew the tokens it issued: the user must sign in again. */
+  /** The account whose session the identity provider keeps after a sign-in, until it ends. */
+  startIdentityProviderSession(account: string): void {
+    state.identityProviderSession = account;
+  },
+
+  identityProviderSession(): string | undefined {
+    return state.identityProviderSession;
+  },
+
+  /** The session at the identity provider is over: the next sign-in asks the credentials (R6.5.1). */
+  endIdentityProviderSession(): void {
+    state.identityProviderSession = undefined;
+  },
+
+  countCredentialPage(): void {
+    state.credentialPagesShown += 1;
+  },
+
+  /** How many times the identity provider asked the credentials. */
+  credentialPagesShown(): number {
+    return state.credentialPagesShown;
+  },
+
+  /** From now on the identity provider refuses to renew the tokens it issued, while its session lives on (R6.5.1). */
+  expireRefreshTokens(): void {
+    state.refreshTokensExpired = true;
+  },
+
+  refreshTokensExpired(): boolean {
+    return state.refreshTokensExpired;
+  },
+
+  /** The access expired: the identity provider renews no token and its session is over, the user signs in again. */
   expireSessions(): void {
-    state.sessionsExpired = true;
+    state.refreshTokensExpired = true;
+    state.identityProviderSession = undefined;
   },
 
   restoreSessions(): void {
-    state.sessionsExpired = false;
+    state.refreshTokensExpired = false;
   },
 
   sessionsExpired(): boolean {
-    return state.sessionsExpired;
+    return state.refreshTokensExpired && state.identityProviderSession === undefined;
   },
 };

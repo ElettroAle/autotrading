@@ -13,18 +13,14 @@ const PORT = 4173;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 
 // The scenarios of the dashboard run on the .feature files of specs/, as pytest-bdd does for Python (ADR 0116).
+// Only the files of the system dashboard: every scenario in them has its steps here, and one without steps fails the
+// generation instead of being skipped (ADR scenari-per-sistema-sotto-la-user-story).
 const testDir = defineBddConfig({
-  // The dashboard on a phone (F6.4) runs with the scenarios of E2, on the same build and fakes.
-  features: [
-    '../specs/E2-dashboard-e-confronto/**/*.feature',
-    '../specs/E6-piattaforma-e-operativita/F6.4-dashboard-su-mobile/*.feature',
-  ],
+  features: ['../specs/**/dashboard/*.feature'],
   featuresRoot: '../specs',
   steps: ['e2e/support/fixtures.ts', 'e2e/support/**/*.steps.ts', 'e2e/scenarios/**/*.steps.ts'],
-  tags: 'not @wip and not @pipeline',
-  // A scenario of what the worker does (the equity a cycle records) has no step here: pytest-bdd runs it on the use
-  // cases, and the coverage of the scenarios reads both reports (ADR 0116).
-  missingSteps: 'skip-scenario',
+  tags: 'not @pipeline',
+  missingSteps: 'fail-on-gen',
 });
 
 export default defineConfig({

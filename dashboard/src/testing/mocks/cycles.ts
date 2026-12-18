@@ -15,13 +15,46 @@ export type FakeCycle = {
     readonly message: string;
   } | null;
   readonly steps: string[];
-  readonly absent_sources: { readonly source: string; readonly reason: string }[];
+  readonly absent_sources: {
+    readonly source: string;
+    readonly reason: string;
+    readonly adapter: string | null;
+  }[];
   readonly documents: FakeStepDocument[];
   readonly cost: {
     readonly input_tokens: number;
     readonly output_tokens: number;
     readonly cost_usd: string | null;
   } | null;
+  /** What started the cycle: its schedule, or the user who asked for it now (R6.5.2). */
+  readonly trigger: 'scheduled' | 'on_demand';
+  /** The memory the agent received, for every asset; null with the memory of the flow off (R5.3.4). */
+  readonly memory: FakeAssetMemory[] | null;
+};
+
+/**
+ * The previous decisions of the flow on an asset, as the API gives them: on the flow what the agent will receive, in a
+ * cycle what it received (R5.3.4), with their motive, the invalidation of an opening and the course of its position
+ * (R5.3.5), after the summary lines of the asset and of the other assets (R5.3.7).
+ */
+export type FakeAssetMemory = {
+  readonly asset: string;
+  readonly summary: readonly string[];
+  readonly other_assets: readonly string[];
+  readonly entries: {
+    readonly planned_at: string;
+    readonly asset: string;
+    readonly action: string;
+    readonly direction: string | null;
+    readonly price: string | null;
+    readonly motive: string;
+    readonly invalidation: string | null;
+    readonly outcome: {
+      readonly pnl: string;
+      readonly realized: boolean;
+      readonly course: string | null;
+    } | null;
+  }[];
 };
 
 export const STEPS = {
@@ -51,10 +84,26 @@ const STATE = {
   positions: [],
 };
 
+/** The exit plan of an opening as the journal records it (R3.1.1): prices as decimal strings, null when not given. */
+export type FakeExitPlan = {
+  readonly target: string | null;
+  readonly stop: string | null;
+  readonly invalidation: string | null;
+};
+
+const NO_EXIT_PLAN: FakeExitPlan = { target: null, stop: null, invalidation: null };
+
 export const reasoningOf = (asset: string) =>
   `RSI di ${asset} in risalita da 28 e previsione a un'ora sopra il prezzo: apro long con margine contenuto.`;
 
-const documentsOf = (asset: string): FakeStepDocument[] => [
+// How convinced of its decision the agent is, from 0 to 100, as the journal records it (R3.1.4).
+const CONFIDENCE = 75;
+
+const documentsOf = (
+  asset: string,
+  exitPlan: FakeExitPlan,
+  confidence: number,
+): FakeStepDocument[] => [
   {
     step: STEPS.readFlowState,
     content: {
@@ -101,7 +150,14 @@ const documentsOf = (asset: string): FakeStepDocument[] => [
           asset,
           action: 'apri',
           reasoning: reasoningOf(asset),
-          opening: { tipo: 'TradeOpening', direction: 'long', margin_fraction: '0.1', leverage: 2 },
+          confidence,
+          opening: {
+            tipo: 'TradeOpening',
+            direction: 'long',
+            margin_fraction: '0.1',
+            leverage: 2,
+            exit_plan: { tipo: 'ExitPlan', ...exitPlan },
+          },
         },
       ],
       scartate: [],
@@ -133,8 +189,16 @@ const documentsOf = (asset: string): FakeStepDocument[] => [
   { step: STEPS.updateFlowState, content: { stato: STATE } },
 ];
 
-/** A cycle that ran every step and opened a long position on the asset. */
-export const aCompletedCycle = (plannedAt: Date, asset = 'BTC'): FakeCycle => ({
+/**
+ * A cycle that ran every step and opened a long position on the asset, with the exit plan and the confidence the agent
+ * gave.
+ */
+export const aCompletedCycle = (
+  plannedAt: Date,
+  asset = 'BTC',
+  exitPlan: FakeExitPlan = NO_EXIT_PLAN,
+  confidence = CONFIDENCE,
+): FakeCycle => ({
   planned_at: apiInstant(plannedAt),
   started_at: apiInstant(new Date(plannedAt.getTime() + 2000)),
   delay_seconds: 2,
@@ -142,8 +206,10 @@ export const aCompletedCycle = (plannedAt: Date, asset = 'BTC'): FakeCycle => ({
   failure: null,
   steps: [...STEP_ORDER],
   absent_sources: [],
-  documents: documentsOf(asset),
+  documents: documentsOf(asset, exitPlan, confidence),
   cost: { input_tokens: 1200, output_tokens: 300, cost_usd: '0.0125' },
+  trigger: 'scheduled',
+  memory: null,
 });
 
 /** The same cycle stopped at the step: it keeps only what the steps before it produced (R1.2.3). */
@@ -163,6 +229,25 @@ export const aFailedCycle = (
   };
 };
 
+/** A decision of the agent as the journal records it: the direction only in the fields of an opening (R1.4.4). */
+export type FakeDecision = {
+  readonly asset: string;
+  readonly action: string;
+  readonly reasoning: string;
+  readonly confidence?: number;
+  readonly opening?: { readonly direction: string } | null;
+};
+
+/** The same cycle with other decisions of the agent in the document of its decision (R6.5.4). */
+export const withDecisions = (cycle: FakeCycle, decisions: FakeDecision[]): FakeCycle => ({
+  ...cycle,
+  documents: cycle.documents.map((document) =>
+    document.step === STEPS.agentDecision
+      ? { ...document, content: { ...document.content, decisioni: decisions } }
+      : document,
+  ),
+});
+
 /** The summary of the cycle in the list, as the API gives it (R1.7.3). */
 export const summaryOf = (cycle: FakeCycle) => ({
   planned_at: cycle.planned_at,
@@ -171,4 +256,5 @@ export const summaryOf = (cycle: FakeCycle) => ({
   failure: cycle.failure,
   decisions:
     cycle.documents.find((document) => document.step === STEPS.agentDecision)?.content ?? null,
+  trigger: cycle.trigger,
 });

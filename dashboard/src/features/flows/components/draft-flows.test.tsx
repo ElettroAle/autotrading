@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { GO_COMMAND } from '@/components/ui/commands';
 import { fakePlatform } from '@/testing/mocks/platform';
 import { server } from '@/testing/mocks/server';
 import { renderApp } from '@/testing/test-utils';
@@ -10,28 +11,16 @@ const detail = (label: string) =>
   within(screen.getByLabelText('Configurazione')).getByText(label, { selector: 'dt' })
     .nextElementSibling?.textContent;
 
-// The configuration in force is under the command Configurazione of the page (R6.4.3).
+// The configuration in force is in the settings of the flow, behind the gear of its page (Bug 560).
 const openConfiguration = async () =>
-  userEvent.click(await screen.findByRole('link', { name: 'Configurazione' }));
-
-const assignmentForm = () => screen.getByRole('form', { name: 'Assegnazione della bozza' });
-
-/** Chooses an asset as a user does: typing its name and picking it among the tradable ones. */
-const chooseAsset = async (asset: string) => {
-  await userEvent.type(await screen.findByLabelText('Asset', { exact: true }), asset);
-  await userEvent.click(
-    within(screen.getByRole('list', { name: 'Asset negoziabili' })).getByRole('button', {
-      name: asset,
-    }),
-  );
-};
+  userEvent.click(await screen.findByRole('link', { name: 'Impostazioni del flusso' }));
 
 describe('Draft flows', () => {
   beforeEach(() => {
     fakePlatform.addUser('anna', { hasUserRole: true });
     fakePlatform.addFlow('anna', 'alfa', {
       model: 'openrouter/deepseek-chat',
-      sources: [{ name: 'indicatori', weight: 2 }],
+      sources: [{ name: 'indicatori', adapters: [{ name: 'Hyperliquid', weight: 2 }] }],
     });
     fakePlatform.addAccount('anna', 'secondario');
   });
@@ -41,21 +30,19 @@ describe('Draft flows', () => {
 
     expect(await screen.findByText('Stato: attivo')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Avvia' })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('form', { name: 'Assegnazione della bozza' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('note', { name: 'Da configurare' })).not.toBeInTheDocument();
     await openConfiguration();
 
     await waitFor(() => expect(detail('Conto')).toBe('principale'));
     expect(detail('Versione')).toBe('1');
     expect(detail('Modello')).toBe('openrouter/deepseek-chat');
-    expect(detail('Fonti')).toBe('indicatori (peso 2)');
+    expect(detail('Fonti')).toBe('indicatori · Hyperliquid (peso 2)');
     expect(detail('Capitale allocato')).toBe('100 USDC');
     expect(detail('Asset')).toBe('BTC');
   });
 
-  it('duplicates the flow and opens the draft, labelled and without account, capital or assets', async () => {
-    const { router } = await renderApp({ account: 'anna', url: '/flows/flow-alfa/versions' });
+  it('duplicates the flow and opens the draft, labelled, with account and capital of the original and no assets', async () => {
+    const { router } = await renderApp({ account: 'anna', url: '/flows/flow-alfa/settings' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Duplica' }));
 
@@ -63,19 +50,19 @@ describe('Draft flows', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'alfa (copia)' })).toBeVisible();
     expect(await screen.findByText('Bozza')).toBeInTheDocument();
     await openConfiguration();
-    await screen.findByRole('heading', { level: 1, name: 'Configurazione di alfa (copia)' });
+    await screen.findByRole('heading', { level: 1, name: 'Impostazioni di alfa (copia)' });
     expect(detail('Versione')).toBe('1');
-    expect(detail('Fonti')).toBe('indicatori (peso 2)');
+    expect(detail('Fonti')).toBe('indicatori · Hyperliquid (peso 2)');
     expect([detail('Conto'), detail('Capitale allocato'), detail('Asset')]).toEqual([
-      'da assegnare',
-      'da assegnare',
+      'principale',
+      '100 USDC',
       'da assegnare',
     ]);
   });
 
   it('tells why the flow could not be duplicated', async () => {
     fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa/versions' });
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa/settings' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Duplica' }));
 
@@ -84,121 +71,21 @@ describe('Draft flows', () => {
     );
   });
 
-  it('assigns account, capital and assets to the draft as its next version', async () => {
+  it('says on the overview of the copy what it lacks to start and leads to its configuration', async () => {
     fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
+    const { router } = await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
 
-    await userEvent.selectOptions(await screen.findByLabelText('Conto'), 'secondario');
-    await userEvent.type(screen.getByLabelText('Capitale allocato (USDC)'), '200');
-    await chooseAsset('BTC');
-    await chooseAsset('ETH');
-    await userEvent.click(screen.getByRole('button', { name: 'Assegna' }));
-    await openConfiguration();
+    const note = await screen.findByRole('note', { name: 'Da configurare' });
+    expect(note).toHaveTextContent("Prima dell'avvio manca: asset");
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    await userEvent.click(within(note).getByRole('link', { name: 'Configura' }));
 
-    await waitFor(() => expect(detail('Conto')).toBe('secondario'));
-    expect(detail('Versione')).toBe('2');
-    expect(detail('Capitale allocato')).toBe('200 USDC');
-    expect(detail('Asset')).toBe('BTC, ETH');
-  });
-
-  it('asks for every field of the assignment before sending it', async () => {
-    fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
-
-    await userEvent.type(await screen.findByLabelText('Capitale allocato (USDC)'), '-3');
-    await userEvent.click(screen.getByRole('button', { name: 'Assegna' }));
-
-    const form = assignmentForm();
-    expect(await within(form).findByText('scegli un conto')).toBeInTheDocument();
-    expect(within(form).getByText('il capitale allocato deve essere positivo')).toBeInTheDocument();
-    expect(within(form).getByText('almeno un asset è obbligatorio')).toBeInTheDocument();
-    await openConfiguration();
-    await waitFor(() => expect(detail('Versione')).toBe('1'));
-  });
-
-  it('shows the refusal of the API beside the form', async () => {
-    fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
-
-    await userEvent.selectOptions(await screen.findByLabelText('Conto'), 'secondario');
-    await userEvent.type(screen.getByLabelText('Capitale allocato (USDC)'), '5000');
-    await chooseAsset('BTC');
-    await userEvent.click(screen.getByRole('button', { name: 'Assegna' }));
-
-    expect(await within(assignmentForm()).findByRole('alert')).toHaveTextContent(
-      'capitale allocato oltre il capitale libero: 1000 USDC',
-    );
-  });
-
-  it('shows beside each field what the API finds invalid in it', async () => {
-    server.use(
-      http.put('*/flows/:flowId/assignment', () =>
-        HttpResponse.json(
-          {
-            detail: 'richiesta non valida',
-            errors: [{ loc: ['body', 'allocated_capital'], msg: 'numero non valido' }],
-          },
-          { status: 422 },
-        ),
-      ),
-    );
-    fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
-
-    await userEvent.selectOptions(await screen.findByLabelText('Conto'), 'secondario');
-    await userEvent.type(screen.getByLabelText('Capitale allocato (USDC)'), '200');
-    await chooseAsset('BTC');
-    await userEvent.click(screen.getByRole('button', { name: 'Assegna' }));
-
-    expect(await within(assignmentForm()).findByText('numero non valido')).toBeInTheDocument();
-    expect(within(assignmentForm()).getByRole('alert')).toHaveTextContent('richiesta non valida');
-  });
-
-  it('keeps at form level what the API finds invalid outside the fields of the form', async () => {
-    server.use(
-      http.put('*/flows/:flowId/assignment', () =>
-        HttpResponse.json(
-          { detail: 'richiesta non valida', errors: [{ loc: ['body'], msg: 'corpo assente' }] },
-          { status: 422 },
-        ),
-      ),
-    );
-    fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
-
-    await userEvent.selectOptions(await screen.findByLabelText('Conto'), 'secondario');
-    await userEvent.type(screen.getByLabelText('Capitale allocato (USDC)'), '200');
-    await chooseAsset('BTC');
-    await userEvent.click(screen.getByRole('button', { name: 'Assegna' }));
-
-    expect(await within(assignmentForm()).findByRole('alert')).toHaveTextContent(
-      'richiesta non valida',
-    );
-    expect(within(assignmentForm()).queryByText('corpo assente')).not.toBeInTheDocument();
-  });
-
-  it('sends no assignment while the API cannot list the assets', async () => {
-    server.use(
-      http.get('*/assets', () =>
-        HttpResponse.json(
-          { detail: 'exchange non raggiungibile, riprovare' },
-          { status: 503, headers: { 'Content-Type': 'application/problem+json' } },
-        ),
-      ),
-    );
-    fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
-
-    const form = await screen.findByRole('form', { name: 'Assegnazione della bozza' });
-    expect(await within(form).findByRole('alert')).toHaveTextContent(
-      'Impossibile leggere gli asset negoziabili: exchange non raggiungibile, riprovare',
-    );
-    expect(within(form).getByRole('button', { name: 'Assegna' })).toBeDisabled();
+    expect(router.state.location.pathname).toBe('/flows/flow-alfa%20(copia)/edit');
   });
 
   it('names the account by its identifier while the accounts cannot be read', async () => {
     server.use(http.get('*/accounts', () => HttpResponse.json({}, { status: 503 })));
-    await renderApp({ account: 'anna', url: '/flows/flow-alfa/versions' });
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa/settings' });
 
     await waitFor(() => expect(detail('Conto')).toBe('account-principale'));
   });
@@ -206,11 +93,7 @@ describe('Draft flows', () => {
   it('starts the assigned draft', async () => {
     const anna = fakePlatform.user('anna');
     const copy = fakePlatform.duplicate(anna, 'flow-alfa');
-    fakePlatform.assign(anna, copy.id, {
-      accountId: 'account-secondario',
-      allocatedCapital: 200,
-      assets: ['BTC'],
-    });
+    fakePlatform.changeFlow(copy.name, { accountId: 'account-secondario', assets: ['BTC'] });
     await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Avvia' }));
@@ -219,15 +102,23 @@ describe('Draft flows', () => {
     expect(screen.queryByText('Bozza')).not.toBeInTheDocument();
   });
 
+  it('offers to start the assigned draft in green with the icon play (R6.5.3)', async () => {
+    const anna = fakePlatform.user('anna');
+    const copy = fakePlatform.duplicate(anna, 'flow-alfa');
+    fakePlatform.changeFlow(copy.name, { accountId: 'account-secondario', assets: ['BTC'] });
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
+
+    const start = await screen.findByRole('button', { name: 'Avvia' });
+
+    expect(start).toHaveAttribute('class', GO_COMMAND);
+    expect(within(start).getByRole('img', { hidden: true })).toHaveAttribute('data-icon', 'play');
+  });
+
   it('starts a draft on an account that trades real money only once the user confirms it', async () => {
     fakePlatform.configureExchangeNetwork('real');
     const anna = fakePlatform.user('anna');
     const copy = fakePlatform.duplicate(anna, 'flow-alfa');
-    fakePlatform.assign(anna, copy.id, {
-      accountId: 'account-secondario',
-      allocatedCapital: 200,
-      assets: ['BTC'],
-    });
+    fakePlatform.changeFlow(copy.name, { accountId: 'account-secondario', assets: ['BTC'] });
     await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Avvia' }));
@@ -243,11 +134,7 @@ describe('Draft flows', () => {
     fakePlatform.configureExchangeNetwork('real');
     const anna = fakePlatform.user('anna');
     const copy = fakePlatform.duplicate(anna, 'flow-alfa');
-    fakePlatform.assign(anna, copy.id, {
-      accountId: 'account-secondario',
-      allocatedCapital: 200,
-      assets: ['BTC'],
-    });
+    fakePlatform.changeFlow(copy.name, { accountId: 'account-secondario', assets: ['BTC'] });
     await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Avvia' }));
@@ -258,14 +145,40 @@ describe('Draft flows', () => {
   });
 
   it('tells why the draft does not start', async () => {
-    fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
+    const copy = fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
+    fakePlatform.changeFlow(copy.name, { assets: ['BTC'] });
     await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Avvia' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Avvio rifiutato: conto, capitale allocato e asset mancanti',
+      'Avvio rifiutato: asset già assegnati al flusso alfa sullo stesso conto: BTC',
     );
     expect(screen.getByText('Bozza')).toBeInTheDocument();
+  });
+
+  // ADR mancanze-della-bozza-dichiarate-dall-api: what the draft lacks comes from the API, which disables Avvia.
+  it('keeps Avvia disabled while the draft lacks something, saying what and leading to its configuration', async () => {
+    fakePlatform.addFlow('anna', 'vuota', { status: 'bozza', allocatedCapital: null, assets: [] });
+    fakePlatform.changeFlow('vuota', { accountId: null });
+    const { router } = await renderApp({ account: 'anna', url: '/flows/flow-vuota' });
+
+    const start = await screen.findByRole('button', { name: 'Avvia' });
+    expect(start).toBeDisabled();
+    const missing = screen.getByRole('group', { name: 'Avvio della bozza' });
+    expect(missing).toHaveTextContent('Per avviarla manca: conto, capitale allocato e asset');
+    await userEvent.click(within(missing).getByRole('link', { name: 'Configura' }));
+
+    expect(router.state.location.pathname).toBe('/flows/flow-vuota/edit');
+    expect(fakePlatform.flowNamed('vuota').status).toBe('bozza');
+  });
+
+  it('enables Avvia without a list once the draft lacks nothing', async () => {
+    const copy = fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
+    fakePlatform.changeFlow(copy.name, { assets: ['ETH'] });
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
+
+    expect(await screen.findByRole('button', { name: 'Avvia' })).toBeEnabled();
+    expect(screen.queryByText(/Per avviarla manca/)).not.toBeInTheDocument();
   });
 });

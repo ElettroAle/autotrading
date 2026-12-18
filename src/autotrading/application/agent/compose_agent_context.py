@@ -1,6 +1,12 @@
-from autotrading.application.agent.ports import AgentQuestionPort, QuestionPositionPort, QuestionStatePort
+from autotrading.application.agent.ports import (
+    AgentQuestionPort,
+    QuestionExitPlanPort,
+    QuestionPositionPort,
+    QuestionStatePort,
+)
 from autotrading.domain.agent.agent_context import AgentContext, FlowStateView, PositionView, SourceData
 from autotrading.domain.agent.decision import TradeDirection
+from autotrading.domain.agent.exit_plan import ExitPlan
 
 
 class ComposeAgentContextUseCase:
@@ -17,7 +23,8 @@ class ComposeAgentContextUseCase:
             now=question.now,
             state=_state_of(question.state),
             sources=tuple(
-                SourceData(source.source, source.weight, source.asset, source.values) for source in question.sources
+                SourceData(source.source, source.adapter, source.weight, source.asset, source.values)
+                for source in question.sources
             ),
             missing=tuple(question.missing),
         )
@@ -32,6 +39,9 @@ def _state_of(state: QuestionStatePort) -> FlowStateView:
         total_value=state.total_value,
         return_percent=state.return_percent,
         positions=tuple(_position_of(position) for position in state.positions),
+        reopening_blocks=tuple(state.reopening_blocks),
+        account_exposure=state.account_exposure,
+        round_trip_cost_percent=state.round_trip_cost_percent,
     )
 
 
@@ -45,4 +55,10 @@ def _position_of(position: QuestionPositionPort) -> PositionView:
         position.mark_price,
         position.unrealized_pnl,
         position.liquidation_price,
+        _exit_plan_of(position.exit_plan),
+        position.max_profit,
     )
+
+
+def _exit_plan_of(plan: QuestionExitPlanPort) -> ExitPlan:
+    return ExitPlan(plan.target, plan.stop, plan.invalidation)

@@ -1,15 +1,18 @@
 import { useId, type ReactNode } from 'react';
 
+import { Card } from '@/components/ui/card';
 import { DETAIL_VALUE } from '@/components/ui/details-list';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { usePeriod } from '@/components/ui/period-selector/use-period';
 import {
+  formatPercent,
   formatRate,
   formatRoundedAmount,
   formatRoundedResult,
   formatUsd,
 } from '@/utils/format-amount';
+import { gainTone } from '@/utils/gain-tone';
 
 import { useFlowStatistics, type FlowStatistics as Statistics } from '../api/get-flow-statistics';
 
@@ -25,23 +28,44 @@ const modelCost = ({ model_cost_usd, model_calls_without_cost }: Statistics): st
     : `${cost} (${model_calls_without_cost} chiamate senza costo noto)`;
 };
 
-const Statistic = ({ label, children }: { label: string; children: ReactNode }) => {
+const Statistic = ({
+  label,
+  className = '',
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) => {
   const id = useId();
   return (
     <div className="flex justify-between gap-4 border-b border-slate-100 py-1">
       <dt id={id} className="text-slate-600">
         {label}
       </dt>
-      <dd aria-labelledby={id} className={`${DETAIL_VALUE} font-medium`}>
+      <dd aria-labelledby={id} className={`${DETAIL_VALUE} font-medium ${className}`}>
         {children}
       </dd>
     </div>
   );
 };
 
-// The values are the API's: the panel formats them and computes nothing (ADR 0123).
+// The values are the API's: the panel formats them and computes nothing (ADR 0123). A short period may hold no
+// operation, and the panel says so before the values (ADR periodi-brevi-nel-selettore-condiviso).
 const StatisticsList = ({ statistics }: { statistics: Statistics }) => (
+  <>
+    {statistics.operations === 0 && (
+      <p className="mb-2 text-slate-600">Nessuna operazione nel periodo</p>
+    )}
+    <StatisticsValues statistics={statistics} />
+  </>
+);
+
+const StatisticsValues = ({ statistics }: { statistics: Statistics }) => (
   <dl>
+    <Statistic label="Rendimento" className={gainTone(statistics.return_percent)}>
+      {orNotAvailable(statistics.return_percent, formatPercent)}
+    </Statistic>
     <Statistic label="Operazioni vinte">{statistics.won}</Statistic>
     <Statistic label="Operazioni perse">{statistics.lost}</Statistic>
     <Statistic label="Win rate">
@@ -69,9 +93,7 @@ const StatisticsContent = ({ flowId }: { flowId: string }) => {
   const [period] = usePeriod();
   const statistics = useFlowStatistics(flowId, period);
   if (statistics.isPending && statistics.fetchStatus === 'idle') {
-    return (
-      <p className="text-slate-500">Scegli il primo e l&apos;ultimo giorno dell&apos;intervallo.</p>
-    );
+    return <p className="text-slate-500">Scegli l&apos;inizio e la fine dell&apos;intervallo.</p>;
   }
   if (statistics.isPending) {
     return <Loading />;
@@ -87,14 +109,11 @@ const StatisticsContent = ({ flowId }: { flowId: string }) => {
 export const FlowStatistics = ({ flowId }: { flowId: string }) => {
   const titleId = useId();
   return (
-    <section
-      aria-labelledby={titleId}
-      className="mt-4 rounded border border-slate-200 bg-white p-4"
-    >
+    <Card as="section" aria-labelledby={titleId} className="mt-4">
       <h3 id={titleId} className="mb-2 text-lg font-semibold">
         Statistiche
       </h3>
       <StatisticsContent flowId={flowId} />
-    </section>
+    </Card>
   );
 };

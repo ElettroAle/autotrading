@@ -12,6 +12,21 @@ export type FakeOpenPosition = {
   readonly margin: string;
   readonly unrealized_pnl: string;
   readonly unrealized_pnl_percent: string | null;
+  readonly target_price: string | null;
+  readonly stop_price: string | null;
+  readonly invalidation: string | null;
+  readonly max_profit_reached: string | null;
+};
+
+/** An order at limit of a flow still waiting on the exchange, as the state of the flow lists it (R1.5.6). */
+export type FakeWaitingOrder = {
+  readonly asset: string;
+  readonly side: string;
+  readonly kind: string;
+  readonly price: string;
+  readonly size: string;
+  readonly filled_size: string;
+  readonly expires_at: string;
 };
 
 export type FakeClosedPosition = {
@@ -46,6 +61,10 @@ export const anOpenPosition = ({
   entryPrice = '60000',
   margin = '200',
   pnl = '12',
+  target = null,
+  stop = null,
+  invalidation = null,
+  maxProfit = null,
 }: {
   asset?: string;
   side?: string;
@@ -54,6 +73,10 @@ export const anOpenPosition = ({
   entryPrice?: string;
   margin?: string;
   pnl?: string;
+  target?: string | null;
+  stop?: string | null;
+  invalidation?: string | null;
+  maxProfit?: string | null;
 } = {}): FakeOpenPosition => ({
   asset,
   side,
@@ -63,6 +86,36 @@ export const anOpenPosition = ({
   margin,
   unrealized_pnl: pnl,
   unrealized_pnl_percent: percentOf(pnl, margin),
+  target_price: target,
+  stop_price: stop,
+  invalidation,
+  max_profit_reached: maxProfit,
+});
+
+export const aWaitingOrder = ({
+  asset = 'BTC',
+  side = 'acquisto',
+  kind = 'apertura',
+  price = '90000',
+  size = '0.002',
+  filledSize = '0',
+  expiresAt = '2026-11-12T14:00:00Z',
+}: {
+  asset?: string;
+  side?: string;
+  kind?: string;
+  price?: string;
+  size?: string;
+  filledSize?: string;
+  expiresAt?: string;
+} = {}): FakeWaitingOrder => ({
+  asset,
+  side,
+  kind,
+  price,
+  size,
+  filled_size: filledSize,
+  expires_at: expiresAt,
 });
 
 export const aClosedPosition = ({

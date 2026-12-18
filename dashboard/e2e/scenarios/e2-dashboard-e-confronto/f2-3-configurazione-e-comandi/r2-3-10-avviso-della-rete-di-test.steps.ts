@@ -78,14 +78,19 @@ When('{string} apre i suoi conti', async ({ dashboard, memory }, account: string
 Then(
   'il conto {string} è segnato come rete di test {string}',
   async ({ dashboard }, name: string, networkName: string) => {
-    await expect(await dashboard.accountCell(name, 'Rete')).toHaveText(`TEST · ${networkName}`, {
+    await expect(dashboard.accountNetwork(name)).toHaveText(`TEST · ${networkName}`, {
+      useInnerText: true,
+    });
+    // In the detail too: the head of the page of the account (ADR elenco-dei-conti-e-pagina-del-conto).
+    await dashboard.openAccount(name);
+    await expect(dashboard.accountNetwork(name)).toHaveText(`TEST · ${networkName}`, {
       useInnerText: true,
     });
   },
 );
 
 Then('il conto {string} è segnato come rete reale', async ({ dashboard }, name: string) => {
-  await expect(await dashboard.accountCell(name, 'Rete')).toHaveText(/^REALE · /, {
+  await expect(dashboard.accountNetwork(name)).toHaveText(/^REALE · /, {
     useInnerText: true,
   });
 });
@@ -117,3 +122,13 @@ Then("la pagina non mostra l'avviso della rete di test", async ({ dashboard }) =
   await expect(dashboard.flowName()).toBeVisible();
   await expect(dashboard.page.getByText(TEST_NETWORK_NOTICE)).toHaveCount(0);
 });
+
+// Yellow for the test network, red for real money: the same colours wherever the network matters (R2.3.10).
+Then(
+  'il segno della rete del conto {string} è {word}',
+  async ({ dashboard }, name: string, colour: string) => {
+    const tone = colour === 'giallo' ? /bg-yellow-/ : /bg-red-/;
+    expect(['giallo', 'rosso']).toContain(colour);
+    await expect(dashboard.accountNetwork(name)).toHaveClass(tone);
+  },
+);

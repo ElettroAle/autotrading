@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import { RuntimeConfigProvider } from '@/config/runtime-config';
+import { queryConfig } from '@/lib/react-query';
 import { TEST_CONFIG } from '@/testing/test-utils';
 
 import { DashboardLayout } from './dashboard-layout';
@@ -24,7 +25,7 @@ const renderLayout = (url = '/') => {
   );
   render(
     <RuntimeConfigProvider config={TEST_CONFIG}>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: queryConfig })}>
         <RouterProvider router={router} />
       </QueryClientProvider>
     </RuntimeConfigProvider>,
@@ -47,6 +48,15 @@ describe('DashboardLayout', () => {
     expect(screen.getByRole('button', { name: 'Aggiorna' })).toBeInTheDocument();
   });
 
+  // ADR area-utente-in-alto-a-destra: «Esci» lives in the menu of the user, on top of the page, not in the navigation.
+  it('keeps the way out out of the navigation of the page', () => {
+    renderLayout();
+
+    const navigation = screen.getByRole('navigation', { name: 'Navigazione' });
+    expect(within(navigation).queryByRole('button', { name: 'Esci' })).toBeNull();
+    expect(within(navigation).queryByRole('menuitem', { name: 'Esci' })).toBeNull();
+  });
+
   it('breaks a title with a long word instead of pushing the page wider', () => {
     renderLayout();
 
@@ -66,6 +76,18 @@ describe('DashboardLayout', () => {
       'href',
       '/history',
     );
+    expect(within(navigation).getByRole('link', { name: 'Avvisi' })).toHaveAttribute(
+      'href',
+      '/alerts',
+    );
+    expect(within(navigation).getByRole('link', { name: 'Fonti' })).toHaveAttribute(
+      'href',
+      '/fonti',
+    );
+    expect(within(navigation).getByRole('link', { name: 'Generale' })).toHaveAttribute(
+      'href',
+      '/settings/general',
+    );
     expect(within(navigation).getByRole('link', { name: 'Chiavi' })).toHaveAttribute(
       'href',
       '/provider-keys',
@@ -74,6 +96,18 @@ describe('DashboardLayout', () => {
       'href',
       '/notifications',
     );
+  });
+
+  it('puts Fonti in the main group, after Avvisi (ADR pagina-fonti-con-la-prova)', () => {
+    renderLayout();
+
+    const navigation = screen.getByRole('navigation', { name: 'Navigazione' });
+    const [main] = within(navigation).getAllByRole('list');
+    expect(
+      within(main as HTMLElement)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/', '/accounts', '/history', '/alerts', '/fonti']);
   });
 
   it('gathers the settings under a visible heading', () => {
@@ -85,7 +119,7 @@ describe('DashboardLayout', () => {
       within(settings)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Chiavi', 'Notifiche']);
+    ).toEqual(['Generale', 'Chiavi', 'Notifiche']);
     expect(within(settings).queryByRole('link', { name: 'Flussi' })).toBeNull();
   });
 
@@ -98,6 +132,10 @@ describe('DashboardLayout', () => {
     ['/comparison?flow=flow-alfa', 'Flussi'],
     ['/accounts', 'Conti'],
     ['/history?tab=orders', 'Storico'],
+    ['/alerts?state=all', 'Avvisi'],
+    ['/alerts/alert-1', 'Avvisi'],
+    ['/fonti', 'Fonti'],
+    ['/settings/general', 'Generale'],
     ['/provider-keys', 'Chiavi'],
     ['/notifications', 'Notifiche'],
   ])('marks the entry of the area of %s, and only that one', (url, entry) => {
@@ -126,6 +164,17 @@ describe('DashboardLayout', () => {
       'md:block',
     );
     expect(screen.getByRole('button', { name: 'Menu' })).toHaveClass('md:hidden');
+  });
+
+  // ADR intestazione-su-una-riga.
+  it('shows the menu as an icon named «Menu», large enough to be touched on a phone', () => {
+    renderLayout();
+
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    expect(menu).toHaveAttribute('aria-label', 'Menu');
+    expect(within(menu).getByRole('img', { hidden: true })).toHaveAttribute('data-icon', 'menu');
+    expect(menu).not.toHaveTextContent('Menu');
+    expect(menu).toHaveClass('min-h-11', 'min-w-11', 'shrink-0');
   });
 
   it('opens and closes the menu on a narrow screen', async () => {

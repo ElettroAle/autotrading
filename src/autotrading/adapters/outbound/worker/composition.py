@@ -7,10 +7,15 @@ from autotrading.adapters.outbound.worker.account_activity import WorkerAccountA
 from autotrading.adapters.outbound.worker.account_state import WorkerAccountStateAdapter
 from autotrading.adapters.outbound.worker.bot_identity import WorkerBotIdentityAdapter
 from autotrading.adapters.outbound.worker.configuration import _settings_of
+from autotrading.adapters.outbound.worker.email_test import WorkerEmailTestAdapter
+from autotrading.adapters.outbound.worker.ledger_recording import WorkerLedgerRecordingAdapter
 from autotrading.adapters.outbound.worker.model_catalog import GATEWAY_NAME, WorkerModelCatalogAdapter
 from autotrading.adapters.outbound.worker.notifications import WorkerNotificationAdapter
+from autotrading.adapters.outbound.worker.on_demand_cycle import WorkerOnDemandCycleAdapter
 from autotrading.adapters.outbound.worker.position_closing import WorkerPositionClosingAdapter
+from autotrading.adapters.outbound.worker.source_trial import WorkerSourceTrialAdapter
 from autotrading.adapters.outbound.worker.verification import WorkerVerificationAdapter
+from autotrading.adapters.outbound.worker.waiting_orders import WorkerWaitingOrdersAdapter
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 type WorkerAdaptersOfTenant = tuple[
@@ -20,6 +25,11 @@ type WorkerAdaptersOfTenant = tuple[
     WorkerPositionClosingAdapter,
     WorkerVerificationAdapter,
     WorkerNotificationAdapter,
+    WorkerLedgerRecordingAdapter,
+    WorkerOnDemandCycleAdapter,
+    WorkerEmailTestAdapter,
+    WorkerSourceTrialAdapter,
+    WorkerWaitingOrdersAdapter,
 ]
 
 
@@ -40,6 +50,11 @@ def worker_adapters(
             WorkerPositionClosingAdapter(client, settings.token, tenant_id),
             WorkerVerificationAdapter(client, settings.token, tenant_id),
             WorkerNotificationAdapter(client, settings.token, tenant_id),
+            WorkerLedgerRecordingAdapter(client, settings.token, tenant_id),
+            WorkerOnDemandCycleAdapter(client, settings.token, tenant_id),
+            WorkerEmailTestAdapter(client, settings.token, tenant_id),
+            WorkerSourceTrialAdapter(client, settings.token, tenant_id),
+            WorkerWaitingOrdersAdapter(client, settings.token, tenant_id),
         )
 
     return adapters_of

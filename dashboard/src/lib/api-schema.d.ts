@@ -56,6 +56,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account_id}/virtual-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reset Virtual Balance
+         * @description Starts the account again from the balance given, its positions closed and its orders cancelled, on an
+         *     exchange that holds a virtual balance (R6.3.2).
+         */
+        put: operations["reset_virtual_balance_accounts__account_id__virtual_balance_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -91,6 +112,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account_id}/expiry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Key Expiry
+         * @description The day the user says the credentials stop working, only when the exchange does not read it (R6.2.2).
+         */
+        put: operations["set_key_expiry_accounts__account_id__expiry_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/max-direction-exposure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Max Direction Exposure
+         * @description Sets or takes away the limit of the exposure of the flows of the account on one side (R5.5.5).
+         */
+        put: operations["set_max_direction_exposure_accounts__account_id__max_direction_exposure_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/reconciliation-interval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Reconciliation Interval
+         * @description Sets how often the periodic check reconciles the account while its flows hold open positions (Bug 778).
+         */
+        put: operations["set_reconciliation_interval_accounts__account_id__reconciliation_interval_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account_id}/state": {
         parameters: {
             query?: never;
@@ -102,6 +183,159 @@ export interface paths {
         get: operations["read_account_state_accounts__account_id__state_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/deviation-threshold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Deviation Threshold */
+        put: operations["set_deviation_threshold_accounts__account_id__deviation_threshold_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Account Reconciliation */
+        get: operations["read_account_reconciliation_accounts__account_id__reconciliation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/reconciliation/alarms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reconciliation Alarms */
+        get: operations["list_reconciliation_alarms_accounts__account_id__reconciliation_alarms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/reconciliation/unattributable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Unattributable */
+        get: operations["list_unattributable_accounts__account_id__reconciliation_unattributable_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/reconciliation/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Reconciliation */
+        post: operations["confirm_reconciliation_accounts__account_id__reconciliation_confirmation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Alerts */
+        get: operations["list_alerts_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Alerts Summary */
+        get: operations["read_alerts_summary_alerts_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/{alert_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Alert */
+        get: operations["get_alert_alerts__alert_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/{alert_id}/resolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve Alert */
+        post: operations["resolve_alert_alerts__alert_id__resolution_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -214,6 +448,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources/{name}/adapters/{adapter}/trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try Source Adapter
+         * @description Reads the adapter now as a cycle does and records nothing: a source that fails is the outcome (R6.3.1).
+         */
+        post: operations["try_source_adapter_sources__name__adapters__adapter__trials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/source-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Source Credentials */
+        get: operations["list_source_credentials_source_credentials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/source-credentials/{adapter}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Configure Source Adapter
+         * @description Saves the credentials of the adapter, or replaces them: the secret values are sealed and never answered.
+         */
+        put: operations["configure_source_adapter_source_credentials__adapter__put"];
+        post?: never;
+        /** Remove Source Credentials */
+        delete: operations["remove_source_credentials_source_credentials__adapter__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/source-credentials/{adapter}/expiry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Source Credentials Expiry
+         * @description The day the user says the credentials stop working, none to forget it (R6.2.2).
+         */
+        put: operations["set_source_credentials_expiry_source_credentials__adapter__expiry_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/provider-keys": {
         parameters: {
             query?: never;
@@ -245,6 +557,26 @@ export interface paths {
         post?: never;
         /** Remove Provider Key */
         delete: operations["remove_provider_key_provider_keys__provider__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/provider-keys/{provider}/expiry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Key Expiry
+         * @description The day the user says the key stops working, only when no gateway reads it (R6.2.2).
+         */
+        put: operations["set_key_expiry_provider_keys__provider__expiry_put"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -319,6 +651,292 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flows/emergency-closings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close In Emergency */
+        post: operations["close_in_emergency_flows_emergency_closings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/emergency-closings/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Emergency Closing */
+        get: operations["preview_emergency_closing_flows_emergency_closings_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Notification Email */
+        get: operations["read_notification_email_notifications_email_get"];
+        /** Set Notification Email */
+        put: operations["set_notification_email_notifications_email_put"];
+        post?: never;
+        /** Remove Notification Email */
+        delete: operations["remove_notification_email_notifications_email_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Test Email
+         * @description Sent now from the mail server of the user: the refusal of the server is the answer (R3.5.5).
+         */
+        post: operations["send_test_email_notifications_email_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/mail-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Mail Server */
+        get: operations["read_mail_server_notifications_mail_server_get"];
+        /** Set Mail Server */
+        put: operations["set_mail_server_notifications_mail_server_put"];
+        post?: never;
+        /** Remove Mail Server */
+        delete: operations["remove_mail_server_notifications_mail_server_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Notification Channels */
+        get: operations["read_notification_channels_notifications_channels_get"];
+        /** Choose Notification Channel */
+        put: operations["choose_notification_channel_notifications_channels_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/channels/flows/{flow_id}/{event}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Flow Channel Exception */
+        put: operations["set_flow_channel_exception_notifications_channels_flows__flow_id___event__put"];
+        post?: never;
+        /** Remove Flow Channel Exception */
+        delete: operations["remove_flow_channel_exception_notifications_channels_flows__flow_id___event__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Inbox Notifications */
+        get: operations["list_inbox_notifications_notifications_inbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/inbox/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Inbox Summary */
+        get: operations["read_inbox_summary_notifications_inbox_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/inbox/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark All Notifications Read */
+        post: operations["mark_all_notifications_read_notifications_inbox_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/inbox/{notification_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Notification Read */
+        post: operations["mark_notification_read_notifications_inbox__notification_id__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Flow Overviews */
+        get: operations["list_flow_overviews_flows_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flow_id}/cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cycles */
+        get: operations["list_cycles_flows__flow_id__cycles_get"];
+        put?: never;
+        /**
+         * Run Cycle Now
+         * @description A cycle of the flow now, run by the worker and answered when it ends (R6.5.2): a failed cycle is the
+         *     cycle created, a flow not active or a cycle in progress a refusal.
+         */
+        post: operations["run_cycle_now_flows__flow_id__cycles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flow_id}/cycles/{planned_at}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Cycle */
+        get: operations["read_cycle_flows__flow_id__cycles__planned_at__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flow_id}/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Flow Cost */
+        get: operations["read_flow_cost_flows__flow_id__cost_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/ranking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rank Flows */
+        get: operations["rank_flows_flows_ranking_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows": {
         parameters: {
             query?: never;
@@ -381,7 +999,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Flow
+         * @description One flow of the tenant, an archived one too, which the list leaves out (Bug 690).
+         */
+        get: operations["get_flow_flows__flow_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -442,6 +1064,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flows/{flow_id}/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Flow Memory
+         * @description The memory the agent of the flow would receive if its cycle started now (R5.3.4).
+         */
+        get: operations["read_flow_memory_flows__flow_id__memory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows/{flow_id}/archive": {
         parameters: {
             query?: never;
@@ -476,6 +1118,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flows/{flow_id}/cash-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cash Out Profits */
+        post: operations["cash_out_profits_flows__flow_id__cash_out_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows/{flow_id}/allocated-capital": {
         parameters: {
             query?: never;
@@ -486,23 +1145,6 @@ export interface paths {
         get?: never;
         /** Change Allocated Capital */
         put: operations["change_allocated_capital_flows__flow_id__allocated_capital_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/flows/{flow_id}/capital-changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Capital Changes */
-        get: operations["list_capital_changes_flows__flow_id__capital_changes_get"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -547,7 +1189,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/flows/{flow_id}/assignment": {
+    "/flows/{flow_id}/openings/resume": {
         parameters: {
             query?: never;
             header?: never;
@@ -555,9 +1197,13 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Assign Draft Flow */
-        put: operations["assign_draft_flow_flows__flow_id__assignment_put"];
-        post?: never;
+        put?: never;
+        /**
+         * Resume Flow Openings
+         * @description The user resumes the openings suspended for maximum loss (R3.2.2); the suspension in force, of any cause,
+         *     reads in the state of the flow.
+         */
+        post: operations["resume_flow_openings_flows__flow_id__openings_resume_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -590,6 +1236,40 @@ export interface paths {
         };
         /** Read Free Capital */
         get: operations["read_free_capital_accounts__account_id__free_capital_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flow_id}/capital-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Capital Changes */
+        get: operations["list_capital_changes_flows__flow_id__capital_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{account_id}/capital-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Account Capital Changes */
+        get: operations["list_account_capital_changes_accounts__account_id__capital_changes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -669,6 +1349,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flows/{flow_id}/forecast-accuracy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Forecast Accuracy */
+        get: operations["read_forecast_accuracy_flows__flow_id__forecast_accuracy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows/{flow_id}/operations": {
         parameters: {
             query?: never;
@@ -737,15 +1434,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/flows/overview": {
+    "/flows/{flow_id}/decisions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Flow Overviews */
-        get: operations["list_flow_overviews_flows_overview_get"];
+        /**
+         * List Decisions
+         * @description The decisions of the completed cycles of the flow in the period, one by cycle and asset, newest first.
+         */
+        get: operations["list_decisions_flows__flow_id__decisions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -754,49 +1454,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/flows/{flow_id}/cycles": {
+    "/flows/{flow_id}/decisions/latest": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Cycles */
-        get: operations["list_cycles_flows__flow_id__cycles_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/flows/{flow_id}/cycles/{planned_at}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Cycle */
-        get: operations["read_cycle_flows__flow_id__cycles__planned_at__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/flows/{flow_id}/cost": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read Flow Cost */
-        get: operations["read_flow_cost_flows__flow_id__cost_get"];
+        /**
+         * Read Last Decision
+         * @description The last decision of the flow, whatever the period; null before its first completed cycle with one.
+         */
+        get: operations["read_last_decision_flows__flow_id__decisions_latest_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -873,23 +1542,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/flows/ranking": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Rank Flows */
-        get: operations["rank_flows_flows_ranking_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -900,6 +1552,8 @@ export interface components {
             source: string;
             /** Reason */
             reason: string;
+            /** Adapter */
+            adapter: string | null;
         };
         /**
          * AccountDetailsResponse
@@ -931,6 +1585,18 @@ export interface components {
             /** Positions */
             positions: components["schemas"]["PositionReadingResponse"][];
         };
+        /**
+         * AccountReconciliationResponse
+         * @description Whether the balance of the account is the expected one: aligned without an open alarm (R3.3.1).
+         */
+        AccountReconciliationResponse: {
+            /** Aligned */
+            aligned: boolean;
+            /** Threshold Percent */
+            threshold_percent: string;
+            last_comparison: components["schemas"]["BalanceComparisonResponse"] | null;
+            open_alarm: components["schemas"]["ReconciliationAlarmResponse"] | null;
+        };
         /** AccountRegistrationRequest */
         AccountRegistrationRequest: {
             /**
@@ -947,6 +1613,10 @@ export interface components {
             credentials?: {
                 [key: string]: string;
             };
+            /** Expires On */
+            expires_on?: string | null;
+            /** Virtual Balance */
+            virtual_balance?: number | string | null;
         };
         /** AccountRegistrationResponse */
         AccountRegistrationResponse: {
@@ -979,7 +1649,11 @@ export interface components {
         /**
          * AccountSummaryResponse
          * @description An account in the list of its owner (R2.2.1, ADR 0126): network and capital its flows hold, never the balance,
-         *     which the exchange gives at /accounts/{id}/state.
+         *     which the exchange gives at /accounts/{id}/state; the expiry of its credentials as of today, with its state
+         *     (`unknown`, `valid`, `expiring` within 30 days, `expired`) and the days left, and whether the user may give it
+         *     (R6.2.2); the largest exposure its flows may have together on one side, in percent of its balance, null without a
+         *     limit (R5.5.5); how often, in minutes, the periodic check reconciles it, the default included (ADR
+         *     intervallo-di-riconciliazione-del-conto).
          */
         AccountSummaryResponse: {
             /** Id */
@@ -1002,6 +1676,161 @@ export interface components {
             allocated_capital: string;
             /** Currency */
             currency: string;
+            expiry: components["schemas"]["KeyExpiryResponse"] | null;
+            expiry_status: components["schemas"]["ExpiryStatus"];
+            /** Days Left */
+            days_left: number | null;
+            /** Expiry Editable */
+            expiry_editable: boolean;
+            /** Max Direction Exposure Percent */
+            max_direction_exposure_percent: string | null;
+            /** Reconciliation Interval Minutes */
+            reconciliation_interval_minutes: number;
+        };
+        /** AdapterSelectionRequest */
+        AdapterSelectionRequest: {
+            /** Name */
+            name: string;
+            /** Weight */
+            weight?: number | null;
+            /** Parameters */
+            parameters?: {
+                [key: string]: components["schemas"]["ParameterBody"];
+            };
+        };
+        /** AdapterSelectionResponse */
+        AdapterSelectionResponse: {
+            /** Name */
+            name: string;
+            /** Weight */
+            weight: number;
+            /** Parameters */
+            parameters: {
+                [key: string]: components["schemas"]["ParameterBody"];
+            };
+        };
+        /**
+         * AlertDetailResponse
+         * @description The alert with the values read when it opened and the commands that resolve it now; none once resolved.
+         */
+        AlertDetailResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["AlertKind"];
+            /** Title */
+            title: string;
+            severity: components["schemas"]["AlertSeverity"];
+            state: components["schemas"]["AlertState"];
+            resource: components["schemas"]["AlertResourceResponse"];
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /** Resolved At */
+            resolved_at: string | null;
+            /** Values */
+            values: components["schemas"]["AlertValueResponse"][];
+            /** Commands */
+            commands: components["schemas"]["AlertRemedy"][];
+        };
+        /**
+         * AlertKind
+         * @description A fact that asks the user to act, with its severity and how it resolves (R6.2.3, ADR
+         *     avvisi-nel-contesto-delle-notifiche): only a kind without a resolution of its own is resolved by hand.
+         * @enum {string}
+         */
+        AlertKind: "reconciliation_alarm" | "flow_paused" | "unattributable_position" | "unattributable_fill" | "key_expiring" | "key_expired";
+        /**
+         * AlertPageResponse
+         * @description At most 50 alerts, newest first; `next` is the `cursor` of the following page, null on the last one. `count`
+         *     covers every alert of the filter, not only the page.
+         */
+        AlertPageResponse: {
+            /** Items */
+            items: components["schemas"]["AlertResponse"][];
+            /** Next */
+            next: string | null;
+            /** Count */
+            count: number;
+        };
+        /**
+         * AlertRemedy
+         * @description What removes the cause of an open alert, or resolves it when nothing else does (R6.2.3).
+         * @enum {string}
+         */
+        AlertRemedy: "confirm_reconciliation" | "resume_flow" | "resolve";
+        /**
+         * AlertResourceKind
+         * @description What an alert is about: an account, a flow or a key (R6.2.3).
+         * @enum {string}
+         */
+        AlertResourceKind: "account" | "flow" | "key";
+        /** AlertResourceResponse */
+        AlertResourceResponse: {
+            kind: components["schemas"]["AlertResourceKind"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * AlertResponse
+         * @description An alert of the tenant: what asks to act, how serious it is, on which resource, and whether it is resolved.
+         */
+        AlertResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["AlertKind"];
+            /** Title */
+            title: string;
+            severity: components["schemas"]["AlertSeverity"];
+            state: components["schemas"]["AlertState"];
+            resource: components["schemas"]["AlertResourceResponse"];
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /** Resolved At */
+            resolved_at: string | null;
+        };
+        /**
+         * AlertSeverity
+         * @enum {string}
+         */
+        AlertSeverity: "critical" | "warning";
+        /**
+         * AlertState
+         * @enum {string}
+         */
+        AlertState: "open" | "resolved";
+        /**
+         * AlertStateQuery
+         * @description The state the list asks for: `all` does not narrow.
+         * @enum {string}
+         */
+        AlertStateQuery: "open" | "resolved" | "all";
+        /** AlertValueResponse */
+        AlertValueResponse: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /** AlertsSummaryResponse */
+        AlertsSummaryResponse: {
+            /** Open Count */
+            open_count: number;
         };
         /** AmountResponse */
         AmountResponse: {
@@ -1009,6 +1838,44 @@ export interface components {
             amount: string;
             /** Currency */
             currency: string;
+        };
+        /**
+         * AssetMemory
+         * @description The previous decisions of the flow on one of its assets, from the most recent (R5.3.4); before them, with the
+         *     options of the memory on, the summary lines of the asset and those of the other assets of the flow (R5.3.7).
+         */
+        AssetMemory: {
+            /** Asset */
+            asset: string;
+            /** Entries */
+            entries: components["schemas"]["MemoryEntry"][];
+            /**
+             * Summary
+             * @default []
+             */
+            summary: string[];
+            /**
+             * Other Assets
+             * @default []
+             */
+            other_assets: string[];
+        };
+        /**
+         * BalanceComparisonResponse
+         * @description The last comparison of the balance of the account; amounts as strings (ADR 0018).
+         */
+        BalanceComparisonResponse: {
+            /**
+             * Compared At
+             * Format: date-time
+             */
+            compared_at: string;
+            /** Expected Balance */
+            expected_balance: string;
+            /** Read Balance */
+            read_balance: string;
+            /** Deviation Percent */
+            deviation_percent: string;
         };
         /** BalanceResponse */
         BalanceResponse: {
@@ -1026,24 +1893,95 @@ export interface components {
             /** Cost Usd */
             cost_usd: string | null;
         };
+        /**
+         * CapitalChangePageResponse
+         * @description A page of the history of the capital, from the most recent row, with how many rows the period holds (R3.4.2).
+         */
+        CapitalChangePageResponse: {
+            /** Page */
+            page: number;
+            /** Has Next */
+            has_next: boolean;
+            /** Total */
+            total: number;
+            /** Currency */
+            currency: string;
+            /** Changes */
+            changes: components["schemas"]["CapitalChangeResponse"][];
+        };
         /** CapitalChangeRequest */
         CapitalChangeRequest: {
             /** Allocated Capital */
             allocated_capital: number | string;
         };
-        /** CapitalChangeResponse */
+        /**
+         * CapitalChangeResponse
+         * @description A row of the history of the capital (R3.4.2): a deposit or a withdrawal of the account has no flow and no capital
+         *     before and after.
+         */
         CapitalChangeResponse: {
             /**
              * Changed At
              * Format: date-time
              */
             changed_at: string;
+            /** Flow Id */
+            flow_id: string | null;
+            /** Flow */
+            flow: string | null;
+            /** Reason */
+            reason: string;
+            /** Amount */
+            amount: string;
             /** Previous */
-            previous: string;
+            previous: string | null;
             /** New */
-            new: string;
-            /** User Id */
-            user_id: string;
+            new: string | null;
+        };
+        /**
+         * CashOutOutcomeResponse
+         * @description The flow after the cash-out, the money it freed and the positions not closed, each with its reason (R3.4.1).
+         *
+         *     With a position left open nothing is freed.
+         */
+        CashOutOutcomeResponse: {
+            flow: components["schemas"]["FlowResponse"];
+            /** Freed */
+            freed: string | null;
+            /** Capital */
+            capital: string | null;
+            /** Left Open */
+            left_open: components["schemas"]["PositionLeftOpenResponse"][];
+        };
+        /**
+         * CashOutRequest
+         * @description The capital the flow keeps after the cash-out; without it, the capital allocated now (R3.4.1).
+         */
+        CashOutRequest: {
+            /** Capital */
+            capital?: number | string | null;
+        };
+        /**
+         * ChannelChoiceRequest
+         * @description The channels of a type of event for all the flows of the user, none for no notification.
+         */
+        ChannelChoiceRequest: {
+            event: components["schemas"]["NotificationEvent"];
+            /** Channels */
+            channels: components["schemas"]["ChannelName"][];
+        };
+        /** @enum {string} */
+        ChannelName: "Telegram" | "email";
+        /**
+         * ChannelStateResponse
+         * @description A channel of the platform, whether the user configured it, and otherwise what it misses (R3.5.5).
+         */
+        ChannelStateResponse: {
+            channel: components["schemas"]["ChannelName"];
+            /** Configured */
+            configured: boolean;
+            /** Warnings */
+            warnings: string[];
         };
         /**
          * ClosedPositionPageResponse
@@ -1103,6 +2041,16 @@ export interface components {
             closing_cycle: string | null;
         };
         /**
+         * ClosedPositionTotalsResponse
+         * @description The PnL and the fees of every closed position of the filters, not only of the page (Bug 569).
+         */
+        ClosedPositionTotalsResponse: {
+            /** Pnl */
+            pnl: string;
+            /** Fees */
+            fees: string;
+        };
+        /**
          * ConfigurationResponse
          * @description One configuration version of a flow.
          */
@@ -1129,6 +2077,62 @@ export interface components {
             system_prompt_is_default: boolean;
             /** System Prompt Placeholders */
             system_prompt_placeholders: components["schemas"]["PromptPlaceholderResponse"][];
+            /** Max Consecutive Failures */
+            max_consecutive_failures: number | null;
+            /** Max Daily Loss Percent */
+            max_daily_loss_percent: string | null;
+            /** Max Drawdown Percent */
+            max_drawdown_percent: string | null;
+            openings_resume: components["schemas"]["OpeningsResume"];
+            /** Default Stop Loss Percent */
+            default_stop_loss_percent: string;
+            /** Default Take Profit Percent */
+            default_take_profit_percent: string | null;
+            /** Minimum Confidence */
+            minimum_confidence: number | null;
+            memory: components["schemas"]["FlowMemory"];
+            trailing_stop: components["schemas"]["TrailingStopResponse"];
+            consecutive_loss_limit: components["schemas"]["ConsecutiveLossLimitResponse"] | null;
+            /** Account Exposure For Agent */
+            account_exposure_for_agent: boolean;
+            /** Fees For Agent */
+            fees_for_agent: boolean;
+            execution: components["schemas"]["ExecutionResponse"];
+        };
+        /**
+         * ConsecutiveLossLimitRequest
+         * @description The limit of consecutive losses the user gives, whole (R5.5.2, ADR limite-di-perdite-consecutive-del-flusso).
+         *
+         *     Nothing given keeps the limit in force, none for a new flow; any part given replaces it, and the three numbers go
+         *     together. `remove_limit` takes the whole limit away and prevails over the parts given with it.
+         */
+        ConsecutiveLossLimitRequest: {
+            /** Max Consecutive Losses */
+            max_consecutive_losses?: number | null;
+            /** Loss Window Hours */
+            loss_window_hours?: number | null;
+            /** Block Minutes */
+            block_minutes?: number | null;
+            /** Count Scope */
+            count_scope?: string | null;
+            /**
+             * Remove Limit
+             * @default false
+             */
+            remove_limit: boolean;
+        };
+        /**
+         * ConsecutiveLossLimitResponse
+         * @description The limit of consecutive losses of a version (R5.5.2).
+         */
+        ConsecutiveLossLimitResponse: {
+            /** Max Consecutive Losses */
+            max_consecutive_losses: number;
+            /** Loss Window Hours */
+            loss_window_hours: number;
+            /** Block Minutes */
+            block_minutes: number;
+            count_scope: components["schemas"]["LossCountScope"];
         };
         /** CredentialFieldResponse */
         CredentialFieldResponse: {
@@ -1145,10 +2149,12 @@ export interface components {
             credentials?: {
                 [key: string]: string;
             };
+            /** Expires On */
+            expires_on?: string | null;
         };
         /**
          * CycleDetailResponse
-         * @description A cycle with everything recorded about it (R1.7.1).
+         * @description A cycle with everything recorded about it, and what started it (R1.7.1, R6.5.2).
          */
         CycleDetailResponse: {
             /**
@@ -1170,6 +2176,14 @@ export interface components {
             /** Documents */
             documents: components["schemas"]["StepDocumentResponse"][];
             cost: components["schemas"]["CallCostResponse"] | null;
+            /** Model Attempts */
+            model_attempts: number | null;
+            /** Trigger */
+            trigger: string;
+            /** Failed Attempts */
+            failed_attempts: components["schemas"]["FailedAttemptResponse"][];
+            /** Memory */
+            memory: components["schemas"]["AssetMemory"][] | null;
         };
         /**
          * CyclePageResponse
@@ -1187,7 +2201,8 @@ export interface components {
         };
         /**
          * CycleSummaryResponse
-         * @description A cycle in the list: its instants, its outcome and the decisions of the agent (R1.7.3).
+         * @description A cycle in the list: its instants, its outcome, the decisions of the agent and what started it (R1.7.3,
+         *     R6.5.2).
          */
         CycleSummaryResponse: {
             /**
@@ -1204,6 +2219,8 @@ export interface components {
             decisions: {
                 [key: string]: unknown;
             } | null;
+            /** Trigger */
+            trigger: string;
         };
         /** DailyCostResponse */
         DailyCostResponse: {
@@ -1216,6 +2233,66 @@ export interface components {
             cost_usd: string;
         };
         /**
+         * DatedDecisionResponse
+         * @description A decision of the history with the planned instant of its cycle, which leads to its detail (R6.5.5).
+         */
+        DatedDecisionResponse: {
+            /** Asset */
+            asset: string;
+            /** Action */
+            action: string;
+            /** Direction */
+            direction: string | null;
+            /** Confidence */
+            confidence: number | null;
+            /** Reasoning */
+            reasoning: string;
+            /**
+             * Planned At
+             * Format: date-time
+             */
+            planned_at: string;
+        };
+        /**
+         * DecisionAction
+         * @description What the agent decided on an asset, as the cycle records it: the words of its actions (R1.4.3, R3.1.3,
+         *     R1.4.10).
+         * @enum {string}
+         */
+        DecisionAction: "apri" | "chiudi" | "mantieni" | "aggiorna" | "inverti";
+        /**
+         * DecisionPageResponse
+         * @description A page of the decisions that match the filters in the period, with how many match in all (ADR
+         *     storico-delle-decisioni-nell-api).
+         */
+        DecisionPageResponse: {
+            /** Page */
+            page: number;
+            /** Has Next */
+            has_next: boolean;
+            /** Total */
+            total: number;
+            /** Decisions */
+            decisions: components["schemas"]["DatedDecisionResponse"][];
+        };
+        /**
+         * DecisionResponse
+         * @description A decision of the agent on one asset: the direction only for an opening, the confidence null when the agent
+         *     gave none (R6.5.4).
+         */
+        DecisionResponse: {
+            /** Asset */
+            asset: string;
+            /** Action */
+            action: string;
+            /** Direction */
+            direction: string | null;
+            /** Confidence */
+            confidence: number | null;
+            /** Reasoning */
+            reasoning: string;
+        };
+        /**
          * DefaultSystemPromptResponse
          * @description The system prompt a new flow starts with, and the placeholders it may use (R1.4.8).
          */
@@ -1224,6 +2301,19 @@ export interface components {
             system_prompt: string;
             /** System Prompt Placeholders */
             system_prompt_placeholders: components["schemas"]["PromptPlaceholderResponse"][];
+        };
+        /**
+         * DeviationThresholdRequest
+         * @description The threshold of the balance deviation of the account, in percent of the expected balance (R3.3.1).
+         */
+        DeviationThresholdRequest: {
+            /** Percent */
+            percent: number | string;
+        };
+        /** DeviationThresholdResponse */
+        DeviationThresholdResponse: {
+            /** Percent */
+            percent: string;
         };
         /** DifferenceResponse */
         DifferenceResponse: {
@@ -1235,19 +2325,49 @@ export interface components {
             after: string;
         };
         /**
-         * DraftAssignmentRequest
-         * @description Account, capital and assets of a draft; missing assets arrive empty, so the domain answers with the reason.
+         * EmergencyClosingPreviewResponse
+         * @description The flows of the scope and the positions they hold now, for the confirmation (ADR chiusura-di-emergenza-nella-
+         *     dashboard).
          */
-        DraftAssignmentRequest: {
+        EmergencyClosingPreviewResponse: {
+            /** Flows */
+            flows: number;
+            /** Positions */
+            positions: number;
+        };
+        /**
+         * EmergencyClosingRequest
+         * @description A flow, an account, or neither for every flow of the user (R3.2.3).
+         */
+        EmergencyClosingRequest: {
+            /** Flow Id */
+            flow_id?: string | null;
+            /** Account Id */
+            account_id?: string | null;
+        };
+        /** EmergencyClosingResponse */
+        EmergencyClosingResponse: {
             /**
-             * Account Id
-             * Format: uuid
+             * Closed At
+             * Format: date-time
              */
-            account_id: string;
-            /** Allocated Capital */
-            allocated_capital: number | string;
-            /** Assets */
-            assets?: string[];
+            closed_at: string;
+            scope: components["schemas"]["EmergencyScopeResponse"];
+            /** Flows */
+            flows: components["schemas"]["FlowEmergencyOutcomeResponse"][];
+        };
+        /**
+         * EmergencyScopeKind
+         * @enum {string}
+         */
+        EmergencyScopeKind: "flow" | "account" | "all";
+        /** EmergencyScopeResponse */
+        EmergencyScopeResponse: {
+            kind: components["schemas"]["EmergencyScopeKind"];
+            /** Flow Id */
+            flow_id: string | null;
+            /** Account Id */
+            account_id: string | null;
         };
         /**
          * EquityPointResponse
@@ -1265,6 +2385,20 @@ export interface components {
             /** Change Percent */
             change_percent: string | null;
         };
+        /**
+         * EventChannelResponse
+         * @description A type of event by the name the user reads, its channels, whether a flow may have an exception for it, and
+         *     the warnings of a chosen channel that is not linked (R3.5.3).
+         */
+        EventChannelResponse: {
+            event: components["schemas"]["NotificationEvent"];
+            /** Channels */
+            channels: components["schemas"]["ChannelName"][];
+            /** Of Flow */
+            of_flow: boolean;
+            /** Warnings */
+            warnings: string[];
+        };
         /** ExchangeResponse */
         ExchangeResponse: {
             /** Name */
@@ -1275,6 +2409,73 @@ export interface components {
             network_name: string;
             /** Fields */
             fields: components["schemas"]["CredentialFieldResponse"][];
+            /** Expiry Editable */
+            expiry_editable: boolean;
+            /** Virtual Balance */
+            virtual_balance: boolean;
+        };
+        /**
+         * ExecutionMode
+         * @description How the openings and closings the agent decides go to the exchange (R1.5.6).
+         *
+         *     At market unless the user chooses otherwise. At limit the order waits at its price for the wait of the flow, whole
+         *     minutes that never exceed the cycle interval: the next cycle would decide on a position still to form (ADR
+         *     esecuzione-a-limite-nella-configurazione-del-flusso).
+         * @enum {string}
+         */
+        ExecutionMode: "market" | "limit";
+        /**
+         * ExecutionRequest
+         * @description How the orders of the agent go to the exchange, as the user gives it; a part not given keeps the value it has,
+         *     at market for a new flow (R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso).
+         *
+         *     The limit chosen without a wait takes four hours, the cycle interval when shorter; at market the wait is left out.
+         */
+        ExecutionRequest: {
+            mode?: components["schemas"]["ExecutionMode"] | null;
+            /** Limit Wait Minutes */
+            limit_wait_minutes?: number | null;
+        };
+        /**
+         * ExecutionResponse
+         * @description How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6).
+         *
+         *     The default wait is the one the version would take at limit without a wait given: who configures the flow reads it
+         *     before choosing the limit (R1.5.7, ADR esecuzione-a-limite-nella-dashboard).
+         */
+        ExecutionResponse: {
+            mode: components["schemas"]["ExecutionMode"];
+            /** Limit Wait Minutes */
+            limit_wait_minutes: number | null;
+            /** Default Limit Wait Minutes */
+            default_limit_wait_minutes: number;
+        };
+        /**
+         * ExpirySource
+         * @description Who gave the day a key stops working, the same names for every key (R6.2.2).
+         * @enum {string}
+         */
+        ExpirySource: "read" | "entered";
+        /**
+         * ExpiryStatus
+         * @description The state of the expiry of a key as of today, the same names for every key (R6.2.2).
+         * @enum {string}
+         */
+        ExpiryStatus: "unknown" | "valid" | "expiring" | "expired";
+        /**
+         * FailedAttemptResponse
+         * @description An attempt of a step that failed, the first one being 1 (ADR
+         *     errori-temporanei-ritentati-in-ogni-passo-del-ciclo).
+         */
+        FailedAttemptResponse: {
+            /** Step */
+            step: string;
+            /** Attempt */
+            attempt: number;
+            /** Error Type */
+            error_type: string;
+            /** Message */
+            message: string;
         };
         /** FailureResponse */
         FailureResponse: {
@@ -1284,6 +2485,29 @@ export interface components {
             error_type: string;
             /** Message */
             message: string;
+        };
+        /**
+         * FlowChannelRequest
+         * @description The channels of a flow for the type of event of the path, none for no notification.
+         */
+        FlowChannelRequest: {
+            /** Channels */
+            channels: components["schemas"]["ChannelName"][];
+        };
+        /**
+         * FlowChannelsResponse
+         * @description A flow of the tenant with its exceptions; an event without one follows the general choice.
+         */
+        FlowChannelsResponse: {
+            /**
+             * Flow Id
+             * Format: uuid
+             */
+            flow_id: string;
+            /** Name */
+            name: string;
+            /** Exceptions */
+            exceptions: components["schemas"]["EventChannelResponse"][];
         };
         /** FlowCostResponse */
         FlowCostResponse: {
@@ -1335,6 +2559,10 @@ export interface components {
             max_margin_exposure_percent?: number | string | null;
             /** Max Value Exposure Percent */
             max_value_exposure_percent?: number | string | null;
+            /** Max Total Margin Exposure Percent */
+            max_total_margin_exposure_percent?: number | string | null;
+            /** Max Total Value Exposure Percent */
+            max_total_value_exposure_percent?: number | string | null;
             /** Allocated Capital */
             allocated_capital: number | string;
             /**
@@ -1344,6 +2572,56 @@ export interface components {
             bring_to_minimum: boolean;
             /** System Prompt */
             system_prompt?: string | null;
+            /** Max Consecutive Failures */
+            max_consecutive_failures?: number | null;
+            /** Max Daily Loss Percent */
+            max_daily_loss_percent?: number | string | null;
+            /** Max Drawdown Percent */
+            max_drawdown_percent?: number | string | null;
+            /** @default manual */
+            openings_resume: components["schemas"]["OpeningsResume"];
+            /** Default Stop Loss Percent */
+            default_stop_loss_percent?: number | string | null;
+            /** Default Take Profit Percent */
+            default_take_profit_percent?: number | string | null;
+            /** Minimum Confidence */
+            minimum_confidence?: number | null;
+            memory?: components["schemas"]["MemoryRequest"];
+            trailing_stop?: components["schemas"]["TrailingStopRequest-Input"];
+            consecutive_loss_limit?: components["schemas"]["ConsecutiveLossLimitRequest"];
+            /**
+             * Account Exposure For Agent
+             * @default false
+             */
+            account_exposure_for_agent: boolean;
+            /**
+             * Fees For Agent
+             * @default false
+             */
+            fees_for_agent: boolean;
+            execution?: components["schemas"]["ExecutionRequest"];
+        };
+        /**
+         * FlowEmergencyOutcomeResponse
+         * @description What the closing did to one flow: the assets closed, the positions left open with the reason of the exchange,
+         *     the reason the whole flow failed, or the remark that it had nothing to close (R3.2.3).
+         */
+        FlowEmergencyOutcomeResponse: {
+            /**
+             * Flow Id
+             * Format: uuid
+             */
+            flow_id: string;
+            /** Flow Name */
+            flow_name: string;
+            /** Closed */
+            closed: string[];
+            /** Left Open */
+            left_open: components["schemas"]["PositionLeftOpenResponse"][];
+            /** Failure */
+            failure: string | null;
+            /** Remark */
+            remark: string | null;
         };
         /**
          * FlowEquityResponse
@@ -1357,12 +2635,86 @@ export interface components {
             points: components["schemas"]["EquityPointResponse"][];
         };
         /**
+         * FlowForecastAccuracyResponse
+         * @description The error of the forecasts of a flow in the period, one for every asset and horizon it forecast (ADR
+         *     errore-medio-della-previsione-nell-api).
+         */
+        FlowForecastAccuracyResponse: {
+            /** Forecasts */
+            forecasts: components["schemas"]["ForecastAccuracyResponse"][];
+        };
+        /**
+         * FlowMemory
+         * @description Whether the agent receives its previous decisions on every asset of the flow, how many from how far back, how
+         *     long the motive of each and whether every decision or only those that open or close a position: off, 10 decisions,
+         *     30 days, 160 characters and only openings, closings and reversals unless the user says otherwise (R5.3.4, R5.3.5);
+         *     whether every asset begins with the summary of its closed positions and gives the summary of the other assets of the
+         *     flow, both off unless the user says otherwise (R5.3.7).
+         *
+         *     The decisions are those of the flow alone, before the instant of the cycle, so the replay keeps the same rule. A
+         *     length of None is no limit.
+         */
+        FlowMemory: {
+            /**
+             * Active
+             * @default false
+             */
+            active: boolean;
+            /**
+             * Decisions
+             * @default 10
+             */
+            decisions: number;
+            /**
+             * Days
+             * @default 30
+             */
+            days: number;
+            /**
+             * Text Length
+             * @default 160
+             */
+            text_length: number | null;
+            /**
+             * All Decisions
+             * @default false
+             */
+            all_decisions: boolean;
+            /**
+             * Summary
+             * @default false
+             */
+            summary: boolean;
+            /**
+             * Other Assets
+             * @default false
+             */
+            other_assets: boolean;
+        };
+        /**
+         * FlowMemoryReading
+         * @description The memory of the flow as the user consults it: whether it is on and, only then, what every asset gives.
+         */
+        FlowMemoryReading: {
+            /** Active */
+            active: boolean;
+            /** Assets */
+            assets: components["schemas"]["AssetMemory"][];
+        };
+        /**
          * FlowModificationRequest
          * @description Only the parts the user changes; the others keep the version in force (R1.1.3).
+         *
+         *     Account and allocated capital are taken by a draft (ADR bozza-configurata-dall-editor-e-duplica-con-conto); the
+         *     name by every flow not archived (ADR nome-del-flusso-modificabile).
          */
         FlowModificationRequest: {
+            /** Name */
+            name?: string | null;
             /** Account Id */
             account_id?: string | null;
+            /** Allocated Capital */
+            allocated_capital?: number | string | null;
             /** Assets */
             assets?: string[] | null;
             /** Cycle Minutes */
@@ -1383,10 +2735,35 @@ export interface components {
             max_margin_exposure_percent?: number | string | null;
             /** Max Value Exposure Percent */
             max_value_exposure_percent?: number | string | null;
+            /** Max Total Margin Exposure Percent */
+            max_total_margin_exposure_percent?: number | string | null;
+            /** Max Total Value Exposure Percent */
+            max_total_value_exposure_percent?: number | string | null;
             /** Bring To Minimum */
             bring_to_minimum?: boolean | null;
             /** System Prompt */
             system_prompt?: string | null;
+            /** Max Consecutive Failures */
+            max_consecutive_failures?: number | null;
+            /** Max Daily Loss Percent */
+            max_daily_loss_percent?: number | string | null;
+            /** Max Drawdown Percent */
+            max_drawdown_percent?: number | string | null;
+            openings_resume?: components["schemas"]["OpeningsResume"] | null;
+            /** Default Stop Loss Percent */
+            default_stop_loss_percent?: number | string | null;
+            /** Default Take Profit Percent */
+            default_take_profit_percent?: number | string | null;
+            /** Minimum Confidence */
+            minimum_confidence?: number | null;
+            memory?: components["schemas"]["MemoryRequest"];
+            trailing_stop?: components["schemas"]["TrailingStopRequest-Input"];
+            consecutive_loss_limit?: components["schemas"]["ConsecutiveLossLimitRequest"];
+            /** Account Exposure For Agent */
+            account_exposure_for_agent?: boolean | null;
+            /** Fees For Agent */
+            fees_for_agent?: boolean | null;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * FlowOverviewResponse
@@ -1409,10 +2786,13 @@ export interface components {
             status: string;
             /** Pause Reason */
             pause_reason: string | null;
+            openings_suspension: components["schemas"]["OpeningsSuspensionResponse"] | null;
             /** Model */
             model: string;
             /** Version */
             version: number;
+            /** Assets */
+            assets: string[];
             last_cycle: components["schemas"]["LastCycleResponse"] | null;
             /** Next Cycle At */
             next_cycle_at: string | null;
@@ -1430,7 +2810,9 @@ export interface components {
         };
         /**
          * FlowPositionResponse
-         * @description An open position of the flow (R1.6.1, R2.2.4); the percent is absent for a position without margin.
+         * @description An open position of the flow (R1.6.1, R2.2.4) with its exit plan in force (R3.1.1); the percent is absent for a
+         *     position without margin, each level of the plan when the agent declared none. The largest profit the position
+         *     reached is null unless the stop of the flow follows the price (R5.5.1).
          */
         FlowPositionResponse: {
             /** Asset */
@@ -1451,6 +2833,14 @@ export interface components {
             unrealized_pnl: string;
             /** Unrealized Pnl Percent */
             unrealized_pnl_percent: string | null;
+            /** Target Price */
+            target_price: string | null;
+            /** Stop Price */
+            stop_price: string | null;
+            /** Invalidation */
+            invalidation: string | null;
+            /** Max Profit Reached */
+            max_profit_reached: string | null;
         };
         /**
          * FlowRankingResponse
@@ -1517,12 +2907,35 @@ export interface components {
             system_prompt_is_default: boolean;
             /** System Prompt Placeholders */
             system_prompt_placeholders: components["schemas"]["PromptPlaceholderResponse"][];
+            /** Max Consecutive Failures */
+            max_consecutive_failures: number | null;
+            /** Max Daily Loss Percent */
+            max_daily_loss_percent: string | null;
+            /** Max Drawdown Percent */
+            max_drawdown_percent: string | null;
+            openings_resume: components["schemas"]["OpeningsResume"];
+            /** Default Stop Loss Percent */
+            default_stop_loss_percent: string;
+            /** Default Take Profit Percent */
+            default_take_profit_percent: string | null;
+            /** Minimum Confidence */
+            minimum_confidence: number | null;
+            memory: components["schemas"]["FlowMemory"];
+            trailing_stop: components["schemas"]["TrailingStopResponse"];
+            consecutive_loss_limit: components["schemas"]["ConsecutiveLossLimitResponse"] | null;
+            /** Account Exposure For Agent */
+            account_exposure_for_agent: boolean;
+            /** Fees For Agent */
+            fees_for_agent: boolean;
+            execution: components["schemas"]["ExecutionResponse"];
+            /** Missing */
+            missing: string[];
         };
         /**
          * FlowResultsResponse
          * @description How a flow is doing at a glance in the period asked for (R6.4.2, ADR riepilogo-dei-risultati-nell-api): gains
          *     in the currency of the flow as text (ADR 0018), percents of the initial capital with two decimals, null without
-         *     initial capital.
+         *     initial capital; the next planned cycle, whatever the period, null unless the flow is active (R6.4.8).
          */
         FlowResultsResponse: {
             /** Total Gain */
@@ -1537,11 +2950,15 @@ export interface components {
             open_positions: number;
             /** Failed Cycles */
             failed_cycles: number;
+            /** Next Cycle At */
+            next_cycle_at: string | null;
         };
         /**
          * FlowStateResponse
          * @description The state of a flow attributed from the exchange at the request (R1.6.1), with its results in the period asked
-         *     for (R6.4.2); amounts as strings (ADR 0018).
+         *     for (R6.4.2), why its openings are suspended, null when they are not (R3.3.2), the openings blocked on a side
+         *     after consecutive losses, none without the limit (R5.5.2), and its orders at limit still waiting, whose margin is
+         *     out of the available liquidity (R1.5.6); amounts as strings (ADR 0018).
          */
         FlowStateResponse: {
             /**
@@ -1566,15 +2983,21 @@ export interface components {
             /** Total Value */
             total_value: string;
             /** Return Percent */
-            return_percent: string;
+            return_percent: string | null;
             /** Positions */
             positions: components["schemas"]["FlowPositionResponse"][];
             summary: components["schemas"]["FlowResultsResponse"];
+            openings_suspension: components["schemas"]["OpeningsSuspensionResponse"] | null;
+            /** Reopening Blocks */
+            reopening_blocks: components["schemas"]["ReopeningBlockResponse"][];
+            /** Waiting Orders */
+            waiting_orders: components["schemas"]["FlowWaitingOrderResponse"][];
         };
         /**
          * FlowStatisticsResponse
-         * @description The statistics of a flow over a period (R2.2.6): amounts as text (ADR 0018), win rate in percent with two
-         *     decimals, null when nothing is available (ADR 0122).
+         * @description The statistics of a flow over a period (R2.2.6): amounts as text (ADR 0018), win rate and return of the period
+         *     in percent with two decimals, null when nothing is available (ADR 0122, ADR
+         *     rendimento-del-periodo-nelle-statistiche).
          */
         FlowStatisticsResponse: {
             /** Won */
@@ -1595,13 +3018,66 @@ export interface components {
             model_cost_usd: string;
             /** Model Calls Without Cost */
             model_calls_without_cost: number;
+            /** Return Percent */
+            return_percent: string | null;
         };
-        /** FreeCapitalResponse */
+        /**
+         * FlowWaitingOrderResponse
+         * @description An order at limit of the flow still waiting on the exchange: what it buys or sells, whether it opens or closes a
+         *     position, at which price, how much of it the exchange executed so far and when its wait expires (R1.5.6).
+         */
+        FlowWaitingOrderResponse: {
+            /** Asset */
+            asset: string;
+            /** Side */
+            side: string;
+            /** Kind */
+            kind: string;
+            /** Price */
+            price: string;
+            /** Size */
+            size: string;
+            /** Filled Size */
+            filled_size: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /**
+         * ForecastAccuracyResponse
+         * @description How much the forecasts of one asset and horizon missed in the period (R3.6.1): the mean absolute error as text
+         *     (ADR 0018), the mean percent error on the actual price with two decimals, null without evaluated forecasts.
+         */
+        ForecastAccuracyResponse: {
+            /** Asset */
+            asset: string;
+            /** Horizon Minutes */
+            horizon_minutes: number;
+            /** Mean Absolute Error */
+            mean_absolute_error: string | null;
+            /** Mean Percent Error */
+            mean_percent_error: string | null;
+            /** Evaluated */
+            evaluated: number;
+            /** Unevaluable */
+            unevaluable: number;
+        };
+        /**
+         * FreeCapitalResponse
+         * @description The free capital of the account with the value and the result of its flows: the balance is the value of the flows
+         *     plus the free capital (ADR scomposizione-del-saldo-nel-riquadro-del-conto).
+         */
         FreeCapitalResponse: {
             /** Amount */
             amount: string;
             /** Currency */
             currency: string;
+            /** Flows Value */
+            flows_value: string;
+            /** Flows Result */
+            flows_result: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1664,13 +3140,15 @@ export interface components {
         };
         /**
          * HistoryClosedPositionsPageResponse
-         * @description At most 50 closed positions, newest close first; `next` is the `after` of the following page.
+         * @description At most 50 closed positions, newest close first; `next` is the `after` of the following page. `totals` comes
+         *     with the first page only, null on the following ones of the same search.
          */
         HistoryClosedPositionsPageResponse: {
             /** Positions */
             positions: components["schemas"]["HistoryClosedPositionResponse"][];
             /** Next */
             next: string | null;
+            totals: components["schemas"]["ClosedPositionTotalsResponse"] | null;
         };
         /**
          * HistoryCycleResponse
@@ -1691,6 +3169,8 @@ export interface components {
             decisions: {
                 [key: string]: unknown;
             } | null;
+            /** Trigger */
+            trigger: string;
             /**
              * Flow Id
              * Format: uuid
@@ -1713,7 +3193,8 @@ export interface components {
         };
         /**
          * HistoryOrderResponse
-         * @description An order of the history with its outcome and its executions; `flow` is null for an order of no flow.
+         * @description An order of the history with its outcome and its executions; `flow` is null for an order of no flow, and
+         *     `limit_price` for an order sent at market (R1.5.7).
          */
         HistoryOrderResponse: {
             /**
@@ -1751,18 +3232,22 @@ export interface components {
             status: string;
             /** Origin */
             origin: string;
+            /** Limit Price */
+            limit_price: string | null;
             /** Executions */
             executions: components["schemas"]["OrderExecutionResponse"][];
         };
         /**
          * HistoryOrdersPageResponse
-         * @description At most 50 orders, newest first; `next` is the `after` of the following page, null on the last one.
+         * @description At most 50 orders, newest first; `next` is the `after` of the following page, null on the last one. `totals`
+         *     comes with the first page only, null on the following ones of the same search.
          */
         HistoryOrdersPageResponse: {
             /** Orders */
             orders: components["schemas"]["HistoryOrderResponse"][];
             /** Next */
             next: string | null;
+            totals: components["schemas"]["OrderTotalsResponse"] | null;
         };
         /** Identity */
         Identity: {
@@ -1770,6 +3255,86 @@ export interface components {
             user_id: string;
             /** Tenant Id */
             tenant_id: string;
+        };
+        /**
+         * InboxNotificationResponse
+         * @description A notification of the bell: its icon, title and values, when it was generated, when it was read, if it was, and
+         *     the pages it leads to, the first one where choosing it leads.
+         */
+        InboxNotificationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Icon */
+            icon: string;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /**
+             * Notified At
+             * Format: date-time
+             */
+            notified_at: string;
+            /** Read At */
+            read_at: string | null;
+            /** Targets */
+            targets: components["schemas"]["InboxTargetResponse"][];
+        };
+        /**
+         * InboxPageResponse
+         * @description At most 20 notifications, newest first; `next` is the `cursor` of the following page, null on the last one.
+         */
+        InboxPageResponse: {
+            /** Items */
+            items: components["schemas"]["InboxNotificationResponse"][];
+            /** Next */
+            next: string | null;
+        };
+        /** InboxSummaryResponse */
+        InboxSummaryResponse: {
+            /** Unread Count */
+            unread_count: number;
+        };
+        /**
+         * InboxTargetResponse
+         * @description A page the notification leads to, by what finds it: the flow and, for a position, its asset and the instant it
+         *     closed; or the alert it opened. The dashboard builds the address (ADR notifiche-nell-app-salvate-per-tenant).
+         */
+        InboxTargetResponse: {
+            kind: components["schemas"]["TargetKind"];
+            /** Label */
+            label: string;
+            /** Flow Id */
+            flow_id: string | null;
+            /** Asset */
+            asset: string | null;
+            /** Closed At */
+            closed_at: string | null;
+            /** Alert Id */
+            alert_id: string | null;
+        };
+        /**
+         * KeyExpiryRequest
+         * @description The day the user says a key stops working; none forgets it (R6.2.2).
+         */
+        KeyExpiryRequest: {
+            /** Expires On */
+            expires_on?: string | null;
+        };
+        /**
+         * KeyExpiryResponse
+         * @description The day a key stops working, in UTC, and who gave it: `read` by the adapter, `entered` by the user (R6.2.2).
+         */
+        KeyExpiryResponse: {
+            /**
+             * Expires On
+             * Format: date
+             */
+            expires_on: string;
+            source: components["schemas"]["ExpirySource"];
         };
         /** LastCycleResponse */
         LastCycleResponse: {
@@ -1780,6 +3345,20 @@ export interface components {
             planned_at: string;
             /** Outcome */
             outcome: string;
+        };
+        /**
+         * LastDecisionResponse
+         * @description The last decision of the agent in the flow: the planned instant of its cycle and its decisions, one by asset
+         *     (ADR decisioni-del-ciclo-registrate-per-asset).
+         */
+        LastDecisionResponse: {
+            /**
+             * Planned At
+             * Format: date-time
+             */
+            planned_at: string;
+            /** Decisions */
+            decisions: components["schemas"]["DecisionResponse"][];
         };
         /**
          * LinkCodeResponse
@@ -1807,6 +3386,131 @@ export interface components {
             /** Chat Id */
             chat_id: number | null;
         };
+        /**
+         * LossCountScope
+         * @description Where the losses are counted and the openings blocked: on each asset alone, or on every asset of the flow
+         *     (R5.5.2). The values are the words the user gives them with.
+         * @enum {string}
+         */
+        LossCountScope: "asset" | "flusso";
+        /**
+         * MailSecurity
+         * @description How the connection to the mail server of the tenant is protected, by the words the user reads (R3.5.5): from the
+         *     first byte, or raised on the plain connection before the login.
+         * @enum {string}
+         */
+        MailSecurity: "STARTTLS" | "TLS";
+        /**
+         * MailServerRequest
+         * @description The mail server the emails of the user leave from; a password left out keeps the saved one (R3.5.5).
+         */
+        MailServerRequest: {
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            security: components["schemas"]["MailSecurity"];
+            /** Username */
+            username: string;
+            /**
+             * Sender
+             * @default
+             */
+            sender: string;
+            /** Password */
+            password?: string | null;
+        };
+        /**
+         * MailServerResponse
+         * @description The mail server of the user: never its password, only that one is saved (ADR server-di-posta-per-tenant).
+         */
+        MailServerResponse: {
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            security: components["schemas"]["MailSecurity"];
+            /** Username */
+            username: string;
+            /** Sender */
+            sender: string;
+            /** Password Saved */
+            password_saved: boolean;
+        };
+        /**
+         * MaxDirectionExposureRequest
+         * @description The largest exposure the flows of the account may have together on one side, in percent of its balance read from
+         *     the exchange; null takes it away (R5.5.5).
+         */
+        MaxDirectionExposureRequest: {
+            /** Percent */
+            percent?: number | string | null;
+        };
+        /**
+         * MemoryEntry
+         * @description One previous decision of the flow on an asset as the agent receives it: its motive in one sentence, cut to the
+         *     length of the memory, and the invalidation of an opening (R5.3.4, R5.3.5).
+         */
+        MemoryEntry: {
+            /**
+             * Planned At
+             * Format: date-time
+             */
+            planned_at: string;
+            /** Asset */
+            asset: string;
+            action: components["schemas"]["DecisionAction"];
+            direction: components["schemas"]["TradeSide"] | null;
+            /** Price */
+            price: string | null;
+            /** Motive */
+            motive: string;
+            /** Invalidation */
+            invalidation: string | null;
+            outcome: components["schemas"]["MemoryOutcome"] | null;
+        };
+        /**
+         * MemoryOutcome
+         * @description The PnL a decision got: realized for a position closed, unrealized at the price of now for one still open; and
+         *     the course of the position: how and after how long it closed, or for how long it has been open (R5.3.5).
+         */
+        MemoryOutcome: {
+            /** Pnl */
+            pnl: string;
+            /** Realized */
+            realized: boolean;
+            /** Course */
+            course?: string | null;
+        };
+        /**
+         * MemoryRequest
+         * @description The parts of the memory of the flow the user gives; a part not given keeps the value it has, the default for a
+         *     new flow (R5.3.4, R5.3.5, R5.3.7).
+         *
+         *     A length not given cannot say «no limit»: `unlimited_text_length` takes the limit away, as the parts of a
+         *     configuration that may be removed, and prevails over a length given with it.
+         */
+        MemoryRequest: {
+            /** Active */
+            active?: boolean | null;
+            /** Decisions */
+            decisions?: number | null;
+            /** Days */
+            days?: number | null;
+            /** Text Length */
+            text_length?: number | null;
+            /** All Decisions */
+            all_decisions?: boolean | null;
+            /** Summary */
+            summary?: boolean | null;
+            /** Other Assets */
+            other_assets?: boolean | null;
+            /**
+             * Unlimited Text Length
+             * @default false
+             */
+            unlimited_text_length: boolean;
+        };
         /** ModelCatalogResponse */
         ModelCatalogResponse: {
             /** Providers */
@@ -1816,7 +3520,8 @@ export interface components {
         };
         /**
          * ModelParameterResponse
-         * @description A range has minimum and maximum, a choice its values; the default is always there.
+         * @description A range has minimum and maximum, a choice its values; the default and the description, the text of its info
+         *     button (ADR descrizioni-dei-parametri-di-fonti-e-modelli), are always there.
          */
         ModelParameterResponse: {
             /** Key */
@@ -1833,6 +3538,8 @@ export interface components {
             whole?: boolean | null;
             /** Choices */
             choices?: string[] | null;
+            /** Description */
+            description: string;
         };
         /** ModelResponse */
         ModelResponse: {
@@ -1851,6 +3558,82 @@ export interface components {
             parameters: {
                 [key: string]: string;
             };
+        };
+        /**
+         * NotificationChannelsResponse
+         * @description The choices of the user, every channel with its state and, whatever the choices, the warning of every channel
+         *     that cannot be reached (R3.5.5).
+         */
+        NotificationChannelsResponse: {
+            /** Events */
+            events: components["schemas"]["EventChannelResponse"][];
+            /** Flows */
+            flows: components["schemas"]["FlowChannelsResponse"][];
+            /** Channels */
+            channels: components["schemas"]["ChannelStateResponse"][];
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
+         * NotificationEmailRequest
+         * @description The address the notifications go to by email; the platform checks its form (R3.5.2).
+         */
+        NotificationEmailRequest: {
+            /** Address */
+            address: string;
+        };
+        /**
+         * NotificationEmailResponse
+         * @description The address of the notifications by email, if any, and the warning that no email leaves when the tenant has
+         *     no mail server (R3.5.2, R3.5.5).
+         */
+        NotificationEmailResponse: {
+            /** Address */
+            address: string | null;
+            /** Warning */
+            warning: string | null;
+        };
+        /**
+         * NotificationEvent
+         * @description The types of event told to the user, by the name the user chooses their channels by (R1.8.2, R3.5.1, R3.5.3).
+         *
+         *     An event belongs to a flow, or to the account when no single flow explains it.
+         * @enum {string}
+         */
+        NotificationEvent: "apertura di una posizione" | "chiusura di una posizione" | "stop loss attivato" | "take profit attivato" | "liquidazione di una posizione" | "ciclo fallito" | "ordine rifiutato" | "pausa automatica di un flusso" | "perdita massima raggiunta" | "decisione ridotta dal rischio" | "decisione bloccata dal rischio" | "posizione non attribuibile" | "esecuzione non attribuibile" | "allarme di riconciliazione" | "incasso eseguito" | "chiusura di emergenza eseguita" | "scadenza di una chiave" | "credenziali di una fonte rifiutate" | "messaggio di un agente";
+        /**
+         * OpeningsResume
+         * @description How the openings of a flow suspended for maximum loss resume (R3.2.2).
+         *
+         *     By hand unless the user chooses otherwise: the openings resume when the user confirms. The next day they resume on
+         *     their own at 00:00 UTC of the day after the suspension, and the user may still confirm before.
+         * @enum {string}
+         */
+        OpeningsResume: "manual" | "next_day";
+        /**
+         * OpeningsSuspensionCause
+         * @description Why the openings of a flow are suspended: a maximum loss passed (R3.2.2) or an alarm of reconciliation open on
+         *     its account (R3.3.1). Only the first one the user resumes from the flow; the second ends with the confirmation of
+         *     the account.
+         * @enum {string}
+         */
+        OpeningsSuspensionCause: "perdita_massima" | "riconciliazione";
+        /**
+         * OpeningsSuspensionResponse
+         * @description The openings of a flow suspended: the reason, since when, the cause and whether the user resumes them from the
+         *     flow, true only after a maximum loss (R3.2.2, R3.3.1).
+         */
+        OpeningsSuspensionResponse: {
+            /** Reason */
+            reason: string;
+            /**
+             * Suspended At
+             * Format: date-time
+             */
+            suspended_at: string;
+            cause: components["schemas"]["OpeningsSuspensionCause"];
+            /** Resumable */
+            resumable: boolean;
         };
         /**
          * OperationResponse
@@ -1963,6 +3746,15 @@ export interface components {
             /** Message */
             message: string | null;
         };
+        /**
+         * OrderTotalsResponse
+         * @description The fees of the executions of every order of the filters, not only of the page (Bug 569).
+         */
+        OrderTotalsResponse: {
+            /** Fees */
+            fees: string;
+        };
+        ParameterBody: number | number[];
         /** PositionLeftOpenResponse */
         PositionLeftOpenResponse: {
             /** Asset */
@@ -2030,6 +3822,8 @@ export interface components {
             key?: {
                 [key: string]: string;
             };
+            /** Expires On */
+            expires_on?: string | null;
         };
         /** ProviderKeyReplacementRequest */
         ProviderKeyReplacementRequest: {
@@ -2037,6 +3831,8 @@ export interface components {
             key?: {
                 [key: string]: string;
             };
+            /** Expires On */
+            expires_on?: string | null;
         };
         /**
          * ProviderKeyResponse
@@ -2048,6 +3844,23 @@ export interface components {
             /** Registered At */
             registered_at: string;
         };
+        /**
+         * ProviderKeySummaryResponse
+         * @description A key on the page of the keys: the expiry as of today, with its state (`unknown`, `valid`, `expiring` within 30
+         *     days, `expired`) and the days left, and whether the user may give it (R6.2.2).
+         */
+        ProviderKeySummaryResponse: {
+            /** Provider */
+            provider: string;
+            /** Registered At */
+            registered_at: string;
+            expiry: components["schemas"]["KeyExpiryResponse"] | null;
+            expiry_status: components["schemas"]["ExpiryStatus"];
+            /** Days Left */
+            days_left: number | null;
+            /** Expiry Editable */
+            expiry_editable: boolean;
+        };
         /** ProviderResponse */
         ProviderResponse: {
             /** Name */
@@ -2056,6 +3869,55 @@ export interface components {
             key_registered: boolean;
             /** Key Fields */
             key_fields: components["schemas"]["ProviderKeyFieldResponse"][];
+            /** Expiry Editable */
+            expiry_editable: boolean;
+        };
+        /**
+         * ReconciliationAlarmResponse
+         * @description An alarm on the balance of the account: open until confirmed (R3.3.1).
+         */
+        ReconciliationAlarmResponse: {
+            /** Expected Balance */
+            expected_balance: string;
+            /** Read Balance */
+            read_balance: string;
+            /** Deviation Percent */
+            deviation_percent: string;
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /** Confirmed At */
+            confirmed_at: string | null;
+        };
+        /**
+         * ReconciliationIntervalRequest
+         * @description How often, in minutes, the periodic check reconciles the account while its flows hold open positions (ADR
+         *     intervallo-di-riconciliazione-del-conto).
+         */
+        ReconciliationIntervalRequest: {
+            /** Minutes */
+            minutes: number;
+        };
+        /**
+         * ReopeningBlockResponse
+         * @description The openings on a side stopped after consecutive losses until an instant: on the asset, or on every asset of the
+         *     flow when the asset is null, with the text the dashboard shows (R5.5.2).
+         */
+        ReopeningBlockResponse: {
+            side: components["schemas"]["TradeSide"];
+            /** Asset */
+            asset: string | null;
+            /** Consecutive Losses */
+            consecutive_losses: number;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+            /** Text */
+            text: string;
         };
         /** RiskLimitsResponse */
         RiskLimitsResponse: {
@@ -2065,6 +3927,87 @@ export interface components {
             max_margin_exposure_percent: string | null;
             /** Max Value Exposure Percent */
             max_value_exposure_percent: string | null;
+            /** Max Total Margin Exposure Percent */
+            max_total_margin_exposure_percent: string | null;
+            /** Max Total Value Exposure Percent */
+            max_total_value_exposure_percent: string | null;
+        };
+        /**
+         * SourceAdapterResponse
+         * @description An adapter of a source as it declares itself: no configuration field means no configuration needed (R4.1.1).
+         *
+         *     One that needs configuration says whether the tenant gave it and, when not, why it is not activatable (R4.1.2).
+         */
+        SourceAdapterResponse: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Parameters */
+            parameters: components["schemas"]["SourceParameterResponse"][];
+            /** Configuration Fields */
+            configuration_fields: components["schemas"]["SourceConfigurationFieldResponse"][];
+            /** Offers History */
+            offers_history: boolean;
+            /** Configured */
+            configured: boolean | null;
+            /** Unavailable Reason */
+            unavailable_reason: string | null;
+        };
+        /** SourceConfigurationFieldResponse */
+        SourceConfigurationFieldResponse: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Secret */
+            secret: boolean;
+        };
+        /** SourceCredentialsRequest */
+        SourceCredentialsRequest: {
+            /** Values */
+            values?: {
+                [key: string]: string;
+            };
+            /** Expires On */
+            expires_on?: string | null;
+        };
+        /**
+         * SourceCredentialsResponse
+         * @description An adapter that needs configuration on the page of the keys: the sources it offers, the fields it declares,
+         *     whether the tenant configured it, the values that are not secret and when they were saved, the expiry as of today
+         *     and whether the provider refused the credentials; never a secret (R4.1.2, R6.2.2).
+         */
+        SourceCredentialsResponse: {
+            /** Adapter */
+            adapter: string;
+            /** Sources */
+            sources: string[];
+            /** Configuration Fields */
+            configuration_fields: components["schemas"]["SourceConfigurationFieldResponse"][];
+            /** Configured */
+            configured: boolean;
+            /** Public Values */
+            public_values: {
+                [key: string]: string;
+            };
+            /** Registered At */
+            registered_at: string | null;
+            /** Rejected */
+            rejected: boolean;
+            expiry: components["schemas"]["KeyExpiryResponse"] | null;
+            expiry_status: components["schemas"]["ExpiryStatus"];
+            /** Days Left */
+            days_left: number | null;
+            /** Expiry Editable */
+            expiry_editable: boolean;
+        };
+        /** SourceParameterChoiceResponse */
+        SourceParameterChoiceResponse: {
+            /** Value */
+            value: number;
+            /** Label */
+            label: string;
         };
         /** SourceParameterResponse */
         SourceParameterResponse: {
@@ -2072,12 +4015,22 @@ export interface components {
             key: string;
             /** Label */
             label: string;
-            /** Default */
-            default: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "number" | "list";
+            default: components["schemas"]["ParameterBody"];
             /** Minimum */
             minimum: number;
             /** Maximum */
             maximum: number;
+            /** Choices */
+            choices: components["schemas"]["SourceParameterChoiceResponse"][];
+            /** Maximum Values */
+            maximum_values: number | null;
+            /** Description */
+            description: string;
         };
         /** SourceResponse */
         SourceResponse: {
@@ -2089,27 +4042,65 @@ export interface components {
             per_asset: boolean;
             /** Parameters */
             parameters: components["schemas"]["SourceParameterResponse"][];
+            /** Adapters */
+            adapters: components["schemas"]["SourceAdapterResponse"][];
         };
-        /** SourceSelectionRequest */
+        /**
+         * SourceSelectionRequest
+         * @description An active source with the adapters chosen: none is refused with the reason (R4.1.1).
+         */
         SourceSelectionRequest: {
             /** Name */
             name: string;
-            /** Weight */
-            weight?: number | null;
-            /** Parameters */
-            parameters?: {
-                [key: string]: number;
-            };
+            /** Adapters */
+            adapters?: components["schemas"]["AdapterSelectionRequest"][];
         };
         /** SourceSelectionResponse */
         SourceSelectionResponse: {
             /** Name */
             name: string;
-            /** Weight */
-            weight: number;
+            /** Adapters */
+            adapters: components["schemas"]["AdapterSelectionResponse"][];
+        };
+        /**
+         * SourceTrialRequest
+         * @description The asset, only for a per-asset source, and the parameters the user set: the others take their default.
+         */
+        SourceTrialRequest: {
+            /** Asset */
+            asset?: string | null;
             /** Parameters */
-            parameters: {
-                [key: string]: number;
+            parameters?: {
+                [key: string]: components["schemas"]["ParameterBody"];
+            };
+        };
+        /**
+         * SourceTrialResponse
+         * @description What the adapter answered the trial: a source that fails is the outcome, not an error of the request (R6.3.1).
+         */
+        SourceTrialResponse: {
+            outcome: components["schemas"]["TrialOutcome"];
+            /** Values */
+            values: components["schemas"]["SourceTrialValueResponse"][];
+            /** Data At */
+            data_at: string | null;
+            /** Response Milliseconds */
+            response_milliseconds: number;
+            /** Reason */
+            reason: string | null;
+            /** Permanent */
+            permanent: boolean;
+        };
+        /** SourceTrialValueResponse */
+        SourceTrialValueResponse: {
+            /**
+             * Reference At
+             * Format: date-time
+             */
+            reference_at: string;
+            /** Values */
+            values: {
+                [key: string]: string;
             };
         };
         /** StepDocumentResponse */
@@ -2141,6 +4132,17 @@ export interface components {
             /** Left Open */
             left_open: components["schemas"]["PositionLeftOpenResponse"][];
         };
+        /** StrategyAdapter */
+        StrategyAdapter: {
+            /** Name */
+            name: string;
+            /** Weight */
+            weight?: number | null;
+            /** Parameters */
+            parameters?: {
+                [key: string]: components["schemas"]["ParameterBody"];
+            };
+        };
         /**
          * StrategyBody
          * @description What a flow does, without account, capital, assets, keys or cycles (R2.5.2).
@@ -2152,7 +4154,7 @@ export interface components {
             cycle_minutes?: number | null;
             model?: components["schemas"]["StrategyModel-Input"] | null;
             /** Sources */
-            sources?: components["schemas"]["StrategySource"][];
+            sources?: (components["schemas"]["StrategySource"] | components["schemas"]["StrategySourceBeforeTheAdapters"])[];
             /**
              * Instructions
              * @default
@@ -2166,6 +4168,34 @@ export interface components {
             bring_to_minimum: boolean;
             /** System Prompt */
             system_prompt?: string | null;
+            /** Max Consecutive Failures */
+            max_consecutive_failures?: number | null;
+            /** Max Daily Loss Percent */
+            max_daily_loss_percent?: number | string | null;
+            /** Max Drawdown Percent */
+            max_drawdown_percent?: number | string | null;
+            /** @default manual */
+            openings_resume: components["schemas"]["OpeningsResume"];
+            /** Default Stop Loss Percent */
+            default_stop_loss_percent?: number | string | null;
+            /** Default Take Profit Percent */
+            default_take_profit_percent?: number | string | null;
+            /** Minimum Confidence */
+            minimum_confidence?: number | null;
+            memory?: components["schemas"]["MemoryRequest"];
+            trailing_stop?: components["schemas"]["TrailingStopRequest-Input"];
+            consecutive_loss_limit?: components["schemas"]["ConsecutiveLossLimitRequest"];
+            /**
+             * Account Exposure For Agent
+             * @default false
+             */
+            account_exposure_for_agent: boolean;
+            /**
+             * Fees For Agent
+             * @default false
+             */
+            fees_for_agent: boolean;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * StrategyBody
@@ -2178,7 +4208,7 @@ export interface components {
             cycle_minutes?: number | null;
             model?: components["schemas"]["StrategyModel-Output"] | null;
             /** Sources */
-            sources?: components["schemas"]["StrategySource"][];
+            sources?: (components["schemas"]["StrategySource"] | components["schemas"]["StrategySourceBeforeTheAdapters"])[];
             /**
              * Instructions
              * @default
@@ -2192,6 +4222,34 @@ export interface components {
             bring_to_minimum: boolean;
             /** System Prompt */
             system_prompt?: string | null;
+            /** Max Consecutive Failures */
+            max_consecutive_failures?: number | null;
+            /** Max Daily Loss Percent */
+            max_daily_loss_percent?: string | null;
+            /** Max Drawdown Percent */
+            max_drawdown_percent?: string | null;
+            /** @default manual */
+            openings_resume: components["schemas"]["OpeningsResume"];
+            /** Default Stop Loss Percent */
+            default_stop_loss_percent?: string | null;
+            /** Default Take Profit Percent */
+            default_take_profit_percent?: string | null;
+            /** Minimum Confidence */
+            minimum_confidence?: number | null;
+            memory?: components["schemas"]["MemoryRequest"];
+            trailing_stop?: components["schemas"]["TrailingStopRequest-Output"];
+            consecutive_loss_limit?: components["schemas"]["ConsecutiveLossLimitRequest"];
+            /**
+             * Account Exposure For Agent
+             * @default false
+             */
+            account_exposure_for_agent: boolean;
+            /**
+             * Fees For Agent
+             * @default false
+             */
+            fees_for_agent: boolean;
+            execution?: components["schemas"]["ExecutionRequest"];
         };
         /**
          * StrategyDocument
@@ -2247,6 +4305,10 @@ export interface components {
             max_margin_exposure_percent?: number | string | null;
             /** Max Value Exposure Percent */
             max_value_exposure_percent?: number | string | null;
+            /** Max Total Margin Exposure Percent */
+            max_total_margin_exposure_percent?: number | string | null;
+            /** Max Total Value Exposure Percent */
+            max_total_value_exposure_percent?: number | string | null;
         };
         /** StrategyRiskLimits */
         "StrategyRiskLimits-Output": {
@@ -2256,9 +4318,26 @@ export interface components {
             max_margin_exposure_percent?: string | null;
             /** Max Value Exposure Percent */
             max_value_exposure_percent?: string | null;
+            /** Max Total Margin Exposure Percent */
+            max_total_margin_exposure_percent?: string | null;
+            /** Max Total Value Exposure Percent */
+            max_total_value_exposure_percent?: string | null;
         };
-        /** StrategySource */
+        /**
+         * StrategySource
+         * @description A source with the adapters the strategy chose (R4.1.1).
+         */
         StrategySource: {
+            /** Name */
+            name: string;
+            /** Adapters */
+            adapters: components["schemas"]["StrategyAdapter"][];
+        };
+        /**
+         * StrategySourceBeforeTheAdapters
+         * @description A source of a file of the first version: its weight and parameters pass to the adapter it became.
+         */
+        StrategySourceBeforeTheAdapters: {
             /** Name */
             name: string;
             /** Weight */
@@ -2267,6 +4346,139 @@ export interface components {
             parameters?: {
                 [key: string]: number;
             };
+        };
+        /**
+         * TargetKind
+         * @description What a notification leads to: a flow, one of its positions, open or closed, or the alert it opened.
+         * @enum {string}
+         */
+        TargetKind: "flow" | "open_position" | "closed_position" | "alert";
+        /**
+         * TradeSide
+         * @enum {string}
+         */
+        TradeSide: "long" | "short";
+        /**
+         * TrailingStopRequest
+         * @description The parts of the stop that follows the price the user gives; a part not given keeps the value it has, empty for a
+         *     new flow (R5.5.1, ADR impostazioni-dello-stop-che-segue-il-prezzo).
+         *
+         *     A part not given cannot say «none»: the `remove_*` flags take a part away, as the parts of a configuration that may
+         *     be removed, and prevail over a value given with them.
+         */
+        "TrailingStopRequest-Input": {
+            /** Distance Percent */
+            distance_percent?: number | string | null;
+            /** Activation Percent */
+            activation_percent?: number | string | null;
+            /** Breakeven Percent */
+            breakeven_percent?: number | string | null;
+            /** Max Profit In Context */
+            max_profit_in_context?: boolean | null;
+            /**
+             * Remove Distance
+             * @default false
+             */
+            remove_distance: boolean;
+            /**
+             * Remove Activation
+             * @default false
+             */
+            remove_activation: boolean;
+            /**
+             * Remove Breakeven
+             * @default false
+             */
+            remove_breakeven: boolean;
+        };
+        /**
+         * TrailingStopRequest
+         * @description The parts of the stop that follows the price the user gives; a part not given keeps the value it has, empty for a
+         *     new flow (R5.5.1, ADR impostazioni-dello-stop-che-segue-il-prezzo).
+         *
+         *     A part not given cannot say «none»: the `remove_*` flags take a part away, as the parts of a configuration that may
+         *     be removed, and prevail over a value given with them.
+         */
+        "TrailingStopRequest-Output": {
+            /** Distance Percent */
+            distance_percent?: string | null;
+            /** Activation Percent */
+            activation_percent?: string | null;
+            /** Breakeven Percent */
+            breakeven_percent?: string | null;
+            /** Max Profit In Context */
+            max_profit_in_context?: boolean | null;
+            /**
+             * Remove Distance
+             * @default false
+             */
+            remove_distance: boolean;
+            /**
+             * Remove Activation
+             * @default false
+             */
+            remove_activation: boolean;
+            /**
+             * Remove Breakeven
+             * @default false
+             */
+            remove_breakeven: boolean;
+        };
+        /**
+         * TrailingStopResponse
+         * @description The stop that follows the price of a version, every part present, null when empty (R5.5.1).
+         */
+        TrailingStopResponse: {
+            /** Distance Percent */
+            distance_percent: string | null;
+            /** Activation Percent */
+            activation_percent: string | null;
+            /** Breakeven Percent */
+            breakeven_percent: string | null;
+            /** Max Profit In Context */
+            max_profit_in_context: boolean;
+        };
+        /**
+         * TrialOutcome
+         * @enum {string}
+         */
+        TrialOutcome: "succeeded" | "failed";
+        /**
+         * UnattributableKind
+         * @enum {string}
+         */
+        UnattributableKind: "posizione" | "esecuzione" | "variazione del saldo";
+        /**
+         * UnattributablePageResponse
+         * @description At most 50 cases, newest first; `next` is the `cursor` of the following page, null on the last one. `count` and
+         *     `net_change`, the net of the changes of the balance, cover every case of the filter, not only the page.
+         */
+        UnattributablePageResponse: {
+            /** Items */
+            items: components["schemas"]["UnattributableResponse"][];
+            /** Next */
+            next: string | null;
+            /** Count */
+            count: number;
+            /** Net Change */
+            net_change: string;
+        };
+        /**
+         * UnattributableResponse
+         * @description A case no flow explains (R1.6.2): the change of the balance, or the size of a position or an execution, as text
+         *     without trailing zeros (ADR 0047).
+         */
+        UnattributableResponse: {
+            /**
+             * Detected At
+             * Format: date-time
+             */
+            detected_at: string;
+            kind: components["schemas"]["UnattributableKind"];
+            /** Asset */
+            asset: string | null;
+            /** Amount */
+            amount: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2324,6 +4536,14 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * VirtualBalanceResetRequest
+         * @description The balance an account of an exchange with a virtual balance starts again from (R6.3.2).
+         */
+        VirtualBalanceResetRequest: {
+            /** Balance */
+            balance: number | string;
         };
     };
     responses: never;
@@ -2417,6 +4637,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AccountRegistrationResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_virtual_balance_accounts__account_id__virtual_balance_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VirtualBalanceResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2526,6 +4779,105 @@ export interface operations {
             };
         };
     };
+    set_key_expiry_accounts__account_id__expiry_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyExpiryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_max_direction_exposure_accounts__account_id__max_direction_exposure_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaxDirectionExposureRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_reconciliation_interval_accounts__account_id__reconciliation_interval_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconciliationIntervalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_account_state_accounts__account_id__state_get: {
         parameters: {
             query?: never;
@@ -2545,6 +4897,291 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AccountStateResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_deviation_threshold_accounts__account_id__deviation_threshold_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviationThresholdRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviationThresholdResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_account_reconciliation_accounts__account_id__reconciliation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountReconciliationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_reconciliation_alarms_accounts__account_id__reconciliation_alarms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReconciliationAlarmResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_unattributable_accounts__account_id__reconciliation_unattributable_get: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["UnattributableKind"] | null;
+                /** @description dall'istante incluso */
+                since?: string | null;
+                /** @description all'istante escluso */
+                until?: string | null;
+                /** @description `next` della pagina precedente */
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnattributablePageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_reconciliation_accounts__account_id__reconciliation_confirmation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_alerts_alerts_get: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["AlertStateQuery"];
+                severity?: components["schemas"]["AlertSeverity"] | null;
+                resource_kind?: components["schemas"]["AlertResourceKind"] | null;
+                resource_id?: string | null;
+                /** @description aperti dall'istante incluso */
+                since?: string | null;
+                /** @description aperti fino all'istante escluso */
+                until?: string | null;
+                /** @description `next` della pagina precedente */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertPageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_alerts_summary_alerts_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertsSummaryResponse"];
+                };
+            };
+        };
+    };
+    get_alert_alerts__alert_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_alert_alerts__alert_id__resolution_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2736,6 +5373,174 @@ export interface operations {
             };
         };
     };
+    try_source_adapter_sources__name__adapters__adapter__trials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                adapter: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceTrialRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceTrialResponse"];
+                };
+            };
+            /** @description fonte o adapter non disponibile */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description parametro fuori dai valori ammessi o asset mancante: la prova non parte */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description servizio di esecuzione non raggiungibile */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_source_credentials_source_credentials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceCredentialsResponse"][];
+                };
+            };
+        };
+    };
+    configure_source_adapter_source_credentials__adapter__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adapter: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceCredentialsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description adapter non disponibile */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description valori non validi */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_source_credentials_source_credentials__adapter__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adapter: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_source_credentials_expiry_source_credentials__adapter__expiry_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adapter: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyExpiryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_provider_keys_provider_keys_get: {
         parameters: {
             query?: never;
@@ -2751,7 +5556,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProviderKeyResponse"][];
+                    "application/json": components["schemas"]["ProviderKeySummaryResponse"][];
                 };
             };
         };
@@ -2834,6 +5639,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_key_expiry_provider_keys__provider__expiry_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyExpiryRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {
@@ -2946,6 +5784,648 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    close_in_emergency_flows_emergency_closings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmergencyClosingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyClosingResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_emergency_closing_flows_emergency_closings_preview_get: {
+        parameters: {
+            query?: {
+                flow_id?: string | null;
+                account_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyClosingPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_notification_email_notifications_email_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationEmailResponse"];
+                };
+            };
+        };
+    };
+    set_notification_email_notifications_email_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_notification_email_notifications_email_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    send_test_email_notifications_email_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_mail_server_notifications_mail_server_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailServerResponse"] | null;
+                };
+            };
+        };
+    };
+    set_mail_server_notifications_mail_server_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailServerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_mail_server_notifications_mail_server_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_notification_channels_notifications_channels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannelsResponse"];
+                };
+            };
+        };
+    };
+    choose_notification_channel_notifications_channels_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelChoiceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_flow_channel_exception_notifications_channels_flows__flow_id___event__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+                event: components["schemas"]["NotificationEvent"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowChannelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_flow_channel_exception_notifications_channels_flows__flow_id___event__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+                event: components["schemas"]["NotificationEvent"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_inbox_notifications_notifications_inbox_get: {
+        parameters: {
+            query?: {
+                /** @description `next` della pagina precedente */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxPageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_inbox_summary_notifications_inbox_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxSummaryResponse"];
+                };
+            };
+        };
+    };
+    mark_all_notifications_read_notifications_inbox_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_notification_read_notifications_inbox__notification_id__read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_flow_overviews_flows_overview_get: {
+        parameters: {
+            query?: {
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
+                period?: string;
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                from?: string | null;
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowOverviewResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cycles_flows__flow_id__cycles_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description concluso o fallito */
+                outcome?: string | null;
+                /** @description apertura, chiusura, mantenimento o nessuna */
+                decision?: string | null;
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                from?: string | null;
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CyclePageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_cycle_now_flows__flow_id__cycles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CycleSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_cycle_flows__flow_id__cycles__planned_at__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+                planned_at: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CycleDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_flow_cost_flows__flow_id__cost_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowCostResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rank_flows_flows_ranking_get: {
+        parameters: {
+            query?: {
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
+                period?: string;
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                from?: string | null;
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowRankingResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -3064,6 +6544,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DefaultSystemPromptResponse"];
+                };
+            };
+        };
+    };
+    get_flow_flows__flow_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3199,6 +6710,37 @@ export interface operations {
             };
         };
     };
+    read_flow_memory_flows__flow_id__memory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowMemoryReading"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     archive_flow_flows__flow_id__archive_post: {
         parameters: {
             query?: never;
@@ -3261,6 +6803,41 @@ export interface operations {
             };
         };
     };
+    cash_out_profits_flows__flow_id__cash_out_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CashOutRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashOutOutcomeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     change_allocated_capital_flows__flow_id__allocated_capital_put: {
         parameters: {
             query?: never;
@@ -3283,37 +6860,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlowResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_capital_changes_flows__flow_id__capital_changes_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                flow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CapitalChangeResponse"][];
                 };
             };
             /** @description Validation Error */
@@ -3389,7 +6935,7 @@ export interface operations {
             };
         };
     };
-    assign_draft_flow_flows__flow_id__assignment_put: {
+    resume_flow_openings_flows__flow_id__openings_resume_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3398,20 +6944,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DraftAssignmentRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["FlowResponse"];
-                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3487,6 +7027,80 @@ export interface operations {
             };
         };
     };
+    list_capital_changes_flows__flow_id__capital_changes_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                from?: string | null;
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapitalChangePageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_account_capital_changes_accounts__account_id__capital_changes_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                from?: string | null;
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapitalChangePageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_tradable_assets_assets_get: {
         parameters: {
             query?: never;
@@ -3517,11 +7131,11 @@ export interface operations {
     read_flow_state_flows__flow_id__state_get: {
         parameters: {
             query?: {
-                /** @description all, 7d, 30d o range */
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
                 period?: string;
-                /** @description primo giorno di un intervallo */
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 from?: string | null;
-                /** @description ultimo giorno di un intervallo */
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
             };
             header?: never;
@@ -3561,9 +7175,9 @@ export interface operations {
                 side?: string | null;
                 /** @description vinta o persa, dal PnL al netto delle commissioni */
                 result?: string | null;
-                /** @description primo giorno della chiusura */
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 from?: string | null;
-                /** @description ultimo giorno della chiusura */
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
             };
             header?: never;
@@ -3597,11 +7211,11 @@ export interface operations {
     read_flow_statistics_flows__flow_id__statistics_get: {
         parameters: {
             query?: {
-                /** @description all, 7d, 30d o range */
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
                 period?: string;
-                /** @description primo giorno di un intervallo */
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 from?: string | null;
-                /** @description ultimo giorno di un intervallo */
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
             };
             header?: never;
@@ -3619,6 +7233,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlowStatisticsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_forecast_accuracy_flows__flow_id__forecast_accuracy_get: {
+        parameters: {
+            query?: {
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
+                period?: string;
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                from?: string | null;
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowForecastAccuracyResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3772,53 +7424,21 @@ export interface operations {
             };
         };
     };
-    list_flow_overviews_flows_overview_get: {
-        parameters: {
-            query?: {
-                /** @description all, 7d, 30d o range */
-                period?: string;
-                /** @description primo giorno di un intervallo */
-                from?: string | null;
-                /** @description ultimo giorno di un intervallo */
-                to?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FlowOverviewResponse"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_cycles_flows__flow_id__cycles_get: {
+    list_decisions_flows__flow_id__decisions_get: {
         parameters: {
             query?: {
                 page?: number;
-                /** @description concluso o fallito */
-                outcome?: string | null;
-                /** @description apertura, chiusura, mantenimento o nessuna */
-                decision?: string | null;
-                /** @description primo giorno dell'intervallo */
+                /** @description un asset del flusso */
+                asset?: string | null;
+                /** @description apri, chiudi, mantieni, aggiorna o inverti */
+                action?: string | null;
+                /** @description long o short */
+                direction?: string | null;
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
+                period?: string;
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 from?: string | null;
-                /** @description ultimo giorno dell'intervallo */
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
             };
             header?: never;
@@ -3835,7 +7455,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CyclePageResponse"];
+                    "application/json": components["schemas"]["DecisionPageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3849,39 +7469,7 @@ export interface operations {
             };
         };
     };
-    read_cycle_flows__flow_id__cycles__planned_at__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                flow_id: string;
-                planned_at: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CycleDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    read_flow_cost_flows__flow_id__cost_get: {
+    read_last_decision_flows__flow_id__decisions_latest_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3898,7 +7486,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FlowCostResponse"];
+                    "application/json": components["schemas"]["LastDecisionResponse"] | null;
                 };
             };
             /** @description Validation Error */
@@ -3915,11 +7503,11 @@ export interface operations {
     read_flow_equity_flows__flow_id__equity_get: {
         parameters: {
             query?: {
-                /** @description all, 7d, 30d o range */
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
                 period?: string;
-                /** @description primo giorno di un intervallo */
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 from?: string | null;
-                /** @description ultimo giorno di un intervallo */
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
             };
             header?: never;
@@ -3958,11 +7546,11 @@ export interface operations {
                 asset?: string | null;
                 /** @description versione della configurazione di un flusso */
                 version?: number | null;
-                /** @description all, 7d, 30d o range */
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
                 period?: string;
-                /** @description primo giorno di un intervallo */
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 from?: string | null;
-                /** @description ultimo giorno di un intervallo */
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
                 /** @description `next` della pagina precedente */
                 after?: string | null;
@@ -4001,11 +7589,11 @@ export interface operations {
                 asset?: string | null;
                 /** @description versione della configurazione di un flusso */
                 version?: number | null;
-                /** @description all, 7d, 30d o range */
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
                 period?: string;
-                /** @description primo giorno di un intervallo */
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 from?: string | null;
-                /** @description ultimo giorno di un intervallo */
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
                 /** @description `next` della pagina precedente */
                 after?: string | null;
@@ -4044,11 +7632,11 @@ export interface operations {
                 asset?: string | null;
                 /** @description versione della configurazione di un flusso */
                 version?: number | null;
-                /** @description all, 7d, 30d o range */
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
                 period?: string;
-                /** @description primo giorno di un intervallo */
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 from?: string | null;
-                /** @description ultimo giorno di un intervallo */
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
                 /** @description `next` della pagina precedente */
                 after?: string | null;
@@ -4066,42 +7654,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryOrdersPageResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    rank_flows_flows_ranking_get: {
-        parameters: {
-            query?: {
-                /** @description all, 7d, 30d o range */
-                period?: string;
-                /** @description primo giorno di un intervallo */
-                from?: string | null;
-                /** @description ultimo giorno di un intervallo */
-                to?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FlowRankingResponse"][];
                 };
             };
             /** @description Validation Error */

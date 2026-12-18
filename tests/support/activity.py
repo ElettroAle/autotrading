@@ -4,9 +4,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition, BalanceMovement
-from autotrading.domain.flows.ledger import Execution, FundingPayment
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.application.flows.ports import AccountActivityPort
+from autotrading.application.flows.read_flow_state import AccountReadings
+from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition
+from autotrading.domain.flows.ledger import BalanceMovement, Execution, FundingPayment
+from autotrading.domain.flows.trade_side import TradeSide
 
 CURRENCY = "USDC"
 READ_AT = datetime(2026, 11, 12, 10, 0, tzinfo=UTC)
@@ -66,7 +68,12 @@ def an_activity(
     balance: Decimal = Decimal(1000),
     available_margin: Decimal = Decimal(1000),
     positions: tuple[AccountPosition, ...] = (),
-    movements: tuple[BalanceMovement, ...] = (),
     read_at: datetime = READ_AT,
 ) -> AccountActivity:
-    return AccountActivity(CURRENCY, balance, available_margin, positions, movements, read_at)
+    return AccountActivity(CURRENCY, balance, available_margin, positions, read_at)
+
+
+def account_readings(activity: AccountActivityPort) -> AccountReadings:
+    """The account as the state of a flow reads it, with the currency of the amounts of a flow whose account is not
+    read (ADR conto-riletto-e-stato-dopo-lo-stop-e-l-archiviazione-del-flusso)."""
+    return AccountReadings(activity, CURRENCY)

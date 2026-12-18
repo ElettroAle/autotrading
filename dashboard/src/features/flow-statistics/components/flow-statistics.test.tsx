@@ -58,6 +58,27 @@ describe('FlowStatistics', () => {
     expect(await valueOf('PnL medio delle perdenti')).toHaveTextContent('non disponibile');
   });
 
+  // ADR periodi-brevi-nel-selettore-condiviso: a short period may hold no operation, and the panel says so.
+  it('says there is no operation in the period', async () => {
+    fakePlatform.addFlow('anna', 'beta');
+    await renderApp({ account: 'anna', url: '/flows/flow-beta' });
+
+    expect(
+      await within(await panel()).findByText('Nessuna operazione nel periodo'),
+    ).toBeInTheDocument();
+    expect(await valueOf('Costo del modello IA')).toHaveTextContent('0,00 USD');
+  });
+
+  it('says nothing of missing operations when the period has some', async () => {
+    fakePlatform.addFlow('anna', 'alfa', { history: ALFA });
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
+
+    expect(await valueOf('Numero di operazioni')).toHaveTextContent('4');
+    expect(
+      within(await panel()).queryByText('Nessuna operazione nel periodo'),
+    ).not.toBeInTheDocument();
+  });
+
   it('reads the statistics of the period of the page', async () => {
     fakePlatform.addFlow('anna', 'alfa', { history: ALFA });
     await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
@@ -84,6 +105,7 @@ describe('FlowStatistics', () => {
           total_fees: '0',
           model_cost_usd: '0.5',
           model_calls_without_cost: 2,
+          return_percent: null,
         }),
       ),
     );
@@ -94,22 +116,58 @@ describe('FlowStatistics', () => {
     );
   });
 
+  // ADR rendimento-del-periodo-nelle-statistiche: the return of the period, coloured as gains and losses are.
+  it('shows the return of the period in green when the flow gained', async () => {
+    fakePlatform.addFlow('anna', 'alfa', { history: ALFA });
+    fakePlatform.recordEquity('alfa', daysAgo(20), 800);
+    fakePlatform.recordEquity('alfa', daysAgo(6), 1000);
+    fakePlatform.recordEquity('alfa', new Date(), 1155);
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa?period=7d' });
+
+    const shown = await valueOf('Rendimento');
+
+    await waitFor(() => expect(shown).toHaveTextContent('+15,50%'));
+    expect(shown).toHaveClass('text-green-700');
+  });
+
+  it('shows the return of the period in red when the flow lost', async () => {
+    fakePlatform.addFlow('anna', 'alfa', { history: ALFA });
+    fakePlatform.recordEquity('alfa', daysAgo(6), 1000);
+    fakePlatform.recordEquity('alfa', new Date(), 900);
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
+
+    const shown = await valueOf('Rendimento');
+
+    await waitFor(() => expect(shown).toHaveTextContent('-10,00%'));
+    expect(shown).toHaveClass('text-red-700');
+  });
+
+  it('says the return is not available without values in the period', async () => {
+    fakePlatform.addFlow('anna', 'beta');
+    await renderApp({ account: 'anna', url: '/flows/flow-beta' });
+
+    const shown = await valueOf('Rendimento');
+
+    expect(shown).toHaveTextContent('non disponibile');
+    expect(shown).toHaveClass('text-slate-700');
+  });
+
   it('waits for both days of a range', async () => {
     fakePlatform.addFlow('anna', 'alfa', { history: ALFA });
     await renderApp({ account: 'anna', url: '/flows/flow-alfa?period=range&from=2026-11-01' });
 
-    expect(await panel()).toHaveTextContent("Scegli il primo e l'ultimo giorno dell'intervallo.");
+    expect(await panel()).toHaveTextContent("Scegli l'inizio e la fine dell'intervallo.");
   });
 
   it('tells why the statistics could not be read', async () => {
     fakePlatform.addFlow('anna', 'alfa', { history: ALFA });
     await renderApp({
       account: 'anna',
-      url: '/flows/flow-alfa?period=range&from=2026-11-03&to=2026-11-01',
+      url: '/flows/flow-alfa?period=range&from=2026-11-03T10%3A00Z&to=2026-11-03T09%3A59Z',
     });
 
     expect(await within(await panel()).findByRole('alert')).toHaveTextContent(
-      'periodo non valido: il giorno iniziale è successivo al giorno finale',
+      "periodo non valido: l'inizio è successivo alla fine",
     );
   });
 });

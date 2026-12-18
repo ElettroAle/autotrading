@@ -8,6 +8,7 @@ from autotrading.adapters.inbound.api.worker import (
     BotPolling,
     CyclePolling,
     OutboxProcessing,
+    ScheduledChecks,
     WorkerLoops,
     create_worker_api,
 )
@@ -165,3 +166,22 @@ def test_the_outbox_is_processed_in_the_background_while_the_worker_is_up() -> N
 
     outbox.join(5)
     assert not outbox.is_alive()
+
+
+def test_the_checks_are_handed_to_their_schedulers_once_when_the_worker_starts() -> None:
+    daily, periodic = threading.Event(), threading.Event()
+
+    loops = WorkerLoops(checks=ScheduledChecks(daily.set, periodic.set))
+    with TestClient(create_worker_api(TOKEN, Worker().for_tenant, loops)):
+        assert daily.wait(5)
+        assert periodic.wait(5)
+
+
+def test_a_worker_already_stopping_hands_over_no_check() -> None:
+    scheduled: list[int] = []
+    stopping = threading.Event()
+    stopping.set()
+
+    ScheduledChecks(lambda: scheduled.append(1)).run(stopping)
+
+    assert scheduled == []

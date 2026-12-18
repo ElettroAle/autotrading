@@ -1,5 +1,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import Connection, Engine, RowMapping, func, insert, select, update
@@ -14,8 +16,11 @@ from autotrading.application.verification.errors import VerificationAccountNotFo
 from autotrading.domain.accounts.account import Account
 from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.accounts.account_name import AccountName
+from autotrading.domain.accounts.deviation_threshold import DeviationThreshold
 from autotrading.domain.accounts.exchange_account import ExchangeAccount
 from autotrading.domain.accounts.exchange_name import ExchangeName
+from autotrading.domain.accounts.key_expiry import KeyExpiry, KeyExpirySource
+from autotrading.domain.accounts.reconciliation_interval import ReconciliationInterval
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
 from autotrading.domain.flows.sealed_address import SealedAddress
 from autotrading.domain.orders.sealed_access import SealedAccess
@@ -70,6 +75,28 @@ class SqlAlchemyAccountRepositoryAdapter:
         if account is None:
             raise FlowAccountNotFoundError
         return account.name.value
+
+    def deviation_threshold(self, account_id: UUID) -> Decimal:
+        """The threshold of the account as the flows context compares its balance with it (R3.3.1)."""
+        account = self.get(AccountId(account_id))
+        if account is None:
+            raise FlowAccountNotFoundError
+        return account.deviation_threshold.percent
+
+    def max_direction_exposure_percent(self, account_id: UUID) -> Decimal | None:
+        """The limit of the account as the cycle of a flow checks its openings with it (R5.5.5)."""
+        account = self.get(AccountId(account_id))
+        if account is None:
+            raise FlowAccountNotFoundError
+        return account.max_direction_exposure_percent
+
+    def reconciliation_interval(self, account_id: UUID) -> timedelta:
+        """How often the periodic check reconciles the account while its flows hold open positions (ADR
+        intervallo-di-riconciliazione-del-conto)."""
+        account = self.get(AccountId(account_id))
+        if account is None:
+            raise FlowAccountNotFoundError
+        return account.reconciliation_interval_in_force.duration
 
     def sealed_address(self, account_id: UUID) -> SealedAddress:
         """The account as the flows context opens it to read it on its exchange (ADR 0044)."""
@@ -153,6 +180,11 @@ def _row_of(account: Account) -> dict[str, object]:
         "exchange_account_public_fields": _public_fields_of(account.exchange_account),
         "credentials_key_version": account.credentials.key_version,
         "credentials_ciphertext": account.credentials.ciphertext,
+        "deviation_threshold": account.deviation_threshold.percent,
+        "expires_on": None if account.expiry is None else account.expiry.expires_on,
+        "expiry_source": None if account.expiry is None else account.expiry.source.value,
+        "max_direction_exposure_percent": account.max_direction_exposure_percent,
+        "reconciliation_interval_minutes": _minutes_of(account.reconciliation_interval),
     }
 
 
@@ -164,7 +196,25 @@ def _account_of(row: RowMapping) -> Account:
         ExchangeName(row["exchange"]),
         ExchangeAccount(row["exchange_account_fingerprint"], row["exchange_account_public_fields"]),
         SealedCredentials(row["credentials_key_version"], row["credentials_ciphertext"]),
+        DeviationThreshold(row["deviation_threshold"]),
+        _expiry_of(row),
+        row["max_direction_exposure_percent"],
+        _interval_of(row["reconciliation_interval_minutes"]),
     )
+
+
+def _minutes_of(interval: ReconciliationInterval | None) -> int | None:
+    return None if interval is None else interval.minutes
+
+
+def _interval_of(minutes: int | None) -> ReconciliationInterval | None:
+    return None if minutes is None else ReconciliationInterval(minutes)
+
+
+def _expiry_of(row: RowMapping) -> KeyExpiry | None:
+    if row["expires_on"] is None:
+        return None
+    return KeyExpiry(row["expires_on"], KeyExpirySource(row["expiry_source"]))
 
 
 def _public_fields_of(exchange_account: ExchangeAccount) -> dict[str, str] | None:

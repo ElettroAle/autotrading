@@ -5,7 +5,7 @@ from enum import StrEnum
 
 from autotrading.domain.flows.errors import InvalidClosedPositionError
 from autotrading.domain.flows.flow_id import FlowId
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.tenant_owned import TenantOwned
 
@@ -13,14 +13,33 @@ PERCENT = Decimal(100)
 
 
 class CloseReason(StrEnum):
-    """Why a position of a flow was closed in E1 (R1.7.2)."""
+    """Why a position of a flow was closed (R1.7.2, R3.1.2)."""
 
     AGENT = "decisione dell'agente"
+    # The agent closed it to open the opposite side in the same cycle (R1.4.10).
+    REVERSAL = "inversione"
     MANUAL = "comando manuale"
     FLOW_STOP = "stop del flusso"
     ACCOUNT_REMOVAL = "rimozione del conto"
     # Liquidations included: the platform sees the position gone without having closed it.
     OUTSIDE_PLATFORM = "chiusa fuori dalla piattaforma"
+    # The protections on the exchange: executed at their price, or a stop loss the exchange refused (R3.1.2).
+    STOP_LOSS = "stop loss"
+    TAKE_PROFIT = "take profit"
+    PROTECTION_MISSING = "stop loss non piazzato"
+    CASH_OUT = "incasso"
+    # Every flow of the scope closes and pauses at once (R3.2.3).
+    EMERGENCY = "chiusura di emergenza"
+    # The exchange closed the position for lack of margin, as its execution says: told as such (R3.5.1), while the
+    # history keeps it as a closing outside the platform (R1.7.2).
+    LIQUIDATION = "liquidazione"
+
+    @property
+    def told_on_its_own(self) -> bool:
+        """Whether the closing is told to the user by itself: the closings of an emergency are told all together by the
+        notification of the emergency closing (R3.5.1).
+        """
+        return self is not CloseReason.EMERGENCY
 
 
 @dataclass(frozen=True, slots=True)

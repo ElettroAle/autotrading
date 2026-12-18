@@ -7,26 +7,39 @@ import { aClosedPosition, anOpenPosition } from '@/testing/mocks/positions';
 import type { DashboardPages } from '../../../support/dashboard-pages';
 import { Given, Then, When, type ScenarioMemory } from '../../../support/fixtures';
 
-// R6.4.3, ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune, intervallo-trascinando-sull-equity-curve and
-// cicli-falliti-sull-equity-curve.
+// R6.4.3, ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune, intervallo-trascinando-sull-equity-curve,
+// cicli-falliti-sull-equity-curve and impostazioni-del-flusso-dall-ingranaggio.
 const DAY = 24 * 60 * 60_000;
 const HISTORY_DAYS = 30;
 const INITIAL_CAPITAL = 1000;
 const CYCLE_HOUR = 10;
 const CYCLE_MINUTE = 15;
-const CLOSING_HOUR = 12;
+// A position closes within the minute of its cycle, so an interval from a cycle to another holds the closes of both.
+const CLOSING_SECONDS = 30;
 // The days the scenarios name, in November 2026, are part of the history whatever day the scenarios run on.
 const NAMED_DAYS = Array.from({ length: 11 }, (_, index) => 5 + index);
 const NOVEMBER = 10;
 const YEAR = 2026;
 const PERIODS: Readonly<Record<string, string>> = { 'ultima settimana': '7 giorni' };
 const FLOW_TABS = 'Dati del flusso';
+// How far from the right edge of the head of the flow the gear may sit: the padding of the head.
+const GEAR_MARGIN = 24;
 const REMOVE_INTERVAL = "Togli l'intervallo";
 
 const cycleOfDay = (year: number, month: number, day: number): Date =>
   new Date(year, month, day, CYCLE_HOUR, CYCLE_MINUTE);
 
-const novemberDay = (day: number): string => `${YEAR}-11-${String(day).padStart(2, '0')}`;
+// The instant of the address, UTC to the minute (ADR periodo-al-minuto).
+const minuteInstant = (instant: Date): string => `${instant.toISOString().slice(0, 16)}Z`;
+
+const twoDigits = (value: number): string => String(value).padStart(2, '0');
+
+// An end of the interval as the label says it, in the time zone of the browser: 10/11 10:15.
+const labelEnd = (instant: Date): string =>
+  `${twoDigits(instant.getDate())}/${twoDigits(instant.getMonth() + 1)} ${twoDigits(instant.getHours())}:${twoDigits(instant.getMinutes())}`;
+
+const intervalLabelText = (first: number, last: number): string =>
+  `${labelEnd(cycleOfDay(YEAR, NOVEMBER, first))} – ${labelEnd(cycleOfDay(YEAR, NOVEMBER, last))}`;
 
 const daysOfHistory = (): Date[] => {
   const now = new Date();
@@ -43,8 +56,7 @@ const daysOfHistory = (): Date[] => {
 const equityOf = (instant: Date): number =>
   INITIAL_CAPITAL + Math.round((instant.getTime() - Date.UTC(YEAR, 9, 1)) / DAY);
 
-const closingOf = (cycle: Date): Date =>
-  new Date(cycle.getFullYear(), cycle.getMonth(), cycle.getDate(), CLOSING_HOUR);
+const closingOf = (cycle: Date): Date => new Date(cycle.getTime() + CLOSING_SECONDS * 1000);
 
 const tabs = (dashboard: DashboardPages): Locator =>
   dashboard.content().getByRole('navigation', { name: FLOW_TABS });
@@ -76,6 +88,19 @@ const openFlowSignedIn = async (
   await expect(dashboard.flowName()).toHaveText(memory.flow);
 };
 
+type Box = {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+const boxOf = async (locator: Locator): Promise<Box> => {
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  return box ?? { x: 0, y: 0, width: 0, height: 0 };
+};
+
 const centreOf = async (locator: Locator): Promise<{ x: number; y: number }> => {
   const box = await locator.boundingBox();
   expect(box).not.toBeNull();
@@ -83,6 +108,9 @@ const centreOf = async (locator: Locator): Promise<{ x: number; y: number }> => 
 };
 
 const dragOnTheCurve = async (dashboard: DashboardPages, first: number, last: number) => {
+  // The mouse reaches only what the screen shows: the user scrolls to the curve before dragging on it, as the commands
+  // above it may push it below the fold.
+  await dashboard.equityCurve().scrollIntoViewIfNeeded();
   const start = await centreOf(pointOfDay(dashboard, first));
   const end = await centreOf(pointOfDay(dashboard, last));
   const mouse = dashboard.page.mouse;
@@ -140,7 +168,9 @@ When(
     memory.flow = flow;
     await openFlowSignedIn(dashboard, memory, account);
     await dashboard.period().selectOption({ label: PERIODS[period] ?? period });
-    await expect(dashboard.period().locator('option:checked')).toHaveText(PERIODS[period] ?? '');
+    await expect(dashboard.period().locator('option:checked')).toHaveText(
+      PERIODS[period] ?? period,
+    );
   },
 );
 
@@ -177,9 +207,10 @@ Then(
   'riepilogo, grafico e statistiche valgono dal {int} al {int} novembre 2026',
   async ({ dashboard }, first: number, last: number) => {
     const gain = last - first;
-    await expect(dashboard.page).toHaveURL(
-      new RegExp(`from=${novemberDay(first)}&to=${novemberDay(last)}`),
-    );
+    // ADR periodo-al-minuto: the interval runs from the minute of the first cycle chosen to the minute of the last.
+    const from = encodeURIComponent(minuteInstant(cycleOfDay(YEAR, NOVEMBER, first)));
+    const to = encodeURIComponent(minuteInstant(cycleOfDay(YEAR, NOVEMBER, last)));
+    await expect(dashboard.page).toHaveURL(new RegExp(`from=${from}&to=${to}`));
     await expect(dashboard.result('Guadagno nel periodo')).toHaveText(
       `+${gain},00 USDC · +0,${String(gain * 10).padStart(2, '0')}%`,
     );
@@ -215,7 +246,7 @@ When("toglie l'etichetta dell'intervallo", async ({ dashboard }) => {
 Then('la pagina torna al periodo del menu', async ({ dashboard, memory }) => {
   await expect(intervalLabel(dashboard)).toHaveCount(0);
   await expect(dashboard.page).not.toHaveURL(/from=|to=/);
-  await expect(dashboard.period().locator('option:checked')).toHaveText('Tutta la vita');
+  await expect(dashboard.period().locator('option:checked')).toHaveText("Dall'inizio");
   await expect(dashboard.equityPoints()).toHaveCount(memory.cycles.length);
 });
 
@@ -233,7 +264,7 @@ Given(
 
 Then('vede ancora la scheda Posizioni chiuse con lo stesso intervallo', async ({ dashboard }) => {
   await expect(tab(dashboard, 'Posizioni chiuse')).toHaveAttribute('aria-current', 'page');
-  await expect(intervalLabel(dashboard)).toContainText('dal 10/11/2026 al 12/11/2026');
+  await expect(intervalLabel(dashboard)).toContainText(intervalLabelText(10, 12));
   await expect(dashboard.closedPositionRows()).toHaveCount(3);
 });
 
@@ -276,18 +307,25 @@ Then("la pagina non mostra l'elenco dei cicli recenti", async ({ dashboard }) =>
 });
 
 When(
-  '{string} sceglie Configurazione nella pagina del flusso {string}',
+  "{string} sceglie l'ingranaggio in alto a destra nella pagina del flusso {string}",
   async ({ dashboard, memory }, account: string, flow: string) => {
     memory.flow = flow;
     await openFlowSignedIn(dashboard, memory, account);
-    await dashboard.content().getByRole('link', { name: 'Configurazione', exact: true }).click();
+    const gear = dashboard.settingsGear();
+    const head = await boxOf(dashboard.content().getByRole('region', { name: flow, exact: true }));
+    const place = await boxOf(gear);
+    // At the top right of the head of the flow: in its upper half, against its right edge.
+    expect(place.y + place.height / 2).toBeLessThan(head.y + head.height / 2);
+    expect(head.x + head.width - (place.x + place.width)).toBeLessThanOrEqual(GEAR_MARGIN);
+    await gear.click();
   },
 );
 
 Then(
-  'vede configurazione, versioni e i comandi Modifica, Duplica ed Esporta, senza il periodo',
+  'vede la pagina Impostazioni del flusso con configurazione, versioni e i comandi Modifica, Duplica ed Esporta, senza il periodo',
   async ({ dashboard, memory }) => {
-    await expect(dashboard.pageHeading()).toHaveText(`Configurazione di ${memory.flow}`);
+    await expect(dashboard.pageHeading()).toHaveText(`Impostazioni di ${memory.flow}`);
+    await expect(tabs(dashboard)).toHaveCount(0);
     await expect(dashboard.page.getByLabel('Configurazione', { exact: true })).toBeVisible();
     await expect(dashboard.versions()).toBeVisible();
     await expect(
@@ -296,6 +334,45 @@ Then(
     await expect(dashboard.button('Duplica')).toBeVisible();
     await expect(dashboard.button('Esporta')).toBeVisible();
     await expect(dashboard.period()).toHaveCount(0);
+  },
+);
+
+Then(
+  'la pagina del flusso non offre Configurazione, Archivia né la chiusura di emergenza',
+  async ({ dashboard }) => {
+    await expect(dashboard.equityPoints().first()).toBeVisible();
+    await dashboard.waitUntilRead();
+    await expect(dashboard.settingsGear()).toBeVisible();
+    await expect(
+      dashboard.content().getByRole('link', { name: 'Configurazione', exact: true }),
+    ).toHaveCount(0);
+    await expect(dashboard.content().getByRole('button', { name: 'Archivia' })).toHaveCount(0);
+    await expect(
+      dashboard.content().getByRole('button', { name: /Chiusura di emergenza/ }),
+    ).toHaveCount(0);
+  },
+);
+
+When(
+  '{string} apre le impostazioni del flusso {string}',
+  async ({ dashboard, memory }, account: string, flow: string) => {
+    memory.flow = flow;
+    await openFlowSignedIn(dashboard, memory, account);
+    await dashboard.settingsGear().click();
+    await expect(dashboard.pageHeading()).toHaveText(`Impostazioni di ${flow}`);
+  },
+);
+
+Then(
+  'il riquadro {string} in fondo alla pagina contiene la chiusura di emergenza del flusso {string} e Archivia',
+  async ({ dashboard }, name: string, flow: string) => {
+    const zone = dashboard.zone(name);
+    await expect(zone.getByRole('button')).toHaveText([
+      `Chiusura di emergenza del flusso ${flow}`,
+      'Archivia',
+    ]);
+    // The last part of the page: no part of its content comes after the zone.
+    await expect(dashboard.content().locator('section').last()).toHaveAttribute('aria-label', name);
   },
 );
 
@@ -319,5 +396,62 @@ Then(
     await expect(dashboard.cell(dashboard.openPositionRows().first(), 'Asset')).toContainText(
       'ETH',
     );
+  },
+);
+
+When('apre la scheda Cicli e torna indietro', async ({ dashboard }) => {
+  await tab(dashboard, 'Cicli').click();
+  await expect(tab(dashboard, 'Cicli')).toHaveAttribute('aria-current', 'page');
+  await dashboard.page.goBack();
+});
+
+Then("l'equity curve non ha segni per i cicli conclusi", async ({ dashboard, memory }) => {
+  await expect(dashboard.equityPoints()).toHaveCount(memory.cycles.length);
+  // Only a failed cycle is marked on the curve, to lead to its detail (ADR cicli-falliti-sull-equity-curve).
+  await expect(dashboard.equityCurve().getByRole('link', { name: /^Ciclo / })).toHaveCount(0);
+});
+
+When(
+  "{string} sceglie una dopo l'altra le schede della pagina del flusso {string}",
+  async ({ dashboard, memory }, account: string, flow: string) => {
+    memory.flow = flow;
+    await openFlowSignedIn(dashboard, memory, account);
+  },
+);
+
+Then(
+  'a ogni scheda la prima scheda è intera, lo sfondo della barra è sotto tutte le schede e la barra resta visibile sopra il contenuto',
+  async ({ dashboard }) => {
+    const names = await tabs(dashboard).getByRole('link').allInnerTexts();
+    expect(names.length).toBeGreaterThan(1);
+    for (const name of names) {
+      await tab(dashboard, name).click();
+      await expect(tab(dashboard, name)).toHaveAttribute('aria-current', 'page');
+      await expect(tabs(dashboard)).toBeInViewport();
+      const background = await boxOf(tabs(dashboard).getByRole('list'));
+      const items = await tabs(dashboard).getByRole('listitem').all();
+      for (const item of items) {
+        const box = await boxOf(item);
+        expect(background.x, `${name}: the background starts before the tabs`).toBeLessThanOrEqual(
+          box.x,
+        );
+        expect(
+          background.x + background.width,
+          `${name}: the background reaches past every tab`,
+        ).toBeGreaterThanOrEqual(box.x + box.width);
+      }
+      // Scrolled back to its start, the bar shows its first tab in full (Bug 439).
+      await tabs(dashboard).evaluate((scroller) => {
+        scroller.scrollLeft = 0;
+      });
+      const bar = await boxOf(tabs(dashboard));
+      const first = await boxOf(items[0] ?? tabs(dashboard));
+      expect(first.x, `${name}: the first tab starts within the bar`).toBeGreaterThanOrEqual(bar.x);
+      expect(
+        first.x + first.width,
+        `${name}: the first tab ends within the bar`,
+      ).toBeLessThanOrEqual(bar.x + bar.width);
+    }
+    expect(await dashboard.horizontalOverflow()).toBeLessThanOrEqual(0);
   },
 );

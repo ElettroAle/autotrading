@@ -1,8 +1,10 @@
+from datetime import date, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import Engine, func, select, text
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from autotrading.adapters.outbound.sqlalchemy.account_repository import SqlAlchemyAccountRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.tables import accounts
@@ -15,6 +17,9 @@ from autotrading.application.verification.errors import VerificationAccountNotFo
 from autotrading.domain.accounts.account import Account
 from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.accounts.account_name import AccountName
+from autotrading.domain.accounts.deviation_threshold import DeviationThreshold
+from autotrading.domain.accounts.key_expiry import KeyExpiry
+from autotrading.domain.accounts.reconciliation_interval import ReconciliationInterval
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
 from autotrading.domain.flows.sealed_address import SealedAddress
 from autotrading.domain.orders.sealed_access import SealedAccess
@@ -262,3 +267,120 @@ def test_the_sealed_verification_access_of_an_account_is_read_for_its_tenant_onl
     )
     with pytest.raises(VerificationAccountNotFoundError):
         SqlAlchemyAccountRepositoryAdapter(database, tenant_b).sealed_verification(account.id.value)
+
+
+def test_an_account_saved_without_a_threshold_has_the_default_one(database: Engine) -> None:
+    anna = new_tenant(database)
+    repository = SqlAlchemyAccountRepositoryAdapter(database, anna)
+    account = account_of(anna)
+    repository.add(account)
+
+    assert repository.deviation_threshold(account.id.value) == Decimal(1)
+
+
+def test_the_threshold_of_an_account_is_replaced_and_read_for_its_tenant_only(database: Engine) -> None:
+    anna, bruno = new_tenant(database), new_tenant(database)
+    repository = SqlAlchemyAccountRepositoryAdapter(database, anna)
+    account = account_of(anna)
+    repository.add(account)
+
+    repository.replace(account.with_deviation_threshold(DeviationThreshold(Decimal("2.5"))))
+
+    read = repository.get(account.id)
+    assert read is not None
+    assert read.deviation_threshold == DeviationThreshold(Decimal("2.5"))
+    assert repository.deviation_threshold(account.id.value) == Decimal("2.5")
+    with pytest.raises(FlowAccountNotFoundError):
+        SqlAlchemyAccountRepositoryAdapter(database, bruno).deviation_threshold(account.id.value)
+
+
+def test_an_account_saved_before_the_limit_has_no_max_direction_exposure(database: Engine) -> None:
+    """R5.5.5: the accounts that existed before the limit read it empty."""
+    anna = new_tenant(database)
+    repository = SqlAlchemyAccountRepositoryAdapter(database, anna)
+    account = account_of(anna)
+    repository.add(account)
+
+    read = repository.get(account.id)
+    assert read is not None
+    assert read.max_direction_exposure_percent is None
+    assert repository.max_direction_exposure_percent(account.id.value) is None
+
+
+def test_the_max_direction_exposure_is_set_taken_away_and_read_for_its_tenant_only(database: Engine) -> None:
+    """R5.5.5, ADR esposizione-massima-per-direzione-del-conto."""
+    anna, bruno = new_tenant(database), new_tenant(database)
+    repository = SqlAlchemyAccountRepositoryAdapter(database, anna)
+    account = account_of(anna)
+    repository.add(account)
+
+    repository.replace(account.with_max_direction_exposure(Decimal("62.5")))
+    limited = repository.max_direction_exposure_percent(account.id.value)
+    repository.replace(account.with_max_direction_exposure(None))
+
+    assert limited == Decimal("62.5")
+    assert repository.max_direction_exposure_percent(account.id.value) is None
+    with pytest.raises(FlowAccountNotFoundError):
+        SqlAlchemyAccountRepositoryAdapter(database, bruno).max_direction_exposure_percent(account.id.value)
+
+
+def test_an_account_saved_before_the_interval_is_reconciled_every_five_minutes(database: Engine) -> None:
+    """ADR intervallo-di-riconciliazione-del-conto: the accounts that existed before read the column empty."""
+    anna = new_tenant(database)
+    repository = SqlAlchemyAccountRepositoryAdapter(database, anna)
+    account = account_of(anna)
+    repository.add(account)
+
+    read = repository.get(account.id)
+    assert read is not None
+    assert read.reconciliation_interval is None
+    assert repository.reconciliation_interval(account.id.value) == timedelta(minutes=5)
+
+
+def test_the_reconciliation_interval_is_set_and_read_for_its_tenant_only(database: Engine) -> None:
+    """ADR intervallo-di-riconciliazione-del-conto."""
+    anna, bruno = new_tenant(database), new_tenant(database)
+    repository = SqlAlchemyAccountRepositoryAdapter(database, anna)
+    account = account_of(anna)
+    repository.add(account)
+
+    repository.replace(account.with_reconciliation_interval(ReconciliationInterval(15)))
+
+    assert repository.reconciliation_interval(account.id.value) == timedelta(minutes=15)
+    with pytest.raises(FlowAccountNotFoundError):
+        SqlAlchemyAccountRepositoryAdapter(database, bruno).reconciliation_interval(account.id.value)
+
+
+def test_the_expiry_of_the_credentials_and_who_gave_it_read_back_and_can_be_forgotten(database: Engine) -> None:
+    """R6.2.2."""
+    tenant = new_tenant(database)
+    repository = SqlAlchemyAccountRepositoryAdapter(database, tenant)
+    account = account_of(tenant).with_expiry(KeyExpiry.read(date(2026, 12, 30)))
+    repository.add(account)
+
+    saved = repository.get(account.id)
+    repository.replace(account.with_expiry(KeyExpiry.entered(date(2027, 1, 15))))
+    entered = repository.get(account.id)
+    repository.replace(account.with_expiry(None))
+
+    assert saved == account
+    assert entered is not None
+    assert entered.expiry == KeyExpiry.entered(date(2027, 1, 15))
+    assert repository.get(account.id) == account.with_expiry(None)
+
+
+def test_an_expiry_without_who_gave_it_is_refused_by_the_database(database: Engine) -> None:
+    tenant = new_tenant(database)
+    account = account_of(tenant)
+    SqlAlchemyAccountRepositoryAdapter(database, tenant).add(account)
+
+    with pytest.raises(IntegrityError):
+        expiry_without_source(database, tenant, account.id)
+
+
+def expiry_without_source(database: Engine, tenant: TenantId, account_id: AccountId) -> None:
+    with database.begin() as connection:
+        connection.execute(select(func.set_config("app.tenant_id", str(tenant.value), True)))
+        connection.execute(
+            accounts.update().where(accounts.c.id == account_id.value).values(expires_on=date(2026, 12, 30))
+        )

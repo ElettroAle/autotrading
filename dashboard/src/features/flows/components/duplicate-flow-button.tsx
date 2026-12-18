@@ -1,11 +1,10 @@
 import { useNavigate } from 'react-router';
 
-import { SECONDARY_COMMAND } from '@/components/ui/commands';
+import { CommandButton } from '@/components/ui/command-button';
+import { CommandRefusal } from '@/components/ui/command-refusal';
 import { paths } from '@/config/paths';
 
 import { useDuplicateFlow } from '../api/duplicate-flow';
-
-import { CommandRefusal } from './command-refusal';
 
 /** Duplicates the flow and opens the draft, where the user assigns account, capital and assets (ADR 0125). */
 export const DuplicateFlowButton = ({ flowId }: { flowId: string }) => {
@@ -17,14 +16,13 @@ export const DuplicateFlowButton = ({ flowId }: { flowId: string }) => {
   });
   return (
     <div>
-      <button
-        type="button"
+      <CommandButton
+        tone="secondary"
         disabled={duplicate.isPending}
         onClick={() => duplicate.mutate(flowId)}
-        className={SECONDARY_COMMAND}
       >
         Duplica
-      </button>
+      </CommandButton>
       <CommandRefusal refusal="Duplicazione rifiutata" error={duplicate.error} />
     </div>
   );

@@ -51,13 +51,98 @@ describe('CycleView', () => {
     expect(within(steps).getAllByRole('listitem')).toHaveLength(8);
   });
 
+  // R6.5.2, ADR pulsante-esegui-ora-nella-pagina-del-flusso.
+  it('says a cycle the user asked for now was asked for', async () => {
+    await openCycle({ ...aCompletedCycle(PLANNED_AT), trigger: 'on_demand' });
+
+    const summary = await screen.findByRole('region', { name: 'Riepilogo del ciclo' });
+    expect(summary).toHaveTextContent('Avviosu richiesta');
+  });
+
+  it('says nothing of the start of a planned cycle', async () => {
+    await openCycle(aCompletedCycle(PLANNED_AT));
+
+    const summary = await screen.findByRole('region', { name: 'Riepilogo del ciclo' });
+    expect(summary).not.toHaveTextContent('su richiesta');
+  });
+
   it('shows each decision with its full reasoning, and the raw answer of the agent', async () => {
     await openCycle(aCompletedCycle(PLANNED_AT));
 
     const decisions = await section('Decisioni e ragionamento');
     expect(within(decisions).getByRole('heading', { name: 'apri long BTC' })).toBeInTheDocument();
+    expect(
+      within(within(decisions).getByText('apri')).getByRole('img', { hidden: true }),
+    ).toHaveAttribute('data-icon', 'plus');
     expect(within(decisions).getByText(reasoningOf('BTC'))).toBeInTheDocument();
     expect(await section("Risposta integrale dell'agente")).toHaveTextContent('"action": "open"');
+  });
+
+  it('shows the exit plan of an opening with the shared format of prices (R3.1.1)', async () => {
+    await openCycle(
+      aCompletedCycle(PLANNED_AT, 'BTC', {
+        target: '63000',
+        stop: '58500.5',
+        invalidation: 'chiusura a 4 ore sotto 59000',
+      }),
+    );
+
+    const decisions = await section('Decisioni e ragionamento');
+    const plan = within(decisions).getByRole('group', { name: 'Decisione su BTC' });
+    expect(
+      within(plan)
+        .getAllByRole('term')
+        .map((term) => term.textContent),
+    ).toEqual(['Confidenza', 'Obiettivo', 'Stop', 'Invalidazione']);
+    expect(
+      within(plan)
+        .getAllByRole('definition')
+        .map((value) => value.textContent),
+    ).toEqual(['75', '63.000', '58.500,5', 'chiusura a 4 ore sotto 59000']);
+  });
+
+  it('shows only the levels of the plan the agent gave', async () => {
+    await openCycle(
+      aCompletedCycle(PLANNED_AT, 'BTC', { target: null, stop: '58500', invalidation: null }),
+    );
+
+    const plan = await screen.findByRole('group', { name: 'Decisione su BTC' });
+    expect(within(plan).queryByText('Obiettivo')).not.toBeInTheDocument();
+    expect(within(plan).getByText('Stop')).toBeInTheDocument();
+  });
+
+  it('shows the confidence of a decision without plan in the same list (R3.1.4)', async () => {
+    await openCycle(aCompletedCycle(PLANNED_AT, 'BTC', undefined, 40));
+
+    const details = await screen.findByRole('group', { name: 'Decisione su BTC' });
+    expect(
+      within(details)
+        .getAllByRole('term')
+        .map((term) => term.textContent),
+    ).toEqual(['Confidenza']);
+    expect(within(details).getByRole('definition')).toHaveTextContent('40');
+  });
+
+  it('shows no details for a decision recorded before the confidence, without levels', async () => {
+    const cycle = aCompletedCycle(PLANNED_AT);
+    const withoutConfidence = {
+      ...cycle,
+      documents: cycle.documents.map((document) =>
+        document.step === STEPS.agentDecision
+          ? {
+              ...document,
+              content: {
+                ...document.content,
+                decisioni: [{ asset: 'BTC', action: 'apri', reasoning: reasoningOf('BTC') }],
+              },
+            }
+          : document,
+      ),
+    };
+    await openCycle(withoutConfidence);
+
+    await section('Decisioni e ragionamento');
+    expect(screen.queryByRole('group', { name: /Decisione su/ })).not.toBeInTheDocument();
   });
 
   it('shows the discarded decisions and the assets the agent left out', async () => {
@@ -98,14 +183,52 @@ describe('CycleView', () => {
     expect(await section('Flusso alla fine')).toHaveTextContent('"tipo": "FlowStateView"');
   });
 
+  // R5.3.4, ADR memoria-del-flusso-dalle-decisioni-operative-precedenti.
+  it('shows the memory the agent received, for every asset', async () => {
+    const memory = [
+      {
+        asset: 'BTC',
+        summary: [],
+        other_assets: [],
+        entries: [
+          {
+            planned_at: '2026-11-14T08:07:00Z',
+            asset: 'BTC',
+            action: 'apri',
+            direction: 'long',
+            price: '95000',
+            motive: 'rottura della resistenza',
+            invalidation: null,
+            outcome: { pnl: '40', realized: true, course: null },
+          },
+        ],
+      },
+    ];
+    await openCycle({ ...aCompletedCycle(PLANNED_AT), memory });
+
+    const received = await section('Memoria ricevuta');
+    expect(within(received).getByRole('table', { name: 'Memoria di BTC' })).toHaveTextContent(
+      'rottura della resistenza',
+    );
+  });
+
+  it('shows no memory for a cycle of a flow with the memory off', async () => {
+    await openCycle(aCompletedCycle(PLANNED_AT));
+
+    await screen.findByRole('region', { name: 'Riepilogo del ciclo' });
+    expect(screen.queryByRole('group', { name: 'Memoria ricevuta' })).not.toBeInTheDocument();
+  });
+
   it('names the sources that gave no data, with the reason', async () => {
     await openCycle({
       ...aCompletedCycle(PLANNED_AT),
-      absent_sources: [{ source: 'notizie', reason: 'nessuna risposta entro 30 secondi' }],
+      absent_sources: [
+        { source: 'notizie', reason: 'nessuna risposta entro 30 secondi', adapter: 'RSS' },
+      ],
     });
 
     expect(await section('Fonti assenti')).toHaveTextContent(
-      'notizie: nessuna risposta entro 30 secondi',
+      'notizie · RSS: nessuna risposta entro 30 secondi',
     );
   });
 

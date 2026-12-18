@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable, Iterator, Mapping
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -9,7 +10,11 @@ from uuid import UUID
 import pytest
 from pytest_bdd import given, parsers, then, when
 
-from autotrading.application.agent.errors import ModelUnavailableError
+from autotrading.application.agent.errors import (
+    ModelCreditExhaustedError,
+    ModelKeyRejectedError,
+    ModelUnavailableError,
+)
 from autotrading.application.flows.errors import CycleFlowNotFoundError
 from autotrading.application.flows.list_cycles import ListCyclesCommand
 from autotrading.application.flows.list_flow_overviews import FlowOverview, ListFlowOverviewsCommand
@@ -96,6 +101,14 @@ def flow_with_recorded_cycles(records: Records, user: str, flow: str, count: str
     records.platform.now = at(instant) + timedelta(minutes=1)
 
 
+@given(quoted('che il flusso "{flow}" usa la fonte "{source}", che non risponde'))
+def source_silent(records: Records, flow: str, source: str) -> None:
+    flow_cycles = records.flow_cycles
+    selections = flow_cycles.selections((source,))
+    flow_cycles.reconfigure(flow, lambda configuration: replace(configuration, sources=selections))
+    flow_cycles.news.reachable = False
+
+
 @given("che il fornitore IA non risponde")
 def provider_silent(records: Records) -> None:
     records.flow_cycles.model.failure = ModelUnavailableError(ProviderName("openrouter"), "tempo di risposta scaduto")
@@ -131,6 +144,60 @@ def catalog_prices(records: Records, price_in: str, price_out: str) -> None:
     prices = ModelPrices(amount(price_in), amount(price_out))
     records.platform.model_catalog = scenario_catalog(
         ModelDefinition(OPENROUTER_MODEL, (TEMPERATURE,), prices), ModelDefinition(ANTHROPIC_MODEL, (TEMPERATURE,))
+    )
+
+
+@given(
+    parsers.re(
+        r"^che il fornitore riporta per la chiamata (?P<tokens_in>\d+) token in ingresso, (?P<tokens_out>\d+) in "
+        r"uscita e costo (?P<cost>[\d,]+) USD senza testo di risposta$"
+    )
+)
+def provider_reports_usage_without_text(records: Records, tokens_in: str, tokens_out: str, cost: str) -> None:
+    usage = ModelUsage(int(tokens_in), int(tokens_out), amount(cost))
+    # What the adapters of the providers raise for an answer with its usage and no text (Bug 541).
+    records.flow_cycles.model.failure = ModelUnavailableError(
+        ProviderName("openrouter"), "risposta del fornitore inattesa", usage=usage, sent=True
+    )
+
+
+def _temporary_error(message: str, tokens_in: str, tokens_out: str, cost: str) -> ModelUnavailableError:
+    usage = ModelUsage(int(tokens_in), int(tokens_out), amount(cost))
+    return ModelUnavailableError(ProviderName("openrouter"), message, usage=usage, sent=True)
+
+
+TEMPORARY_ERROR = (
+    r"l'errore temporaneo "
+    r'"(?P<message>[^"]+)"'
+    r" riportando (?P<tokens_in>\d+) token in ingresso, "
+    r"(?P<tokens_out>\d+) in uscita e costo (?P<cost>[\d,]+) USD$"
+)
+
+
+@given(parsers.re(r"^che il fornitore risponde alla prima chiamata con " + TEMPORARY_ERROR))
+def provider_fails_first_call(records: Records, message: str, tokens_in: str, tokens_out: str, cost: str) -> None:
+    records.flow_cycles.model.first_failures.append(_temporary_error(message, tokens_in, tokens_out, cost))
+
+
+@given(parsers.re(r"^che il fornitore risponde a ogni chiamata con " + TEMPORARY_ERROR))
+def provider_fails_every_call(records: Records, message: str, tokens_in: str, tokens_out: str, cost: str) -> None:
+    records.flow_cycles.model.failure = _temporary_error(message, tokens_in, tokens_out, cost)
+
+
+@given("che il fornitore rifiuta la chiave")
+def provider_rejects_key(records: Records) -> None:
+    records.flow_cycles.model.failure = ModelKeyRejectedError(ProviderName("openrouter"))
+
+
+@given("che il fornitore dichiara il credito esaurito")
+def provider_credit_exhausted(records: Records) -> None:
+    records.flow_cycles.model.failure = ModelCreditExhaustedError(ProviderName("openrouter"))
+
+
+@given("che il fornitore non risponde entro il tempo massimo")
+def provider_times_out(records: Records) -> None:
+    records.flow_cycles.model.failure = ModelUnavailableError(
+        ProviderName("openrouter"), "tempo di risposta scaduto", sent=True
     )
 
 
@@ -179,10 +246,26 @@ def flow_runs_cycle(records: Records, flow: str) -> None:
 
 @when(quoted('il flusso "{flow}" esegue un ciclo concluso con un\'apertura su "{asset}"'))
 def flow_opens_in_cycle(records: Records, flow: str, asset: str) -> None:
-    opening = {"asset": asset, "azione": "apri", "direzione": "long", "quota": 0.5, "leva": 2, "ragionamento": "r"}
+    opening = {
+        "asset": asset,
+        "azione": "apri",
+        "direzione": "long",
+        "quota": 0.5,
+        "leva": 2,
+        "obiettivo": None,
+        "stop": None,
+        "invalidazione": None,
+        "confidenza": 70,
+        "ragionamento": "r",
+    }
     records.flow_cycles.model.text = json.dumps({"decisioni": [opening]})
     records.flow_cycles.run(flow)
     assert recorded(records).outcome is CycleOutcome.COMPLETED
+
+
+@when(quoted('il ciclo del flusso "{flow}" chiede la decisione all\'agente'))
+def cycle_asks_agent(records: Records, flow: str) -> None:
+    records.flow_cycles.run(flow)
 
 
 @when(quoted('"{user}" consulta i propri flussi'))
@@ -238,6 +321,48 @@ def failed_at_step(records: Records, step: str) -> None:
     assert record.outcome is CycleOutcome.FAILED
     assert record.failure is not None
     assert record.failure.step.value == step
+
+
+@then("il ciclo fallisce nel passo della decisione dell'agente")
+def fails_in_decision(records: Records) -> None:
+    record = recorded(records)
+    assert record.outcome is CycleOutcome.FAILED
+    assert record.failure is not None
+    assert record.failure.step is CycleStep.AGENT_DECISION
+
+
+@then(quoted('il ciclo fallisce nel passo della decisione dell\'agente con il motivo "{reason}"'))
+def fails_in_decision_with_reason(records: Records, reason: str) -> None:
+    record = recorded(records)
+    assert record.failure is not None
+    assert record.failure.step is CycleStep.AGENT_DECISION
+    assert reason in record.failure.message
+
+
+@then("il ciclo si conclude con la decisione dell'agente")
+def completes_with_decision(records: Records) -> None:
+    record = recorded(records)
+    assert record.outcome is CycleOutcome.COMPLETED
+    assert record.document(CycleStep.AGENT_DECISION) is not None
+
+
+CALLS = r"^il fornitore riceve (?P<count>\d+) chiamat[ae] (?:con attese di (?P<pauses>.+) secondi|senza attese)$"
+
+
+@then(parsers.re(CALLS))
+def provider_receives_calls(records: Records, count: str, pauses: str | None) -> None:
+    flow_cycles = records.flow_cycles
+    waited = [] if pauses is None else [float(each) for each in pauses.replace(" e ", ", ").split(", ")]
+    assert len(flow_cycles.model.calls) == int(count)
+    assert flow_cycles.pause.pauses == waited
+
+
+@then("il costo del flusso conta una chiamata senza costo noto")
+def flow_cost_counts_unknown_call(records: Records) -> None:
+    flow = recorded(records).flow_id
+    owner = next(user for name, user in records.flow_cycles.users.items() if records.cycles.id_of(name) == flow)
+    flow_cost = records.use_cases_of(owner).read_flow_cost.execute(ReadFlowCostCommand(flow))
+    assert flow_cost.unavailable_calls == 1
 
 
 @then("il ciclo registrato contiene i dati raccolti e il contesto inviato all'agente")
@@ -333,6 +458,8 @@ def _element_holds(
 ) -> bool:
     if element.startswith("versione di configurazione "):
         return flow["versione"] == int(element.rpartition(" ")[2])
+    if element.startswith("fornitore IA "):
+        return flow["fornitore"] == element.rpartition(" ")[2]
     if element.startswith("modello "):
         return flow["modello"] == element.partition(" ")[2]
     if element.startswith("ordine su "):
@@ -409,3 +536,18 @@ def flow_in_overview(records: Records, flow: str, status: str, last: str, follow
 @then(quoted('l\'elenco non contiene il flusso "{flow}"'))
 def flow_not_in_overview(records: Records, flow: str) -> None:
     assert flow not in [overview.summary.name for overview in overviews(records)]
+
+
+@then(quoted('il ciclo registrato contiene la fonte "{source}" come assente, con il motivo'))
+def source_absent_in_record(records: Records, source: str) -> None:
+    absent = recorded(records).absent_sources
+    assert [item.source for item in absent] == [source]
+    assert all(item.reason for item in absent)
+
+
+@then(quoted('il ciclo registrato non contiene le credenziali del conto del flusso "{flow}"'))
+def record_without_credentials(records: Records, flow: str) -> None:
+    secrets = [value for value in records.flow_cycles.credentials_of(flow).values.values() if value]
+    written = repr(recorded(records))
+    assert secrets
+    assert [secret for secret in secrets if secret in written] == []

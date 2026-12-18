@@ -1,7 +1,7 @@
 from sqlalchemy import Engine, func, insert, select
 
 from autotrading.adapters.outbound.sqlalchemy.tables import orders
-from autotrading.domain.orders.order import Order
+from autotrading.domain.orders.order import Order, OrderSource
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 
@@ -21,13 +21,13 @@ class SqlAlchemyOrderRepositoryAdapter:
 
 def _row_of(order: Order, tenant_id: TenantId) -> dict[str, object]:
     request, market_order = order.request, order.request.market_order
-    execution, rejection, link = order.execution, order.rejection, order.request.source.flow
+    source = order.request.source
+    execution, rejection = order.execution, order.rejection
     return {
         "id": order.id.value,
         "tenant_id": tenant_id.value,
         "account_id": request.account_id,
-        "origin": request.source.origin.name,
-        "user_id": request.source.user_id,
+        **source_columns(source),
         "coin": market_order.coin,
         "direction": market_order.direction.value,
         "reduce_only": market_order.reduce_only,
@@ -42,7 +42,17 @@ def _row_of(order: Order, tenant_id: TenantId) -> dict[str, object]:
         "executed_at": None if execution is None else execution.executed_at,
         "rejection_reason": None if rejection is None else rejection.reason.name,
         "exchange_message": None if rejection is None else rejection.exchange_message,
-        "flow_id": None if link is None else link.flow_id,
+        "limit_price": request.limit_price,
+    }
+
+
+def source_columns(source: OrderSource) -> dict[str, object]:
+    link = source.flow
+    return {
+        "origin": source.origin.name,
+        "user_id": source.user_id,
+        # The flow of a cycle, or the one a closing of a flow closes; only an order of a cycle has cycle and decision.
+        "flow_id": source.flow_id,
         "cycle_planned_at": None if link is None else link.cycle_planned_at,
         "decision_asset": None if link is None else link.decision_asset,
     }

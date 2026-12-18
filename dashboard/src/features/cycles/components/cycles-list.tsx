@@ -6,9 +6,9 @@ import { Loading } from '@/components/ui/loading';
 import { Pagination } from '@/components/ui/pagination';
 import {
   isComplete,
-  listDaysOf,
+  useListInterval,
   usePeriod,
-  type ListDays,
+  type ListInterval,
 } from '@/components/ui/period-selector/use-period';
 import { paths } from '@/config/paths';
 import { useTableFilters, type TableFilter } from '@/hooks/use-table-filters';
@@ -16,7 +16,10 @@ import { formatInstant } from '@/utils/format-instant';
 import { searchWithPage } from '@/utils/page-number';
 
 import { useCycles, type CycleSummary } from '../api/get-cycles';
-import { decisionLabelsOf } from '../utils/cycle-documents';
+import { decisionsOf as agentDecisionsOf } from '../utils/cycle-documents';
+import { ON_DEMAND_LABEL } from '../utils/cycle-trigger';
+
+import { DecisionLabel } from './decision-label';
 
 const NO_DECISION = '—';
 
@@ -44,11 +47,13 @@ const CYCLE_FILTERS: readonly TableFilter[] = [
   },
 ];
 
-const emptyText = (filtered: boolean, days: ListDays): string => {
+const emptyText = (filtered: boolean, interval: ListInterval): string => {
   if (filtered) {
     return 'Nessun ciclo con questi filtri.';
   }
-  return days.from === undefined ? 'Nessun ciclo registrato.' : 'Nessun ciclo nel periodo scelto.';
+  return interval.from === undefined
+    ? 'Nessun ciclo registrato.'
+    : 'Nessun ciclo nel periodo scelto.';
 };
 
 const countOf = (total: number): string => (total === 1 ? '1 ciclo' : `${total} cicli`);
@@ -56,25 +61,41 @@ const countOf = (total: number): string => (total === 1 ? '1 ciclo' : `${total} 
 const outcomeOf = (cycle: CycleSummary): string =>
   cycle.failure === null ? cycle.outcome : `${cycle.outcome} nel passo «${cycle.failure.step}»`;
 
-const decisionsOf = (cycle: CycleSummary): string =>
-  decisionLabelsOf(cycle.decisions).join(', ') || NO_DECISION;
+const decisionsOf = (cycle: CycleSummary) => {
+  const decisions = agentDecisionsOf(cycle.decisions)?.decisioni ?? [];
+  if (decisions.length === 0) {
+    return NO_DECISION;
+  }
+  return decisions.map((decision, index) => (
+    <span key={decision.asset}>
+      {index > 0 && ', '}
+      <DecisionLabel decision={decision} />
+    </span>
+  ));
+};
+
+// A cycle the user asked for now says so beside its instant (R6.5.2).
+const instantOf = (cycle: CycleSummary): string =>
+  cycle.trigger === 'on_demand'
+    ? `${formatInstant(cycle.planned_at)} · ${ON_DEMAND_LABEL}`
+    : formatInstant(cycle.planned_at);
 
 const COLUMNS: DataTableColumn<CycleSummary>[] = [
-  { header: 'Istante', cell: (cycle) => formatInstant(cycle.planned_at) },
+  { header: 'Istante', cell: instantOf },
   { header: 'Esito', cell: outcomeOf },
   { header: 'Decisioni', cell: decisionsOf },
 ];
 
-type CyclesInDaysProps = {
+type CyclesInIntervalProps = {
   readonly flowId: string;
   readonly page: number;
-  readonly days: ListDays;
+  readonly interval: ListInterval;
 };
 
-const CyclesInDays = ({ flowId, page, days }: CyclesInDaysProps) => {
+const CyclesInInterval = ({ flowId, page, interval }: CyclesInIntervalProps) => {
   const { values } = useTableFilters(CYCLE_FILTERS);
   const [search] = useSearchParams();
-  const cycles = useCycles(flowId, page, values, days);
+  const cycles = useCycles(flowId, page, values, interval);
   if (cycles.isPending) {
     return <Loading />;
   }
@@ -91,7 +112,7 @@ const CyclesInDays = ({ flowId, page, days }: CyclesInDaysProps) => {
         rows={cycles.data.cycles}
         rowKey={(cycle) => cycle.planned_at}
         rowHref={(cycle) => paths.cycle.getHref(flowId, cycle.planned_at)}
-        empty={emptyText(filtered, days)}
+        empty={emptyText(filtered, interval)}
         filtering={{ filters: CYCLE_FILTERS, total: cycles.data.total, countOf }}
       />
       <Pagination
@@ -109,10 +130,9 @@ const CyclesInDays = ({ flowId, page, days }: CyclesInDaysProps) => {
  */
 export const CyclesList = ({ flowId, page }: { flowId: string; page: number }) => {
   const [period] = usePeriod();
+  const interval = useListInterval(period);
   if (!isComplete(period)) {
-    return (
-      <p className="text-slate-600">Scegli il primo e l&apos;ultimo giorno dell&apos;intervallo.</p>
-    );
+    return <p className="text-slate-600">Scegli l&apos;inizio e la fine dell&apos;intervallo.</p>;
   }
-  return <CyclesInDays flowId={flowId} page={page} days={listDaysOf(period, new Date())} />;
+  return <CyclesInInterval flowId={flowId} page={page} interval={interval} />;
 };

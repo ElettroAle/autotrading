@@ -1,33 +1,57 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { useSearchChange } from '@/hooks/use-search-change';
 
-/** The periods the API accepts, with the words the page shows (ADR 0122). */
+/**
+ * The periods the API accepts, with the words the page shows (ADR 0122), from the shortest (ADR
+ * periodi-brevi-nel-selettore-condiviso); the whole life keeps `all` in the address, so the addresses saved before it
+ * was named «Dall'inizio» still open (ADR periodo-di-6-ore-e-dall-inizio).
+ */
 export const PERIODS = [
-  { kind: 'all', label: 'Tutta la vita' },
+  { kind: '30m', label: '30 minuti' },
+  { kind: '1h', label: '1 ora' },
+  { kind: '6h', label: '6 ore' },
+  { kind: '12h', label: '12 ore' },
+  { kind: '24h', label: '24 ore' },
   { kind: '7d', label: '7 giorni' },
   { kind: '30d', label: '30 giorni' },
+  { kind: 'all', label: "Dall'inizio" },
   { kind: 'range', label: 'Intervallo' },
 ] as const;
 
 export type PeriodKind = (typeof PERIODS)[number]['kind'];
 
-/** A period of the page; `from` and `to` are the days of a range, empty until chosen. */
+/**
+ * A period of the page; `from` and `to` are the instants of a range, in UTC to the minute (`2026-11-16T09:15Z`), empty
+ * until chosen (ADR periodo-al-minuto).
+ */
 export type Period = { readonly kind: PeriodKind; readonly from: string; readonly to: string };
 
-/** The days of an interval chosen on a chart, both whole, as the API reads them. */
+/** The instants of an interval chosen on a chart, in UTC to the minute, as the API reads them. */
 export type Interval = { readonly from: string; readonly to: string };
 
-/** The days a list of the API is asked for, absent where the period does not limit. */
-export type ListDays = { readonly from?: string; readonly to?: string };
+/** The instants a list of the API is asked for, absent where the period does not limit. */
+export type ListInterval = { readonly from?: string; readonly to?: string };
 
 const PERIOD = 'period';
 const FROM = 'from';
 const TO = 'to';
 const PAGE = 'page';
-const DAY_MS = 24 * 60 * 60 * 1000;
-const LAST_DAYS: Partial<Record<PeriodKind, number>> = { '7d': 7, '30d': 30 };
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+// The same lengths the API gives the periods of the last minutes, hours or days (ADR
+// periodi-brevi-come-durata-nel-dominio).
+const LAST_DURATIONS_MS: Partial<Record<PeriodKind, number>> = {
+  '30m': 30 * MINUTE_MS,
+  '1h': HOUR_MS,
+  '6h': 6 * HOUR_MS,
+  '12h': 12 * HOUR_MS,
+  '24h': 24 * HOUR_MS,
+  '7d': 7 * DAY_MS,
+  '30d': 30 * DAY_MS,
+};
 
 const isKind = (value: string | null): value is PeriodKind =>
   PERIODS.some((period) => period.kind === value);
@@ -41,7 +65,7 @@ const searchOf = (period: Period): URLSearchParams => {
   return search;
 };
 
-// The other parameters of the page stay; the whole life, the default, and the days not chosen yet leave no trace.
+// The other parameters of the page stay; the whole life, the default, and the ends not chosen yet leave no trace.
 // Another period shows other rows, so the lists start again from their first page.
 const withPeriod = (current: URLSearchParams, period: Period): URLSearchParams => {
   const next = new URLSearchParams(current);
@@ -76,7 +100,7 @@ const menuPeriodOf = (search: URLSearchParams): Period => {
     : { kind: 'all', from: '', to: '' };
 };
 
-// The days beside a period of the menu other than a range are an interval chosen on a chart: they win over the menu
+// The instants beside a period of the menu other than a range are an interval chosen on a chart: they win over the menu
 // until removed (ADR intervallo-trascinando-sull-equity-curve).
 const intervalOf = (search: URLSearchParams): Interval | undefined => {
   const from = search.get(FROM) ?? '';
@@ -92,39 +116,78 @@ const effectivePeriodOf = (search: URLSearchParams): Period => {
   return interval === undefined ? menuPeriodOf(search) : { kind: 'range', ...interval };
 };
 
-const dayOf = (instant: Date): string => instant.toISOString().slice(0, 10);
+// The instant of the address: UTC, to the minute, `2026-11-16T09:15Z` (ADR periodo-al-minuto).
+const minuteOf = (instant: Date): string => `${instant.toISOString().slice(0, 16)}Z`;
 
-const localDayOf = (instant: string): string => {
-  const date = new Date(instant);
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-};
+const twoDigits = (value: number): string => String(value).padStart(2, '0');
 
-/** The query string of the API for the period: the days only for a range. */
+/** The query string of the API for the period: the instants only for a range. */
 export const apiSearchOf = (period: Period): string => searchOf(period).toString();
 
-/** A range waits for both its days before the panels read it. */
+/** A range waits for both its ends before the panels read it. */
 export const isComplete = (period: Period): boolean =>
   period.kind !== 'range' || (period.from !== '' && period.to !== '');
 
 /**
- * The days a list of the API (cycles, closed positions) is asked for in the period: the lists take days, so the last 7
- * or 30 days start from the whole day they begin in, and the list holds every row the period holds.
+ * The instants a list of the API (cycles, closed positions) is asked for in the period: the same minutes the other
+ * panels read, from the minute the length of the period before now (ADR periodo-al-minuto, ADR
+ * periodi-brevi-nel-selettore-condiviso).
  */
-export const listDaysOf = (period: Period, now: Date): ListDays => {
+export const listIntervalOf = (period: Period, now: Date): ListInterval => {
   if (period.kind === 'range') {
     return { from: period.from, to: period.to };
   }
-  const days = LAST_DAYS[period.kind];
-  return days === undefined ? {} : { from: dayOf(new Date(now.getTime() - days * DAY_MS)) };
+  const duration = LAST_DURATIONS_MS[period.kind];
+  return duration === undefined ? {} : { from: minuteOf(new Date(now.getTime() - duration)) };
 };
 
-/** The days of two instants of a chart, the earlier first, as the user reads them in the time zone of the browser. */
-export const daysOfInstants = (first: string, second: string): Interval => {
-  const [from = '', to = ''] = [localDayOf(first), localDayOf(second)].sort();
-  return { from, to };
+const isSamePeriod = (first: Period, second: Period): boolean =>
+  first.kind === second.kind && first.from === second.from && first.to === second.to;
+
+type FixedInterval = { readonly period: Period; readonly interval: ListInterval };
+
+const fixedNow = (period: Period): FixedInterval => ({
+  period,
+  interval: listIntervalOf(period, new Date()),
+});
+
+/**
+ * The interval a list of the API is asked for in the period, counted from the instant the list receives the period: on
+ * opening and at every change of the period it is fixed, so the minutes that pass change neither the key of the query
+ * nor the pages already read, and the rereadings ask the same interval (ADR
+ * intervallo-delle-liste-fissato-alla-scelta-del-periodo). The end of a recent period stays open, so the rereadings
+ * still bring what is new.
+ */
+export const useListInterval = (period: Period): ListInterval => {
+  const [fixed, setFixed] = useState(() => fixedNow(period));
+  if (isSamePeriod(fixed.period, period)) {
+    return fixed.interval;
+  }
+  // Adjusting the state while rendering, as React advises for a value that follows a prop: no render with the old one.
+  const next = fixedNow(period);
+  setFixed(next);
+  return next.interval;
 };
+
+/** The minutes of two instants of a chart, the earlier first, in UTC (ADR periodo-al-minuto). */
+export const intervalOfInstants = (first: string, second: string): Interval => {
+  const [earlier = 0, later = 0] = [Date.parse(first), Date.parse(second)].sort((a, b) => a - b);
+  return { from: minuteOf(new Date(earlier)), to: minuteOf(new Date(later)) };
+};
+
+/** An instant of the address as a field of date and time shows it, in the time zone of the browser; empty if unread. */
+export const localInputOf = (instant: string): string => {
+  const date = new Date(instant);
+  if (instant === '' || Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const day = `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
+  return `${day}T${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+};
+
+/** The date and time of a field, read in the time zone of the browser, as the instant of the address. */
+export const instantOfLocalInput = (value: string): string =>
+  value === '' ? '' : minuteOf(new Date(value));
 
 /**
  * The period of the menu, which lives in the query string of the page, so it survives a reload and every panel of the

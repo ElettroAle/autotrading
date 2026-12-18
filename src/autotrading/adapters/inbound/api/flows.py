@@ -9,42 +9,73 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from autotrading.adapters.inbound.api.amounts import amount_text
+from autotrading.adapters.inbound.api.cycles import CycleSummaryResponse
+from autotrading.adapters.inbound.api.source_parameters import ParameterBody, parameters_body, parameters_of
 from autotrading.adapters.inbound.api.strategy_document import StrategyDocument, attachment_of
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
 from autotrading.application.flows.archive_flow import ArchiveFlowCommand
-from autotrading.application.flows.assign_draft_flow import AssignDraftFlowCommand
+from autotrading.application.flows.cash_out_profits import CashOutProfitsCommand
 from autotrading.application.flows.change_allocated_capital import ChangeAllocatedCapitalCommand
 from autotrading.application.flows.change_flow_status import ChangeFlowStatusCommand
 from autotrading.application.flows.compare_flow_versions import CompareFlowVersionsCommand
-from autotrading.application.flows.create_flow import CreateFlowCommand, SourceRequest
+from autotrading.application.flows.create_flow import (
+    ConsecutiveLossLimitRequest,
+    CreateFlowCommand,
+    ExecutionRequest,
+    MemoryRequest,
+    SourceRequest,
+    TrailingStopRequest,
+)
 from autotrading.application.flows.duplicate_flow import DuplicateFlowCommand
 from autotrading.application.flows.export_flow_strategy import ExportFlowStrategyCommand
+from autotrading.application.flows.get_flow import GetFlowCommand
 from autotrading.application.flows.get_flow_version import GetFlowVersionCommand
-from autotrading.application.flows.list_capital_changes import ListCapitalChangesCommand
 from autotrading.application.flows.list_flow_versions import ListFlowVersionsCommand
 from autotrading.application.flows.modify_flow import ModifyFlowCommand
-from autotrading.application.flows.ports import FlowVersion
+from autotrading.application.flows.ports import AdapterRequest, FlowVersion
 from autotrading.application.flows.read_default_system_prompt import DefaultSystemPrompt
+from autotrading.application.flows.read_flow_memory import FlowMemoryReading, ReadFlowMemoryCommand
 from autotrading.application.flows.read_free_capital import ReadFreeCapitalCommand
+from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleCommand
+from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsCommand
 from autotrading.application.flows.stop_flow import StopFlowCommand
-from autotrading.domain.flows.capital_change import CapitalChange
+from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
+from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
+from autotrading.domain.flows.execution_mode import ExecutionMode, default_limit_wait_minutes
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
 from autotrading.domain.flows.flow_id import FlowId
+from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.free_capital import FreeCapital
+from autotrading.domain.flows.minimum_confidence import MinimumConfidence
+from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.selections import SourceSelection
 from autotrading.domain.flows.stop_outcome import PositionLeftOpen, StopOutcome
 from autotrading.domain.flows.system_prompt import PromptPlaceholder
+from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.tenancy.user_id import UserId
 
 
-class SourceSelectionRequest(BaseModel):
+class AdapterSelectionRequest(BaseModel):
     name: str
     weight: int | None = None
-    parameters: dict[str, int] = Field(default_factory=dict)
+    parameters: dict[str, ParameterBody] = Field(default_factory=dict)
+
+    def request(self) -> AdapterRequest:
+        return AdapterRequest(self.name, self.weight, parameters_of(self.parameters))
+
+
+class SourceSelectionRequest(BaseModel):
+    """An active source with the adapters chosen: none is refused with the reason (R4.1.1)."""
+
+    name: str
+    adapters: list[AdapterSelectionRequest] = Field(default_factory=list)
+
+    def request(self) -> SourceRequest:
+        return SourceRequest(self.name, tuple(adapter.request() for adapter in self.adapters))
 
 
 class FlowCreationRequest(BaseModel):
@@ -61,10 +92,38 @@ class FlowCreationRequest(BaseModel):
     max_leverage: int | None = None
     max_margin_exposure_percent: Decimal | None = None
     max_value_exposure_percent: Decimal | None = None
+    # Null or missing: no overall limit on the sum of the open positions (R3.2.1).
+    max_total_margin_exposure_percent: Decimal | None = None
+    max_total_value_exposure_percent: Decimal | None = None
     allocated_capital: Decimal
     bring_to_minimum: bool = False
     # Null or missing follows the default of the platform (R1.4.8).
     system_prompt: str | None = None
+    # Null or missing: no maximum, the flow keeps trying at every cycle (R3.2.4).
+    max_consecutive_failures: int | None = None
+    # Null or missing: no maximum loss; the suspended openings resume by hand unless "next_day" (R3.2.2).
+    max_daily_loss_percent: Decimal | None = None
+    max_drawdown_percent: Decimal | None = None
+    openings_resume: OpeningsResume = OpeningsResume.MANUAL
+    # Null or missing: a stop loss of 5% and no take profit (R3.1.2).
+    default_stop_loss_percent: Decimal | None = None
+    default_take_profit_percent: Decimal | None = None
+    # Null or missing: no minimum confidence (R3.1.4).
+    minimum_confidence: int | None = None
+    # Missing: off, with 10 decisions and 30 days (R5.3.4), a motive of 160 characters and only openings, closings and
+    # reversals; `unlimited_text_length` true leaves the motive whole (R5.3.5); summary and other assets off (R5.3.7).
+    memory: MemoryRequest = Field(default_factory=MemoryRequest)
+    # Missing: no stop that follows the price, the option of the agent off (R5.5.1).
+    trailing_stop: TrailingStopRequest = Field(default_factory=TrailingStopRequest)
+    # Missing: no block of the openings after consecutive losses; the three numbers go together, the scope «asset» or
+    # «flusso», the asset if not given (R5.5.2).
+    consecutive_loss_limit: ConsecutiveLossLimitRequest = Field(default_factory=ConsecutiveLossLimitRequest)
+    # Missing: the agent sees the flow alone, never the other flows of its account (R5.5.5).
+    account_exposure_for_agent: bool = False
+    # Missing: the agent does not see the cost of opening and closing a position (R5.5.6).
+    fees_for_agent: bool = False
+    # Missing: at market. At limit, a null or missing wait takes 240 minutes, the cycle interval when shorter (R1.5.6).
+    execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
 
     def command(self) -> CreateFlowCommand:
         return CreateFlowCommand(
@@ -76,19 +135,40 @@ class FlowCreationRequest(BaseModel):
             max_leverage=self.max_leverage,
             max_margin_exposure_percent=self.max_margin_exposure_percent,
             max_value_exposure_percent=self.max_value_exposure_percent,
+            max_total_margin_exposure_percent=self.max_total_margin_exposure_percent,
+            max_total_value_exposure_percent=self.max_total_value_exposure_percent,
             model_parameters=self.model_parameters,
-            sources=tuple(SourceRequest(source.name, source.weight, source.parameters) for source in self.sources),
+            sources=tuple(source.request() for source in self.sources),
             instructions=self.instructions,
             cycle_minutes=self.cycle_minutes,
             bring_to_minimum=self.bring_to_minimum,
             system_prompt=self.system_prompt,
+            max_consecutive_failures=self.max_consecutive_failures,
+            max_daily_loss_percent=self.max_daily_loss_percent,
+            max_drawdown_percent=self.max_drawdown_percent,
+            openings_resume=self.openings_resume,
+            default_stop_loss_percent=self.default_stop_loss_percent,
+            default_take_profit_percent=self.default_take_profit_percent,
+            minimum_confidence=self.minimum_confidence,
+            memory=self.memory,
+            trailing_stop=self.trailing_stop,
+            consecutive_loss_limit=self.consecutive_loss_limit,
+            account_exposure_for_agent=self.account_exposure_for_agent,
+            fees_for_agent=self.fees_for_agent,
+            execution=self.execution,
         )
 
 
 class FlowModificationRequest(BaseModel):
-    """Only the parts the user changes; the others keep the version in force (R1.1.3)."""
+    """Only the parts the user changes; the others keep the version in force (R1.1.3).
 
+    Account and allocated capital are taken by a draft (ADR bozza-configurata-dall-editor-e-duplica-con-conto); the
+    name by every flow not archived (ADR nome-del-flusso-modificabile).
+    """
+
+    name: str | None = None
     account_id: UUID | None = None
+    allocated_capital: Decimal | None = None
     assets: list[str] | None = None
     cycle_minutes: int | None = None
     model: str | None = None
@@ -96,42 +176,84 @@ class FlowModificationRequest(BaseModel):
     sources: list[SourceSelectionRequest] | None = None
     instructions: str | None = None
     max_leverage: int | None = None
+    # A null sent on purpose removes the limit; a missing one keeps the version in force (R1.1.3).
     max_margin_exposure_percent: Decimal | None = None
     max_value_exposure_percent: Decimal | None = None
+    max_total_margin_exposure_percent: Decimal | None = None
+    max_total_value_exposure_percent: Decimal | None = None
     bring_to_minimum: bool | None = None
     # A null sent on purpose goes back to the default; a missing one keeps the version in force (R1.4.8).
     system_prompt: str | None = None
+    max_consecutive_failures: int | None = None
+    # A null sent on purpose removes the maximum loss; a missing one keeps the version in force (R3.2.2).
+    max_daily_loss_percent: Decimal | None = None
+    max_drawdown_percent: Decimal | None = None
+    openings_resume: OpeningsResume | None = None
+    default_stop_loss_percent: Decimal | None = None
+    # A null sent on purpose removes the default take profit; a missing one keeps the version in force (R3.1.2).
+    default_take_profit_percent: Decimal | None = None
+    # A null sent on purpose removes the minimum confidence; a missing one keeps the version in force (R3.1.4).
+    minimum_confidence: int | None = None
+    # Only the parts of the memory sent change; the others keep the version in force (R5.3.4). A null length keeps it
+    # too: `unlimited_text_length` true takes the limit away (R5.3.5).
+    memory: MemoryRequest = Field(default_factory=MemoryRequest)
+    # Only the parts of the stop that follows the price sent change; `remove_*` takes a part away (R5.5.1).
+    trailing_stop: TrailingStopRequest = Field(default_factory=TrailingStopRequest)
+    # Missing keeps the limit of consecutive losses; sent, it replaces it whole; `remove_limit` takes it away (R5.5.2).
+    consecutive_loss_limit: ConsecutiveLossLimitRequest = Field(default_factory=ConsecutiveLossLimitRequest)
+    # Missing keeps the option in force (R5.5.5).
+    account_exposure_for_agent: bool | None = None
+    # Missing keeps the option in force (R5.5.6).
+    fees_for_agent: bool | None = None
+    # Only the parts of the execution sent change; the limit chosen without a wait takes the default (R1.5.6).
+    execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
 
     def command(self, flow_id: UUID) -> ModifyFlowCommand:
         return ModifyFlowCommand(
             flow_id=FlowId(flow_id),
+            name=self.name,
             account_id=self.account_id,
+            allocated_capital=self.allocated_capital,
             assets=None if self.assets is None else tuple(self.assets),
             model=self.model,
             model_parameters=self.model_parameters,
-            sources=None
-            if self.sources is None
-            else tuple(SourceRequest(source.name, source.weight, source.parameters) for source in self.sources),
+            sources=None if self.sources is None else tuple(source.request() for source in self.sources),
             instructions=self.instructions,
             cycle_minutes=self.cycle_minutes,
             max_leverage=self.max_leverage,
             max_margin_exposure_percent=self.max_margin_exposure_percent,
             max_value_exposure_percent=self.max_value_exposure_percent,
+            max_total_margin_exposure_percent=self.max_total_margin_exposure_percent,
+            max_total_value_exposure_percent=self.max_total_value_exposure_percent,
             bring_to_minimum=self.bring_to_minimum,
             system_prompt=self.system_prompt,
-            default_system_prompt=self.system_prompt is None and "system_prompt" in self.model_fields_set,
+            max_consecutive_failures=self.max_consecutive_failures,
+            default_system_prompt=self._sent_as_null("system_prompt"),
+            remove_max_margin_exposure=self._sent_as_null("max_margin_exposure_percent"),
+            remove_max_value_exposure=self._sent_as_null("max_value_exposure_percent"),
+            remove_max_total_margin_exposure=self._sent_as_null("max_total_margin_exposure_percent"),
+            remove_max_total_value_exposure=self._sent_as_null("max_total_value_exposure_percent"),
+            remove_max_consecutive_failures=self._sent_as_null("max_consecutive_failures"),
+            max_daily_loss_percent=self.max_daily_loss_percent,
+            max_drawdown_percent=self.max_drawdown_percent,
+            openings_resume=self.openings_resume,
+            remove_max_daily_loss=self._sent_as_null("max_daily_loss_percent"),
+            remove_max_drawdown=self._sent_as_null("max_drawdown_percent"),
+            default_stop_loss_percent=self.default_stop_loss_percent,
+            default_take_profit_percent=self.default_take_profit_percent,
+            remove_default_take_profit=self._sent_as_null("default_take_profit_percent"),
+            minimum_confidence=self.minimum_confidence,
+            remove_minimum_confidence=self._sent_as_null("minimum_confidence"),
+            memory=self.memory,
+            trailing_stop=self.trailing_stop,
+            consecutive_loss_limit=self.consecutive_loss_limit,
+            account_exposure_for_agent=self.account_exposure_for_agent,
+            fees_for_agent=self.fees_for_agent,
+            execution=self.execution,
         )
 
-
-class DraftAssignmentRequest(BaseModel):
-    """Account, capital and assets of a draft; missing assets arrive empty, so the domain answers with the reason."""
-
-    account_id: UUID
-    allocated_capital: Decimal
-    assets: list[str] = Field(default_factory=list)
-
-    def command(self, flow_id: UUID) -> AssignDraftFlowCommand:
-        return AssignDraftFlowCommand(FlowId(flow_id), self.account_id, self.allocated_capital, tuple(self.assets))
+    def _sent_as_null(self, field: str) -> bool:
+        return field in self.model_fields_set and getattr(self, field) is None
 
 
 class ModelSelectionResponse(BaseModel):
@@ -140,20 +262,35 @@ class ModelSelectionResponse(BaseModel):
     parameters: dict[str, str]
 
 
-class SourceSelectionResponse(BaseModel):
+class AdapterSelectionResponse(BaseModel):
     name: str
     weight: int
-    parameters: dict[str, int]
+    parameters: dict[str, ParameterBody]
+
+
+class SourceSelectionResponse(BaseModel):
+    name: str
+    adapters: list[AdapterSelectionResponse]
 
     @classmethod
     def of(cls, source: SourceSelection) -> SourceSelectionResponse:
-        return cls(name=source.name, weight=source.weight, parameters=dict(source.parameters))
+        return cls(
+            name=source.name,
+            adapters=[
+                AdapterSelectionResponse(
+                    name=adapter.name, weight=adapter.weight, parameters=parameters_body(adapter.parameters)
+                )
+                for adapter in source.adapters
+            ],
+        )
 
 
 class RiskLimitsResponse(BaseModel):
     max_leverage: int | None
     max_margin_exposure_percent: str | None
     max_value_exposure_percent: str | None
+    max_total_margin_exposure_percent: str | None
+    max_total_value_exposure_percent: str | None
 
     @classmethod
     def of(cls, limits: RiskLimits) -> RiskLimitsResponse:
@@ -161,6 +298,66 @@ class RiskLimitsResponse(BaseModel):
             max_leverage=limits.max_leverage,
             max_margin_exposure_percent=_text(limits.max_margin_exposure_percent),
             max_value_exposure_percent=_text(limits.max_value_exposure_percent),
+            max_total_margin_exposure_percent=_text(limits.max_total_margin_exposure_percent),
+            max_total_value_exposure_percent=_text(limits.max_total_value_exposure_percent),
+        )
+
+
+class TrailingStopResponse(BaseModel):
+    """The stop that follows the price of a version, every part present, null when empty (R5.5.1)."""
+
+    distance_percent: str | None
+    activation_percent: str | None
+    breakeven_percent: str | None
+    max_profit_in_context: bool
+
+    @classmethod
+    def of(cls, trailing: TrailingStop) -> TrailingStopResponse:
+        return cls(
+            distance_percent=_text(trailing.distance_percent),
+            activation_percent=_text(trailing.activation_percent),
+            breakeven_percent=_text(trailing.breakeven_percent),
+            max_profit_in_context=trailing.max_profit_in_context,
+        )
+
+
+class ConsecutiveLossLimitResponse(BaseModel):
+    """The limit of consecutive losses of a version (R5.5.2)."""
+
+    max_consecutive_losses: int
+    loss_window_hours: int
+    block_minutes: int
+    count_scope: LossCountScope
+
+    @classmethod
+    def of(cls, limit: ConsecutiveLossLimit | None) -> ConsecutiveLossLimitResponse | None:
+        if limit is None:
+            return None
+        return cls(
+            max_consecutive_losses=limit.max_consecutive_losses,
+            loss_window_hours=limit.loss_window_hours,
+            block_minutes=limit.block_minutes,
+            count_scope=limit.count_scope,
+        )
+
+
+class ExecutionResponse(BaseModel):
+    """How the orders of the agent go to the exchange in a version; the wait is null at market (R1.5.6).
+
+    The default wait is the one the version would take at limit without a wait given: who configures the flow reads it
+    before choosing the limit (R1.5.7, ADR esecuzione-a-limite-nella-dashboard).
+    """
+
+    mode: ExecutionMode
+    limit_wait_minutes: int | None
+    default_limit_wait_minutes: int
+
+    @classmethod
+    def of(cls, configuration: FlowConfiguration) -> ExecutionResponse:
+        return cls(
+            mode=configuration.execution,
+            limit_wait_minutes=configuration.limit_wait_minutes,
+            default_limit_wait_minutes=default_limit_wait_minutes(configuration.cycle_interval),
         )
 
 
@@ -208,6 +405,22 @@ class ConfigurationResponse(BaseModel):
     system_prompt: str
     system_prompt_is_default: bool
     system_prompt_placeholders: list[PromptPlaceholderResponse]
+    # None: no maximum of failed cycles in a row (R3.2.4).
+    max_consecutive_failures: int | None
+    # None: no maximum loss (R3.2.2).
+    max_daily_loss_percent: str | None
+    max_drawdown_percent: str | None
+    openings_resume: OpeningsResume
+    default_stop_loss_percent: str
+    default_take_profit_percent: str | None
+    minimum_confidence: int | None
+    memory: FlowMemory
+    trailing_stop: TrailingStopResponse
+    # Null for a flow without the limit (R5.5.2).
+    consecutive_loss_limit: ConsecutiveLossLimitResponse | None
+    account_exposure_for_agent: bool
+    fees_for_agent: bool
+    execution: ExecutionResponse
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> ConfigurationResponse:
@@ -227,6 +440,19 @@ class ConfigurationResponse(BaseModel):
             system_prompt=configuration.system_prompt_template,
             system_prompt_is_default=configuration.system_prompt is None,
             system_prompt_placeholders=PromptPlaceholderResponse.all(),
+            max_consecutive_failures=configuration.max_consecutive_failures,
+            max_daily_loss_percent=_text(configuration.max_daily_loss_percent),
+            max_drawdown_percent=_text(configuration.max_drawdown_percent),
+            openings_resume=configuration.openings_resume,
+            default_stop_loss_percent=str(configuration.protection_defaults.stop_loss_percent),
+            default_take_profit_percent=_text(configuration.protection_defaults.take_profit_percent),
+            minimum_confidence=_confidence(configuration.minimum_confidence),
+            memory=configuration.memory,
+            trailing_stop=TrailingStopResponse.of(configuration.trailing_stop),
+            consecutive_loss_limit=ConsecutiveLossLimitResponse.of(configuration.consecutive_loss_limit),
+            account_exposure_for_agent=configuration.account_exposure_for_agent,
+            fees_for_agent=configuration.fees_for_agent,
+            execution=ExecutionResponse.of(configuration),
         )
 
 
@@ -270,6 +496,21 @@ class FlowResponse(BaseModel):
     system_prompt: str
     system_prompt_is_default: bool
     system_prompt_placeholders: list[PromptPlaceholderResponse]
+    max_consecutive_failures: int | None
+    max_daily_loss_percent: str | None
+    max_drawdown_percent: str | None
+    openings_resume: OpeningsResume
+    default_stop_loss_percent: str
+    default_take_profit_percent: str | None
+    minimum_confidence: int | None
+    memory: FlowMemory
+    trailing_stop: TrailingStopResponse
+    # Null for a flow without the limit (R5.5.2).
+    consecutive_loss_limit: ConsecutiveLossLimitResponse | None
+    account_exposure_for_agent: bool
+    fees_for_agent: bool
+    execution: ExecutionResponse
+    missing: list[str]
 
     @classmethod
     def of(cls, flow: Flow) -> FlowResponse:
@@ -294,16 +535,41 @@ class FlowResponse(BaseModel):
             system_prompt=configuration.system_prompt_template,
             system_prompt_is_default=configuration.system_prompt is None,
             system_prompt_placeholders=PromptPlaceholderResponse.all(),
+            max_consecutive_failures=configuration.max_consecutive_failures,
+            max_daily_loss_percent=_text(configuration.max_daily_loss_percent),
+            max_drawdown_percent=_text(configuration.max_drawdown_percent),
+            openings_resume=configuration.openings_resume,
+            default_stop_loss_percent=str(configuration.protection_defaults.stop_loss_percent),
+            default_take_profit_percent=_text(configuration.protection_defaults.take_profit_percent),
+            minimum_confidence=_confidence(configuration.minimum_confidence),
+            memory=configuration.memory,
+            trailing_stop=TrailingStopResponse.of(configuration.trailing_stop),
+            consecutive_loss_limit=ConsecutiveLossLimitResponse.of(configuration.consecutive_loss_limit),
+            account_exposure_for_agent=configuration.account_exposure_for_agent,
+            fees_for_agent=configuration.fees_for_agent,
+            execution=ExecutionResponse.of(configuration),
+            missing=list(flow.missing_before_start),
         )
 
 
 class FreeCapitalResponse(BaseModel):
+    """The free capital of the account with the value and the result of its flows: the balance is the value of the flows
+    plus the free capital (ADR scomposizione-del-saldo-nel-riquadro-del-conto).
+    """
+
     amount: str
     currency: str
+    flows_value: str
+    flows_result: str
 
     @classmethod
     def of(cls, capital: FreeCapital) -> FreeCapitalResponse:
-        return cls(amount=amount_text(capital.amount), currency=capital.currency)
+        return cls(
+            amount=amount_text(capital.amount),
+            currency=capital.currency,
+            flows_value=amount_text(capital.flows_value),
+            flows_result=amount_text(capital.flows_result),
+        )
 
 
 class PositionLeftOpenResponse(BaseModel):
@@ -329,24 +595,35 @@ class StopOutcomeResponse(BaseModel):
         )
 
 
-class CapitalChangeRequest(BaseModel):
-    allocated_capital: Decimal
+class CashOutRequest(BaseModel):
+    """The capital the flow keeps after the cash-out; without it, the capital allocated now (R3.4.1)."""
+
+    capital: Decimal | None = None
 
 
-class CapitalChangeResponse(BaseModel):
-    changed_at: datetime
-    previous: str
-    new: str
-    user_id: str
+class CashOutOutcomeResponse(BaseModel):
+    """The flow after the cash-out, the money it freed and the positions not closed, each with its reason (R3.4.1).
+
+    With a position left open nothing is freed.
+    """
+
+    flow: FlowResponse
+    freed: str | None
+    capital: str | None
+    left_open: list[PositionLeftOpenResponse]
 
     @classmethod
-    def of(cls, change: CapitalChange) -> CapitalChangeResponse:
+    def of(cls, outcome: CashOutOutcome) -> CashOutOutcomeResponse:
         return cls(
-            changed_at=change.changed_at,
-            previous=amount_text(change.previous),
-            new=amount_text(change.new),
-            user_id=change.user_id.value,
+            flow=FlowResponse.of(outcome.flow),
+            freed=_amount(outcome.freed),
+            capital=_amount(outcome.flow.configuration.allocated_capital),
+            left_open=[PositionLeftOpenResponse.of(position) for position in outcome.left_open],
         )
+
+
+class CapitalChangeRequest(BaseModel):
+    allocated_capital: Decimal
 
 
 def flows_router(
@@ -381,6 +658,11 @@ def flows_router(
     ) -> list[FlowResponse]:
         return [FlowResponse.of(flow) for flow in use_cases.list_flows.execute(archived=archived)]
 
+    @router.get("/flows/{flow_id}")
+    def get_flow(flow_id: UUID, use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)]) -> FlowResponse:
+        """One flow of the tenant, an archived one too, which the list leaves out (Bug 690)."""
+        return FlowResponse.of(use_cases.get_flow.execute(GetFlowCommand(FlowId(flow_id))))
+
     @router.patch("/flows/{flow_id}")
     def modify_flow(
         flow_id: UUID,
@@ -410,6 +692,13 @@ def flows_router(
         command = CompareFlowVersionsCommand(FlowId(flow_id), first, second)
         return [DifferenceResponse.of(difference) for difference in use_cases.compare_flow_versions.execute(command)]
 
+    @router.get("/flows/{flow_id}/memory")
+    def read_flow_memory(
+        flow_id: UUID, use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)]
+    ) -> FlowMemoryReading:
+        """The memory the agent of the flow would receive if its cycle started now (R5.3.4)."""
+        return use_cases.read_flow_memory.execute(ReadFlowMemoryCommand(FlowId(flow_id)))
+
     @router.post("/flows/{flow_id}/archive")
     def archive_flow(
         flow_id: UUID, use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)]
@@ -424,6 +713,17 @@ def flows_router(
     ) -> StopOutcomeResponse:
         return StopOutcomeResponse.of(use_cases.stop_flow.execute(StopFlowCommand(FlowId(flow_id), user_id)))
 
+    @router.post("/flows/{flow_id}/cash-out")
+    def cash_out_profits(
+        flow_id: UUID,
+        use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
+        user_id: Annotated[UserId, Depends(user_of_request)],
+        request: CashOutRequest | None = None,
+    ) -> CashOutOutcomeResponse:
+        capital = None if request is None else request.capital
+        command = CashOutProfitsCommand(FlowId(flow_id), user_id, capital)
+        return CashOutOutcomeResponse.of(use_cases.cash_out_profits.execute(command))
+
     @router.put("/flows/{flow_id}/allocated-capital")
     def change_allocated_capital(
         flow_id: UUID,
@@ -434,12 +734,15 @@ def flows_router(
         command = ChangeAllocatedCapitalCommand(FlowId(flow_id), request.allocated_capital, user_id)
         return FlowResponse.of(use_cases.change_allocated_capital.execute(command))
 
-    @router.get("/flows/{flow_id}/capital-changes")
-    def list_capital_changes(
+    # Before the commands of the status, whose path would take "cycles" for an action.
+    @router.post("/flows/{flow_id}/cycles", status_code=status.HTTP_201_CREATED)
+    def run_cycle_now(
         flow_id: UUID, use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)]
-    ) -> list[CapitalChangeResponse]:
-        changes = use_cases.list_capital_changes.execute(ListCapitalChangesCommand(FlowId(flow_id)))
-        return [CapitalChangeResponse.of(change) for change in changes]
+    ) -> CycleSummaryResponse:
+        """A cycle of the flow now, run by the worker and answered when it ends (R6.5.2): a failed cycle is the
+        cycle created, a flow not active or a cycle in progress a refusal."""
+        command = RequestOnDemandCycleCommand(flow_id)
+        return CycleSummaryResponse.of(use_cases.request_on_demand_cycle.execute(command))
 
     @router.post("/flows/{flow_id}/duplicate", status_code=status.HTTP_201_CREATED)
     def duplicate_flow(
@@ -458,13 +761,14 @@ def flows_router(
             headers={"Content-Disposition": attachment_of(exported.flow_name.value)},
         )
 
-    @router.put("/flows/{flow_id}/assignment")
-    def assign_draft_flow(
-        flow_id: UUID,
-        request: DraftAssignmentRequest,
-        use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
-    ) -> FlowResponse:
-        return FlowResponse.of(use_cases.assign_draft_flow.execute(request.command(flow_id)))
+    @router.post("/flows/{flow_id}/openings/resume", status_code=204)
+    def resume_flow_openings(
+        flow_id: UUID, use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)]
+    ) -> None:
+        """The user resumes the openings suspended for maximum loss (R3.2.2); the suspension in force, of any cause,
+        reads in the state of the flow.
+        """
+        use_cases.resume_flow_openings.execute(ResumeFlowOpeningsCommand(FlowId(flow_id)))
 
     @router.post("/flows/{flow_id}/{action}")
     def change_flow_status(
@@ -489,6 +793,10 @@ COMMANDS = {"start": FlowAction.START, "pause": FlowAction.PAUSE, "resume": Flow
 
 def _amount(value: Decimal | None) -> str | None:
     return None if value is None else amount_text(value)
+
+
+def _confidence(minimum: MinimumConfidence | None) -> int | None:
+    return None if minimum is None else minimum.value
 
 
 def _text(value: Decimal | None) -> str | None:

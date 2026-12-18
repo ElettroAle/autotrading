@@ -4,12 +4,15 @@ import { z } from 'zod';
 import { readData, useApiClient } from '@/lib/api-client';
 import { pageDataQuery } from '@/lib/react-query';
 
-/** A draft has only the strategy: account, capital and assets come before it starts (ADR 0124). */
+/** A draft runs no cycle: account, capital and assets are set in its configuration before it starts (ADR 0124). */
 export const DRAFT_STATUS = 'bozza';
+
+/** An archived flow is final: its page opens in read only, out of the list (R1.1.6, Bug 690). */
+export const ARCHIVED_STATUS = 'archiviato';
 
 export const FLOWS_QUERY_KEY = ['flows'];
 
-const flowSchema = z.object({
+export const flowSchema = z.object({
   id: z.string(),
   name: z.string(),
   status: z.string(),
@@ -18,7 +21,14 @@ const flowSchema = z.object({
   assets: z.array(z.string()),
   allocated_capital: z.string().nullable(),
   model: z.object({ name: z.string() }),
-  sources: z.array(z.object({ name: z.string(), weight: z.number() })),
+  sources: z.array(
+    z.object({
+      name: z.string(),
+      adapters: z.array(z.object({ name: z.string(), weight: z.number() })),
+    }),
+  ),
+  // What a draft lacks to start, as the API declares it (ADR mancanze-della-bozza-dichiarate-dall-api).
+  missing: z.array(z.string()),
 });
 
 export type Flow = z.infer<typeof flowSchema>;

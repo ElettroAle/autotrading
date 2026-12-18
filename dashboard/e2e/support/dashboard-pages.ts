@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, type Request } from '@playwright/test'
 import { accessTokenOf, fakePlatform } from '@/testing/mocks/platform';
 
 const BASE_PATH = '/dashboard';
+const AUTHORIZATION_ENDPOINT = '/oauth2/v2.0/authorize';
 const LOADING = 'Caricamento…';
 // The title of the page of a flow before the page has read it, or when the flow does not exist.
 const UNREAD_FLOW_TITLE = /^Flusso$/;
@@ -15,11 +16,20 @@ export class DashboardPages {
 
   private requestsInFlight = 0;
 
+  private signInRedirects = 0;
+
   constructor(page: Page) {
     this.page = page;
+    page.on('request', (request) => this.countSignInRedirect(request));
     page.on('request', (request) => this.countRequest(request, 1));
     page.on('requestfinished', (request) => this.countRequest(request, -1));
     page.on('requestfailed', (request) => this.countRequest(request, -1));
+  }
+
+  private countSignInRedirect(request: Request): void {
+    if (request.isNavigationRequest() && request.url().includes(AUTHORIZATION_ENDPOINT)) {
+      this.signInRedirects += 1;
+    }
   }
 
   private countRequest(request: Request, change: number): void {
@@ -41,8 +51,9 @@ export class DashboardPages {
     await this.page.goto(`${BASE_PATH}${path}`);
   }
 
+  /** The tab of the channels of the notifications, where Telegram and the email are linked (ADR pagina-notifiche-a-schede). */
   async openNotifications(): Promise<void> {
-    await this.open('/notifications');
+    await this.open('/notifications?tab=channels');
   }
 
   async openAccounts(): Promise<void> {
@@ -93,11 +104,39 @@ export class DashboardPages {
     await this.open(`/flows/${fakePlatform.flowNamed(flowName).id}/cycles`);
   }
 
-  /** From the command Configurazione of the page of the flow, as a user gets there (R6.4.3). */
+  /** From the gear of the page of the flow, as a user gets there (ADR impostazioni-del-flusso-dall-ingranaggio). */
   async openVersionsOf(name: string): Promise<void> {
     await this.flows().getByRole('link', { name, exact: true }).click();
-    await this.page.getByRole('link', { name: 'Configurazione', exact: true }).click();
+    await this.settingsGear().click();
     await expect(this.versions()).toBeVisible();
+  }
+
+  /** The gear at the top right of the head of the flow, which opens its settings (Bug 560). */
+  settingsGear(): Locator {
+    return this.content().getByRole('link', { name: 'Impostazioni del flusso', exact: true });
+  }
+
+  /** The zone of a page with that name, a region of its content. */
+  zone(name: string): Locator {
+    return this.content().getByRole('region', { name, exact: true });
+  }
+
+  /**
+   * The reason of the refusal of a request the dashboard no longer lets the user send, sent as the API would receive it:
+   * the start of a draft that lacks something keeps its refusal on the API (R2.4.1, Bug 560).
+   */
+  async refusalOf(account: string, method: string, path: string): Promise<string> {
+    return this.page.evaluate(
+      async (request) => {
+        const answer = await fetch(request.path, {
+          method: request.method,
+          headers: { Authorization: `Bearer ${request.token}` },
+        });
+        const problem = (await answer.json()) as { detail?: string };
+        return problem.detail ?? '';
+      },
+      { token: accessTokenOf(account), method, path },
+    );
   }
 
   async compare(first: number, second: number): Promise<void> {
@@ -106,12 +145,31 @@ export class DashboardPages {
     await this.page.getByRole('button', { name: 'Confronta' }).click();
   }
 
-  /** Signs in from the sign-in page: the account is the one typed on the page of the identity provider. */
+  /**
+   * Signs in as the account: from the sign-in page of the dashboard when it waits for the user, then with the
+   * credentials typed on the page of the identity provider, which brings the user back to the page asked for.
+   */
   async signInAs(account: string): Promise<void> {
-    await expect(this.signInButton()).toBeVisible();
+    await expect(this.credentialsPage().or(this.signInButton())).toBeVisible();
+    if (await this.signInButton().isVisible()) {
+      await this.signInButton().click();
+    }
+    await expect(this.credentialsPage()).toBeVisible();
     fakePlatform.signIn(account);
-    await this.signInButton().click();
-    await this.page.waitForURL((url) => !url.pathname.endsWith('/login'));
+    await this.page.getByRole('button', { name: 'Invia le credenziali' }).click();
+    await this.page.waitForURL(
+      (url) => url.pathname.startsWith(`${BASE_PATH}/`) && !url.pathname.endsWith('/login'),
+    );
+  }
+
+  /** The page of the identity provider that asks the credentials. */
+  credentialsPage(): Locator {
+    return this.page.getByRole('heading', { name: 'Inserisci le credenziali' });
+  }
+
+  /** How many times the browser went to the identity provider to sign in, since the page opened. */
+  redirectsToIdentityProvider(): number {
+    return this.signInRedirects;
   }
 
   /** Opens the page of a flow as the account: the sign-in brings the user back to the page asked for. */
@@ -119,6 +177,13 @@ export class DashboardPages {
     await this.openFlow(name);
     await this.signInAs(account);
     await expect(this.flowName().or(this.page.getByText('Flusso non trovato.'))).toBeVisible();
+  }
+
+  /** Opens the tab Decisioni of a flow as the account. */
+  async openDecisionsAs(account: string, name: string): Promise<void> {
+    await this.open(`/flows/${encodeURIComponent(fakePlatform.flowNamed(name).id)}/decisions`);
+    await this.signInAs(account);
+    await expect(this.flowName()).toBeVisible();
   }
 
   /** Asks the API, with the token of the account, for a command the page does not offer. */
@@ -179,7 +244,7 @@ export class DashboardPages {
     return within.getByRole('region', { name: 'Riepilogo dei risultati' });
   }
 
-  /** One value of a summary of the results, by the term it shows: «Guadagno totale», «Cicli falliti», ... */
+  /** One value of a summary of the results, by the term it shows: «Guadagno attuale», «Cicli falliti», ... */
   result(term: string, within?: Locator): Locator {
     return this.results(within).getByLabel(term, { exact: true });
   }
@@ -189,21 +254,69 @@ export class DashboardPages {
     return this.pageHeading().filter({ hasNotText: UNREAD_FLOW_TITLE });
   }
 
-  accountRow(name: string): Locator {
+  /** The element of the account in the compact list of the accounts (ADR elenco-dei-conti-e-pagina-del-conto). */
+  accountItem(name: string): Locator {
     return this.page
-      .getByRole('table', { name: 'Conti' })
-      .locator('tbody tr')
-      .filter({ has: this.page.getByRole('cell', { name, exact: true }) });
+      .getByRole('region', { name: 'Conti' })
+      .getByRole('article', { name, exact: true });
   }
 
-  /** The cell of the account under the column with the header, as the table shows it on a wide screen. */
-  async accountCell(name: string, header: string): Promise<Locator> {
-    await this.accountRow(name).waitFor();
-    const headers = await this.page
-      .getByRole('table', { name: 'Conti' })
-      .getByRole('columnheader')
-      .allTextContents();
-    return this.accountRow(name).getByRole('cell').nth(headers.indexOf(header));
+  /** One value of the element of the account in the list, by the term it shows: «Saldo (con risultato aperto)», ... */
+  accountItemDetail(name: string, term: string): Locator {
+    return this.accountItem(name).getByLabel(term, { exact: true });
+  }
+
+  /** The head of the account where the page shows it: its element in the list, or the head of its own page. */
+  private accountHead(name: string): Locator {
+    return this.accountItem(name).or(this.content().getByRole('region', { name, exact: true }));
+  }
+
+  /** The network of the account, beside its name, with its kind and the name the exchange gives it. */
+  accountNetwork(name: string): Locator {
+    return this.accountHead(name).getByText(/^(TEST|REALE) · /);
+  }
+
+  /** Whether the account is aligned, beside its name, with an icon and a text. */
+  accountReconciliationState(name: string): Locator {
+    return this.accountHead(name).getByRole('status', { name: 'Stato della riconciliazione' });
+  }
+
+  /** Chooses an action of the menu «Azioni» of the element of the account in the list. */
+  async chooseAccountAction(name: string, action: string): Promise<void> {
+    await this.accountItem(name)
+      .getByRole('button', { name: `Azioni del conto ${name}`, exact: true })
+      .click();
+    await this.accountItem(name).getByRole('menuitem', { name: action, exact: true }).click();
+  }
+
+  /** A tab of the page of the account. */
+  accountTab(name: string): Locator {
+    return this.page
+      .getByRole('navigation', { name: 'Schede del conto' })
+      .getByRole('link', { name, exact: true });
+  }
+
+  /**
+   * Opens the page of the account on the tab, touching the account in the list of the accounts as a user does; on the
+   * page of the account already, it only chooses the tab.
+   */
+  async openAccount(name: string, tab = 'Panoramica'): Promise<void> {
+    if (!(await this.accountTab(tab).isVisible())) {
+      await this.accountItem(name).getByRole('link', { name, exact: true }).click();
+      await expect(this.pageHeading()).toHaveText(name);
+    }
+    await this.accountTab(tab).click();
+    await expect(this.accountTab(tab)).toHaveAttribute('aria-current', 'page');
+  }
+
+  /** One value of the tab of the page of the account, by the term it shows: «Valore dei flussi», «Soglia», ... */
+  accountPageDetail(term: string): Locator {
+    return this.content().getByLabel(term, { exact: true });
+  }
+
+  /** The section of the reconciliation of the account, in the tab Riconciliazione of its page. */
+  accountReconciliation(name: string): Locator {
+    return this.content().getByRole('region', { name: `Riconciliazione del conto ${name}` });
   }
 
   registerAccount(): Locator {
@@ -360,6 +473,14 @@ export class DashboardPages {
       .locator(':scope > tbody > tr');
   }
 
+  /** A total of the search above a history, by its label: the value beside it (Bug 569). */
+  historyTotal(label: string): Locator {
+    return this.page
+      .getByLabel('Totali della ricerca', { exact: true })
+      .getByText(label, { exact: true })
+      .locator('xpath=following-sibling::dd');
+  }
+
   statistics(): Locator {
     return this.page.getByRole('region', { name: 'Statistiche' });
   }
@@ -409,6 +530,13 @@ export class DashboardPages {
     return this.statistics().getByLabel(label, { exact: true });
   }
 
+  /** The error the panel of the forecasts shows beside an asset and a horizon, as «BTC · 1 ora» (R3.6.1). */
+  forecastError(label: string): Locator {
+    return this.page
+      .getByRole('region', { name: 'Errore della previsione' })
+      .getByLabel(label, { exact: true });
+  }
+
   equityCurve(): Locator {
     return this.page.getByRole('figure', { name: 'Equity curve' });
   }
@@ -431,13 +559,13 @@ export class DashboardPages {
   }
 
   /**
-   * The configuration of the flow on the page, under the command Configurazione of the page of the flow (R6.4.3): from
-   * the page of the flow it chooses the command, on the configuration it stays.
+   * The configuration of the flow on the page, in the settings of the flow behind the gear of its page (ADR
+   * impostazioni-del-flusso-dall-ingranaggio): from the page of the flow it chooses the gear, on the settings it stays.
    */
   async openConfiguration(): Promise<void> {
     const configuration = this.page.getByLabel('Configurazione', { exact: true });
     if (!(await configuration.isVisible())) {
-      await this.page.getByRole('link', { name: 'Configurazione', exact: true }).click();
+      await this.settingsGear().click();
     }
     await expect(configuration).toBeVisible();
   }
@@ -503,8 +631,8 @@ export class DashboardPages {
   /** Imports a strategy file, chosen from the disk of the user, as a new flow with the name. */
   async importStrategy(name: string, file: string): Promise<void> {
     const form = this.importForm();
-    await form.getByLabel('Nome del nuovo flusso').fill(name);
-    await form.getByLabel('File della strategia').setInputFiles({
+    await form.getByLabel('Nome del nuovo flusso', { exact: true }).fill(name);
+    await form.getByLabel('File della strategia', { exact: true }).setInputFiles({
       name: 'strategia.json',
       mimeType: 'application/json',
       buffer: Buffer.from(file),
@@ -525,18 +653,33 @@ export class DashboardPages {
     return { name: saved.suggestedFilename(), content: Buffer.concat(chunks).toString('utf-8') };
   }
 
-  async assign(account: string, capital: string, assets: string): Promise<void> {
-    const form = this.page.getByRole('form', { name: 'Assegnazione della bozza' });
-    await form.getByLabel('Conto').selectOption({ label: account });
-    await form.getByLabel('Capitale allocato (USDC)').fill(capital);
-    for (const asset of assets.split(',').map((name) => name.trim())) {
-      await form.getByLabel('Asset', { exact: true }).fill(asset);
-      await form
-        .getByRole('list', { name: 'Asset negoziabili' })
-        .getByRole('button', { name: asset, exact: true })
-        .click();
+  /**
+   * Sets what a draft lacks in its configuration, reached from the overview, and saves it (ADR
+   * assegnazione-della-bozza-nel-form-di-configurazione): account and capital when given, then the assets.
+   */
+  async configureDraft(draft: {
+    readonly account?: string;
+    readonly capital?: string;
+    readonly assets: string;
+  }): Promise<void> {
+    await this.page
+      .getByRole('note', { name: 'Da configurare' })
+      .getByRole('link', { name: 'Configura' })
+      .click();
+    const form = this.page.getByRole('form', { name: 'Configurazione del flusso' });
+    if (draft.account !== undefined) {
+      await this.field('Conto', form).selectOption({ label: draft.account });
     }
-    await form.getByRole('button', { name: 'Assegna' }).click();
+    if (draft.capital !== undefined) {
+      await this.field('Capitale allocato', form).fill(draft.capital);
+    }
+    for (const asset of draft.assets.split(',').map((name) => name.trim())) {
+      await this.chooseAsset(asset);
+    }
+    await form.getByRole('button', { name: 'Salva le modifiche' }).click();
+    await expect(
+      this.page.getByRole('status').filter({ hasText: /^Modifiche salvate/ }),
+    ).toBeVisible();
   }
 
   ranking(): Locator {

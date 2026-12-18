@@ -52,7 +52,9 @@ Il flusso di trading: che cosa opera, con quali regole e con quale capitale.
   esatta della posizione attesa sono del flusso dell'asset; il funding è del flusso che ha la posizione (ADR 0063).
   La piattaforma non tocca ciò che non attribuisce.
 - Il registro si scrive solo con `RecordAccountExecutionsUseCase`, dalla riconciliazione del conto all'inizio e alla
-  fine di ogni ciclo, leggendo dall'exchange solo ciò che è nuovo; il ciclo legge i totali, mai lo storico. Se
+  fine di ogni ciclo e dal controllo periodico dei conti con posizioni aperte (ADR
+  riconciliazione-periodica-dei-conti-con-posizioni-aperte), leggendo dall'exchange solo ciò che è nuovo; il ciclo
+  legge i totali, mai lo storico. Se
   l'exchange non conserva più tutto ciò che è avvenuto dall'ultima lettura, tutti i flussi del conto vanno in pausa
   con il motivo "registro delle esecuzioni incompleto" (ADR 0063).
 - All'inizio del ciclo, dopo la riconciliazione, una posizione del conto su un asset del flusso diversa da quella
@@ -98,12 +100,15 @@ Il flusso di trading: che cosa opera, con quali regole e con quale capitale.
 - `ModelSettingsPort`, `SourceSettingsPort`: modello e fonti con i parametri risolti, dai contesti `agent` e
   `sources`; un rifiuto arriva come `InvalidFlowSettingError` con il motivo del contesto che lo dà.
 - `MarketsPort`: asset negoziabili ora sull'exchange, per nome dell'exchange.
-- `AccountActivityPort`: ciò che l'exchange mostra del conto ora (posizioni con margine, movimenti del saldo),
-  letto dal `worker` e chiesto dall'API via HTTP interno (ADR 0044, ADR 0063).
-- `AccountExecutionsPort`: esecuzioni e funding del conto da un istante, con l'indicazione se la finestra è completa,
-  letti dal `worker` (ADR 0063).
+- `AccountActivityPort`: ciò che l'exchange mostra del conto ora (posizioni con margine), letto dal `worker` e
+  chiesto dall'API via HTTP interno (ADR 0044, ADR 0063); nell'API la lettura passa dalla cache nella memoria del
+  processo (ADR cache-delle-letture-del-conto-come-decorator-in-memoria).
+- `AccountExecutionsPort`: esecuzioni, funding e movimenti del saldo (depositi, prelievi, trasferimenti) del conto da
+  un istante, con l'indicazione se la finestra è completa, letti dal `worker` (ADR 0063, ADR
+  movimenti-del-conto-nel-registro-con-cursore).
 - `FlowLedgerPort`: cursore del conto, chiavi già registrate, scrittura delle righe nuove con i totali nella stessa
-  transazione, totali dei flussi (ADR 0063).
+  transazione, totali dei flussi (ADR 0063), righe registrate dopo un istante per il saldo atteso della
+  riconciliazione (ADR saldo-atteso-dalle-righe-del-registro-dopo-la-lettura-precedente).
 - `FlowOperationsPort`: storico delle operazioni di un flusso o di un conto (solo fuori da ogni flusso, o tutte), con
   il nome del flusso su ogni riga: pagine di 50 per keyset dalla più recente con i totali del filtro in una sola query
   aggregata, ed esportazione dalla più vecchia letta in streaming; filtri per asset e periodo (ADR 0074, ADR 0080).
@@ -145,18 +150,24 @@ Il ciclo decisionale: quando parte, che passi esegue, come fallisce e che cosa n
   decisione dell'agente, controllo del rischio, esecuzione degli ordini, aggiornamento dello stato,
   registrazione.
 - **Transient error**: può non ripetersi al ciclo successivo (rete, fornitore o exchange indisponibile,
-  timeout). Fa fallire solo il ciclo (R1.2.3).
+  timeout). Si ritenta nello stesso ciclo; se nessun tentativo riesce fa fallire solo il ciclo (R1.2.3).
 - **Permanent error**: si ripete finché l'utente non interviene (credito esaurito, chiave IA o credenziali
   revocate). Fa fallire il ciclo e mette in pausa i flussi coinvolti (R1.2.4).
 - **Cycle record**: tutto ciò che il ciclo ha prodotto fino all'ultimo passo eseguito (R1.7.1).
 
 ### Regole
 
-- **Fail fast**: un passo che non riesce solleva un errore tipizzato; il ciclo si interrompe in quel punto,
-  senza nuovi tentativi e senza ordini successivi. Un solo gestore centrale degli errori del ciclo
-  registra il ciclo fallito e, per un errore permanente, mette in pausa i flussi e rilancia comunque
-  (ADR della gestione degli errori).
-- La natura transitoria o permanente è una proprietà del tipo di errore, non del punto che lo intercetta.
+- **Fail fast**: un passo che non riesce solleva un errore tipizzato; il ciclo si interrompe al primo errore
+  permanente o quando i tentativi di un errore temporaneo dello stesso passo sono finiti, senza ordini successivi. Un errore temporaneo della porta
+  di un passo si ritenta nello stesso ciclo, fino a 5 volte dopo 5, 15, 30, 60 e 120 secondi e mai oltre metà
+  dell'intervallo del flusso dall'istante previsto (ADR ritentativo-del-ciclo-entro-meta-dell-intervallo), con `TransientRetry` di `application/flows`
+  e l'attesa di `CycleWaitPort`; le fonti restano assenti senza ritentativo (R1.2.5), il modello ha i propri tentativi,
+  e degli ordini si ritenta il solo invio fallito, con lo stesso `cloid`, solo se l'exchange non lo conosce. Ogni
+  tentativo fallito si registra nel ciclo (ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo). Un solo gestore
+  centrale degli errori del ciclo registra il ciclo fallito e, per un errore permanente, mette in pausa i flussi e
+  rilancia comunque (ADR della gestione degli errori).
+- La natura transitoria o permanente la calcola l'errore base dal codice del sistema esterno conservato nella causa
+  (ADR permanenza-decisa-dall-errore-base), non il punto che lo intercetta.
 - **Nessuna sovrapposizione**: due cicli dello stesso flusso non sono mai in corso insieme, anche tra più
   processi; il ciclo previsto durante uno in corso è saltato e registrato (R1.2.2).
 - **Flussi indipendenti**: un flusso lento o in errore non ritarda gli altri.

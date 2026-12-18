@@ -14,16 +14,16 @@ from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason
 from autotrading.domain.flows.closed_position_filter import ClosedPositionFilter, PositionResult
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.statistics_period import TimeWindow
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 # The PnL of `ClosedPosition`: the one the exchange reported, or else the price move on the value of the margin.
 _SIGN = case((closed_positions.c.side == TradeSide.LONG.value, 1), else_=-1)
 _PRICE_MOVE = (closed_positions.c.close_price - closed_positions.c.open_price) / closed_positions.c.open_price
-_PNL = func.coalesce(
+CLOSED_POSITION_PNL = func.coalesce(
     closed_positions.c.realized_pnl, closed_positions.c.margin * closed_positions.c.leverage * _PRICE_MOVE * _SIGN
 )
-_NET_PNL = _PNL - closed_positions.c.fees
+_NET_PNL = CLOSED_POSITION_PNL - closed_positions.c.fees
 
 
 class _ClosedPositionRow(TypedDict):
@@ -143,6 +143,11 @@ def position_of(columns: RowMapping | Mapping[str, object]) -> ClosedPosition:
         opening=PositionEnd(row["open_price"], row["opened_at"], row["opening_cycle"]),
         closing=PositionEnd(row["close_price"], row["closed_at"], row["closing_cycle"]),
         fees=row["fees"],
-        reason=CloseReason[row["reason"].upper()],
+        reason=close_reason_named(row["reason"]),
         realized_pnl=row["realized_pnl"],
     )
+
+
+def close_reason_named(name: str) -> CloseReason:
+    """The cause of closing from the name the table keeps."""
+    return CloseReason[name.upper()]

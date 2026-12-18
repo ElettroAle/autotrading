@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -7,6 +7,7 @@ import pytest
 import requests
 from eth_account import Account as EthereumAccount
 from eth_account.signers.local import LocalAccount
+from hyperliquid.api import API
 from hyperliquid.utils.constants import MAINNET_API_URL, TESTNET_API_URL
 from hyperliquid.utils.error import ClientError, ServerError
 
@@ -20,6 +21,7 @@ from autotrading.adapters.outbound.hyperliquid.exchange import (
     HyperliquidSdkAdapter,
     HyperliquidTestnetExchangeAdapter,
 )
+from autotrading.adapters.outbound.hyperliquid.market_metadata import _MarketMetadata, _Metadata
 from autotrading.application.accounts.errors import (
     CredentialFieldMalformedError,
     ExchangeRejectedCredentialsError,
@@ -37,7 +39,7 @@ from autotrading.domain.accounts.credentials import Credentials
 from autotrading.domain.accounts.position import Position, PositionSide
 from autotrading.domain.flows.cycle_access import CycleAccess
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.verification.reading import AccountReading, PositionReading
 from autotrading.domain.verification.verification_access import VerificationAccess
 from tests.support.credentials import hyperliquid_credentials
@@ -77,6 +79,7 @@ class FakeSdk(HyperliquidSdkAdapter):
     abstraction: Any = "default"
     role: Any = field(default_factory=lambda: {"role": "agent", "data": {"user": ADDRESS.lower()}})
     spot: Any = field(default_factory=lambda: {"balances": []})
+    agents: Any = field(default_factory=list)
     failure: Exception | None = None
     calls: list[tuple[str, Any]] = field(default_factory=list)
 
@@ -113,6 +116,12 @@ class FakeSdk(HyperliquidSdkAdapter):
     def spot_user_state(self, address: str) -> Any:
         self.calls.append(("spot", address))
         return self.spot
+
+    def extra_agents(self, user: str) -> Any:
+        self.calls.append(("agents", user))
+        if isinstance(self.agents, Exception):
+            raise self.agents
+        return self.agents
 
 
 def read(sdk: FakeSdk, credentials: Credentials = CREDENTIALS) -> AccountState:
@@ -184,7 +193,11 @@ def test_a_client_error_of_the_exchange_is_a_rejection_with_its_message() -> Non
 
 @pytest.mark.parametrize(
     "failure",
-    [ServerError(502, "bad gateway"), requests.ConnectionError("refused"), requests.Timeout("10s")],
+    [
+        ServerError(502, "bad gateway"),
+        requests.ConnectionError("refused"),
+        requests.Timeout("10s"),
+    ],
     ids=["server-error", "connection", "timeout"],
 )
 def test_an_exchange_that_does_not_answer_is_unavailable(failure: Exception) -> None:
@@ -391,7 +404,7 @@ def test_the_cycle_reads_margin_and_positions_proving_the_signer() -> None:
         Decimal("12.5"),
         Decimal("31000.0"),
     )
-    assert account == CycleAccount("USDC", Decimal("1000.5"), (position,))
+    assert account == CycleAccount("USDC", Decimal("1000.5"), (position,), Decimal("1234.56"))
     assert [name for name, _ in sdk.calls] == [
         "exchange",
         "cancel",
@@ -408,6 +421,27 @@ def test_a_signer_refused_is_a_refusal_of_the_credentials_of_the_flow() -> None:
 
     with pytest.raises(FlowCredentialsRefusedError, match=r"^credenziali rifiutate dall'exchange$"):
         HyperliquidExchangeAdapter(BASE_URL, sdk).cycle_reading(CYCLE_ACCESS)
+
+
+def test_a_refusal_of_the_cycle_carries_the_reason_of_the_exchange_without_the_secret() -> None:
+    sdk = FakeSdk(failure=ClientError(422, None, f"bad signer {ADDRESS}", None))
+
+    with pytest.raises(FlowCredentialsRefusedError) as raised:
+        HyperliquidExchangeAdapter(BASE_URL, sdk).cycle_reading(CYCLE_ACCESS)
+
+    assert raised.value.reason == "bad signer ***"
+
+
+def test_a_rate_limit_of_the_exchange_keeps_its_code_in_the_cause() -> None:
+    # ADR permanenza-decisa-dall-errore-base: the adapter only keeps the cause, the base error reads the 429 in it.
+    sdk = FakeSdk(failure=ClientError(429, None, "null", None))
+
+    with pytest.raises(FlowCredentialsRefusedError) as raised:
+        HyperliquidExchangeAdapter(BASE_URL, sdk).cycle_reading(CYCLE_ACCESS)
+
+    assert isinstance(raised.value.__cause__, ExchangeRejectedCredentialsError)
+    assert isinstance(raised.value.__cause__.__cause__, ClientError)
+    assert raised.value.__cause__.__cause__.status_code == 429
 
 
 def test_an_exchange_that_does_not_answer_the_cycle_is_unavailable() -> None:
@@ -549,3 +583,140 @@ def test_a_role_of_unexpected_shape_makes_the_exchange_unavailable(role: object)
 def test_a_role_the_exchange_does_not_give_makes_it_unavailable() -> None:
     with pytest.raises(ExchangeUnavailableError):
         read(FakeSdk(role=ServerError(500, "down")))
+
+
+# 30 December 2026 at noon UTC, in the milliseconds the exchange gives the validity of an API wallet in.
+VALID_UNTIL_MS = 1_798_632_000_000
+
+
+def an_agent(address: str, valid_until: object = VALID_UNTIL_MS) -> dict[str, object]:
+    return {"name": "autotrading", "address": address, "validUntil": valid_until}
+
+
+def test_hyperliquid_reads_the_expiry_of_the_credentials() -> None:
+    assert HyperliquidExchangeAdapter(BASE_URL, FakeSdk()).reads_credential_expiry()
+    assert HyperliquidTestnetExchangeAdapter(FakeSdk()).reads_credential_expiry()
+
+
+def test_the_expiry_is_the_day_the_api_wallet_of_the_credentials_is_valid_until() -> None:
+    other = EthereumAccount.create().address
+    sdk = FakeSdk(agents=[an_agent(other, 1), an_agent(WALLET.address.lower())])
+
+    expiry = HyperliquidExchangeAdapter(BASE_URL, sdk).credential_expiry(CREDENTIALS)
+
+    assert expiry == date(2026, 12, 30)
+    assert sdk.calls == [("info", (BASE_URL, TIMEOUT_SECONDS)), ("agents", ADDRESS)]
+
+
+def test_an_api_wallet_the_account_lists_no_validity_for_has_no_expiry() -> None:
+    sdk = FakeSdk(agents=[an_agent(EthereumAccount.create().address)])
+
+    assert HyperliquidExchangeAdapter(BASE_URL, sdk).credential_expiry(CREDENTIALS) is None
+
+
+def test_an_account_that_signs_for_itself_has_no_expiry_and_asks_nothing() -> None:
+    sdk = FakeSdk()
+
+    expiry = HyperliquidExchangeAdapter(BASE_URL, sdk).credential_expiry(
+        hyperliquid_credentials(WALLET.address, WALLET.key.hex())
+    )
+
+    assert expiry is None
+    assert sdk.calls == []
+
+
+@pytest.mark.parametrize(
+    "agents", ["unexpected", [{"address": WALLET.address}], [{"address": WALLET.address, "validUntil": "soon"}]]
+)
+def test_agents_of_unknown_shape_are_a_fault_of_the_exchange(agents: object) -> None:
+    with pytest.raises(ExchangeUnavailableError):
+        HyperliquidExchangeAdapter(BASE_URL, FakeSdk(agents=agents)).credential_expiry(CREDENTIALS)
+
+
+def test_a_client_error_while_reading_the_agents_is_a_rejection_with_its_message_masked() -> None:
+    sdk = FakeSdk(agents=ClientError(422, None, f"Failed to deserialize user {ADDRESS}", None))
+
+    with pytest.raises(ExchangeRejectedCredentialsError) as raised:
+        HyperliquidExchangeAdapter(BASE_URL, sdk).credential_expiry(CREDENTIALS)
+
+    assert raised.value.exchange_message == "Failed to deserialize user ***"
+
+
+@pytest.mark.parametrize("failure", [ServerError(500, "down"), requests.ConnectionError("unreachable")])
+def test_the_exchange_out_of_reach_while_reading_the_agents_is_unavailable(failure: Exception) -> None:
+    with pytest.raises(ExchangeUnavailableError):
+        HyperliquidExchangeAdapter(BASE_URL, FakeSdk(agents=failure)).credential_expiry(CREDENTIALS)
+
+
+SDK_META = {"universe": [{"name": "BTC", "szDecimals": 5, "maxLeverage": 40}]}
+SDK_SPOT_META = {
+    "universe": [{"name": "PURR/USDC", "tokens": [1, 0], "index": 0, "isCanonical": True}],
+    "tokens": [{"name": "USDC", "szDecimals": 8, "index": 0}, {"name": "PURR", "szDecimals": 0, "index": 1}],
+}
+
+
+@dataclass
+class KnownMetadata(_MarketMetadata):
+    """Metadata already at hand, as the decorator of the composition answers them within the hour."""
+
+    asked: list[tuple[str, float]] = field(default_factory=list)
+
+    def of(self, base_url: str, timeout: float) -> _Metadata:
+        self.asked.append((base_url, timeout))
+        return _Metadata(SDK_META, SDK_SPOT_META)
+
+
+@pytest.fixture
+def network(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every request the SDK sends, by kind; the answers are the metadata, enough for a client built without them."""
+    sent: list[str] = []
+
+    def post(_api: API, _url_path: str, payload: dict[str, object] | None = None) -> object:
+        kind = str((payload or {})["type"])
+        sent.append(kind)
+        return {"meta": SDK_META, "spotMeta": SDK_SPOT_META}[kind]
+
+    monkeypatch.setattr(API, "post", post)
+    return sent
+
+
+def test_a_reading_client_carries_the_metadata_of_its_network_without_asking_the_network(network: list[str]) -> None:
+    metadata = KnownMetadata()
+
+    info = HyperliquidSdkAdapter(metadata).info(TESTNET_API_URL, 3.0)
+
+    assert network == []
+    assert metadata.asked == [(TESTNET_API_URL, 3.0)]
+    assert (info.base_url, info.timeout, info.ws_manager) == (TESTNET_API_URL, 3.0, None)
+    assert (info.coin_to_asset["BTC"], info.name_to_coin["PURR/USDC"]) == (0, "PURR/USDC")
+
+
+def test_a_signing_client_carries_the_metadata_of_its_network_without_asking_the_network(network: list[str]) -> None:
+    metadata = KnownMetadata()
+
+    exchange = HyperliquidSdkAdapter(metadata).exchange(WALLET, MAINNET_API_URL, ADDRESS, 3.0)
+
+    assert network == []
+    assert metadata.asked == [(MAINNET_API_URL, 3.0)]
+    assert (exchange.wallet, exchange.base_url, exchange.account_address, exchange.timeout) == (
+        WALLET,
+        MAINNET_API_URL,
+        ADDRESS,
+        3.0,
+    )
+    assert exchange.info.coin_to_asset["BTC"] == 0
+
+
+def test_every_use_builds_a_client_of_its_own() -> None:
+    sdk = HyperliquidSdkAdapter(KnownMetadata())
+
+    assert sdk.info(MAINNET_API_URL, 3.0) is not sdk.info(MAINNET_API_URL, 3.0)
+
+
+def test_without_a_cache_the_client_reads_the_metadata_at_every_use(network: list[str]) -> None:
+    sdk = HyperliquidSdkAdapter()
+
+    sdk.info(MAINNET_API_URL, 3.0)
+    sdk.info(MAINNET_API_URL, 3.0)
+
+    assert sorted(network) == ["meta", "meta", "spotMeta", "spotMeta"]

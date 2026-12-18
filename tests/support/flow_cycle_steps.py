@@ -11,20 +11,29 @@ import pytest
 from pytest_bdd import given, parsers, then, when
 
 from autotrading.application.agent.errors import ModelCreditExhaustedError, ModelKeyRejectedError
+from autotrading.application.flows.modify_flow import ModifyFlowCommand
 from autotrading.domain.accounts.position import Position, PositionSide
 from autotrading.domain.agent.provider_name import ProviderName
+from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.cycle_record import CycleOutcome
 from autotrading.domain.flows.ledger import FlowTotals
 from autotrading.domain.flows.risk_limits import RiskLimits
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.selections import AdapterSelection, SourceSelection
+from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.sources.forecast import HORIZONS
 from autotrading.domain.sources.news_item import NewsItem
 from autotrading.domain.sources.price_forecast import ForecastHorizon, PriceForecast
 from autotrading.domain.sources.sentiment_index import SentimentIndex
+from tests.fakes.model_call import TooManyRequestsAnswer
 from tests.support.activity import a_position, an_activity
 from tests.support.flow_cycles import BALANCE, FlowCycles, at
 from tests.support.flows import ANTHROPIC_MODEL
+from tests.support.source_selections import PLATFORM_CATALOG, a_source_request, reader_of
 from tests.support.steps import quoted
+
+# The horizons of the forecast a flow gets when it chooses none: 15 minutes and 1 hour (R1.3.5).
+DEFAULT_HORIZONS = tuple(ForecastHorizon(minutes) for minutes in HORIZONS.default)
 
 
 @pytest.fixture
@@ -214,10 +223,16 @@ def flow_return(flow_cycles: FlowCycles, flow: str, percent: str) -> None:
     show_activity(flow_cycles, flow, replace(shown, unrealized_pnl=pnl))
 
 
-@given(quoted('che l\'exchange rifiuta le credenziali del conto "{account}"'))
-def credentials_rejected(flow_cycles: FlowCycles, account: str) -> None:
+@given(quoted('che l\'exchange rifiuta le credenziali del conto "{account}" perché "{reason}"'))
+def credentials_rejected(flow_cycles: FlowCycles, account: str, reason: str) -> None:
     tenant_id = next(iter(flow_cycles.credentials))[0]
-    flow_cycles.platform.hyperliquid.revoke(flow_cycles.credentials[tenant_id, account])
+    flow_cycles.platform.hyperliquid.revoke(flow_cycles.credentials[tenant_id, account], reason)
+
+
+@given(quoted('che l\'exchange risponde "troppe richieste" alla lettura del conto "{account}"'))
+def exchange_rate_limited(flow_cycles: FlowCycles, account: str) -> None:
+    tenant_id = next(iter(flow_cycles.credentials))[0]
+    flow_cycles.platform.hyperliquid.limit_rate(flow_cycles.credentials[tenant_id, account])
 
 
 @given(
@@ -243,6 +258,14 @@ def short_at_exchange_price(  # noqa: PLR0917 - one argument per value of the st
 @given(quoted('che il fornitore "{provider}" risponde credito esaurito'))
 def credit_exhausted(flow_cycles: FlowCycles, provider: str) -> None:
     flow_cycles.model.failure = ModelCreditExhaustedError(ProviderName(provider))
+
+
+@given(quoted('che il fornitore "{provider}" risponde "troppe richieste" con il messaggio "{message}"'))
+def provider_rate_limited(flow_cycles: FlowCycles, provider: str, message: str) -> None:
+    # Read as credit exhausted by its message, the answer is still a limit of frequency by its code.
+    failure = ModelCreditExhaustedError(ProviderName(provider))
+    failure.__cause__ = TooManyRequestsAnswer(f"429 {message}")
+    flow_cycles.model.failure = failure
 
 
 @given(quoted('che il fornitore "{provider}" rifiuta la chiave'))
@@ -275,7 +298,8 @@ def short_history(flow_cycles: FlowCycles, asset: str, days: str) -> None:  # no
 
 @given(quoted('che l\'indice Fear & Greed di "{source}" vale {value} con classificazione "{classification}"'))
 def sentiment_index(flow_cycles: FlowCycles, source: str, value: str, classification: str) -> None:
-    flow_cycles.sentiments[source].index = SentimentIndex(int(value), classification, at("06:00"))
+    _, adapter = reader_of(source)
+    flow_cycles.sentiments[adapter].index = SentimentIndex(int(value), classification, at("06:00"))
 
 
 @given(
@@ -323,6 +347,43 @@ def no_news_last_hour(flow_cycles: FlowCycles) -> None:
 # When
 
 
+@pytest.fixture
+def modification() -> list[AutotradingError]:
+    """The refusal of the modification the scenario asks, if any."""
+    return []
+
+
+@when(
+    parsers.re(
+        r'^"(?P<user>[^"]+)" imposta sul flusso "(?P<flow>[^"]+)" la fonte "(?P<source>[^"]+)" '
+        r"con (?P<label>[^\d]+) (?P<value>\d+)$"
+    )
+)
+def set_source_parameter(  # noqa: PLR0917 - one argument per value of the step
+    flow_cycles: FlowCycles,
+    modification: list[AutotradingError],
+    user: str,
+    flow: str,
+    source: str,
+    label: str,
+    value: str,
+) -> None:
+    name, adapter = reader_of(source)
+    parameters = PLATFORM_CATALOG.find(name).definition.parameters
+    (key,) = [parameter.key for parameter in parameters if parameter.label == label]
+    request = a_source_request(source, None, {key: int(value)}, adapter)
+    command = ModifyFlowCommand(flow_cycles.flow(flow).id, sources=(request,))
+    try:
+        flow_cycles.platform.use_cases_of(user).modify_flow.execute(command)
+    except AutotradingError as error:
+        modification.append(error)
+
+
+@then(quoted('la modifica è rifiutata con il motivo "{reason}"'))
+def modification_refused(modification: list[AutotradingError], reason: str) -> None:
+    assert [str(error) for error in modification] == [reason]
+
+
 @when(quoted('il flusso "{flow}" esegue un ciclo'))
 def run_cycle(flow_cycles: FlowCycles, flow: str) -> None:
     flow_cycles.run(flow)
@@ -334,6 +395,11 @@ def run_cycle_at(flow_cycles: FlowCycles, flow: str, clock: str) -> None:
 
 
 # Then: the cycle and the flows
+
+
+@then("il ciclo è registrato come fallito")
+def cycle_failed_without_reason(flow_cycles: FlowCycles) -> None:
+    assert flow_cycles.last_record("alfa").outcome is CycleOutcome.FAILED
 
 
 @then(quoted('il ciclo è registrato come fallito con il motivo "{reason}"'))
@@ -369,7 +435,7 @@ def position_still_open(flow_cycles: FlowCycles, asset: str) -> None:
 @then(quoted('il contesto contiene per "{asset}" una previsione a 15 minuti e una a 1 ora'))
 def forecasts_in_context(flow_cycles: FlowCycles, asset: str) -> None:
     [values] = flow_cycles.sources_in_context("forecast", asset)
-    for horizon in ForecastHorizon:
+    for horizon in DEFAULT_HORIZONS:
         assert f"prezzo_previsto_{horizon.label}" in values
 
 
@@ -381,7 +447,7 @@ def forecasts_in_context(flow_cycles: FlowCycles, asset: str) -> None:
 def forecast_values(flow_cycles: FlowCycles, price: str) -> None:
     for values in flow_cycles.sources_in_context("forecast"):
         assert number(values["prezzo_attuale"]) == number(price)
-        for horizon in ForecastHorizon:
+        for horizon in DEFAULT_HORIZONS:
             assert Decimal(values[f"prezzo_previsto_{horizon.label}"]) > 0
             Decimal(values[f"variazione_percentuale_{horizon.label}"])
 
@@ -403,7 +469,7 @@ def shortened_history(flow_cycles: FlowCycles, asset: str, days: str) -> None:
 def recorded_forecast(flow_cycles: FlowCycles, clock: str, flow: str, asset: str, price: str) -> None:
     recorded = flow_cycles.flow(flow)
     forecast = PriceForecast(
-        recorded.id.value, asset, ForecastHorizon.MINUTES_15, at(clock), Decimal(100), number(price), 7, False
+        recorded.id.value, asset, ForecastHorizon(15), at(clock), Decimal(100), number(price), 7, False
     )
     flow_cycles.forecasts_of(recorded.tenant_id).add(forecast)
 
@@ -505,12 +571,17 @@ def instructions_in_context(flow_cycles: FlowCycles, instructions: str) -> None:
     assert flow_cycles.system_text().startswith(instructions + "\n")
 
 
-@then(quoted("il contesto contiene le regole operative con leva ammessa da {lowest} a {highest}"))
+@then(
+    quoted(
+        "il contesto contiene le regole operative: al massimo una posizione per asset, azioni ammesse, "
+        "leva da {lowest} a {highest} e formato della risposta"
+    )
+)
 def operational_rules(flow_cycles: FlowCycles, lowest: str, highest: str) -> None:
     text = flow_cycles.system_text()
     assert f"- leva da {lowest} a {highest};" in text
     assert "- al massimo una posizione per asset;" in text
-    assert "- azioni ammesse: apri, chiudi, mantieni;" in text
+    assert "- azioni ammesse: apri, chiudi, mantieni, aggiorna, inverti;" in text
     assert '{"decisioni": [' in text
 
 
@@ -543,6 +614,27 @@ def capital_in_context(flow_cycles: FlowCycles, capital: str, liquidity: str) ->
     assert state["valuta"] == "USDC"
     assert Decimal(str(state["capitale_allocato"])) == number(capital)
     assert Decimal(str(state["liquidita_disponibile"])) == number(liquidity)
+
+
+@then(parsers.re(r"^il contesto contiene il valore complessivo del flusso (?P<value>[\d,]+) USDC$"))
+def total_value_in_context(flow_cycles: FlowCycles, value: str) -> None:
+    assert Decimal(str(state_in_context(flow_cycles)["valore_complessivo"])) == number(value)
+
+
+@given(quoted('che il flusso "{flow}" ha attiva la fonte "{source}" con peso {weight}'))
+def weighted_source(flow_cycles: FlowCycles, flow: str, source: str, weight: str) -> None:
+    name, adapter = reader_of(source)
+    parameters = PLATFORM_CATALOG.find(name).settings(adapter, {})
+    selection = SourceSelection(name, (AdapterSelection(adapter, int(weight), parameters),))
+    flow_cycles.reconfigure(flow, lambda configuration: replace(configuration, sources=(selection,)))
+
+
+@then(quoted('il contesto contiene i dati della fonte "{source}" per "{first}" e per "{second}" con peso {weight}'))
+def source_data_in_context(flow_cycles: FlowCycles, source: str, first: str, second: str, weight: str) -> None:
+    entries = flow_cycles.context()["fonti"]
+    assert isinstance(entries, list)
+    shown = [(entry["asset"], entry["peso"], bool(entry["valori"])) for entry in entries if entry["fonte"] == source]
+    assert shown == [(first, int(weight), True), (second, int(weight), True)]
 
 
 @then(parsers.re(r"^il contesto contiene i soldi del flusso (?P<funds>[\d,]+) USDC$"))

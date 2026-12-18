@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Card } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 
@@ -87,13 +88,10 @@ const LinkSteps = () => (
 export const LinkedChatPanel = () => {
   const chat = useLinkedChat();
   return (
-    <section
-      aria-labelledby="linked-chat-title"
-      className="rounded border border-slate-200 bg-white p-4"
-    >
-      <h2 id="linked-chat-title" className="mb-2 text-xl font-semibold">
+    <Card as="section" aria-labelledby="linked-chat-title">
+      <h3 id="linked-chat-title" className="mb-2 text-lg font-semibold">
         Chat
-      </h2>
+      </h3>
       {chat.isPending && <Loading />}
       {chat.isError && <ErrorMessage error={chat.error} />}
       {chat.isSuccess && chat.data.chat_id === null && (
@@ -111,6 +109,6 @@ export const LinkedChatPanel = () => {
           <UnlinkChat />
         </div>
       )}
-    </section>
+    </Card>
   );
 };

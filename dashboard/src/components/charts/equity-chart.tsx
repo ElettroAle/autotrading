@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactElement } from 'react';
 import { Link } from 'react-router';
 import {
   Area,
@@ -7,20 +7,37 @@ import {
   DefaultZIndexes,
   ReferenceArea,
   ReferenceLine,
-  Tooltip,
   useXAxisScale,
   useYAxisScale,
-  XAxis,
   YAxis,
   ZIndexLayer,
   type DotItemDotProps,
   type MouseHandlerDataParam,
 } from 'recharts';
 
+import {
+  ChartFrame,
+  ChartTooltip,
+  DOT_RADIUS,
+  dotRadius,
+  TimeAxis,
+  useChartWidth,
+} from './chart-frame';
+import { ChartLegend, type LegendEntry } from './chart-legend';
+
 export type EquityPoint = { readonly plannedAt: string; readonly equity: number };
 
-/** Something that happened at an instant, drawn on the curve: its label names it, its destination tells it in full. */
-export type ChartEvent = { readonly instant: string; readonly label: string; readonly to: string };
+/**
+ * Something that happened at an instant, drawn on the curve: its label names it, its destination tells it in full. A
+ * failed cycle is a red cross (ADR cicli-falliti-sull-equity-curve), a change of the capital a violet diamond (ADR
+ * rendimento-composto-tra-le-variazioni-di-capitale).
+ */
+export type ChartEvent = {
+  readonly kind: 'failed-cycle' | 'capital-change';
+  readonly instant: string;
+  readonly label: string;
+  readonly to: string;
+};
 
 /** A drag on the chart: pressed, and the instants of its first and last point on the axis of time; empty with no drag. */
 export type Selection = {
@@ -33,22 +50,28 @@ type EquityChartProps = {
   readonly points: readonly EquityPoint[];
   /** The initial capital: the curve is green above it and red below it (RF-23.01). */
   readonly baseline: number;
-  /** The events marked on the curve with a red cross, a link to each (ADR cicli-falliti-sull-equity-curve). */
+  /** The events marked on the curve, each with the mark of its kind and a link to it. */
   readonly events?: readonly ChartEvent[];
   /** Called with the instants of the first and the last point of a drag on the chart, the earlier first. */
   readonly onSelect?: (from: string, to: string) => void;
+  /** What the chart says without points; by default, that the period has no cycle. */
+  readonly empty?: string;
 };
 
 type EquityDatum = EquityPoint & { readonly time: number };
 
 export const ABOVE_COLOR = '#16a34a';
 export const BELOW_COLOR = '#dc2626';
+export const CHANGE_COLOR = '#7c3aed';
+const BASELINE_COLOR = '#475569';
+export const BASELINE_DASH = '4 4';
 const SELECTION_COLOR = '#2563eb';
-const WIDTH = 720;
-const HEIGHT = 320;
 const MARK_SIZE = 6;
 // A finger needs more than the cross to hit it (ADR viste-e-comandi-della-pagina-del-flusso).
 const MARK_TOUCH_RADIUS = 12;
+// A lone point sits in the middle of an hour of axis, so it shows as a point and not on the edge of the chart.
+const LONE_POINT_MARGIN_MS = 30 * 60 * 1000;
+const NO_CYCLE = 'Nessun ciclo nel periodo';
 
 const amountFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
 const instantFormat = new Intl.DateTimeFormat('it-IT', {
@@ -58,7 +81,6 @@ const instantFormat = new Intl.DateTimeFormat('it-IT', {
   hour: '2-digit',
   minute: '2-digit',
 });
-const dayFormat = new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: '2-digit' });
 
 const amountText = (value: number): string => amountFormat.format(value);
 const instantText = (instant: string | number): string => instantFormat.format(new Date(instant));
@@ -128,14 +150,20 @@ export const chosenRange = (selection: Selection): [number, number] | undefined 
 const pointAt = (state: MouseHandlerDataParam): number | undefined =>
   typeof state.activeLabel === 'number' ? state.activeLabel : undefined;
 
-const EquityDot = ({ cx, cy, payload, baseline }: DotItemDotProps & { baseline: number }) => {
+const EquityDot = ({
+  cx,
+  cy,
+  payload,
+  baseline,
+  radius,
+}: DotItemDotProps & { baseline: number; radius: number }) => {
   const point = payload as EquityPoint;
   const above = isAbove(point.equity, baseline);
   return (
     <circle
       cx={cx}
       cy={cy}
-      r={4}
+      r={radius}
       fill={above ? ABOVE_COLOR : BELOW_COLOR}
       // A point only shows: the marks of the events above it take the pointer.
       pointerEvents="none"
@@ -147,6 +175,45 @@ const EquityDot = ({ cx, cy, payload, baseline }: DotItemDotProps & { baseline: 
 };
 
 const CROSS = `M${-MARK_SIZE},${-MARK_SIZE}L${MARK_SIZE},${MARK_SIZE}M${-MARK_SIZE},${MARK_SIZE}L${MARK_SIZE},${-MARK_SIZE}`;
+const DIAMOND = `M0,${-MARK_SIZE}L${MARK_SIZE},0L0,${MARK_SIZE}L${-MARK_SIZE},0Z`;
+
+const MARKS: Readonly<Record<ChartEvent['kind'], ReactElement>> = {
+  'failed-cycle': <path d={CROSS} stroke={BELOW_COLOR} strokeWidth={3} strokeLinecap="round" />,
+  'capital-change': <path d={DIAMOND} fill={CHANGE_COLOR} stroke="#ffffff" strokeWidth={1} />,
+};
+
+// The legend names the marks the chart draws, with the same marks (ADR legenda-condivisa-dei-grafici).
+const POINT_LEGEND: readonly LegendEntry[] = [
+  { mark: <circle r={DOT_RADIUS} fill={ABOVE_COLOR} />, label: 'sopra il capitale iniziale' },
+  { mark: <circle r={DOT_RADIUS} fill={BELOW_COLOR} />, label: 'sotto il capitale iniziale' },
+  {
+    mark: (
+      <line
+        x1={-MARK_SIZE}
+        x2={MARK_SIZE}
+        stroke={BASELINE_COLOR}
+        strokeDasharray={BASELINE_DASH}
+      />
+    ),
+    label: 'capitale iniziale',
+  },
+];
+
+const EVENT_NAMES: Readonly<Record<ChartEvent['kind'], string>> = {
+  'failed-cycle': 'ciclo fallito',
+  'capital-change': 'variazione di capitale',
+};
+
+const EVENT_KINDS: readonly ChartEvent['kind'][] = ['failed-cycle', 'capital-change'];
+
+/** The entries of the legend: the points and the initial capital always, a kind of event only if the chart has one. */
+const legendOf = (events: readonly ChartEvent[]): LegendEntry[] => [
+  ...POINT_LEGEND,
+  ...EVENT_KINDS.filter((kind) => events.some((event) => event.kind === kind)).map((kind) => ({
+    mark: MARKS[kind],
+    label: EVENT_NAMES[kind],
+  })),
+];
 
 // Inside the chart, where its scales place each event on the curve at its instant.
 const EventMarks = ({
@@ -169,10 +236,15 @@ const EventMarks = ({
         const left = x(time) ?? 0;
         const top = y(equityAt(points, time)) ?? 0;
         return (
-          <Link key={event.instant} to={event.to} aria-label={event.label}>
+          <Link
+            key={`${event.kind}-${event.instant}`}
+            to={event.to}
+            aria-label={event.label}
+            data-instant={event.instant}
+          >
             <g transform={`translate(${left} ${top})`}>
               <circle r={MARK_TOUCH_RADIUS} fill="transparent" />
-              <path d={CROSS} stroke={BELOW_COLOR} strokeWidth={3} strokeLinecap="round" />
+              {MARKS[event.kind]}
             </g>
           </Link>
         );
@@ -181,25 +253,49 @@ const EventMarks = ({
   );
 };
 
-const domainOf = (
-  data: readonly EquityDatum[],
-  events: readonly ChartEvent[],
-): [number, number] => {
-  const times = [
+/** The axis of time from the first to the last instant, centred on a lone one (ADR periodi-brevi-nel-selettore-condiviso). */
+export const timeDomainOf = (times: readonly number[]): [number, number] => {
+  const first = Math.min(...times);
+  const last = Math.max(...times);
+  return first === last
+    ? [first - LONE_POINT_MARGIN_MS, last + LONE_POINT_MARGIN_MS]
+    : [first, last];
+};
+
+const domainOf = (data: readonly EquityDatum[], events: readonly ChartEvent[]): [number, number] =>
+  timeDomainOf([
     ...data.map((datum) => datum.time),
     ...events.map((event) => Date.parse(event.instant)),
-  ];
-  return [Math.min(...times), Math.max(...times)];
-};
+  ]);
 
 /**
  * The equity curve of a flow, a point for each cycle on an axis of time, green above the initial capital and red below
- * (ADR 0121), with the events of the page as red crosses (ADR cicli-falliti-sull-equity-curve). A drag from a point to
- * another, with the mouse or a finger, chooses an interval (ADR intervallo-trascinando-sull-equity-curve).
+ * (ADR 0121), with the events of the page marked on their instants: failed cycles as red crosses (ADR
+ * cicli-falliti-sull-equity-curve), changes of the capital as violet diamonds (ADR
+ * rendimento-composto-tra-le-variazioni-di-capitale). A drag from a point to another, with the mouse or a finger,
+ * chooses an interval (ADR intervallo-trascinando-sull-equity-curve). The chart is as wide as its room, never wider,
+ * with fewer dates and smaller points as they crowd, in the frame every chart shares (ADR equity-curve-larga-come-lo-schermo,
+ * ADR grafici-condivisi-larghi-come-lo-schermo). A lone point shows in the
+ * middle of the chart, and without points the chart says so (ADR periodi-brevi-nel-selettore-condiviso). Below the
+ * chart the shared legend names its marks (ADR legenda-condivisa-dei-grafici).
  */
-export const EquityChart = ({ points, baseline, events = [], onSelect }: EquityChartProps) => {
+export const EquityChart = ({ points, empty = NO_CYCLE, ...chart }: EquityChartProps) =>
+  points.length === 0 ? (
+    <p className="text-slate-600">{empty}</p>
+  ) : (
+    <EquityArea points={points} {...chart} />
+  );
+
+const EquityArea = ({
+  points,
+  baseline,
+  events = [],
+  onSelect,
+}: Omit<EquityChartProps, 'empty'>) => {
   const id = `equity-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [selection, setSelection] = useState<Selection>({});
+  const [width, setWidth] = useChartWidth();
+  const radius = dotRadius(points.length, width);
   // The release reads the drag as the last move left it, not as the last render saw it.
   const latest = useRef<Selection>({});
   const select = (next: Selection) => {
@@ -242,29 +338,28 @@ export const EquityChart = ({ points, baseline, events = [], onSelect }: EquityC
           onTouchEnd: end,
         };
   const range = chosenRange(selection);
-  // A horizontal drag on the chart chooses an interval: on a touch screen it no longer scrolls sideways.
-  const touches = onSelect === undefined ? '' : ' touch-pan-y';
+  // A horizontal drag on the chart chooses an interval: on a touch screen the page scrolls only up and down.
+  const touches = onSelect === undefined ? undefined : 'touch-pan-y';
   return (
-    <figure aria-label="Equity curve" className={`overflow-x-auto${touches}`}>
-      <AreaChart width={WIDTH} height={HEIGHT} data={data} accessibilityLayer {...selecting}>
+    <ChartFrame
+      label="Equity curve"
+      className={touches}
+      onResize={setWidth}
+      footer={<ChartLegend entries={legendOf(events)} />}
+    >
+      <AreaChart data={data} accessibilityLayer {...selecting}>
         <defs>
           {colours('fill')}
           {colours('stroke')}
         </defs>
         <CartesianGrid strokeDasharray="3 3" />
-        <XAxis
-          dataKey="time"
-          type="number"
-          scale="time"
-          domain={domainOf(data, events)}
-          tickFormatter={(time: number) => dayFormat.format(new Date(time))}
-        />
+        <TimeAxis dataKey="time" domain={domainOf(data, events)} />
         <YAxis domain={['auto', 'auto']} tickFormatter={amountText} width={72} />
-        <Tooltip labelFormatter={tooltipLabel} formatter={tooltipValue} />
+        <ChartTooltip labelFormatter={tooltipLabel} formatter={tooltipValue} />
         <ReferenceLine
           y={baseline}
-          stroke="#475569"
-          strokeDasharray="4 4"
+          stroke={BASELINE_COLOR}
+          strokeDasharray={BASELINE_DASH}
           label={`Capitale iniziale ${amountText(baseline)}`}
         />
         <Area
@@ -274,7 +369,7 @@ export const EquityChart = ({ points, baseline, events = [], onSelect }: EquityC
           stroke={`url(#${id}-stroke)`}
           fill={`url(#${id}-fill)`}
           dot={(props: DotItemDotProps) => (
-            <EquityDot key={props.index} {...props} baseline={baseline} />
+            <EquityDot key={props.index} {...props} baseline={baseline} radius={radius} />
           )}
           isAnimationActive={false}
         />
@@ -283,6 +378,6 @@ export const EquityChart = ({ points, baseline, events = [], onSelect }: EquityC
         )}
         <EventMarks events={events} points={points} />
       </AreaChart>
-    </figure>
+    </ChartFrame>
   );
 };

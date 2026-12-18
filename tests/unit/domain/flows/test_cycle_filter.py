@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -10,6 +10,7 @@ from autotrading.domain.flows.errors import (
     UnknownCycleDecisionError,
     UnknownCycleOutcomeError,
 )
+from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedDecision
 from autotrading.domain.flows.statistics_period import TimeWindow
 
 
@@ -61,12 +62,42 @@ def test_an_unknown_decision_is_refused_with_the_choices() -> None:
     assert raised.value.status_code == 400
 
 
-def test_the_days_become_the_window_of_the_planned_instants() -> None:
-    criteria = CycleFilter.named(first_day=date(2026, 11, 1), last_day=date(2026, 11, 3))
+def test_the_minutes_of_the_interval_become_the_window_of_the_planned_instants() -> None:
+    criteria = CycleFilter.named(
+        since=datetime(2026, 11, 16, 9, 15, 20, tzinfo=UTC), until=datetime(2026, 11, 16, 11, 40, 5, tzinfo=UTC)
+    )
 
-    assert criteria.window == TimeWindow(datetime(2026, 11, 1, tzinfo=UTC), datetime(2026, 11, 4, tzinfo=UTC))
+    assert criteria.window == TimeWindow(
+        datetime(2026, 11, 16, 9, 15, tzinfo=UTC), datetime(2026, 11, 16, 11, 41, tzinfo=UTC)
+    )
 
 
-def test_a_last_day_before_the_first_is_refused() -> None:
+def test_an_end_before_the_start_is_refused() -> None:
     with pytest.raises(RangeEndingBeforeStartError):
-        CycleFilter.named(first_day=date(2026, 11, 3), last_day=date(2026, 11, 1))
+        CycleFilter.named(since=datetime(2026, 11, 3, 10, tzinfo=UTC), until=datetime(2026, 11, 3, 9, tzinfo=UTC))
+
+
+def _decisions(*actions: DecisionAction) -> tuple[RecordedDecision, ...]:
+    return tuple(RecordedDecision("BTC", action, None, 50, "motivo") for action in actions)
+
+
+@pytest.mark.parametrize(
+    ("decision", "action"),
+    [
+        (CycleDecision.OPENING, DecisionAction.OPEN),
+        (CycleDecision.CLOSING, DecisionAction.CLOSE),
+        (CycleDecision.HOLDING, DecisionAction.HOLD),
+    ],
+)
+def test_a_decision_matches_the_cycles_where_the_agent_took_its_action_on_an_asset(
+    decision: CycleDecision, action: DecisionAction
+) -> None:
+    assert decision.action is action
+    assert decision.taken_in(_decisions(DecisionAction.UPDATE, action)) is True
+    assert decision.taken_in(_decisions(DecisionAction.UPDATE)) is False
+
+
+def test_no_decision_matches_only_the_cycles_where_the_agent_decided_nothing() -> None:
+    assert CycleDecision.NONE.action is None
+    assert CycleDecision.NONE.taken_in(()) is True
+    assert CycleDecision.NONE.taken_in(_decisions(DecisionAction.UPDATE)) is False

@@ -42,6 +42,35 @@ export const isRed = ({ red, green, blue }: Rgb): boolean =>
 export const isBlue = ({ red, green, blue, alpha }: Rgb): boolean =>
   alpha > 0 && blue > 100 && blue > 1.5 * Math.max(red, green);
 
+// A green tone: the green channel well above the other two, as the commands that set a flow running.
+export const isGreen = ({ red, green, blue }: Rgb): boolean =>
+  green > 90 && green > 1.4 * Math.max(red, blue);
+
+// An amber tone: much red, less green and almost no blue, as the command that holds a flow.
+export const isAmber = ({ red, green, blue }: Rgb): boolean =>
+  red > 180 && green > 70 && green < 0.8 * red && blue < 0.4 * green;
+
 /** How light a colour looks, from 0 (black) to 255 (white). */
 export const lightnessOf = ({ red, green, blue }: Rgb): number =>
   0.2126 * red + 0.7152 * green + 0.0722 * blue;
+
+/** The colour of the page behind an element: the background of its nearest ancestor that paints one. */
+export const backdropColourOf = async (locator: Locator): Promise<Rgb> => {
+  const [red = 0, green = 0, blue = 0, alpha = 0] = await locator.evaluate((element) => {
+    const context = document.createElement('canvas').getContext('2d');
+    if (context === null) {
+      return [];
+    }
+    const painted = (candidate: Element): boolean =>
+      getComputedStyle(candidate).backgroundColor !== 'rgba(0, 0, 0, 0)';
+    let ancestor = element.parentElement;
+    while (ancestor !== null && !painted(ancestor)) {
+      ancestor = ancestor.parentElement;
+    }
+    context.fillStyle =
+      ancestor === null ? 'rgb(255, 255, 255)' : getComputedStyle(ancestor).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  });
+  return { red, green, blue, alpha };
+};

@@ -44,4 +44,14 @@ describe('HomeRoute', () => {
       .map((link) => link.getAttribute('href') ?? '');
     expect(hrefs.filter((href) => OTHER_AREAS.some((area) => href.startsWith(area)))).toEqual([]);
   });
+
+  // ADR voce-generale-con-la-zona-pericolosa: the emergency closing of every flow lives in the general settings.
+  it('offers no emergency closing in the page of every day', async () => {
+    fakePlatform.addFlow('anna', 'alfa');
+    await renderApp({ account: 'anna' });
+
+    await screen.findByRole('link', { name: 'alfa' });
+    expect(screen.queryByRole('region', { name: 'Zona di emergenza' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Chiusura di emergenza/ })).toBeNull();
+  });
 });

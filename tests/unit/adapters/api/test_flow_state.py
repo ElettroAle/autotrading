@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -6,12 +7,35 @@ import pytest
 from fastapi.testclient import TestClient
 
 from autotrading.adapters.inbound.api.app import HealthReport, create_api
+from autotrading.adapters.inbound.api.flow_state import FlowStateResponse
 from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
+from autotrading.domain.flows.balance_comparison import BalanceComparison
+from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
+from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_record import CycleOutcome, CycleRecord
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
+from autotrading.domain.flows.exit_plan import ExitPlan
 from autotrading.domain.flows.flow import Flow
+from autotrading.domain.flows.flow_id import FlowId
+from autotrading.domain.flows.flow_results import FlowResults
+from autotrading.domain.flows.flow_state import FlowState
+from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.ledger import FlowTotals
+from autotrading.domain.flows.reconciliation_alarm import ReconciliationAlarm
+from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.flows.trailing_stop import TrailingStop
+from autotrading.domain.flows.watched_position import WatchedPosition
+from autotrading.domain.orders.client_order_id import ClientOrderId
+from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.flow_link import FlowLink
+from autotrading.domain.orders.limit_order import LimitOrder
+from autotrading.domain.orders.order import OrderOrigin, OrderSource
+from autotrading.domain.orders.placed_protection import PlacedProtection
+from autotrading.domain.orders.protection_kind import ProtectionKind
+from autotrading.domain.orders.waiting_order import WaitingOrder
+from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter
 from tests.support.activity import a_position, an_activity
+from tests.support.closings import a_closing
 from tests.support.flows import a_configuration, a_flow, account_id_of
 from tests.support.identity_provider import IdentityProvider
 from tests.support.platform import Platform
@@ -96,6 +120,10 @@ def test_the_state_of_a_flow_answers_its_attributed_values(client_of: Client, pl
                 "margin": "100",
                 "unrealized_pnl": "12",
                 "unrealized_pnl_percent": "12",
+                "target_price": None,
+                "stop_price": None,
+                "invalidation": None,
+                "max_profit_reached": None,
             }
         ],
         "summary": {
@@ -105,7 +133,11 @@ def test_the_state_of_a_flow_answers_its_attributed_values(client_of: Client, pl
             "period_gain_percent": "0.00",
             "open_positions": 1,
             "failed_cycles": 0,
+            "next_cycle_at": None,
         },
+        "openings_suspension": None,
+        "reopening_blocks": [],
+        "waiting_orders": [],
     }
 
 
@@ -128,6 +160,19 @@ def test_the_state_of_a_flow_answers_its_results_in_the_period_asked_for(client_
     assert (summary["period_gain"], summary["period_gain_percent"], summary["failed_cycles"]) == ("2", "0.40", 2)
 
 
+def test_the_state_of_an_active_flow_answers_when_its_next_cycle_falls(client_of: Client, platform: Platform) -> None:
+    anna = client_of("anna")
+    flow = replace(flow_of(platform, "anna"), status=FlowStatus.ACTIVE)
+    platform.flows.flows[-1] = flow
+    platform.flows.anchors[flow.id] = NOW - timedelta(minutes=5)
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity()
+    platform.now = NOW
+
+    summary = anna.get(f"/flows/{flow.id.value}/state?period=7d").json()["summary"]
+
+    assert summary["next_cycle_at"] == "2026-11-14T12:10:00Z"
+
+
 def test_the_state_of_a_flow_refuses_a_period_the_user_cannot_have_meant(client_of: Client, platform: Platform) -> None:
     flow = flow_of(platform, "anna")
 
@@ -135,7 +180,7 @@ def test_the_state_of_a_flow_refuses_a_period_the_user_cannot_have_meant(client_
 
     assert (response.status_code, reason_of(response)) == (
         400,
-        {"detail": "periodo non valido: scegliere tra all, 7d, 30d, range"},
+        {"detail": "periodo non valido: scegliere tra 30m, 1h, 6h, 12h, 24h, 7d, 30d, all, range"},
     )
 
 
@@ -147,6 +192,46 @@ def test_a_position_without_margin_answers_no_pnl_percent(client_of: Client, pla
     [position] = anna.get(f"/flows/{flow.id.value}/state").json()["positions"]
 
     assert position["unrealized_pnl_percent"] is None
+
+
+def test_a_position_answers_its_exit_plan_in_force(client_of: Client, platform: Platform) -> None:
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity(positions=(a_position("BTC"),))
+    platform.exit_plans.plans[platform.tenant_of("anna"), flow.id, "BTC"] = ExitPlan(
+        Decimal("63000.0"), Decimal(58500), "chiusura a 4 ore sotto 59000"
+    )
+    # The stop and the target in force are those the platform placed on the exchange (R5.5.3).
+    protections = InMemoryProtectionRepositoryAdapter(platform.protections, platform.tenant_of("anna"))
+    for kind, price in ((ProtectionKind.STOP_LOSS, Decimal(58500)), (ProtectionKind.TAKE_PROFIT, Decimal("63000.0"))):
+        protections.add(
+            PlacedProtection(flow.assigned_account_id, flow.id.value, "BTC", kind, price, "1", ClientOrderId.new())
+        )
+
+    [position] = anna.get(f"/flows/{flow.id.value}/state").json()["positions"]
+
+    assert (position["target_price"], position["stop_price"], position["invalidation"]) == (
+        "63000",
+        "58500",
+        "chiusura a 4 ore sotto 59000",
+    )
+
+
+def test_a_position_whose_stop_follows_the_price_answers_the_largest_profit_it_reached(
+    client_of: Client, platform: Platform
+) -> None:
+    # R5.5.1, ADR massimo-profitto-raggiunto-nello-stato-della-posizione.
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    following = replace(flow, configuration=replace(flow.configuration, trailing_stop=TrailingStop(Decimal(2))))
+    platform.flows.flows[platform.flows.flows.index(flow)] = following
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity(positions=(a_position("BTC"),))
+    watched = WatchedPosition("BTC", NOW, Decimal(63000), Decimal("30.50"))
+    platform.watched_positions.positions[platform.tenant_of("anna"), flow.id, "BTC"] = watched
+
+    [position] = anna.get(f"/flows/{flow.id.value}/state").json()["positions"]
+
+    assert position["max_profit_reached"] == "30.5"
 
 
 def test_a_flow_of_another_tenant_is_not_found(client_of: Client, platform: Platform) -> None:
@@ -166,3 +251,145 @@ def test_an_exchange_that_cannot_be_read_answers_unavailable(client_of: Client, 
     response = anna.get(f"/flows/{flow.id.value}/state")
 
     assert (response.status_code, reason_of(response)) == (503, {"detail": "exchange non raggiungibile, riprovare"})
+
+
+def test_the_return_is_compounded_across_the_changes_of_the_capital(client_of: Client, platform: Platform) -> None:
+    # ADR rendimento-composto-tra-le-variazioni-di-capitale: a cash-out at 1100 leaves 10%, then 1050 makes it 15.50%.
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    capital = flow.configuration.assigned_capital
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity()
+    platform.ledger.totals[flow.id] = FlowTotals(flow.id, capital * Decimal("0.15"))
+    cash_out = CapitalChange(
+        flow.id,
+        datetime(2026, 11, 16, 10, 0, tzinfo=UTC),
+        capital,
+        capital,
+        platform.user_id_of("anna"),
+        CapitalChangeReason.CASH_OUT,
+        capital / 10,
+        value_before=capital * Decimal("1.1"),
+        cashed_profit=capital / 10,
+    )
+    platform.flows.capital_changes[flow.id] = [cash_out]
+
+    state = anna.get(f"/flows/{flow.id.value}/state").json()
+
+    assert (state["return_percent"], state["summary"]["total_gain_percent"]) == ("15.5", "15.50")
+
+
+def test_a_state_without_capital_answers_no_return() -> None:
+    state = FlowState(FlowId.new(), "USDC", Decimal(0), (), Decimal(5), Decimal(0), Decimal(0))
+
+    assert FlowStateResponse.of(FlowResults(state, Decimal(0), 0)).return_percent is None
+
+
+def test_the_state_of_a_flow_tells_why_its_openings_are_suspended(client_of: Client, platform: Platform) -> None:
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity()
+    comparison = BalanceComparison(Decimal(1000), Decimal(980), NOW)
+    platform.readings.open(ReconciliationAlarm.of(flow.assigned_account_id, comparison))
+
+    state = anna.get(f"/flows/{flow.id.value}/state").json()
+
+    assert state["openings_suspension"] == {
+        "reason": "allarme di riconciliazione sul conto test-1",
+        "suspended_at": "2026-11-14T12:00:00Z",
+        "cause": "riconciliazione",
+        "resumable": False,
+    }
+
+
+def test_the_state_of_a_flow_tells_the_reopenings_its_consecutive_losses_stop(
+    client_of: Client, platform: Platform
+) -> None:
+    # R5.5.2, ADR controllo-delle-riaperture-dopo-perdite-consecutive.
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    limited = replace(
+        flow, configuration=replace(flow.configuration, consecutive_loss_limit=ConsecutiveLossLimit(2, 24, 120))
+    )
+    platform.flows.flows[platform.flows.flows.index(flow)] = limited
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity()
+    platform.now = NOW
+    platform.closed_positions.positions += [
+        a_closing(
+            TradeSide.SHORT,
+            "BTC",
+            NOW - timedelta(minutes=minutes),
+            Decimal(-3),
+            tenant_id=flow.tenant_id,
+            flow_id=flow.id,
+        )
+        for minutes in (60, 30)
+    ]
+
+    state = anna.get(f"/flows/{flow.id.value}/state").json()
+
+    assert state["reopening_blocks"] == [
+        {
+            "side": "short",
+            "asset": "BTC",
+            "consecutive_losses": 2,
+            "until": "2026-11-14T13:30:00Z",
+            "text": "riaperture short su BTC ferme fino alle 13:30: 2 perdite consecutive",
+        }
+    ]
+
+
+def test_the_state_of_a_flow_without_the_limit_has_no_stopped_reopenings(client_of: Client, platform: Platform) -> None:
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity()
+
+    assert anna.get(f"/flows/{flow.id.value}/state").json()["reopening_blocks"] == []
+
+
+def test_the_state_of_a_flow_lists_its_orders_waiting_and_commits_the_margin_of_the_openings(
+    client_of: Client, platform: Platform
+) -> None:
+    # R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma.
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity()
+    source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(flow.id.value, NOW, "BTC"))
+    opening = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90000))
+    closing = LimitOrder("ETH", Direction.LONG, Decimal("0.5"), Decimal(3000), reduce_only=True)
+    account_id, expiry = flow.assigned_account_id, NOW + timedelta(minutes=240)
+    platform.waiting_orders.orders += [
+        (flow.tenant_id, WaitingOrder(account_id, source, 2, opening, expiry, filled_size=Decimal("0.001"))),
+        (flow.tenant_id, WaitingOrder(account_id, source, 2, closing, expiry)),
+    ]
+
+    state = anna.get(f"/flows/{flow.id.value}/state").json()
+
+    assert state["waiting_orders"] == [
+        {
+            "asset": "BTC",
+            "side": "acquisto",
+            "kind": "apertura",
+            "price": "90000",
+            "size": "0.002",
+            "filled_size": "0.001",
+            "expires_at": "2026-11-14T16:00:00Z",
+        },
+        {
+            "asset": "ETH",
+            "side": "vendita",
+            "kind": "chiusura",
+            "price": "3000",
+            "size": "0.5",
+            "filled_size": "0",
+            "expires_at": "2026-11-14T16:00:00Z",
+        },
+    ]
+    assert state["available_liquidity"] == "455"
+
+
+def test_the_state_of_a_flow_with_nothing_waiting_lists_no_order(client_of: Client, platform: Platform) -> None:
+    anna = client_of("anna")
+    flow = flow_of(platform, "anna")
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity()
+
+    assert anna.get(f"/flows/{flow.id.value}/state").json()["waiting_orders"] == []

@@ -2,14 +2,19 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated
 
+import fastapi
 from fastapi import APIRouter, Depends, FastAPI, Request, Response, Security
 from fastapi.security import HTTPBearer
 from pydantic import BaseModel
 
 from autotrading.adapters.inbound.api.accounts import accounts_router
+from autotrading.adapters.inbound.api.alerts import alerts_router
 from autotrading.adapters.inbound.api.assets import assets_router
+from autotrading.adapters.inbound.api.capital_changes import capital_changes_router
 from autotrading.adapters.inbound.api.closed_positions import closed_positions_router
 from autotrading.adapters.inbound.api.cycles import cycles_router
+from autotrading.adapters.inbound.api.decisions import decisions_router
+from autotrading.adapters.inbound.api.emergency_closings import emergency_closings_router
 from autotrading.adapters.inbound.api.equity import equity_router
 from autotrading.adapters.inbound.api.errors import AuthenticationNotConfiguredError, install_error_responses
 from autotrading.adapters.inbound.api.exchanges import exchanges_router
@@ -17,11 +22,18 @@ from autotrading.adapters.inbound.api.flow_ranking import flow_ranking_router
 from autotrading.adapters.inbound.api.flow_state import flow_state_router
 from autotrading.adapters.inbound.api.flow_statistics import flow_statistics_router
 from autotrading.adapters.inbound.api.flows import flows_router
+from autotrading.adapters.inbound.api.forecast_accuracy import forecast_accuracy_router
 from autotrading.adapters.inbound.api.history import history_router
+from autotrading.adapters.inbound.api.mail_server import mail_server_router
 from autotrading.adapters.inbound.api.models import models_router
+from autotrading.adapters.inbound.api.notification_channels import notification_channels_router
+from autotrading.adapters.inbound.api.notification_email import notification_email_router
+from autotrading.adapters.inbound.api.notification_inbox import notification_inbox_router
 from autotrading.adapters.inbound.api.operations import operations_router
 from autotrading.adapters.inbound.api.orders import orders_router
 from autotrading.adapters.inbound.api.provider_keys import provider_keys_router
+from autotrading.adapters.inbound.api.reconciliation import reconciliation_router
+from autotrading.adapters.inbound.api.source_credentials import source_credentials_router
 from autotrading.adapters.inbound.api.sources import sources_router
 from autotrading.adapters.inbound.api.telegram import telegram_router
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
@@ -68,7 +80,9 @@ def create_api(
     for_tenant: Callable[[TenantId], TenantUseCases],
     authentication: Authentication | None = None,
 ) -> FastAPI:
-    api = FastAPI(title="AutoTrading", swagger_ui_init_oauth=_swagger_login(authentication))
+    # Read from the module at each call: the telemetry, installed first, replaces it with its instrumented subclass
+    # (ADR telemetria-opentelemetry-verso-grafana-cloud).
+    api = fastapi.FastAPI(title="AutoTrading", swagger_ui_init_oauth=_swagger_login(authentication))
     install_error_responses(api)
     _declare_environment_on_every_response(api, health)
     _publish_login(api, authentication)
@@ -100,23 +114,36 @@ def create_api(
         return Identity(user_id=user_id.value, tenant_id=str(tenant_id.value))
 
     protected.include_router(accounts_router(use_cases_of_request, current_user))
+    protected.include_router(reconciliation_router(use_cases_of_request))
+    protected.include_router(alerts_router(use_cases_of_request))
     protected.include_router(exchanges_router(use_cases_of_request))
     protected.include_router(orders_router(use_cases_of_request, current_user))
     protected.include_router(verifications_router(use_cases_of_request, current_user))
     protected.include_router(sources_router(use_cases_of_request))
+    protected.include_router(source_credentials_router(use_cases_of_request))
     protected.include_router(provider_keys_router(use_cases_of_request))
     protected.include_router(models_router(use_cases_of_request))
     protected.include_router(telegram_router(use_cases_of_request))
+    # Before the routes of one flow, whose identifier would otherwise take the place of its fixed path (R3.2.3).
+    protected.include_router(emergency_closings_router(use_cases_of_request, current_user))
+    protected.include_router(notification_email_router(use_cases_of_request))
+    protected.include_router(mail_server_router(use_cases_of_request))
+    protected.include_router(notification_channels_router(use_cases_of_request))
+    protected.include_router(notification_inbox_router(use_cases_of_request))
+    # The fixed readings of the flows before the reading of one flow, whose identifier would take their path (Bug 690).
+    protected.include_router(cycles_router(use_cases_of_request))
+    protected.include_router(flow_ranking_router(use_cases_of_request))
     protected.include_router(flows_router(use_cases_of_request, current_user))
+    protected.include_router(capital_changes_router(use_cases_of_request))
     protected.include_router(assets_router(use_cases_of_request))
     protected.include_router(flow_state_router(use_cases_of_request))
     protected.include_router(closed_positions_router(use_cases_of_request))
     protected.include_router(flow_statistics_router(use_cases_of_request))
+    protected.include_router(forecast_accuracy_router(use_cases_of_request))
     protected.include_router(operations_router(use_cases_of_request))
-    protected.include_router(cycles_router(use_cases_of_request))
+    protected.include_router(decisions_router(use_cases_of_request))
     protected.include_router(equity_router(use_cases_of_request))
     protected.include_router(history_router(use_cases_of_request))
-    protected.include_router(flow_ranking_router(use_cases_of_request))
     api.include_router(protected)
     return api
 

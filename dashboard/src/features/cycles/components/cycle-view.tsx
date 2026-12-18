@@ -1,13 +1,15 @@
 import { Link } from 'react-router';
 
+import { Card } from '@/components/ui/card';
+import { CollapsibleSection } from '@/components/ui/collapsible-section';
 import { DETAIL_VALUE } from '@/components/ui/details-list';
 import { ErrorMessage } from '@/components/ui/error-message';
+import { FlowMemoryTable } from '@/components/ui/flow-memory-table';
 import { Loading } from '@/components/ui/loading';
 import { paths } from '@/config/paths';
 
 import { useCycle, type Cycle } from '../api/get-cycle';
 
-import { CycleSection } from './cycle-section';
 import { CycleSummaryView } from './cycle-summary';
 import { StepDocumentView } from './step-document';
 
@@ -15,10 +17,7 @@ type Failure = NonNullable<Cycle['failure']>;
 
 /** Step, type and message of the error as the API gives them (ADR 0129). */
 const CycleFailureView = ({ failure }: { failure: Failure }) => (
-  <section
-    aria-labelledby="cycle-failure"
-    className="space-y-2 rounded border border-red-300 bg-red-50 p-4"
-  >
+  <Card as="section" tone="error" aria-labelledby="cycle-failure" className="space-y-2">
     <h2 id="cycle-failure" className="text-lg font-semibold text-red-800">
       Errore del ciclo
     </h2>
@@ -36,19 +35,23 @@ const CycleFailureView = ({ failure }: { failure: Failure }) => (
         <dd className={`${DETAIL_VALUE} whitespace-pre-wrap`}>{failure.message}</dd>
       </div>
     </dl>
-  </section>
+  </Card>
 );
 
+// The source and the adapter that gave no data, «fonte · adapter», or the source alone before the adapters (R4.1.1).
+const absentLabel = (absent: Cycle['absent_sources'][number]): string =>
+  absent.adapter === null ? absent.source : `${absent.source} · ${absent.adapter}`;
+
 const AbsentSources = ({ sources }: { sources: Cycle['absent_sources'] }) => (
-  <CycleSection title="Fonti assenti">
+  <CollapsibleSection title="Fonti assenti">
     <ul className="list-inside list-disc text-sm">
       {sources.map((absent) => (
-        <li key={absent.source}>
-          {absent.source}: {absent.reason}
+        <li key={absentLabel(absent)}>
+          {absentLabel(absent)}: {absent.reason}
         </li>
       ))}
     </ul>
-  </CycleSection>
+  </CollapsibleSection>
 );
 
 /** Everything recorded about a cycle, step by step, up to where it stopped (R2.2.7). */
@@ -61,7 +64,7 @@ export const CycleView = ({ flowId, plannedAt }: { flowId: string; plannedAt: st
   if (cycle.data === undefined) {
     return <ErrorMessage error={cycle.error} />;
   }
-  const { failure, absent_sources: absentSources, documents } = cycle.data;
+  const { failure, absent_sources: absentSources, documents, memory } = cycle.data;
   return (
     <div className="space-y-4">
       <Link to={paths.flowCycles.getHref(flowId)} className="text-blue-800 hover:underline">
@@ -70,6 +73,11 @@ export const CycleView = ({ flowId, plannedAt }: { flowId: string; plannedAt: st
       <CycleSummaryView cycle={cycle.data} />
       {failure !== null && <CycleFailureView failure={failure} />}
       {absentSources.length > 0 && <AbsentSources sources={absentSources} />}
+      {memory !== null && (
+        <CollapsibleSection title="Memoria ricevuta">
+          <FlowMemoryTable memory={memory} />
+        </CollapsibleSection>
+      )}
       {documents.map((document) => (
         <StepDocumentView key={document.step} document={document} />
       ))}

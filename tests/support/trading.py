@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from autotrading.application.orders.open_position import OpenPositionCommand, OpenPositionUseCase
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.order import Order, OrderOrigin, OrderSource
 from autotrading.domain.orders.slippage import Slippage
@@ -15,9 +16,14 @@ from autotrading.domain.orders.trading_access import TradingAccess
 from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
 from tests.fakes.trading_access import FakeTradingAccessAdapter
+from tests.support.exchange_connections import connection_of
 
 HYPERLIQUID = "Hyperliquid"
 VERIFICATION = OrderSource(OrderOrigin.VERIFICATION)
+# An order book as the exchange gives it with the market read for an order (R6.3.3).
+ORDER_BOOK = MarketDepth(
+    bids=(DepthLevel(Decimal(99990), Decimal(2)),), asks=(DepthLevel(Decimal(100010), Decimal(2)),)
+)
 
 
 def new_access(exchange: str = HYPERLIQUID) -> TradingAccess:
@@ -42,7 +48,9 @@ class Trading:
         return self.accesses.accesses[self.accounts[name]]
 
     def open_position(self, command: OpenPositionCommand) -> None:
-        use_case = OpenPositionUseCase(self.accesses.use_case, {HYPERLIQUID: self.exchange}, self.orders, self.slippage)
+        use_case = OpenPositionUseCase(
+            self.accesses.use_case, {HYPERLIQUID: connection_of(self.exchange)}, self.orders, self.slippage
+        )
         try:
             self.outcome = use_case.execute(command)
         except AutotradingError as error:

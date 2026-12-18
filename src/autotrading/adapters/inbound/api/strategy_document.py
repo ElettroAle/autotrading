@@ -5,13 +5,34 @@ from urllib.parse import quote
 
 from pydantic import BaseModel, Field
 
-from autotrading.application.flows.create_flow import SourceRequest
+from autotrading.adapters.inbound.api.source_parameters import ParameterBody, parameters_body, parameters_of
+from autotrading.application.flows.create_flow import (
+    ConsecutiveLossLimitRequest,
+    ExecutionRequest,
+    MemoryRequest,
+    SourceRequest,
+    TrailingStopRequest,
+)
 from autotrading.application.flows.import_flow_strategy import ImportFlowStrategyCommand
+from autotrading.application.flows.ports import AdapterRequest
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.flow_strategy import FlowStrategy
+from autotrading.domain.flows.openings_resume import OpeningsResume
 
 FORMAT = "autotrading-strategy"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+# The first version had a weight and parameters per source, before the adapters: a file of it is still read (R4.1.1).
+VERSION_BEFORE_THE_ADAPTERS = 1
+# The source and the adapter each source of the first version became: the correspondence of the migration of the flows,
+# which this adapter cannot import (ADR migrazione-delle-fonti-al-modello-ad-adapter, ADR fonti-con-adapter-dichiarati).
+SOURCE_AND_ADAPTER = {
+    "indicatori": ("indicatori", "Hyperliquid"),
+    "pivot": ("pivot", "Hyperliquid"),
+    "forecast": ("forecast", "Prophet"),
+    "sentiment-alternative-me": ("sentiment", "alternative.me"),
+    "sentiment-coinmarketcap": ("sentiment", "CoinMarketCap"),
+    "notizie": ("notizie", "RSS"),
+}
 FILE_EXTENSION = ".json"
 # What every client reads in the plain file name; the full name travels encoded beside it (RFC 6266).
 UNSAFE_IN_PLAIN_NAME = re.compile(r"[^A-Za-z0-9 ._-]")
@@ -36,7 +57,22 @@ class StrategyModel(BaseModel):
     parameters: dict[str, Decimal | str] = Field(default_factory=dict)
 
 
+class StrategyAdapter(BaseModel):
+    name: str
+    weight: int | None = None
+    parameters: dict[str, ParameterBody] = Field(default_factory=dict)
+
+
 class StrategySource(BaseModel):
+    """A source with the adapters the strategy chose (R4.1.1)."""
+
+    name: str
+    adapters: list[StrategyAdapter]
+
+
+class StrategySourceBeforeTheAdapters(BaseModel):
+    """A source of a file of the first version: its weight and parameters pass to the adapter it became."""
+
     name: str
     weight: int | None = None
     parameters: dict[str, int] = Field(default_factory=dict)
@@ -46,6 +82,9 @@ class StrategyRiskLimits(BaseModel):
     max_leverage: int | None = None
     max_margin_exposure_percent: Decimal | None = None
     max_value_exposure_percent: Decimal | None = None
+    # Null or missing: no overall limit on the sum of the open positions (R3.2.1).
+    max_total_margin_exposure_percent: Decimal | None = None
+    max_total_value_exposure_percent: Decimal | None = None
 
 
 class StrategyBody(BaseModel):
@@ -56,12 +95,37 @@ class StrategyBody(BaseModel):
 
     cycle_minutes: int | None = None
     model: StrategyModel | None = None
-    sources: list[StrategySource] = Field(default_factory=list)
+    sources: list[StrategySource | StrategySourceBeforeTheAdapters] = Field(default_factory=list)
     instructions: str = ""
     risk_limits: StrategyRiskLimits = Field(default_factory=StrategyRiskLimits)
     bring_to_minimum: bool = False
     # Null follows the default system prompt of the platform (R1.4.8).
     system_prompt: str | None = None
+    # Null or missing: no maximum of failed cycles in a row (R3.2.4).
+    max_consecutive_failures: int | None = None
+    # Null or missing: no maximum loss; missing resume: by hand (R3.2.2).
+    max_daily_loss_percent: Decimal | None = None
+    max_drawdown_percent: Decimal | None = None
+    openings_resume: OpeningsResume = OpeningsResume.MANUAL
+    # Missing in the files written before them: a stop loss of 5% and no take profit (R3.1.2).
+    default_stop_loss_percent: Decimal | None = None
+    default_take_profit_percent: Decimal | None = None
+    # Missing in the files written before it: no minimum confidence (R3.1.4).
+    minimum_confidence: int | None = None
+    # Missing in the files written before it: off, with 10 decisions and 30 days (R5.3.4); missing length and choice of
+    # the decisions: 160 characters and only openings, closings and reversals (R5.3.5); missing summary and other
+    # assets: off (R5.3.7).
+    memory: MemoryRequest = Field(default_factory=MemoryRequest)
+    # Missing in the files written before it: no stop that follows the price (R5.5.1).
+    trailing_stop: TrailingStopRequest = Field(default_factory=TrailingStopRequest)
+    # Missing in the files written before it: no block of the openings after consecutive losses (R5.5.2).
+    consecutive_loss_limit: ConsecutiveLossLimitRequest = Field(default_factory=ConsecutiveLossLimitRequest)
+    # Missing in the files written before it: the option off (R5.5.5).
+    account_exposure_for_agent: bool = False
+    # Missing in the files written before it: the option off (R5.5.6).
+    fees_for_agent: bool = False
+    # Missing in the files written before it: at market, without a wait (R1.5.6).
+    execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
 
 
 class StrategyDocument(BaseModel):
@@ -84,7 +148,15 @@ class StrategyDocument(BaseModel):
                     parameters={key: str(value) for key, value in strategy.model.parameters.items()},
                 ),
                 sources=[
-                    StrategySource(name=source.name, weight=source.weight, parameters=dict(source.parameters))
+                    StrategySource(
+                        name=source.name,
+                        adapters=[
+                            StrategyAdapter(
+                                name=adapter.name, weight=adapter.weight, parameters=parameters_body(adapter.parameters)
+                            )
+                            for adapter in source.adapters
+                        ],
+                    )
                     for source in strategy.sources
                 ],
                 instructions=strategy.instructions,
@@ -92,9 +164,24 @@ class StrategyDocument(BaseModel):
                     max_leverage=limits.max_leverage,
                     max_margin_exposure_percent=limits.max_margin_exposure_percent,
                     max_value_exposure_percent=limits.max_value_exposure_percent,
+                    max_total_margin_exposure_percent=limits.max_total_margin_exposure_percent,
+                    max_total_value_exposure_percent=limits.max_total_value_exposure_percent,
                 ),
                 bring_to_minimum=strategy.bring_to_minimum,
                 system_prompt=strategy.system_prompt,
+                max_consecutive_failures=strategy.max_consecutive_failures,
+                max_daily_loss_percent=strategy.max_daily_loss_percent,
+                max_drawdown_percent=strategy.max_drawdown_percent,
+                openings_resume=strategy.openings_resume,
+                default_stop_loss_percent=strategy.protection_defaults.stop_loss_percent,
+                default_take_profit_percent=strategy.protection_defaults.take_profit_percent,
+                minimum_confidence=None if strategy.minimum_confidence is None else strategy.minimum_confidence.value,
+                memory=MemoryRequest.of(strategy.memory),
+                trailing_stop=TrailingStopRequest.of(strategy.trailing_stop),
+                consecutive_loss_limit=ConsecutiveLossLimitRequest.of(strategy.consecutive_loss_limit),
+                account_exposure_for_agent=strategy.account_exposure_for_agent,
+                fees_for_agent=strategy.fees_for_agent,
+                execution=ExecutionRequest(strategy.execution, strategy.limit_wait_minutes),
             ),
         )
 
@@ -108,17 +195,50 @@ class StrategyDocument(BaseModel):
             max_leverage=limits.max_leverage,
             max_margin_exposure_percent=limits.max_margin_exposure_percent,
             max_value_exposure_percent=limits.max_value_exposure_percent,
+            max_total_margin_exposure_percent=limits.max_total_margin_exposure_percent,
+            max_total_value_exposure_percent=limits.max_total_value_exposure_percent,
             model_parameters={} if model is None else model.parameters,
-            sources=tuple(SourceRequest(source.name, source.weight, source.parameters) for source in strategy.sources),
+            sources=_source_requests(strategy.sources),
             instructions=strategy.instructions,
             cycle_minutes=strategy.cycle_minutes,
             bring_to_minimum=strategy.bring_to_minimum,
             system_prompt=strategy.system_prompt,
+            max_consecutive_failures=strategy.max_consecutive_failures,
+            max_daily_loss_percent=strategy.max_daily_loss_percent,
+            max_drawdown_percent=strategy.max_drawdown_percent,
+            openings_resume=strategy.openings_resume,
+            default_stop_loss_percent=strategy.default_stop_loss_percent,
+            default_take_profit_percent=strategy.default_take_profit_percent,
+            minimum_confidence=strategy.minimum_confidence,
+            memory=strategy.memory,
+            trailing_stop=strategy.trailing_stop,
+            consecutive_loss_limit=strategy.consecutive_loss_limit,
+            account_exposure_for_agent=strategy.account_exposure_for_agent,
+            fees_for_agent=strategy.fees_for_agent,
+            execution=strategy.execution,
         )
 
     def _require_supported(self) -> None:
-        if (self.format, self.format_version) != (FORMAT, FORMAT_VERSION):
+        if self.format != FORMAT or self.format_version not in {VERSION_BEFORE_THE_ADAPTERS, FORMAT_VERSION}:
             raise StrategyFormatNotSupportedError(self.format, self.format_version)
+
+
+def _source_requests(
+    sources: list[StrategySource | StrategySourceBeforeTheAdapters],
+) -> tuple[SourceRequest, ...]:
+    """The sources of the file with their adapters; two sources of the first version that became one are one source
+    with both adapters, in their order. A source without adapters reaches the flow, which refuses it with the reason."""
+    adapters_of: dict[str, list[AdapterRequest]] = {}
+    for source in sources:
+        if isinstance(source, StrategySource):
+            adapters_of.setdefault(source.name, []).extend(
+                AdapterRequest(adapter.name, adapter.weight, parameters_of(adapter.parameters))
+                for adapter in source.adapters
+            )
+            continue
+        name, adapter = SOURCE_AND_ADAPTER.get(source.name, (source.name, source.name))
+        adapters_of.setdefault(name, []).append(AdapterRequest(adapter, source.weight, source.parameters))
+    return tuple(SourceRequest(name, tuple(adapters)) for name, adapters in adapters_of.items())
 
 
 def attachment_of(flow_name: str) -> str:

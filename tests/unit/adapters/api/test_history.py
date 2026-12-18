@@ -1,6 +1,8 @@
 import base64
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -70,6 +72,7 @@ def test_gives_the_cycles_of_a_version_of_a_flow_with_flow_and_version(platform:
         "outcome": "concluso",
         "failure": None,
         "decisions": None,
+        "trigger": "scheduled",
     }
     assert body["cycles"][-1]["planned_at"] == "2026-11-15T12:00:00Z"
     assert body["next"] is None
@@ -92,7 +95,9 @@ def test_rejects_a_period_the_platform_does_not_know(client_of: Client) -> None:
     response = client_of("anna").get("/history/orders", params={"period": "1y"})
 
     assert response.status_code == 400
-    assert reason_of(response) == {"detail": "periodo non valido: scegliere tra all, 7d, 30d, range"}
+    assert reason_of(response) == {
+        "detail": "periodo non valido: scegliere tra 30m, 1h, 6h, 12h, 24h, 7d, 30d, all, range"
+    }
 
 
 def test_rejects_a_page_the_platform_did_not_give(client_of: Client) -> None:
@@ -110,7 +115,7 @@ def test_reads_the_period_of_a_range_of_days(platform: Platform, client_of: Clie
 
     response = client_of("anna").get(
         "/history/closed-positions",
-        params={"asset": "ETH", "period": "range", "from": "2026-11-10", "to": "2026-11-20"},
+        params={"asset": "ETH", "period": "range", "from": "2026-11-10T00:00Z", "to": "2026-11-20T23:59Z"},
     )
 
     positions = response.json()["positions"]
@@ -168,11 +173,23 @@ def test_gives_each_order_with_price_quantity_and_fee_of_its_executions(platform
         "requested_size": "0.02",
         "status": "eseguito",
         "origin": "flusso",
+        "limit_price": None,
         "executions": [
             {"executed_at": "2026-11-01T12:00:01Z", "price": "91000.5", "size": "0.015", "fee": "0.41"},
             {"executed_at": "2026-11-01T12:00:02Z", "price": "91001", "size": "0.005", "fee": "0.14"},
         ],
     }
+
+
+def test_an_order_sent_at_limit_shows_the_price_it_waited_at(platform: Platform, client_of: Client) -> None:
+    # R1.5.7, ADR esecuzione-a-limite-nella-dashboard: an order at market has no limit price.
+    row = an_order_row(FIRST)
+    at_limit = replace(row, entry=replace(row.entry, limit_price=Decimal("90000.50")))
+    history_of(platform, "anna").orders.append(at_limit)
+
+    response = client_of("anna").get("/history/orders", params={"account_id": str(ACCOUNT)})
+
+    assert response.json()["orders"][0]["limit_price"] == "90000.5"
 
 
 def test_the_next_page_starts_after_the_last_order_of_the_previous(platform: Platform, client_of: Client) -> None:
@@ -184,6 +201,7 @@ def test_the_next_page_starts_after_the_last_order_of_the_previous(platform: Pla
 
     assert len(first["orders"]) == 50
     assert len(second["orders"]) == 5
+    assert (first["totals"], second["totals"]) == ({"fees": "30.25"}, None)
     assert second["next"] is None
     assert second["orders"][0]["created_at"] == "2026-11-01T12:04:00Z"
 
@@ -195,7 +213,7 @@ def test_a_filter_reaches_the_history_with_the_window_read_now(platform: Platfor
 
     query = history.queries[-1]
     assert (query.criteria.asset, query.criteria.account_id, query.criteria.flow_id) == ("BTC", ACCOUNT, None)
-    assert query.window == TimeWindow(since=platform.now - timedelta(days=7))
+    assert query.window == TimeWindow(since=platform.now - timedelta(days=7), until=platform.now + timedelta(minutes=1))
 
 
 def test_a_user_reads_only_the_history_of_their_tenant(platform: Platform, client_of: Client) -> None:
@@ -204,7 +222,7 @@ def test_a_user_reads_only_the_history_of_their_tenant(platform: Platform, clien
 
     response = client_of("bruno").get("/history/closed-positions", params={"asset": "BTC"})
 
-    assert response.json() == {"positions": [], "next": None}
+    assert response.json() == {"positions": [], "next": None, "totals": {"pnl": "0", "fees": "0"}}
 
 
 def test_a_cursor_survives_its_text() -> None:
@@ -217,3 +235,18 @@ def test_a_cursor_survives_its_text() -> None:
 def test_rejects_a_cursor_the_platform_did_not_write(text: str) -> None:
     with pytest.raises(HistoryCursorInvalidError):
         cursor_of(text)
+
+
+def test_the_first_page_of_closed_positions_gives_the_totals_of_the_whole_filter(
+    platform: Platform, client_of: Client
+) -> None:
+    history_of(platform, "anna").closed_positions.extend(
+        a_position_row(FIRST + timedelta(hours=hour), asset=asset) for hour in range(60) for asset in ("BTC", "ETH")
+    )
+    client = client_of("anna")
+
+    first = client.get("/history/closed-positions", params={"asset": "ETH", "period": "all"}).json()
+    second = client.get("/history/closed-positions", params={"asset": "ETH", "after": first["next"]}).json()
+
+    assert (len(first["positions"]), first["totals"]) == (50, {"pnl": "600", "fees": "25.2"})
+    assert (len(second["positions"]), second["totals"]) == (10, None)

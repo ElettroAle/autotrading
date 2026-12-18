@@ -2,11 +2,17 @@ import { expect, type Locator } from '@playwright/test';
 
 import { fakePlatform } from '@/testing/mocks/platform';
 
-import { Given, Then, When } from '../../../support/fixtures';
+import { Given, Then } from '../../../support/fixtures';
 
-// The header of each cell stays in the page for narrow screens, hidden on the wide one: the text is what shows.
-const expectShown = async (cell: Promise<Locator>, text: string): Promise<void> => {
-  await expect(await cell).toHaveText(text, { useInnerText: true });
+// The balance says it holds the result of the open positions; the capital allocated is shown under the value of the
+// flows, in the currency of that value (Bug 601, ADR scomposizione-del-saldo-nel-riquadro-del-conto). The list shows
+// balance and free capital; the breakdown is on the overview of the page of the account (ADR
+// elenco-dei-conti-e-pagina-del-conto).
+const BALANCE = 'Saldo (con risultato aperto)';
+const ALLOCATED = 'capitale allocato';
+
+const expectShown = async (value: Locator, text: string): Promise<void> => {
+  await expect(value).toHaveText(text, { useInnerText: true });
 };
 
 Given(
@@ -33,11 +39,6 @@ Given("che l'exchange non risponde", async () => {
   fakePlatform.stopExchange();
 });
 
-When('{string} apre la pagina dei conti', async ({ dashboard }, account: string) => {
-  await dashboard.openAccounts();
-  await dashboard.signInAs(account);
-});
-
 Then(
   'il conto {string} mostra ambiente {string}, saldo {int} USDC, capitale allocato {int} USDC e capitale libero {int} USDC',
   async (
@@ -49,10 +50,11 @@ Then(
     free: number,
   ) => {
     // The network carries its kind beside the name the exchange gives it (R2.3.10).
-    await expectShown(dashboard.accountCell(name, 'Rete'), `TEST · ${network}`);
-    await expectShown(dashboard.accountCell(name, 'Saldo'), `${balance} USDC`);
-    await expectShown(dashboard.accountCell(name, 'Capitale allocato'), `${allocated} USDC`);
-    await expectShown(dashboard.accountCell(name, 'Capitale libero'), `${free} USDC`);
+    await expectShown(dashboard.accountNetwork(name), `TEST · ${network}`);
+    await expectShown(dashboard.accountItemDetail(name, BALANCE), `${balance} USDC`);
+    await expectShown(dashboard.accountItemDetail(name, 'Capitale libero'), `${free} USDC`);
+    await dashboard.openAccount(name);
+    await expectShown(dashboard.accountPageDetail(ALLOCATED), String(allocated));
   },
 );
 
@@ -68,13 +70,11 @@ Then(
   'il conto {string} mostra {string} al posto del saldo',
   async ({ dashboard, memory }, name: string, message: string) => {
     memory.tradingAccount = name;
-    await expectShown(dashboard.accountCell(name, 'Saldo'), message);
+    await expectShown(dashboard.accountItemDetail(name, BALANCE), message);
   },
 );
 
 Then('mostra il capitale allocato {int} USDC', async ({ dashboard, memory }, allocated: number) => {
-  await expectShown(
-    dashboard.accountCell(memory.tradingAccount, 'Capitale allocato'),
-    `${allocated} USDC`,
-  );
+  await dashboard.openAccount(memory.tradingAccount);
+  await expectShown(dashboard.accountPageDetail(ALLOCATED), String(allocated));
 });

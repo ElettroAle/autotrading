@@ -1,0 +1,2 @@
+# Eccezioni temporanee del controllo vulnerabilità dell'immagine (ADR eccezioni-delle-vulnerabilita-dell-immagine-con-scadenza).
+# Ogni voce: un commento «Aggiunta il AAAA-MM-GG.» col motivo, poi l'id con exp: al più 14 giorni dopo.

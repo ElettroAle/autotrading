@@ -1,8 +1,12 @@
 import { http, HttpResponse } from 'msw';
 
 import { accountHandlers } from './account-handlers';
-import { FAKE_MODELS, FAKE_SOURCES, FAKE_SYSTEM_PROMPT, FAKE_TRADABLE_ASSETS } from './catalogs';
+import { alertHandlers } from './alert-handlers';
+import { capitalChangeHandlers } from './capital-changes';
+import { FAKE_MODELS, FAKE_SYSTEM_PROMPT, FAKE_TRADABLE_ASSETS } from './catalogs';
 import { apiInstant, STEPS, summaryOf, type FakeCycle } from './cycles';
+import { decisionPageOf, InvalidDecisionFilter } from './decisions';
+import { emergencyClosingHandlers } from './emergency-closings';
 import {
   changeAllocatedCapital,
   createFlow,
@@ -12,13 +16,34 @@ import {
 } from './flow-configuration';
 import { rankingOf } from './flow-ranking';
 import { resultsOf } from './flow-results';
-import { InvalidPeriod, periodAdmits, statisticsOf } from './flow-statistics';
-import { historyPage, InvalidSearch, type FakeHistoryRow, type FakeRecords } from './history';
+import {
+  contains,
+  intervalWindowOf,
+  InvalidPeriod,
+  periodAdmits,
+  statisticsOf,
+} from './flow-statistics';
+import { forecastAccuracyOf } from './forecast-accuracy';
+import {
+  closedPositionTotals,
+  historyPage,
+  InvalidSearch,
+  orderTotals,
+  type FakeHistoryRow,
+  type FakeRecords,
+} from './history';
+import { lastDecisionOf } from './last-decision';
+import { notificationChannelHandlers } from './notification-channel-handlers';
+import { notificationEmailHandlers } from './notification-email-handlers';
+import { notificationInboxHandlers } from './notification-inbox-handlers';
 import {
   configurationOf,
   FAKE_FLOW_COMMANDS,
   fakePlatform,
+  missingBeforeStartOf,
   type FakeFlowCommand,
+  type FakeFlowExecution,
+  type FakeOpeningsResume,
   type FakeConfiguration,
   type FakeEquityPoint,
   type FakeFlow,
@@ -27,7 +52,12 @@ import {
 } from './platform';
 import type { FakeClosedPosition } from './positions';
 import { API_KEY_FIELD, providerKeyHandlers } from './provider-key-handlers';
+import { fakeReconciliation } from './reconciliation';
+import { reconciliationHandlers } from './reconciliation-handlers';
 import { problem, withUser } from './responses';
+import { sourceCredentialHandlers } from './source-credential-handlers';
+import { fakeSourceCredentials } from './source-credentials';
+import { sourceTrialHandlers } from './source-trial-handlers';
 
 const NO_LINKED_CHAT = 'nessuna chat collegata';
 
@@ -38,7 +68,6 @@ const CYCLES_PER_PAGE = 50;
 const CLOSED_POSITIONS_PER_PAGE = 50;
 const CURRENCY = 'USDC';
 const RECENT_CYCLES = 10;
-const CYCLE_MINUTES = 15;
 const MINUTE = 60_000;
 
 const notFound = (detail: string) => problem(404, 'Not Found', detail);
@@ -71,11 +100,26 @@ const configurationResponse = (configuration: FakeConfiguration) => ({
     max_leverage: configuration.maxLeverage,
     max_margin_exposure_percent: null,
     max_value_exposure_percent: null,
+    max_total_margin_exposure_percent: null,
+    max_total_value_exposure_percent: null,
   },
+  default_stop_loss_percent: configuration.defaultStopLossPercent,
+  default_take_profit_percent: configuration.defaultTakeProfitPercent,
+  minimum_confidence: configuration.minimumConfidence,
   allocated_capital: configuration.allocatedCapital,
   bring_to_minimum: false,
   system_prompt: configuration.systemPrompt ?? FAKE_SYSTEM_PROMPT.system_prompt,
   system_prompt_is_default: configuration.systemPrompt === null,
+  max_consecutive_failures: configuration.maxConsecutiveFailures,
+  max_daily_loss_percent: configuration.maxDailyLossPercent,
+  max_drawdown_percent: configuration.maxDrawdownPercent,
+  openings_resume: configuration.openingsResume,
+  memory: configuration.memory,
+  trailing_stop: configuration.trailingStop,
+  consecutive_loss_limit: configuration.consecutiveLossLimit,
+  account_exposure_for_agent: configuration.accountExposureForAgent,
+  fees_for_agent: configuration.feesForAgent,
+  execution: configuration.execution,
 });
 
 // A search the API refuses answers 400 with its reason, as the errors of the domain do (ADR 0027).
@@ -83,23 +127,36 @@ const refusedOr = (respond: () => Response): Response => {
   try {
     return respond();
   } catch (error) {
-    if (error instanceof InvalidPeriod || error instanceof InvalidSearch) {
+    if (
+      error instanceof InvalidPeriod ||
+      error instanceof InvalidSearch ||
+      error instanceof InvalidDecisionFilter
+    ) {
       return problem(400, 'Bad Request', error.message);
     }
     throw error;
   }
 };
 
-/** A page of a history of the tenant of the user, under the key the API gives it (R2.5.1, ADR 0138). */
+/**
+ * A page of a history of the tenant of the user, under the key the API gives it (R2.5.1, ADR 0138); a history with
+ * totals gives them with its first page only, those of every row of the search (Bug 569).
+ */
 const historyResponse = <T>(
   request: Request,
   rowsOf: (records: FakeRecords) => readonly FakeHistoryRow<T>[],
   key: string,
+  totalsOf?: (admitted: T[]) => object,
 ) =>
   withUser(request, (user) =>
     refusedOr(() => {
-      const { found, next } = historyPage(rowsOf(user.records), new URL(request.url).searchParams);
-      return HttpResponse.json({ [key]: found, next });
+      const search = new URL(request.url).searchParams;
+      const { found, next, admitted } = historyPage(rowsOf(user.records), search);
+      if (totalsOf === undefined) {
+        return HttpResponse.json({ [key]: found, next });
+      }
+      const totals = search.has('after') ? null : totalsOf(admitted);
+      return HttpResponse.json({ [key]: found, next, totals });
     }),
   );
 
@@ -143,27 +200,52 @@ const pageOf = (request: Request): number =>
 const currencyOf = (user: FakeUser, flow: FakeFlow): string =>
   user.accounts.find((account) => account.id === flow.accountId)?.currency ?? CURRENCY;
 
-const resultsSummaryOf = (flow: FakeFlow, request: Request) =>
-  resultsOf(
+// The openings of every flow of an account with an open alarm of reconciliation are suspended (R3.3.1).
+const alarmSuspensionOf = (user: FakeUser, flow: FakeFlow) => {
+  const account = user.accounts.find((candidate) => candidate.id === flow.accountId);
+  return account === undefined
+    ? null
+    : fakeReconciliation.openingsSuspensionOf(account.id, account.name);
+};
+
+// One suspension of the openings, the maximum loss first since the user can resume it (R3.2.2, R3.3.1).
+const openingsSuspensionOf = (user: FakeUser, flow: FakeFlow) =>
+  flow.openingsSuspension === null
+    ? alarmSuspensionOf(user, flow)
+    : {
+        reason: flow.openingsSuspension.reason,
+        suspended_at: flow.openingsSuspension.suspendedAt,
+        cause: 'perdita_massima' as const,
+        resumable: true,
+      };
+
+// The next cycle does not depend on the period: the summary gives the same instant as the overview (R6.4.8).
+const resultsSummaryOf = (flow: FakeFlow, request: Request) => ({
+  ...resultsOf(
     flow,
     fakePlatform.cyclesOf(flow.id),
     fakePlatform.openPositionsOf(flow.id).length,
     new URL(request.url).searchParams,
-  );
+  ),
+  next_cycle_at: nextCycleOf(flow),
+});
 
 const flowState = (user: FakeUser, flow: FakeFlow, request: Request) => ({
   flow_id: flow.id,
   currency: currencyOf(user, flow),
-  allocated_capital: '500',
+  allocated_capital: String(flow.allocatedCapital ?? 0),
   available_liquidity: '300',
   margin: '200',
   unrealized_pnl: '12',
   realized_pnl: '0',
   fees: '0',
-  total_value: '512',
+  total_value: String(flow.currentCapital),
   return_percent: '2.4',
   positions: fakePlatform.openPositionsOf(flow.id),
   summary: resultsSummaryOf(flow, request),
+  openings_suspension: openingsSuspensionOf(user, flow),
+  reopening_blocks: flow.reopeningBlocks,
+  waiting_orders: fakePlatform.waitingOrdersOf(flow.id),
 });
 
 // The API counts a position won or lost by its result after the fees, as the statistics do (R6.4.4).
@@ -181,19 +263,11 @@ const admits = (request: Request, name: string, value: string | undefined): bool
   return asked === null || asked === value;
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-// The days of the query string, both whole, in UTC, as the lists of the API read them (R6.4.4): a missing day does not
-// limit its side.
-const admitsDays = (request: Request, instant: string): boolean => {
+// The instants of the query string, to the minute, as the lists of the API read them (R6.4.4, ADR periodo-al-minuto): a
+// missing instant does not limit its side.
+const admitsInterval = (request: Request, instant: string): boolean => {
   const search = new URL(request.url).searchParams;
-  const from = search.get('from');
-  const to = search.get('to');
-  const time = Date.parse(instant);
-  return (
-    (from === null || time >= Date.parse(`${from}T00:00:00Z`)) &&
-    (to === null || time < Date.parse(`${to}T00:00:00Z`) + DAY_MS)
-  );
+  return contains(intervalWindowOf(search.get('from'), search.get('to')), new Date(instant));
 };
 
 const closedPositionPage = (positions: FakeClosedPosition[], request: Request) => {
@@ -205,7 +279,7 @@ const closedPositionPage = (positions: FakeClosedPosition[], request: Request) =
         admits(request, 'asset', position.asset) &&
         admits(request, 'side', position.side) &&
         admits(request, 'result', resultOf(position)) &&
-        admitsDays(request, position.closed_at),
+        admitsInterval(request, position.closed_at),
     )
     .sort((one, other) => Date.parse(other.closed_at) - Date.parse(one.closed_at));
   return {
@@ -216,13 +290,17 @@ const closedPositionPage = (positions: FakeClosedPosition[], request: Request) =
   };
 };
 
-// Only an active flow plans a next cycle, one interval after its last one (R1.7.3).
-const nextCycleOf = (flow: FakeFlow, newest: FakeCycle | undefined): string | null => {
+// Only an active flow plans a next cycle, one interval after its last planned one: a cycle asked for now leaves the
+// schedule as it is (R1.7.3, R6.5.2).
+const nextCycleOf = (flow: FakeFlow): string | null => {
   if (flow.status !== 'attivo') {
     return null;
   }
-  const last = newest === undefined ? Date.now() : Date.parse(newest.planned_at);
-  return apiInstant(new Date(last + CYCLE_MINUTES * MINUTE));
+  const planned = newestFirst(fakePlatform.cyclesOf(flow.id)).find(
+    (cycle) => cycle.trigger === 'scheduled',
+  );
+  const last = planned === undefined ? Date.now() : Date.parse(planned.planned_at);
+  return apiInstant(new Date(last + flow.cycleMinutes * MINUTE));
 };
 
 // The API measures the return in the domain (ADR 0127): the fake answers with the same figure, two decimals.
@@ -247,10 +325,12 @@ const overviewOf = (user: FakeUser, flow: FakeFlow, request: Request) => {
     environment: 'dev',
     status: flow.status,
     pause_reason: flow.pauseReason,
+    openings_suspension: openingsSuspensionOf(user, flow),
     model: flow.model,
     version: flow.version,
+    assets: flow.assets,
     last_cycle: newest === undefined ? null : outcomeOf(newest),
-    next_cycle_at: nextCycleOf(flow, newest),
+    next_cycle_at: nextCycleOf(flow),
     // A draft has no account yet, so no currency nor capital (ADR 0124).
     ...(flow.status === 'bozza'
       ? { currency: null, initial_capital: null, current_capital: null, summary: null }
@@ -296,7 +376,7 @@ const cyclePage = (cycles: FakeCycle[], request: Request) => {
     (cycle) =>
       admits(request, 'outcome', cycle.outcome) &&
       admitsDecision(request, cycle) &&
-      admitsDays(request, cycle.planned_at),
+      admitsInterval(request, cycle.planned_at),
   );
   return {
     page,
@@ -335,6 +415,22 @@ const equityResponse = (flow: FakeFlow, admits: (instant: Date) => boolean) => {
   };
 };
 
+const percentText = (percent: string | null): string =>
+  percent === null ? 'nessuno' : `${percent}%`;
+
+const RESUME_LABELS: Readonly<Record<FakeOpeningsResume, string>> = {
+  manual: 'manuale',
+  next_day: 'il giorno dopo',
+};
+
+const EXECUTION_LABELS: Readonly<Record<FakeFlowExecution['mode'], string>> = {
+  market: 'a mercato',
+  limit: 'a limite',
+};
+
+const minutesText = (minutes: number | null): string =>
+  minutes === null ? 'nessuno' : `${minutes} minuti`;
+
 // The parts the API compares, with the same names and texts (R1.1.3): the fake never compares in another way.
 const PARTS: [string, (configuration: FakeConfiguration) => string][] = [
   ['asset', (configuration) => configuration.assets.join(', ')],
@@ -344,6 +440,18 @@ const PARTS: [string, (configuration: FakeConfiguration) => string][] = [
   ['leva massima', (configuration) => String(configuration.maxLeverage)],
   ['capitale allocato', (configuration) => configuration.allocatedCapital],
   ['system prompt', (configuration) => configuration.systemPrompt ?? 'predefinito'],
+  [
+    'cicli falliti consecutivi massimi',
+    (configuration) => String(configuration.maxConsecutiveFailures ?? 'nessuno'),
+  ],
+  [
+    'perdita giornaliera massima',
+    (configuration) => percentText(configuration.maxDailyLossPercent),
+  ],
+  ['perdita massima dal picco', (configuration) => percentText(configuration.maxDrawdownPercent)],
+  ['ripresa delle aperture', (configuration) => RESUME_LABELS[configuration.openingsResume]],
+  ['esecuzione', (configuration) => EXECUTION_LABELS[configuration.execution.mode]],
+  ['tempo di attesa', (configuration) => minutesText(configuration.execution.limit_wait_minutes)],
 ];
 
 const differences = (before: FakeConfiguration, after: FakeConfiguration) =>
@@ -356,6 +464,7 @@ const flowResponse = (flow: FakeFlow) => ({
   name: flow.name,
   status: flow.status,
   ...configurationOf(flow),
+  missing: missingBeforeStartOf(flow),
 });
 
 /** As the API names the file after the flow: a plain name for every client, the full one encoded (RFC 6266). */
@@ -365,11 +474,19 @@ const attachmentOf = (flowName: string): string => {
   return `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 };
 
-type AssignmentRequest = { account_id: string; allocated_capital: string; assets?: string[] };
-
 export const handlers = [
+  // Before the routes of one flow, as on the API: the fixed path is not the identifier of a flow (R3.2.3).
+  ...emergencyClosingHandlers,
   ...accountHandlers,
+  ...reconciliationHandlers,
+  ...alertHandlers,
   ...providerKeyHandlers,
+  ...sourceCredentialHandlers,
+  ...sourceTrialHandlers,
+  ...notificationEmailHandlers,
+  ...notificationChannelHandlers,
+  ...notificationInboxHandlers,
+  ...capitalChangeHandlers,
   http.get('*/me', ({ request }) =>
     withUser(request, (user) =>
       HttpResponse.json({ user_id: user.account, tenant_id: user.tenantId }),
@@ -398,10 +515,15 @@ export const handlers = [
     historyResponse(request, (records) => records.cycles, 'cycles'),
   ),
   http.get('*/history/closed-positions', ({ request }) =>
-    historyResponse(request, (records) => records.closedPositions, 'positions'),
+    historyResponse(
+      request,
+      (records) => records.closedPositions,
+      'positions',
+      closedPositionTotals,
+    ),
   ),
   http.get('*/history/orders', ({ request }) =>
-    historyResponse(request, (records) => records.orders, 'orders'),
+    historyResponse(request, (records) => records.orders, 'orders', orderTotals),
   ),
   http.post('*/flows', ({ request }) => configuring(request, createFlow, 201)),
   http.patch('*/flows/:flowId', ({ request, params }) =>
@@ -417,6 +539,8 @@ export const handlers = [
           name: provider,
           key_registered: user.providerKeys.some((key) => key.provider === provider),
           key_fields: [API_KEY_FIELD],
+          // No gateway of the fake catalog reads the expiry of its keys (R6.2.2).
+          expiry_editable: true,
         })),
         models: FAKE_MODELS,
       }),
@@ -425,13 +549,17 @@ export const handlers = [
   http.get('*/assets', ({ request }) =>
     withUser(request, () => HttpResponse.json(FAKE_TRADABLE_ASSETS)),
   ),
-  http.get('*/sources', ({ request }) => withUser(request, () => HttpResponse.json(FAKE_SOURCES))),
+  http.get('*/sources', ({ request }) =>
+    withUser(request, (user) => HttpResponse.json(fakeSourceCredentials.offeredTo(user.account))),
+  ),
   http.get('*/flows/system-prompt', ({ request }) =>
     withUser(request, () => HttpResponse.json(FAKE_SYSTEM_PROMPT)),
   ),
   http.get('*/sources/:name', ({ request, params }) =>
-    withUser(request, () => {
-      const source = FAKE_SOURCES.find((candidate) => candidate.name === params.name);
+    withUser(request, (user) => {
+      const source = fakeSourceCredentials
+        .offeredTo(user.account)
+        .find((candidate) => candidate.name === params.name);
       return source === undefined
         ? problem(404, 'Not Found', `fonte non disponibile: ${String(params.name)}`)
         : HttpResponse.json(source);
@@ -474,6 +602,13 @@ export const handlers = [
       HttpResponse.json(cyclePage(fakePlatform.cyclesOf(flow.id), request)),
     ),
   ),
+  http.post('*/flows/:flowId/cycles', ({ request, params }) =>
+    withUser(request, (user) =>
+      HttpResponse.json(summaryOf(fakePlatform.runCycleNow(user, String(params.flowId))), {
+        status: 201,
+      }),
+    ),
+  ),
   http.get('*/flows/:flowId/versions', ({ request, params }) =>
     withFlow(request, params.flowId, (flow) =>
       HttpResponse.json(
@@ -502,9 +637,32 @@ export const handlers = [
       ),
     ),
   ),
+  http.get('*/flows/:flowId/decisions', ({ request, params }) =>
+    withFlow(request, params.flowId, (flow) =>
+      refusedOr(() =>
+        HttpResponse.json(
+          decisionPageOf(fakePlatform.cyclesOf(flow.id), new URL(request.url).searchParams),
+        ),
+      ),
+    ),
+  ),
+  http.get('*/flows/:flowId/decisions/latest', ({ request, params }) =>
+    withFlow(request, params.flowId, (flow) =>
+      HttpResponse.json(lastDecisionOf(fakePlatform.cyclesOf(flow.id))),
+    ),
+  ),
   http.get('*/flows/:flowId/cycles/:plannedAt', ({ request, params }) =>
     withFlow(request, params.flowId, (flow) =>
       cycleAt(fakePlatform.cyclesOf(flow.id), String(params.plannedAt)),
+    ),
+  ),
+  // What the agent would receive if the cycle started now; nothing with the memory off (R5.3.4).
+  http.get('*/flows/:flowId/memory', ({ request, params }) =>
+    withFlow(request, params.flowId, (flow) =>
+      HttpResponse.json({
+        active: flow.memory.active,
+        assets: flow.memory.active ? flow.remembered : [],
+      }),
     ),
   ),
   http.get('*/flows/:flowId/equity', ({ request, params }) =>
@@ -544,7 +702,25 @@ export const handlers = [
         return problem(404, 'Not Found', 'flusso non trovato');
       }
       try {
-        return HttpResponse.json(statisticsOf(flow.history, new URL(request.url).searchParams));
+        return HttpResponse.json(statisticsOf(flow, new URL(request.url).searchParams));
+      } catch (error) {
+        if (error instanceof InvalidPeriod) {
+          return problem(400, 'Bad Request', error.message);
+        }
+        throw error;
+      }
+    }),
+  ),
+  http.get('*/flows/:flowId/forecast-accuracy', ({ request, params }) =>
+    withUser(request, (user) => {
+      const flow = user.flows.find((candidate) => candidate.id === params.flowId);
+      if (flow === undefined) {
+        return problem(404, 'Not Found', 'flusso non trovato');
+      }
+      try {
+        return HttpResponse.json(
+          forecastAccuracyOf(flow.forecasts, new URL(request.url).searchParams),
+        );
       } catch (error) {
         if (error instanceof InvalidPeriod) {
           return problem(400, 'Bad Request', error.message);
@@ -577,19 +753,6 @@ export const handlers = [
       });
     }),
   ),
-  http.put('*/flows/:flowId/assignment', ({ request, params }) =>
-    withUser(request, async (user) => {
-      const body = (await request.json()) as AssignmentRequest;
-      const assignment = {
-        accountId: body.account_id,
-        allocatedCapital: Number(body.allocated_capital),
-        assets: body.assets ?? [],
-      };
-      return HttpResponse.json(
-        flowResponse(fakePlatform.assign(user, String(params.flowId), assignment)),
-      );
-    }),
-  ),
   http.post('*/flows/:flowId/start', ({ request, params }) =>
     withUser(request, (user) =>
       HttpResponse.json(flowResponse(fakePlatform.start(user, String(params.flowId)))),
@@ -602,6 +765,30 @@ export const handlers = [
       ),
     ),
   ),
+  // Only suspended openings resume, with the reason of the API otherwise (R3.2.2).
+  http.post('*/flows/:flowId/openings/resume', ({ request, params }) =>
+    withFlow(request, params.flowId, (flow) => {
+      if (flow.openingsSuspension === null) {
+        return problem(409, 'Conflict', `le aperture di ${flow.name} non sono sospese`);
+      }
+      flow.openingsSuspension = null;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  ),
+  http.post('*/flows/:flowId/cash-out', async ({ request, params }) => {
+    const body = (await request.json().catch(() => ({}))) as { capital?: string | null };
+    const capital =
+      body.capital === undefined || body.capital === null ? undefined : Number(body.capital);
+    return withUser(request, (user) => {
+      const { flow, freed } = fakePlatform.cashOut(user, String(params.flowId), capital);
+      return HttpResponse.json({
+        flow: flowResponse(flow),
+        freed: String(freed),
+        capital: String(flow.allocatedCapital),
+        left_open: [],
+      });
+    });
+  }),
   http.get('*/flows/:flowId/state', ({ request, params }) =>
     withUser(request, (user) => {
       const flow = user.flows.find((candidate) => candidate.id === params.flowId);
@@ -614,5 +801,9 @@ export const handlers = [
     withFlow(request, params.flowId, (flow) =>
       HttpResponse.json(closedPositionPage(fakePlatform.closedPositionsOf(flow.id), request)),
     ),
+  ),
+  // After every fixed path under the flows, as on the API: an archived flow answers too, the list leaves it out (Bug 690).
+  http.get('*/flows/:flowId', ({ request, params }) =>
+    withFlow(request, params.flowId, (flow) => HttpResponse.json(flowResponse(flow))),
   ),
 ];

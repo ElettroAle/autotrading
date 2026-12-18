@@ -2,12 +2,29 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
-import { FAKE_SYSTEM_PROMPT } from '@/testing/mocks/catalogs';
+import { FAKE_SYSTEM_PROMPT, type FakeSourceParameter } from '@/testing/mocks/catalogs';
 import { configurationOf, fakePlatform } from '@/testing/mocks/platform';
 import { server } from '@/testing/mocks/server';
+import { fakeSourceCredentials } from '@/testing/mocks/source-credentials';
 import { renderApp } from '@/testing/test-utils';
 
 const NEW_FLOW = '/flows/new';
+// A parameter with choices, as a source may declare one (ADR orizzonti-lunghi-del-forecast).
+const HORIZON: FakeSourceParameter = {
+  key: 'orizzonte',
+  label: 'orizzonte',
+  kind: 'number',
+  default: 0,
+  minimum: 0,
+  maximum: 10080,
+  choices: [
+    { value: 0, label: 'nessuno' },
+    { value: 1440, label: '1 giorno' },
+    { value: 10080, label: '1 settimana' },
+  ],
+  maximum_values: null,
+  description: 'Orizzonte della previsione. Nessuno, 1 giorno o 1 settimana. Predefinito: nessuno.',
+};
 const MODEL = 'openrouter/deepseek-chat';
 
 const field = (label: string) => screen.getByLabelText(label, { exact: true });
@@ -30,9 +47,13 @@ const fillValidFlow = async ({ capital = '300' }: { capital?: string } = {}) => 
   await userEvent.clear(field('Intervallo del ciclo in minuti'));
   await userEvent.type(field('Intervallo del ciclo in minuti'), '30');
   await userEvent.click(screen.getByRole('checkbox', { name: 'indicatori' }));
-  await userEvent.type(field('Peso di indicatori'), '2');
-  await userEvent.type(await screen.findByLabelText('lunghezza serie di indicatori'), '20');
+  await userEvent.type(field('Peso di indicatori · Hyperliquid'), '2');
+  await userEvent.type(
+    await screen.findByLabelText('lunghezza serie di indicatori · Hyperliquid'),
+    '20',
+  );
   await userEvent.click(screen.getByRole('checkbox', { name: 'sentiment' }));
+  await userEvent.click(screen.getByRole('checkbox', { name: 'alternative.me' }));
   await userEvent.selectOptions(field('Modello'), MODEL);
   await userEvent.type(field('temperatura'), '0,5');
   await userEvent.selectOptions(field('livello di ragionamento'), 'high');
@@ -58,6 +79,21 @@ describe('CreateFlow', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nuovo flusso');
   });
 
+  // ADR pannello-del-system-prompt-chiuso: a new flow follows the default, in a closed panel.
+  it('keeps the system prompt of a new flow in a closed panel that says it follows the default', async () => {
+    await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    const summary = await screen.findByText('System prompt', { selector: 'summary *' });
+    const panel = screen.getByRole('group', { name: /^System prompt/ });
+    expect(panel).not.toHaveAttribute('open');
+    expect(within(panel).getByText('predefinito')).toBeVisible();
+    expect(screen.getByLabelText('System prompt')).not.toBeVisible();
+
+    await userEvent.click(summary);
+
+    expect(screen.getByLabelText('System prompt')).toHaveValue(FAKE_SYSTEM_PROMPT.system_prompt);
+  });
+
   it('offers the choices of the catalogs of the API', async () => {
     await renderApp({ account: 'anna', url: NEW_FLOW });
 
@@ -67,6 +103,7 @@ describe('CreateFlow', () => {
     const sources = within(screen.getByRole('group', { name: 'Fonti' }));
     expect(sources.getAllByRole('checkbox').map((source) => source.getAttribute('id'))).toEqual([
       'flow-source-indicatori',
+      'flow-source-forecast',
       'flow-source-sentiment',
       'flow-source-notizie',
     ]);
@@ -168,20 +205,71 @@ describe('CreateFlow', () => {
         parameters: { temperature: '0.5', max_tokens: '4096', reasoning_effort: 'high' },
       },
       sources: [
-        { name: 'indicatori', weight: 2, parameters: { lunghezza_serie: 20 } },
-        { name: 'sentiment', weight: 5, parameters: {} },
+        {
+          name: 'indicatori',
+          adapters: [
+            {
+              name: 'Hyperliquid',
+              weight: 2,
+              parameters: {
+                lunghezza_serie: 20,
+                medie_periodi: [20, 50],
+                rsi_periodi: [7, 14],
+                tendenza_giorni: [],
+                estremi_ore: [],
+                variazione_ore: [],
+                serie_chiusure: 0,
+              },
+            },
+          ],
+        },
+        { name: 'sentiment', adapters: [{ name: 'alternative.me', weight: 5, parameters: {} }] },
       ],
       instructions: 'prudente',
       risk_limits: {
         max_leverage: 3,
         max_margin_exposure_percent: '10',
         max_value_exposure_percent: null,
+        max_total_margin_exposure_percent: null,
+        max_total_value_exposure_percent: null,
       },
+      default_stop_loss_percent: '5',
+      default_take_profit_percent: null,
+      minimum_confidence: null,
       allocated_capital: '300',
       bring_to_minimum: false,
       system_prompt: FAKE_SYSTEM_PROMPT.system_prompt,
       system_prompt_is_default: true,
       system_prompt_placeholders: FAKE_SYSTEM_PROMPT.system_prompt_placeholders,
+      max_consecutive_failures: null,
+      max_daily_loss_percent: null,
+      max_drawdown_percent: null,
+      openings_resume: 'manual',
+      // Left untouched, the memory stays off with the defaults of the platform (R5.3.4).
+      memory: {
+        active: false,
+        decisions: 10,
+        days: 30,
+        text_length: 160,
+        all_decisions: false,
+        summary: false,
+        other_assets: false,
+      },
+      // Left untouched, the stop does not follow the price: the flow behaves as before (R5.5.1).
+      trailing_stop: {
+        distance_percent: null,
+        activation_percent: null,
+        breakeven_percent: null,
+        max_profit_in_context: false,
+      },
+      // Left untouched, no reopening is ever blocked: the flow behaves as before (R5.5.2).
+      consecutive_loss_limit: null,
+      // Left untouched, the agent sees the flow alone: the flow behaves as before (R5.5.5).
+      account_exposure_for_agent: false,
+      // Left untouched, the agent does not see the cost of a position: the flow behaves as before (R5.5.6).
+      fees_for_agent: false,
+      // Left untouched, every order goes at market: the flow behaves as before (R1.5.6).
+      execution: { mode: 'market', limit_wait_minutes: null, default_limit_wait_minutes: 30 },
     });
     const row = within(await screen.findByRole('list', { name: 'Flussi' })).getByRole('listitem');
     expect(row).toHaveTextContent('alfa');
@@ -201,6 +289,84 @@ describe('CreateFlow', () => {
     );
     expect(field('Capitale allocato')).toHaveAttribute('aria-invalid', 'true');
     expect(fakePlatform.flowsOf('anna')).toEqual([]);
+  });
+
+  it('saves the maximum of consecutive failed cycles, refusing it beside its field out of range', async () => {
+    await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await fillValidFlow();
+    await userEvent.type(field('Massimo di cicli falliti consecutivi'), '101');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() =>
+      expect(field('Massimo di cicli falliti consecutivi')).toHaveAccessibleDescription(
+        'il massimo di cicli falliti consecutivi va da 1 a 100',
+      ),
+    );
+    expect(fakePlatform.flowsOf('anna')).toEqual([]);
+
+    await userEvent.clear(field('Massimo di cicli falliti consecutivi'));
+    await userEvent.type(field('Massimo di cicli falliti consecutivi'), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() =>
+      expect(configurationOf(fakePlatform.flowNamed('alfa')).max_consecutive_failures).toBe(3),
+    );
+  });
+
+  // ADR perdita-massima-nella-dashboard: the maximum losses and the resume among the risk limits, the range as the API's.
+  it('saves the maximum losses and the resume, refusing a loss out of range beside its field', async () => {
+    await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await fillValidFlow();
+    await userEvent.type(field('Perdita giornaliera massima (%)'), '101');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    expect(await screen.findByText('la perdita massima va da 0,1 a 100')).toBeInTheDocument();
+    expect(field('Perdita giornaliera massima (%)')).toHaveAttribute('aria-invalid', 'true');
+    expect(fakePlatform.flowsOf('anna')).toEqual([]);
+
+    await userEvent.clear(field('Perdita giornaliera massima (%)'));
+    await userEvent.type(field('Perdita giornaliera massima (%)'), '5');
+    await userEvent.type(field('Perdita massima dal picco (%)'), '12,5');
+    await userEvent.selectOptions(field('Ripresa delle aperture'), 'il giorno dopo');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() =>
+      expect(configurationOf(fakePlatform.flowNamed('alfa'))).toMatchObject({
+        max_daily_loss_percent: '5',
+        max_drawdown_percent: '12.5',
+        openings_resume: 'next_day',
+      }),
+    );
+  });
+
+  // ADR esposizione-complessiva-nel-controllo-del-rischio: the overall limits beside the limits per operation.
+  it('saves the overall exposure limits, refusing one out of range beside its field', async () => {
+    await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await fillValidFlow();
+    await userEvent.type(field('Esposizione complessiva massima del margine (%)'), '1001');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() =>
+      expect(field('Esposizione complessiva massima del margine (%)')).toHaveAccessibleDescription(
+        "l'esposizione complessiva massima va da 0,1 a 1000",
+      ),
+    );
+    expect(fakePlatform.flowsOf('anna')).toEqual([]);
+
+    await userEvent.clear(field('Esposizione complessiva massima del margine (%)'));
+    await userEvent.type(field('Esposizione complessiva massima del margine (%)'), '30');
+    await userEvent.type(field('Esposizione complessiva massima del valore (%)'), '0,5');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() =>
+      expect(configurationOf(fakePlatform.flowNamed('alfa')).risk_limits).toMatchObject({
+        max_total_margin_exposure_percent: '30',
+        max_total_value_exposure_percent: '0.5',
+      }),
+    );
   });
 
   it('shows beside its field a value the API cannot read', async () => {
@@ -296,16 +462,164 @@ describe('CreateFlow', () => {
     );
   });
 
-  it('tells why the parameters of a source could not be read', async () => {
-    server.use(
-      http.get('*/sources/:name', () =>
-        HttpResponse.json({ detail: 'fonte non disponibile: indicatori' }, { status: 404 }),
-      ),
-    );
+  // R4.1.1, ADR scelta-degli-adapter-nell-editor-del-flusso.
+  it('shows the adapters of an active source as they declare themselves, the only one already chosen', async () => {
     await renderApp({ account: 'anna', url: NEW_FLOW });
 
     await userEvent.click(await screen.findByRole('checkbox', { name: 'indicatori' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'sentiment' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('fonte non disponibile: indicatori');
+    expect(screen.getByRole('checkbox', { name: 'Hyperliquid' })).toBeChecked();
+    expect(field('Peso di indicatori · Hyperliquid')).toBeInTheDocument();
+    const sentiment = within(screen.getByRole('list', { name: 'Adapter di sentiment' }));
+    expect(sentiment.getAllByRole('checkbox').map((adapter) => adapter.getAttribute('id'))).toEqual(
+      ['flow-source-sentiment-alternative%2Eme', 'flow-source-sentiment-CoinMarketCap'],
+    );
+    expect(sentiment.getByRole('checkbox', { name: 'alternative.me' })).not.toBeChecked();
+    expect(sentiment.getByRole('checkbox', { name: 'alternative.me' })).toHaveAccessibleDescription(
+      'Crypto Fear & Greed Index di alternative.me. nessuna configurazione necessaria',
+    );
+    expect(screen.queryByLabelText('Peso di sentiment · alternative.me')).not.toBeInTheDocument();
+  });
+
+  // R4.1.2, ADR credenziali-degli-adapter-delle-fonti.
+  it('shows an adapter the tenant did not configure with the reason, not activatable', async () => {
+    fakeSourceCredentials.offerAdapter('sentiment', 'LunarCrush');
+    await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'sentiment' }));
+
+    const paid = screen.getByRole('checkbox', { name: 'LunarCrush' });
+    expect(paid).toBeDisabled();
+    expect(paid).toHaveAccessibleDescription(
+      "Indice di LunarCrush. Chiave API configura l'adapter LunarCrush in Impostazioni › Chiavi",
+    );
+  });
+
+  it('lets the tenant choose an adapter once configured', async () => {
+    fakeSourceCredentials.offerAdapter('sentiment', 'LunarCrush');
+    fakeSourceCredentials.configure('anna', 'LunarCrush', { api_key: 'K' }, '2026-11-14T09:00:00Z');
+    await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'sentiment' }));
+
+    expect(screen.getByRole('checkbox', { name: 'LunarCrush' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'LunarCrush' })).toHaveAccessibleDescription(
+      'Indice di LunarCrush. Chiave API',
+    );
+  });
+
+  it('sends two adapters of the same source, each with its own weight', async () => {
+    const { router } = await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await fillValidFlow();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'CoinMarketCap' }));
+    await userEvent.type(field('Peso di sentiment · alternative.me'), '3');
+    await userEvent.type(field('Peso di sentiment · CoinMarketCap'), '7');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(configurationOf(fakePlatform.flowNamed('alfa')).sources[1]).toEqual({
+      name: 'sentiment',
+      adapters: [
+        { name: 'alternative.me', weight: 3, parameters: {} },
+        { name: 'CoinMarketCap', weight: 7, parameters: {} },
+      ],
+    });
+  });
+
+  // ADR orizzonti-lunghi-del-forecast: a parameter with choices is a selection of their labels.
+  it('offers a parameter with choices as a selection of their labels, sending the value chosen', async () => {
+    fakeSourceCredentials.declareParameter('forecast', HORIZON);
+    const { router } = await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await fillValidFlow();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'forecast' }));
+    const horizon = field('orizzonte di forecast · Prophet');
+    expect(
+      within(horizon)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['predefinito (nessuno)', 'nessuno', '1 giorno', '1 settimana']);
+    await userEvent.selectOptions(horizon, '1 giorno');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    const { sources } = configurationOf(fakePlatform.flowNamed('alfa'));
+    expect(sources.find((source) => source.name === 'forecast')).toEqual({
+      name: 'forecast',
+      adapters: [
+        {
+          name: 'Prophet',
+          weight: 5,
+          parameters: { profondita_storico_giorni: 7, orizzonti_minuti: [15, 60], orizzonte: 1440 },
+        },
+      ],
+    });
+  });
+
+  // ADR parametri-delle-fonti-come-liste-libere: a list is a field of numbers with commas, from its declaration alone.
+  it('offers a list parameter at its default list with what it admits, and saves the list typed in order', async () => {
+    const { router } = await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await fillValidFlow();
+    const days = field('tendenza giorni di indicatori · Hyperliquid');
+    expect(days).toHaveValue('');
+    expect(days).toHaveAccessibleDescription('ogni valore tra 1 e 3650, al massimo 8 valori');
+    expect(field('medie periodi di indicatori · Hyperliquid')).toHaveValue('20, 50');
+    await userEvent.type(days, '90, 7, 30');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    const { sources } = configurationOf(fakePlatform.flowNamed('alfa'));
+    expect(sources.find((source) => source.name === 'indicatori')?.adapters[0]?.parameters).toEqual(
+      {
+        lunghezza_serie: 20,
+        medie_periodi: [20, 50],
+        rsi_periodi: [7, 14],
+        tendenza_giorni: [7, 30, 90],
+        estremi_ore: [],
+        variazione_ore: [],
+        serie_chiusure: 0,
+      },
+    );
+  });
+
+  it('shows on the sources the refusal of a list the API does not admit, with the rule', async () => {
+    await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await fillValidFlow();
+    await userEvent.type(field('tendenza giorni di indicatori · Hyperliquid'), '7, 4000');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    expect(await screen.findByRole('group', { name: 'Fonti' })).toHaveAccessibleDescription(
+      'tendenza giorni: ogni valore tra 1 e 3650',
+    );
+  });
+
+  it('stops a list written in another shape before sending it', async () => {
+    await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await fillValidFlow();
+    const days = field('tendenza giorni di indicatori · Hyperliquid');
+    await userEvent.type(days, '7; 30');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() =>
+      expect(days).toHaveAccessibleDescription(/Inserisci numeri interi separati da virgole$/),
+    );
+    expect(days).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows on the sources the refusal of an active source without adapters', async () => {
+    await renderApp({ account: 'anna', url: NEW_FLOW });
+
+    await fillValidFlow();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'alternative.me' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    expect(await screen.findByRole('group', { name: 'Fonti' })).toHaveAccessibleDescription(
+      'scegli almeno un adapter della fonte sentiment',
+    );
   });
 });

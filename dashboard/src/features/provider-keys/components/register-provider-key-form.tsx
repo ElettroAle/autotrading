@@ -2,9 +2,15 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
-import { DeclaredFields, declaredFieldOf } from '@/components/ui/form/declared-fields';
-import { FormAlert } from '@/components/ui/form/input-field';
+import { Card } from '@/components/ui/card';
+import {
+  DeclaredFields,
+  declaredFieldOf,
+  declaredInfoOf,
+} from '@/components/ui/form/declared-fields';
+import { FormAlert, InputField } from '@/components/ui/form/input-field';
 import { SelectField, type SelectOption } from '@/components/ui/form/select-field';
+import { EXPIRY_INFO } from '@/components/ui/key-expiry';
 import { showRefusal } from '@/lib/form-errors';
 
 import { useModelProviders, type ModelProvider } from '../api/get-model-providers';
@@ -14,9 +20,9 @@ import {
   type ProviderKeyInput,
 } from '../api/register-provider-key';
 
-const FIELDS = ['provider'] as const;
+const FIELDS = ['provider', 'expires_on'] as const;
 
-const EMPTY_FORM: ProviderKeyInput = { provider: '', key: {} };
+const EMPTY_FORM: ProviderKeyInput = { provider: '', key: {}, expires_on: '' };
 
 // A provider whose key is registered is not chosen here: its key is replaced from the list (R2.3.2).
 const optionOf = ({ name, key_registered }: ModelProvider): SelectOption =>
@@ -48,8 +54,8 @@ export const RegisterProviderKeyForm = () => {
     shouldUnregister: true,
   });
   const chosenProvider = useWatch({ control, name: 'provider' });
-  const fields =
-    providers.data?.find((provider) => provider.name === chosenProvider)?.key_fields ?? [];
+  const chosen = providers.data?.find((provider) => provider.name === chosenProvider);
+  const fields = chosen?.key_fields ?? [];
 
   const onSubmit = handleSubmit((input) => {
     setRegistered(null);
@@ -71,10 +77,7 @@ export const RegisterProviderKeyForm = () => {
   });
 
   return (
-    <section
-      aria-labelledby="register-provider-key-title"
-      className="rounded border border-slate-200 bg-white p-4"
-    >
+    <Card as="section" aria-labelledby="register-provider-key-title">
       <h2 id="register-provider-key-title" className="mb-2 text-xl font-semibold">
         Nuova chiave
       </h2>
@@ -82,6 +85,7 @@ export const RegisterProviderKeyForm = () => {
         <FormAlert error={errors.root?.server} />
         <SelectField
           label="Fornitore"
+          info="Fornitore di modelli IA della chiave: i flussi usano solo modelli dei fornitori di cui hai la chiave. Uno dei fornitori della piattaforma, una chiave per fornitore. Obbligatorio."
           placeholder="Scegli un fornitore"
           choices={(providers.data ?? []).map(optionOf)}
           loading={providers.isPending}
@@ -95,9 +99,20 @@ export const RegisterProviderKeyForm = () => {
         />
         <DeclaredFields
           fields={fields}
+          infoOf={declaredInfoOf('della chiave del fornitore', 'il fornitore')}
           registerField={(name) => register(`key.${name}`)}
           reasonOf={(name) => errors.key?.[name]?.message}
         />
+        {/* Only where no gateway reads the expiry of the keys of the provider, as the API says (R6.2.2). */}
+        {chosen?.expiry_editable === true && (
+          <InputField
+            label="Scadenza"
+            info={EXPIRY_INFO}
+            type="date"
+            error={errors.expires_on}
+            {...register('expires_on')}
+          />
+        )}
         <button
           type="submit"
           disabled={registration.isPending || !providers.isSuccess}
@@ -111,6 +126,6 @@ export const RegisterProviderKeyForm = () => {
           </p>
         )}
       </form>
-    </section>
+    </Card>
   );
 };

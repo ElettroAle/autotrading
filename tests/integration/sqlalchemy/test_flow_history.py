@@ -21,9 +21,9 @@ from autotrading.domain.accounts.sealed_credentials import SealedCredentials
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
 from autotrading.domain.flows.cycle_record import CycleOutcome, CycleRecord
 from autotrading.domain.flows.flow_id import FlowId
-from autotrading.domain.flows.history import HistoryCursor, HistoryFilter, HistoryQuery
+from autotrading.domain.flows.history import HistoryCursor, HistoryFilter, HistoryQuery, OrderHistoryTotals
 from autotrading.domain.flows.statistics_period import StatisticsPeriod, TimeWindow
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant import Tenant
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
@@ -36,6 +36,7 @@ pytestmark = pytest.mark.integration
 START = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=2)
 EVERY_DAY = 30
 SECOND_VERSION_DAY = 14
+LIMIT_PRICE = Decimal("90000.5")
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +105,15 @@ def a_closed_position(history: TenantHistory, asset: str, closed_at: datetime) -
     )
 
 
-def add_order(database: Engine, history: TenantHistory, asset: str, created_at: datetime, *, flow: bool = True) -> UUID:
+def add_order(
+    database: Engine,
+    history: TenantHistory,
+    asset: str,
+    created_at: datetime,
+    *,
+    flow: bool = True,
+    limit_price: Decimal | None = None,
+) -> UUID:
     order_id = uuid4()
     with transaction_of(database, history.tenant_id) as connection:
         connection.execute(
@@ -122,6 +131,7 @@ def add_order(database: Engine, history: TenantHistory, asset: str, created_at: 
                 status="FILLED",
                 created_at=created_at,
                 flow_id=history.flow_id if flow else None,
+                limit_price=limit_price,
             )
         )
         for number, (price, size, fee) in enumerate(
@@ -165,8 +175,9 @@ def anna(database: Engine) -> TenantHistory:
     for number in range(EVERY_DAY):
         for asset in ("BTC", "ETH"):
             positions.add(a_closed_position(history, asset, day(number)))
-    for number in range(3):
+    for number in range(2):
         add_order(database, history, "BTC", day(number))
+    add_order(database, history, "BTC", day(2), limit_price=LIMIT_PRICE)
     add_order(database, history, "ETH", day(5), flow=False)
     return history
 
@@ -197,7 +208,7 @@ def test_the_cycles_go_in_pages_after_the_cursor(database: Engine, anna: TenantH
 
 
 def test_the_closed_positions_of_an_asset_closed_in_a_period(database: Engine, anna: TenantHistory) -> None:
-    period = StatisticsPeriod.named("range", day(10).date(), day(20).date())
+    period = StatisticsPeriod.named("range", day(10, hour=0), day(20, hour=23))
 
     found = anna.adapter(database).closed_positions(query_of(HistoryFilter(period=period, asset="ETH")))
 
@@ -229,6 +240,17 @@ def test_the_orders_of_an_account_come_with_their_executions(database: Engine, a
     assert (found[0].status, found[0].origin, found[0].account_name) == ("eseguito", "comando manuale", "principale")
 
 
+def test_an_order_sent_at_limit_comes_with_the_price_it_waited_at(database: Engine, anna: TenantHistory) -> None:
+    # R1.5.7, ADR esecuzione-a-limite-nella-dashboard: an order at market has no limit price.
+    found = anna.adapter(database).orders(query_of(HistoryFilter(flow_id=anna.flow_id, version=1)))
+
+    assert [(entry.created_at, entry.limit_price) for entry in found] == [
+        (day(2), LIMIT_PRICE),
+        (day(1), None),
+        (day(0), None),
+    ]
+
+
 def test_the_orders_of_a_flow_leave_out_those_of_no_flow(database: Engine, anna: TenantHistory) -> None:
     found = anna.adapter(database).orders(query_of(HistoryFilter(flow_id=anna.flow_id, version=1)))
 
@@ -250,3 +272,40 @@ def test_the_window_of_the_last_days_reads_from_its_start(database: Engine, anna
     found = anna.adapter(database).cycles(HistoryQuery(HistoryFilter(), window))
 
     assert [entry.record.planned_at for entry in found] == [day(29), day(28), day(27)]
+
+
+# ADR totali-dello-storico-sul-risultato-filtrato: PostgreSQL sums every row of the filters, whatever the page, under
+# row level security.
+def test_the_totals_of_the_closed_positions_are_those_of_the_whole_filter(
+    database: Engine, anna: TenantHistory
+) -> None:
+    period = StatisticsPeriod.named("range", day(10, hour=0), day(20, hour=23))
+    criteria = HistoryFilter(period=period, asset="ETH")
+    adapter = anna.adapter(database)
+    page = adapter.closed_positions(query_of(criteria, limit=2))
+
+    first = adapter.closed_position_totals(query_of(criteria, limit=2))
+    later = adapter.closed_position_totals(query_of(criteria, page[1].cursor, limit=2))
+
+    # Eleven positions, each with 4 of PnL from the price move and 0.3 of fees.
+    assert (round(first.pnl, 6), first.fees) == (Decimal(44), Decimal("3.3"))
+    assert later == first
+
+
+def test_the_totals_of_the_orders_are_the_fees_of_their_executions(database: Engine, anna: TenantHistory) -> None:
+    adapter = anna.adapter(database)
+
+    of_account = adapter.order_totals(query_of(HistoryFilter(account_id=anna.account_id)))
+    of_version = adapter.order_totals(query_of(HistoryFilter(flow_id=anna.flow_id, version=1)))
+
+    assert of_account == OrderHistoryTotals(Decimal("2.2"))
+    assert of_version == OrderHistoryTotals(Decimal("1.65"))
+
+
+def test_a_tenant_sums_nothing_of_the_history_of_another(database: Engine, anna: TenantHistory) -> None:
+    adapter = new_tenant_history(database, "omega").adapter(database)
+
+    positions = adapter.closed_position_totals(query_of(HistoryFilter(asset="BTC")))
+    executions = adapter.order_totals(query_of(HistoryFilter(account_id=anna.account_id)))
+
+    assert (positions.pnl, positions.fees, executions.fees) == (Decimal(0), Decimal(0), Decimal(0))

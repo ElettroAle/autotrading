@@ -7,7 +7,7 @@ import pytest
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
 from autotrading.domain.flows.errors import InvalidClosedPositionError
 from autotrading.domain.flows.flow_id import FlowId
-from autotrading.domain.flows.trade_intent import TradeSide
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 OPENED = datetime(2026, 11, 12, 10, tzinfo=UTC)
@@ -62,14 +62,30 @@ def test_the_ends_keep_the_cycles_that_produced_them() -> None:
     assert (POSITION.opening.cycle, POSITION.closing.cycle) == (OPENED, None)
 
 
-def test_the_reasons_of_e1_speak_italian() -> None:
+def test_the_reasons_speak_italian() -> None:
     assert [reason.value for reason in CloseReason] == [
         "decisione dell'agente",
+        "inversione",
         "comando manuale",
         "stop del flusso",
         "rimozione del conto",
         "chiusa fuori dalla piattaforma",
+        "stop loss",
+        "take profit",
+        "stop loss non piazzato",
+        "incasso",
+        "chiusura di emergenza",
+        "liquidazione",
     ]
+
+
+@pytest.mark.parametrize("reason", [reason for reason in CloseReason if reason is not CloseReason.EMERGENCY])
+def test_a_closing_is_told_on_its_own(reason: CloseReason) -> None:
+    assert reason.told_on_its_own
+
+
+def test_the_closings_of_an_emergency_are_told_by_the_emergency_closing_alone() -> None:
+    assert not CloseReason.EMERGENCY.told_on_its_own
 
 
 @pytest.mark.parametrize(

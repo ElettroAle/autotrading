@@ -7,7 +7,7 @@ paths:
 
 # Contesto notifications
 
-Le notifiche all'utente su Telegram.
+Le notifiche all'utente su Telegram e via email (R3.5.2), sui canali scelti per tipo di evento (R3.5.3).
 
 ## Glossario
 
@@ -16,13 +16,19 @@ Le notifiche all'utente su Telegram.
 - **Link code**: codice monouso valido 15 minuti, inviato dall'utente al bot dalla propria chat.
 - **Notification**: evento del flusso o del conto con i valori essenziali: apertura, chiusura, ciclo
   fallito, ordine rifiutato, pausa automatica, non attribuibile (R1.8.2).
+- **Messaggio di un agente**: notifica con titolo e testo semplice che un agente esterno manda all'utente dal server
+  MCP; tipo di evento del conto, con icona propria e intestazione «Messaggio di un agente» (R6.6.2).
 
 ## Regole
 
 - Un solo bot della piattaforma, in long polling: nessuna porta in ingresso. Il token del bot è un file
   montato in sola lettura, mai una variabile d'ambiente.
-- Una notifica va solo alla chat collegata al tenant e non contiene mai credenziali.
-- Un invio che fallisce si registra e non fa fallire il ciclo. Senza chat collegata non si invia nulla.
+- Una notifica va solo ai canali del tenant (la chat collegata e l'indirizzo email delle notifiche) che il canale
+  scelto per il suo tipo di evento, o l'eccezione del suo flusso, raggiunge; non contiene mai credenziali (ADR
+  canale-email-delle-notifiche-con-smtp, ADR canali-delle-notifiche-per-tipo-di-evento).
+- Un invio che fallisce si registra e non fa fallire il ciclo. Senza un canale collegato e scelto non si invia nulla;
+  l'email parte solo dal server di posta che il tenant ha indicato nella dashboard (ADR server-di-posta-per-tenant), con
+  la password aperta solo dal worker.
 - La risposta a un codice scaduto, già usato o inesistente è la stessa e non rivela se il codice è esistito.
 - Il codice si salva solo come digest; il bot trova il tenant dal digest e riscatta il codice con le porte
   legate a quel tenant. Il bot gira nel worker; senza token le notifiche sono disattivate, mai un errore
@@ -35,6 +41,10 @@ Le notifiche all'utente su Telegram.
 - Il codice arriva con il link `t.me/<bot>?start=<codice>`; il nome del bot si chiede a Telegram (`getMe`)
   nel worker, l'API lo chiede al worker; senza bot attivo il link è assente e il codice vale lo stesso
   (ADR 0072).
+- Un messaggio di un agente ha titolo da 1 a 100 caratteri e testo da 1 a 3000, regole del domain (`AgentMessage`);
+  un tenant ne riceve al massimo `AGENT_MESSAGES_PER_HOUR` (predefinito 10) in un'ora mobile, contati nella
+  campanella: oltre il massimo il caso d'uso risponde 429 e non notifica nulla (ADR
+  messaggio-di-un-agente-come-tipo-di-evento-del-conto).
 
 ## Porte del contesto
 

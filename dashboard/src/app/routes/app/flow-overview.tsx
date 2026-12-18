@@ -1,19 +1,29 @@
 import { useParams } from 'react-router';
 
 import { CurrentOpenPositions } from '@/features/flow-positions/components/current-open-positions';
+import { WaitingOrders } from '@/features/flow-positions/components/waiting-orders';
 import { FlowStatistics } from '@/features/flow-statistics/components/flow-statistics';
+import { ForecastAccuracy } from '@/features/flow-statistics/components/forecast-accuracy';
 import { EquityCurve } from '@/features/flows/components/equity-curve';
 import { FlowOpening } from '@/features/flows/components/flow-opening';
+import { LastDecision } from '@/features/last-decision/components/last-decision';
 
-/** The tab Panoramica: results, equity curve and statistics of the period, then the positions held now (R6.4.3). */
+/**
+ * The tab Panoramica: results, the last decision of the agent whatever the period, equity curve, statistics and error
+ * of the forecasts of the period, then the positions held now and the orders at limit still waiting (R6.4.3, R3.6.1,
+ * R6.5.4, R1.5.7).
+ */
 export const FlowOverviewRoute = () => {
   const { flowId = '' } = useParams();
   return (
     <>
       <FlowOpening flowId={flowId} />
+      <LastDecision flowId={flowId} />
       <EquityCurve flowId={flowId} />
       <FlowStatistics flowId={flowId} />
+      <ForecastAccuracy flowId={flowId} />
       <CurrentOpenPositions flowId={flowId} />
+      <WaitingOrders flowId={flowId} />
     </>
   );
 };

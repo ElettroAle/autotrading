@@ -110,3 +110,56 @@ Then(
     await expect(dashboard.flowFact(flow, 'Rendimento')).toHaveClass(/text-red-/);
   },
 );
+
+Then(
+  'il flusso {string} mostra conto {string}, modello {string} e ultima esecuzione {string}',
+  async ({ dashboard }, flow: string, account: string, model: string, outcome: string) => {
+    await expect(dashboard.flowFact(flow, 'Conto')).toHaveText(account);
+    await expect(dashboard.flowFact(flow, 'Modello')).toHaveText(model);
+    await expect(dashboard.flowFact(flow, 'Ultima esecuzione')).toContainText(
+      `${LAST_CYCLE_TIME} · ${outcome}`,
+    );
+  },
+);
+
+// Even is neither a gain nor a loss: grey, as in every view that colours a result (Bug 620).
+Then(
+  'il flusso {string} mostra rendimento {word} in grigio',
+  async ({ dashboard }, flow: string, flowReturn: string) => {
+    await expect(dashboard.flowFact(flow, 'Rendimento')).toHaveText(flowReturn);
+    await expect(dashboard.flowFact(flow, 'Rendimento')).toHaveClass(/text-slate-/);
+  },
+);
+
+// Bug 731: the assets of the version in force, in the order of the configuration.
+Given(
+  'che il flusso {string} opera su {string}, {string} e {string}',
+  async ({}, flow: string, first: string, second: string, third: string) => {
+    fakePlatform.changeFlow(flow, { assets: [first, second, third] });
+  },
+);
+
+Given('una bozza {string} senza asset configurati', async ({ memory }, flow: string) => {
+  fakePlatform.giveFlowTo(memory.account, flow);
+  fakePlatform.changeFlow(flow, {
+    status: 'bozza',
+    accountId: null,
+    allocatedCapital: null,
+    assets: [],
+  });
+});
+
+Then(
+  "il flusso {string} mostra gli asset {string} nell'ordine della configurazione",
+  async ({ dashboard }, flow: string, assets: string) => {
+    await expect(dashboard.flowFact(flow, 'Asset')).toHaveText(assets);
+  },
+);
+
+Then(
+  'la bozza {string} mostra gli asset {string}',
+  async ({ dashboard }, flow: string, assets: string) => {
+    await expect(dashboard.flowFact(flow, 'Stato')).toHaveText('bozza');
+    await expect(dashboard.flowFact(flow, 'Asset')).toHaveText(assets);
+  },
+);

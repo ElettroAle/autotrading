@@ -10,6 +10,7 @@ from litellm import exceptions
 
 from autotrading.adapters.outbound.litellm.model_call import LiteLlmModelCallAdapter
 from autotrading.application.agent.errors import (
+    ModelAnswerTruncatedError,
     ModelCreditExhaustedError,
     ModelKeyRejectedError,
     ModelUnavailableError,
@@ -191,9 +192,12 @@ def test_payment_required_is_an_exhausted_credit(model: str) -> None:
 @pytest.mark.parametrize(
     "message", ["OpenAIException - You exceeded your current quota", "{'code': 'insufficient_quota'}"]
 )
-def test_an_exhausted_openai_quota_is_an_exhausted_credit(message: str) -> None:
-    with pytest.raises(ModelCreditExhaustedError, match=r"^credito esaurito presso openai$"):
+def test_an_exhausted_openai_quota_under_a_rate_limit_is_transient(message: str) -> None:
+    # ADR permanenza-decisa-dall-errore-base: a 429 is never permanent, whatever its message says.
+    with pytest.raises(ModelUnavailableError) as raised:
         call(failing(refusal(exceptions.RateLimitError, message)), "openai/gpt")
+
+    assert not raised.value.permanent
 
 
 def test_a_rate_limit_is_transient_with_the_original_message() -> None:
@@ -294,3 +298,100 @@ def test_an_answer_in_another_shape_is_transient(answer: object) -> None:
         call(Library(answer), "openai/gpt")
 
     assert raised.value.original == "risposta del fornitore inattesa"
+    assert not raised.value.permanent
+
+
+# ADR-uso-riportato-nell-errore-della-chiamata-al-modello: a call the provider may have charged says so in its error.
+def test_an_answer_without_text_keeps_the_usage_the_provider_reported() -> None:
+    no_text = [{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": None}}]
+
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(Library(response(choices=no_text)), "openai/gpt")
+
+    assert raised.value.usage == ModelUsage(2000, 500, None)
+    assert raised.value.sent
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        litellm.ModelResponse(model="gpt", choices=CHOICES),
+        response(usage={**USAGE, "prompt_tokens": -1}),
+        "not a response",
+    ],
+    ids=["no-usage", "negative-tokens", "not-a-response"],
+)
+def test_an_answer_without_a_readable_usage_was_sent_without_usage(answer: object) -> None:
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(Library(answer), "openai/gpt")
+
+    assert (raised.value.usage, raised.value.sent) == (None, True)
+
+
+def test_a_timeout_was_sent_without_usage() -> None:
+    def slow() -> Exception:
+        return exceptions.Timeout(message="timed out", model="gpt", llm_provider="openai")
+
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(failing(slow), "openai/gpt")
+
+    assert (raised.value.usage, raised.value.sent) == (None, True)
+
+
+def test_a_refusal_after_the_request_went_out_was_sent_without_usage() -> None:
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(failing(refusal(exceptions.InternalServerError, "Overloaded")), "openai/gpt")
+
+    assert (raised.value.usage, raised.value.sent) == (None, True)
+
+
+def test_an_unreachable_provider_was_not_sent() -> None:
+    def refused() -> Exception:
+        return exceptions.APIConnectionError(message="connection refused", model="gpt", llm_provider="openai")
+
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(failing(refused), "openai/gpt")
+
+    assert not raised.value.sent
+
+
+# ADR-risposta-del-modello-interrotta-dal-limite-di-token: an answer cut at the token limit says so, with its usage.
+def cut(content: str | None) -> litellm.ModelResponse:
+    return response(
+        choices=[{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": content}}],
+        usage={"prompt_tokens": 2000, "completion_tokens": 2048, "total_tokens": 4048},
+    )
+
+
+@pytest.mark.parametrize("content", [None, "", '{"decisioni": [{"asset": "BT'], ids=["no-text", "empty", "partial"])
+def test_an_answer_cut_at_the_token_limit_names_the_limit_of_the_call(content: str | None) -> None:
+    with pytest.raises(ModelAnswerTruncatedError) as raised:
+        call(Library(cut(content)), "deepseek/deepseek-reasoner")
+
+    assert raised.value.max_tokens == 2048
+    assert str(raised.value) == (
+        "risposta del modello interrotta dal limite di 2048 token: alza max_tokens o abbassa il ragionamento del flusso"
+    )
+    assert raised.value.provider.value == "deepseek"
+    assert (raised.value.usage, raised.value.sent) == (ModelUsage(2000, 2048, None), True)
+    assert not raised.value.permanent
+
+
+def test_an_answer_cut_without_settings_names_the_default_limit() -> None:
+    with pytest.raises(ModelAnswerTruncatedError) as raised:
+        call(Library(cut(None)), "openai/gpt", {})
+
+    assert raised.value.max_tokens == 4096
+
+
+def test_an_answer_cut_without_a_readable_usage_is_an_unexpected_answer() -> None:
+    answer = litellm.ModelResponse(
+        model="gpt",
+        choices=[{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": None}}],
+    )
+
+    with pytest.raises(ModelUnavailableError) as raised:
+        call(Library(answer), "openai/gpt")
+
+    assert raised.value.original == "risposta del fornitore inattesa"
+    assert not isinstance(raised.value, ModelAnswerTruncatedError)

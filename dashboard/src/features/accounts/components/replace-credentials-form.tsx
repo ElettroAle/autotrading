@@ -1,8 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 
+import { CommandButton } from '@/components/ui/command-button';
 import { DeclaredFields, declaredFieldOf } from '@/components/ui/form/declared-fields';
-import { FormAlert } from '@/components/ui/form/input-field';
+import { FormAlert, InputField } from '@/components/ui/form/input-field';
+import { EXPIRY_INFO } from '@/components/ui/key-expiry';
 import { useSupportedExchanges } from '@/hooks/use-supported-exchanges';
 import { showRefusal } from '@/lib/form-errors';
 
@@ -12,10 +14,11 @@ import {
   useReplaceCredentials,
   type CredentialsInput,
 } from '../api/replace-credentials';
+import { credentialInfoOf } from '../utils/setting-info';
 
 import { PublicFields } from './public-fields';
 
-const EMPTY_FORM: CredentialsInput = { credentials: {} };
+const EMPTY_FORM: CredentialsInput = { credentials: {}, expires_on: '' };
 
 type ReplaceCredentialsFormProps = {
   readonly account: Account;
@@ -49,9 +52,9 @@ export const ReplaceCredentialsForm = ({
     defaultValues: EMPTY_FORM,
   });
 
-  const onSubmit = handleSubmit(({ credentials }) => {
+  const onSubmit = handleSubmit(({ credentials, expires_on }) => {
     replacement.mutate(
-      { accountId: account.id, credentials },
+      { accountId: account.id, credentials, expires_on },
       {
         onSuccess: onReplaced,
         onError: (error) => {
@@ -78,24 +81,31 @@ export const ReplaceCredentialsForm = ({
       <PublicFields fields={declared} values={account.public_fields} />
       <DeclaredFields
         fields={fields}
+        infoOf={credentialInfoOf}
         registerField={(name) => register(`credentials.${name}`)}
         reasonOf={(name) => errors.credentials?.[name]?.message}
       />
+      {/* Only where the exchange does not read the expiry of the credentials (R6.2.2). */}
+      {account.expiry_editable && (
+        <InputField
+          label="Scadenza"
+          info={EXPIRY_INFO}
+          type="date"
+          error={errors.expires_on}
+          {...register('expires_on')}
+        />
+      )}
       <div className="flex gap-2">
-        <button
+        <CommandButton
+          tone="primary"
           type="submit"
           disabled={replacement.isPending || !exchanges.isSuccess}
-          className="rounded bg-blue-700 px-3 py-1.5 text-white disabled:opacity-50"
         >
           Sostituisci
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded border border-slate-300 px-3 py-1.5"
-        >
+        </CommandButton>
+        <CommandButton tone="secondary" onClick={onCancel}>
           Annulla
-        </button>
+        </CommandButton>
       </div>
     </form>
   );

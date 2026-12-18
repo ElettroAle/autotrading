@@ -1,3 +1,4 @@
+import { Card } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { usePeriod } from '@/components/ui/period-selector/use-period';
@@ -21,14 +22,11 @@ export const FlowsList = () => {
     return <p>Non hai ancora flussi.</p>;
   }
   return (
-    <ul
-      aria-label="Flussi"
-      className="divide-y divide-slate-200 rounded border border-slate-200 bg-white"
-    >
+    <ul aria-label="Flussi" className="space-y-3">
       {flows.data.map((flow) => (
-        <li key={flow.id} className="px-4 py-3">
+        <Card as="li" key={flow.id}>
           <FlowOverviewCard flow={flow} />
-        </li>
+        </Card>
       ))}
     </ul>
   );

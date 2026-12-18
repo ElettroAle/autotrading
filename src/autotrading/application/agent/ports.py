@@ -6,6 +6,7 @@ from typing import Protocol
 
 from autotrading.domain.agent.agent_context import ModelMessage
 from autotrading.domain.agent.answer_format import AnswerFormat
+from autotrading.domain.agent.key_expiry import KeyExpiry
 from autotrading.domain.agent.model_catalog import ModelCatalog
 from autotrading.domain.agent.model_parameter import ParameterValue
 from autotrading.domain.agent.model_usage import ModelUsage
@@ -31,10 +32,12 @@ class ProviderKeyOpenerPort(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ProviderKeyRegistration:
-    """A provider the tenant has a key for, and the instant of its last registration or replacement (ADR 0130)."""
+    """A provider the tenant has a key for, the instant of its last registration or replacement (ADR 0130) and the
+    expiry of the key, none while unknown (R6.2.2)."""
 
     provider: ProviderName
     registered_at: datetime
+    expiry: KeyExpiry | None = None
 
 
 class ProviderKeyRepositoryPort(Protocol):
@@ -58,6 +61,10 @@ class ProviderKeyRepositoryPort(Protocol):
 
     def remove(self, provider: ProviderName) -> None:
         """Raises ProviderKeyNotFoundError when the tenant has no key for that provider."""
+        ...
+
+    def set_expiry(self, provider: ProviderName, expiry: KeyExpiry | None) -> None:
+        """Keeps the expiry of the key, none to forget it; raises ProviderKeyNotFoundError without a key (R6.2.2)."""
         ...
 
 
@@ -93,6 +100,11 @@ class ModelCatalogPort(Protocol):
         """Raises ModelCatalogUnavailableError."""
         ...
 
+    def reads_key_expiry(self, provider: ProviderName) -> bool:
+        """True when the gateway tells until when the keys of the provider work: then the user never gives the date
+        (R6.2.2, ADR scadenza-delle-chiavi-letta-o-indicata)."""
+        ...
+
 
 class ModelCallPort(Protocol):
     """Calls a model of the catalog with the key of the user, from the worker only (ADR 0007).
@@ -113,6 +125,12 @@ class ModelCallPort(Protocol):
         ...
 
 
+class PausePort(Protocol):
+    """Waits before the use case asks the model again in the same cycle (ADR ritentativo-del-modello-nel-ciclo)."""
+
+    def pause(self, seconds: float) -> None: ...
+
+
 class ModelGatewayPort(Protocol):
     """Abstract factory of one model gateway: the call and the catalog of the same models, one family (ADR 0109).
 
@@ -123,6 +141,19 @@ class ModelGatewayPort(Protocol):
     def model_call(self) -> ModelCallPort: ...
 
     def model_catalog(self) -> ModelCatalogPort: ...
+
+
+class QuestionExitPlanPort(Protocol):
+    """The exit plan in force of an open position of the flow, as the cycle of the flow hands it (R3.1.1)."""
+
+    @property
+    def target(self) -> Decimal | None: ...
+
+    @property
+    def stop(self) -> Decimal | None: ...
+
+    @property
+    def invalidation(self) -> str | None: ...
 
 
 class QuestionPositionPort(Protocol):
@@ -152,6 +183,14 @@ class QuestionPositionPort(Protocol):
     @property
     def liquidation_price(self) -> Decimal | None: ...
 
+    @property
+    def exit_plan(self) -> QuestionExitPlanPort: ...
+
+    @property
+    def max_profit(self) -> Decimal | None:
+        """The largest unrealized profit the position reached, only when the user wants the agent to see it (R5.5.1)."""
+        ...
+
 
 class QuestionStatePort(Protocol):
     """The state of the flow alone, as the cycle of the flow hands it to the agent (R1.4.3)."""
@@ -172,20 +211,41 @@ class QuestionStatePort(Protocol):
     def total_value(self) -> Decimal: ...
 
     @property
-    def return_percent(self) -> Decimal: ...
+    def return_percent(self) -> Decimal | None: ...
 
     @property
     def positions(self) -> Sequence[QuestionPositionPort]: ...
 
+    @property
+    def reopening_blocks(self) -> Sequence[str]:
+        """The openings blocked after consecutive losses, as the flow tells them; none without the limit (R5.5.2)."""
+        ...
+
+    @property
+    def account_exposure(self) -> str | None:
+        """The exposure of the other flows of the account, as the flow tells it; None with the option off (R5.5.5)."""
+        ...
+
+    @property
+    def round_trip_cost_percent(self) -> Decimal | None:
+        """The cost of opening and closing a position in percent of its value; None with the option off or when the
+        exchange did not give the fee (R5.5.6).
+        """
+        ...
+
 
 class QuestionSourcePort(Protocol):
-    """The values of one active source in the cycle, with its weight (R1.3.2)."""
+    """The values of one adapter of an active source in the cycle, with its weight; an aggregate of several adapters has
+    none of its own (R1.3.2, R4.1.1, R5.1.2)."""
 
     @property
     def source(self) -> str: ...
 
     @property
-    def weight(self) -> int: ...
+    def adapter(self) -> str: ...
+
+    @property
+    def weight(self) -> int | None: ...
 
     @property
     def asset(self) -> str | None: ...

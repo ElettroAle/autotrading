@@ -3,33 +3,63 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
-from enum import Enum
 from uuid import UUID
 
-from autotrading.domain.sources.errors import InsufficientHistoryError, InvalidPriceForecastError
+from autotrading.domain.sources.errors import (
+    InsufficientHistoryError,
+    InvalidForecastHorizonError,
+    InvalidPriceForecastError,
+)
 
 DAY = timedelta(days=1)
+MINUTES_PER_DAY = 24 * 60
 # A trend and a change of it: fewer points describe no series.
 MINIMUM_POINTS = 3
 HUNDRED = Decimal(100)
 PERCENT_PLACES = Decimal("0.01")
 # The forecast keeps two more decimals than the exchange gives: enough to see a change, not a false precision.
 EXTRA_PLACES = 2
+MINUTES_PER_HOUR = 60
+MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY
+# The units of the label of a horizon, from the largest: minutes, singular, plural.
+UNITS = (
+    (MINUTES_PER_WEEK, "settimana", "settimane"),
+    (MINUTES_PER_DAY, "giorno", "giorni"),
+    (MINUTES_PER_HOUR, "ora", "ore"),
+)
 
 
-class ForecastHorizon(Enum):
-    """The two horizons of R1.3.5, with their label for the context of the agent."""
+@dataclass(frozen=True, slots=True)
+class ForecastHorizon:
+    """How far ahead the forecast looks, in minutes, as the flow chooses it (R1.3.5, R5.1.5, ADR
+    parametri-delle-fonti-come-liste-libere), with its label for the context of the agent.
+    """
 
-    MINUTES_15 = (15, "15 minuti")
-    HOUR_1 = (60, "1 ora")
+    minutes: int
 
-    def __init__(self, minutes: int, label: str) -> None:
-        self.minutes = minutes
-        self.label = label
+    def __post_init__(self) -> None:
+        if self.minutes < 1:
+            raise InvalidForecastHorizonError(self.minutes)
+
+    @property
+    def label(self) -> str:
+        """By the largest whole unit: 15 minuti, 4 ore, 1 giorno, 1 settimana."""
+        for unit_minutes, one, many in UNITS:
+            if self.minutes % unit_minutes == 0:
+                count = self.minutes // unit_minutes
+                return f"{count} {one if count == 1 else many}"
+        return f"{self.minutes} minuti"
 
     @property
     def length(self) -> timedelta:
         return timedelta(minutes=self.minutes)
+
+    @property
+    def on_daily_candles(self) -> bool:
+        """A horizon of a day or more is forecast on the daily candles, as a step of the finest ones would be a
+        fraction of it (ADR orizzonti-lunghi-del-forecast).
+        """
+        return self.minutes >= MINUTES_PER_DAY
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,9 +104,12 @@ class PriceHistory:
 
 @dataclass(frozen=True, slots=True)
 class PriceForecast:
-    """A forecast of the flow for one asset and horizon, then the actual price once the horizon expires (R1.3.5)."""
+    """A forecast of the flow for one asset and horizon, then the actual price once the horizon expires (R1.3.5).
 
-    flow_id: UUID
+    A forecast of a trial belongs to no flow and is never recorded (R6.3.1).
+    """
+
+    flow_id: UUID | None
     asset: str
     horizon: ForecastHorizon
     made_at: datetime
@@ -92,7 +125,7 @@ class PriceForecast:
 
     @classmethod
     def of(
-        cls, flow_id: UUID, asset: str, history: PriceHistory, horizon: ForecastHorizon, predicted: Decimal
+        cls, flow_id: UUID | None, asset: str, history: PriceHistory, horizon: ForecastHorizon, predicted: Decimal
     ) -> PriceForecast:
         """The forecast of the model for the horizon, with the history it was made on."""
         return cls(

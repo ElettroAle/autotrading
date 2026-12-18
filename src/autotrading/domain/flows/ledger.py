@@ -5,6 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
+from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
 
@@ -13,11 +14,12 @@ ZERO = Decimal(0)
 
 @dataclass(frozen=True, slots=True)
 class PlatformOrder:
-    """An order the platform sent on the account: the flow that sent it, if any, and whether the verification
-    procedure sent it (R0.4.1)."""
+    """An order the platform sent on the account: the flow that sent it, if any, whether the verification
+    procedure sent it (R0.4.1), and the closing it makes when it is a protection of the flow (R3.1.2)."""
 
     flow_id: FlowId | None
     verification: bool = False
+    protection: CloseReason | None = None
 
 
 type PlatformOrders = Mapping[UUID, PlatformOrder]
@@ -67,12 +69,31 @@ class FundingPayment:
 
 
 @dataclass(frozen=True, slots=True)
+class BalanceMovement:
+    """A change of the balance the exchange records outside the executions: a deposit, a withdrawal, a transfer.
+
+    It belongs to no flow: the ledger keeps it to explain the balance of the account (ADR
+    movimenti-del-conto-nel-registro-con-cursore).
+    """
+
+    movement_id: str
+    amount: Decimal
+    moved_at: datetime
+
+    @property
+    def key(self) -> tuple[str, datetime]:
+        # The exchange may give more than one movement the same identifier: the moment tells them apart.
+        return self.movement_id, self.moved_at
+
+
+@dataclass(frozen=True, slots=True)
 class ExecutionsWindow:
     """What the exchange still holds of an account since a moment; incomplete when part of it is gone already."""
 
     executions: tuple[Execution, ...]
     funding: tuple[FundingPayment, ...]
     complete: bool
+    movements: tuple[BalanceMovement, ...] = ()
 
     @property
     def order_ids(self) -> frozenset[UUID]:
@@ -81,16 +102,19 @@ class ExecutionsWindow:
 
 @dataclass(frozen=True, slots=True)
 class LedgerKeys:
-    """What of an account the ledger holds already: executions by fill and order, funding by asset and moment."""
+    """What of an account the ledger holds already: executions by fill and order, funding by asset and moment,
+    movements by identifier and moment."""
 
     executions: frozenset[tuple[str, str]] = frozenset()
     funding: frozenset[tuple[str, datetime]] = frozenset()
+    movements: frozenset[tuple[str, datetime]] = frozenset()
 
     def unknown_in(self, window: ExecutionsWindow) -> ExecutionsWindow:
         return replace(
             window,
             executions=tuple(execution for execution in window.executions if execution.key not in self.executions),
             funding=tuple(payment for payment in window.funding if payment.key not in self.funding),
+            movements=tuple(movement for movement in window.movements if movement.key not in self.movements),
         )
 
 
@@ -100,6 +124,8 @@ class LedgerEntry:
     flow_id: FlowId | None
     kind: ExecutionKind
     platform_order: bool = False
+    # The stop loss or take profit of the flow that executed, when the execution is one (R3.1.2).
+    protection: CloseReason | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,20 +162,23 @@ class FlowTotals:
 
 @dataclass(frozen=True, slots=True)
 class AccountLedger:
-    """The new executions and funding of an account, each given to the flow it belongs to (ADR 0063).
+    """The new executions and funding of an account, each given to the flow it belongs to (ADR 0063), and the
+    movements of its balance, which belong to no flow (ADR movimenti-del-conto-nel-registro-con-cursore).
 
-    An order of the platform belongs to its flow; one sent for no flow (a manual command, a stop) belongs to the flow
+    An order of the platform belongs to its flow; one sent for no flow (a manual command) belongs to the flow
     that owns the asset. Without an order of the platform, a liquidation and a closing of exactly the position the
     flow expects belong to that flow; anything else belongs to no flow.
     """
 
     entries: tuple[LedgerEntry, ...]
     funding: tuple[FundingEntry, ...]
+    movements: tuple[BalanceMovement, ...] = ()
 
     @property
     def latest(self) -> datetime | None:
         instants = [entry.execution.executed_at for entry in self.entries]
         instants += [entry.payment.paid_at for entry in self.funding]
+        instants += [movement.moved_at for movement in self.movements]
         return max(instants, default=None)
 
     @classmethod
@@ -176,7 +205,7 @@ class AccountLedger:
             funding.append(FundingEntry(event, holder))
             if holder is not None:
                 running[holder] = _totals(running, holder).with_funding(event)
-        return cls(tuple(entries), tuple(funding))
+        return cls(tuple(entries), tuple(funding), window.movements)
 
 
 def _owners_of(flows: Iterable[Flow]) -> dict[str, FlowId]:
@@ -202,7 +231,7 @@ def _entry_of(
             return LedgerEntry(execution, None, ExecutionKind.UNATTRIBUTED, platform_order=True)
         flow_id = sent.flow_id or owner
         kind = ExecutionKind.FLOW_ORDER if flow_id is not None else ExecutionKind.UNATTRIBUTED
-        return LedgerEntry(execution, flow_id, kind, platform_order=True)
+        return LedgerEntry(execution, flow_id, kind, platform_order=True, protection=sent.protection)
     if owner is None:
         return LedgerEntry(execution, None, ExecutionKind.UNATTRIBUTED)
     if execution.liquidation:

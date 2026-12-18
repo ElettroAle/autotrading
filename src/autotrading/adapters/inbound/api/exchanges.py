@@ -19,6 +19,10 @@ class ExchangeResponse(BaseModel):
     network: str
     network_name: str
     fields: list[CredentialFieldResponse]
+    # False where the exchange reads the expiry of the credentials: the registration does not ask it (R6.2.2).
+    expiry_editable: bool
+    # True where the exchange holds a virtual balance: the registration asks it, the account can reset it (R6.3.2).
+    virtual_balance: bool
 
     @classmethod
     def of(cls, exchange: SupportedExchange) -> ExchangeResponse:
@@ -31,6 +35,8 @@ class ExchangeResponse(BaseModel):
             network=exchange.network.kind.value,
             network_name=exchange.network.name,
             fields=fields,
+            expiry_editable=exchange.expiry_editable,
+            virtual_balance=exchange.virtual_balance,
         )
 
 

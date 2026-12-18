@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { fakePlatform } from '@/testing/mocks/platform';
 import { aClosedPosition } from '@/testing/mocks/positions';
 import { server } from '@/testing/mocks/server';
+import { requestedFrom } from '@/testing/requested-from';
 import { renderApp } from '@/testing/test-utils';
 
 const URL = '/flows/flow-alfa/closed-positions';
@@ -24,6 +25,22 @@ const rowsOf = async () => {
 describe('ClosedPositions', () => {
   beforeEach(() => {
     fakePlatform.giveFlowTo('anna', 'alfa');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the direction with its icon (R6.5.3)', async () => {
+    fakePlatform.recordClosedPositions('alfa', [
+      aClosedPosition({ closedAt: LAST, side: 'short' }),
+    ]);
+    await renderApp({ account: 'anna', url: URL });
+
+    const [first] = await rowsOf();
+    expect(
+      within(within(first as HTMLElement).getByText('short')).getByRole('img', { hidden: true }),
+    ).toHaveAttribute('data-icon', 'arrow-down');
   });
 
   it('shows every column of a closed position, from the most recent close', async () => {
@@ -122,6 +139,25 @@ describe('ClosedPositions', () => {
     expect(screen.getByRole('link', { name: 'Pagina precedente' })).toHaveAttribute('href', URL);
   });
 
+  // ADR intervallo-delle-liste-fissato-alla-scelta-del-periodo: a minute that passes before the next page leaves the
+  // interval of the list as it was when the period was chosen.
+  it('asks the next page in the same interval when a minute passes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(LAST.getTime() + 60_000) });
+    fakePlatform.giveFlowTo('anna', 'minuto');
+    fakePlatform.recordClosedPositions('minuto', closedBack(60));
+    const asked = requestedFrom('*/flows/flow-minuto/closed-positions');
+    const user = userEvent.setup();
+    await renderApp({ account: 'anna', url: '/flows/flow-minuto/closed-positions?period=7d' });
+    expect(await rowsOf()).toHaveLength(50);
+
+    vi.setSystemTime(Date.now() + 60_000);
+    await user.click(screen.getByRole('link', { name: 'Pagina successiva' }));
+
+    await screen.findByText('Pagina 2');
+    expect(await rowsOf()).toHaveLength(10);
+    expect(new Set(asked)).toEqual(new Set(['2026-11-07T09:08Z']));
+  });
+
   it('says the flow has no closed position', async () => {
     await renderApp({ account: 'anna', url: URL });
 
@@ -198,7 +234,7 @@ describe('ClosedPositions', () => {
       fakePlatform.recordClosedPositions('alfa', closedBack(48));
       await renderApp({
         account: 'anna',
-        url: `${URL}?period=range&from=2026-11-13&to=2026-11-13`,
+        url: `${URL}?period=range&from=2026-11-13T00:00Z&to=2026-11-13T22:59Z`,
       });
 
       const rows = await rowsOf();
@@ -210,7 +246,7 @@ describe('ClosedPositions', () => {
       fakePlatform.recordClosedPositions('alfa', closedBack(1));
       await renderApp({
         account: 'anna',
-        url: `${URL}?period=range&from=2026-10-01&to=2026-10-02`,
+        url: `${URL}?period=range&from=2026-10-01T00:00Z&to=2026-10-02T23:59Z`,
       });
 
       expect(
@@ -219,11 +255,62 @@ describe('ClosedPositions', () => {
     });
 
     it('waits for both days of a range', async () => {
-      await renderApp({ account: 'anna', url: `${URL}?period=range&to=2026-10-02` });
+      await renderApp({ account: 'anna', url: `${URL}?period=range&to=2026-10-02T23:59Z` });
 
       expect(
-        await screen.findByText("Scegli il primo e l'ultimo giorno dell'intervallo."),
+        await screen.findByText("Scegli l'inizio e la fine dell'intervallo."),
       ).toBeInTheDocument();
+    });
+  });
+
+  // ADR posizione-evidenziata-dall-indirizzo: the link of a notification points at the closing by asset and instant.
+  describe('the position of the address', () => {
+    const CLOSED_AT = encodeURIComponent('2026-11-14T09:07:00+00:00');
+
+    it('highlights the row of the asset closed at the instant of the address', async () => {
+      fakePlatform.recordClosedPositions('alfa', [
+        aClosedPosition({ closedAt: LAST, asset: 'BTC' }),
+        aClosedPosition({ closedAt: new Date(LAST.getTime() - HOUR), asset: 'ETH' }),
+        aClosedPosition({ closedAt: LAST, asset: 'ETH' }),
+      ]);
+      await renderApp({ account: 'anna', url: `${URL}?asset=ETH&closed_at=${CLOSED_AT}` });
+
+      const table = await screen.findByRole('table', { name: 'Posizioni chiuse' });
+      const highlighted = within(table).getAllByRole('row', { current: true });
+      expect(highlighted).toHaveLength(1);
+      expect(
+        within(highlighted[0] as HTMLElement).getByText('14/11/2026, 10:07:00'),
+      ).toBeInTheDocument();
+      expect(within(highlighted[0] as HTMLElement).getByText('Dalla notifica')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Cercala nello Storico' })).not.toBeInTheDocument();
+    });
+
+    it('leads to the history of the flow and the asset when the row is not on the page', async () => {
+      fakePlatform.recordClosedPositions('alfa', [
+        aClosedPosition({ closedAt: new Date(LAST.getTime() - HOUR), asset: 'ETH' }),
+      ]);
+      await renderApp({ account: 'anna', url: `${URL}?asset=ETH&closed_at=${CLOSED_AT}` });
+
+      const table = await screen.findByRole('table', { name: 'Posizioni chiuse' });
+      expect(within(table).queryByRole('row', { current: true })).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent(
+        "L'operazione della notifica non è in questa pagina.",
+      );
+      expect(screen.getByRole('link', { name: 'Cercala nello Storico' })).toHaveAttribute(
+        'href',
+        '/history?tab=closed-positions&flow=flow-alfa&asset=ETH',
+      );
+    });
+
+    it('says nothing of a notification without the instant of a closing', async () => {
+      fakePlatform.recordClosedPositions('alfa', [
+        aClosedPosition({ closedAt: LAST, asset: 'ETH' }),
+      ]);
+      await renderApp({ account: 'anna', url: `${URL}?asset=ETH` });
+
+      const table = await screen.findByRole('table', { name: 'Posizioni chiuse' });
+      expect(within(table).queryByRole('row', { current: true })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Cercala nello Storico' })).not.toBeInTheDocument();
     });
   });
 });

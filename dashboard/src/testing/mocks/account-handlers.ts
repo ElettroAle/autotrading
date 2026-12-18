@@ -1,10 +1,12 @@
 import { http, HttpResponse } from 'msw';
 
+import { enteredExpiryOf, keyExpiryResponse, type FakeKeyExpiry } from './key-expiry';
 import {
   EXCHANGE_REFUSAL,
   FAKE_EXCHANGE,
   FAKE_SUPPORTED_EXCHANGES,
   REJECTED_SECRET_KEY,
+  SIMULATED_EXCHANGE,
   fakePlatform,
   type FakeAccount,
   type FakeUser,
@@ -23,19 +25,94 @@ const CREDENTIAL_FIELDS = [
   { name: 'secret_key', label: "Chiave dell'API wallet", secret: true },
 ] as const;
 
+// The simulated exchange trades no money and names its own network (R6.3.2).
+const SIMULATED_NETWORK = { network: 'test', network_name: SIMULATED_EXCHANGE } as const;
+
+const isSimulated = (account: FakeAccount): boolean => account.exchange === SIMULATED_EXCHANGE;
+
+const networkOf = (account: FakeAccount) =>
+  isSimulated(account)
+    ? SIMULATED_NETWORK
+    : { network: fakePlatform.exchangeNetwork(), network_name: fakePlatform.exchangeNetworkName() };
+
 const accountResponse = (user: FakeUser, account: FakeAccount) => ({
   id: account.id,
   name: account.name,
-  exchange: FAKE_EXCHANGE,
-  has_credentials: true,
+  exchange: account.exchange ?? FAKE_EXCHANGE,
+  has_credentials: !isSimulated(account),
   public_fields: account.publicFields,
-  network: fakePlatform.exchangeNetwork(),
-  network_name: fakePlatform.exchangeNetworkName(),
+  ...networkOf(account),
   allocated_capital: String(fakePlatform.allocatedCapitalOf(user, account)),
   currency: CURRENCY,
+  // The exchange of the fake platform reads the expiry of the credentials, unless a test says otherwise (R6.2.2).
+  ...keyExpiryResponse(account.expiry, account.expiryEditable ?? false),
+  max_direction_exposure_percent: account.maxDirectionExposurePercent ?? null,
+  reconciliation_interval_minutes:
+    account.reconciliationIntervalMinutes ?? DEFAULT_RECONCILIATION_MINUTES,
 });
 
+const EXPIRY_READ_BY_EXCHANGE = "la scadenza di queste credenziali la legge l'exchange";
+
+const expiryRefusal = () => problem(409, 'Conflict', EXPIRY_READ_BY_EXCHANGE);
+
+const givesExpiry = (fields: Record<string, string>): boolean => (fields.expires_on ?? '') !== '';
+
 const amountOf = (amount: string) => ({ amount, currency: CURRENCY });
+
+// The reason the API gives for a limit of the exposure per side not above zero, with the same words (R5.5.5).
+const EXPOSURE_NOT_POSITIVE = "l'esposizione massima per direzione è maggiore di 0";
+
+// A null removes the limit; a number above zero sets it; anything else is refused as the API refuses it.
+const exposureLimitOf = (body: unknown): string | null | Response => {
+  const percent: unknown =
+    typeof body === 'object' && body !== null ? Reflect.get(body, 'percent') : null;
+  if (percent === null || percent === undefined) {
+    return null;
+  }
+  const amount = Number(percent);
+  return Number.isFinite(amount) && amount > 0
+    ? String(percent)
+    : problem(422, 'Unprocessable Content', EXPOSURE_NOT_POSITIVE);
+};
+
+// The interval of an account that set none, and the reason the API gives for one out of range (Bug 778).
+const DEFAULT_RECONCILIATION_MINUTES = 5;
+const INTERVAL_OUT_OF_RANGE = 'intervallo di riconciliazione da 1 a 1440 minuti';
+
+// A whole number of minutes from 1 to 1440 sets the interval; anything else is refused as the API refuses it.
+const reconciliationIntervalOf = (body: unknown): number | Response => {
+  const minutes: unknown =
+    typeof body === 'object' && body !== null ? Reflect.get(body, 'minutes') : undefined;
+  return typeof minutes === 'number' && Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440
+    ? minutes
+    : problem(422, 'Unprocessable Content', INTERVAL_OUT_OF_RANGE, { minutes });
+};
+
+// The reasons the API gives about a virtual balance, with the same words (R6.3.2).
+const VIRTUAL_BALANCE_REQUIRED = 'saldo virtuale obbligatorio per questo exchange';
+const VIRTUAL_BALANCE_NOT_POSITIVE = 'il saldo virtuale deve essere maggiore di zero';
+const NO_VIRTUAL_BALANCE = 'questo exchange non ha un saldo virtuale';
+
+const noVirtualBalance = () => problem(409, 'Conflict', NO_VIRTUAL_BALANCE);
+
+// A positive amount, or the refusal the API answers with (R6.3.2).
+const virtualBalanceOf = (text: string | undefined): number | Response => {
+  if ((text ?? '').trim() === '') {
+    return problem(422, 'Unprocessable Content', VIRTUAL_BALANCE_REQUIRED);
+  }
+  const amount = Number(text);
+  return Number.isFinite(amount) && amount > 0
+    ? amount
+    : problem(422, 'Unprocessable Content', VIRTUAL_BALANCE_NOT_POSITIVE);
+};
+
+const simulatedExchange = () => ({
+  name: SIMULATED_EXCHANGE,
+  ...SIMULATED_NETWORK,
+  fields: [],
+  expiry_editable: false,
+  virtual_balance: true,
+});
 
 const accountStateResponse = (account: FakeAccount) => ({
   balance: amountOf(String(account.balance)),
@@ -44,8 +121,12 @@ const accountStateResponse = (account: FakeAccount) => ({
   read_at: '2026-11-14T09:00:00+00:00',
 });
 
-const freeCapitalResponse = (user: FakeUser, account: FakeAccount) =>
-  amountOf(String(fakePlatform.freeCapitalOfAccount(user, account)));
+// The flows of the fake platform earn nothing: their value is the capital allocated to them (Bug 601).
+const freeCapitalResponse = (user: FakeUser, account: FakeAccount) => ({
+  ...amountOf(String(fakePlatform.freeCapitalOfAccount(user, account))),
+  flows_value: String(fakePlatform.allocatedCapitalOf(user, account)),
+  flows_result: '0',
+});
 
 // An account of another tenant does not exist for the user; what comes from the exchange fails when it does not answer.
 const withAccountOnExchange = (
@@ -108,6 +189,7 @@ const replacementOf = (
   user: FakeUser,
   account: FakeAccount,
   sent: Record<string, string>,
+  expiry?: FakeKeyExpiry,
 ): Response => {
   const kept = Object.keys(account.publicFields).length > 0;
   const sentPublic = CREDENTIAL_FIELDS.find((field) => !field.secret && field.name in sent);
@@ -126,6 +208,10 @@ const replacementOf = (
     return refusal;
   }
   account.publicFields = publicFieldsOf(credentials);
+  // New credentials keep only the date given with them where the user gives it (R6.2.2).
+  if (account.expiryEditable === true) {
+    account.expiry = expiry;
+  }
   return HttpResponse.json(accountResponse(user, account));
 };
 
@@ -147,10 +233,58 @@ const refusalOfRegistration = (
       supported: [FAKE_EXCHANGE],
     });
   }
+  if (givesVirtualBalance(fields)) {
+    return noVirtualBalance();
+  }
   if (user.accounts.some((account) => account.name === name)) {
     return problem(409, 'Conflict', 'nome del conto già in uso');
   }
   return refusalOfCredentials(credentials);
+};
+
+const givesVirtualBalance = (fields: Record<string, string>): boolean =>
+  (fields.virtual_balance ?? '').trim() !== '';
+
+const registered = (account: FakeAccount) =>
+  HttpResponse.json(
+    {
+      id: account.id,
+      name: account.name,
+      exchange: account.exchange ?? FAKE_EXCHANGE,
+      balance: amountOf(String(account.balance)),
+    },
+    { status: 201 },
+  );
+
+// An account of the simulated exchange: no credentials, the virtual balance it starts from (R6.3.2).
+const simulatedRegistration = (
+  user: FakeUser,
+  fields: Record<string, string>,
+  credentials: Record<string, string>,
+): Response => {
+  const name = (fields.name ?? '').trim();
+  const [unknown] = Object.keys(credentials);
+  if (unknown !== undefined) {
+    return problem(
+      422,
+      'Unprocessable Content',
+      `campo delle credenziali non previsto: ${unknown}`,
+      {
+        field: unknown,
+      },
+    );
+  }
+  if (name === '') {
+    return problem(422, 'Unprocessable Content', 'nome obbligatorio');
+  }
+  if (user.accounts.some((account) => account.name === name)) {
+    return problem(409, 'Conflict', 'nome del conto già in uso');
+  }
+  const balance = virtualBalanceOf(fields.virtual_balance);
+  if (balance instanceof Response) {
+    return balance;
+  }
+  return registered(fakePlatform.addSimulatedAccount(user.account, name, balance));
 };
 
 const withAccount = (
@@ -166,14 +300,17 @@ export const accountHandlers = [
   http.get('*/exchanges', ({ request }) =>
     withUser(request, () =>
       fakePlatform.listsExchanges()
-        ? HttpResponse.json(
-            FAKE_SUPPORTED_EXCHANGES.map((name) => ({
+        ? HttpResponse.json([
+            ...FAKE_SUPPORTED_EXCHANGES.map((name) => ({
               name,
               network: fakePlatform.exchangeNetwork(),
               network_name: fakePlatform.exchangeNetworkName(),
               fields: CREDENTIAL_FIELDS,
+              expiry_editable: !fakePlatform.exchangeReadsExpiry(),
+              virtual_balance: false,
             })),
-          )
+            ...(fakePlatform.offersSimulatedExchange() ? [simulatedExchange()] : []),
+          ])
         : problem(500, 'Internal Server Error', 'errore interno'),
     ),
   ),
@@ -199,29 +336,83 @@ export const accountHandlers = [
   http.post('*/accounts', ({ request }) =>
     withUser(request, async (user) => {
       const { fields, within } = await textFieldsWithin(request, 'credentials');
+      if (fakePlatform.offersSimulatedExchange() && fields.exchange === SIMULATED_EXCHANGE) {
+        return simulatedRegistration(user, fields, within);
+      }
+      if (givesExpiry(fields) && fakePlatform.exchangeReadsExpiry()) {
+        return expiryRefusal();
+      }
       const refusal = refusalOfRegistration(user, fields, within);
       if (refusal !== undefined) {
         return refusal;
       }
       const account = fakePlatform.addAccount(user.account, (fields.name ?? '').trim());
       account.publicFields = publicFieldsOf(within);
-      return HttpResponse.json(
-        {
-          id: account.id,
-          name: account.name,
-          exchange: FAKE_EXCHANGE,
-          balance: amountOf(String(account.balance)),
-        },
-        { status: 201 },
-      );
+      account.expiryEditable = !fakePlatform.exchangeReadsExpiry();
+      account.expiry = enteredExpiryOf(fields.expires_on);
+      return registered(account);
+    }),
+  ),
+  http.put('*/accounts/:accountId/virtual-balance', ({ request, params }) =>
+    withUser(request, async (user) => {
+      const { fields } = await textFieldsWithin(request, 'credentials');
+      return withAccount(user, String(params.accountId), (account) => {
+        if (!isSimulated(account)) {
+          return noVirtualBalance();
+        }
+        const balance = virtualBalanceOf(fields.balance);
+        if (balance instanceof Response) {
+          return balance;
+        }
+        account.balance = balance;
+        return new HttpResponse(null, { status: 204 });
+      });
     }),
   ),
   http.put('*/accounts/:accountId/credentials', ({ request, params }) =>
     withUser(request, async (user) => {
-      const { within } = await textFieldsWithin(request, 'credentials');
+      const { fields, within } = await textFieldsWithin(request, 'credentials');
       return withAccount(user, String(params.accountId), (account) =>
-        replacementOf(user, account, within),
+        givesExpiry(fields) && account.expiryEditable !== true
+          ? expiryRefusal()
+          : replacementOf(user, account, within, enteredExpiryOf(fields.expires_on)),
       );
+    }),
+  ),
+  http.put('*/accounts/:accountId/expiry', ({ request, params }) =>
+    withUser(request, async (user) => {
+      const { fields } = await textFieldsWithin(request, 'credentials');
+      return withAccount(user, String(params.accountId), (account) => {
+        if (account.expiryEditable !== true) {
+          return expiryRefusal();
+        }
+        account.expiry = enteredExpiryOf(fields.expires_on);
+        return new HttpResponse(null, { status: 204 });
+      });
+    }),
+  ),
+  http.put('*/accounts/:accountId/max-direction-exposure', ({ request, params }) =>
+    withUser(request, async (user) => {
+      const limit = exposureLimitOf(await request.json().catch(() => ({})));
+      return withAccount(user, String(params.accountId), (account) => {
+        if (limit instanceof Response) {
+          return limit;
+        }
+        account.maxDirectionExposurePercent = limit;
+        return new HttpResponse(null, { status: 204 });
+      });
+    }),
+  ),
+  http.put('*/accounts/:accountId/reconciliation-interval', ({ request, params }) =>
+    withUser(request, async (user) => {
+      const interval = reconciliationIntervalOf(await request.json().catch(() => ({})));
+      return withAccount(user, String(params.accountId), (account) => {
+        if (interval instanceof Response) {
+          return interval;
+        }
+        account.reconciliationIntervalMinutes = interval;
+        return new HttpResponse(null, { status: 204 });
+      });
     }),
   ),
   http.delete('*/accounts/:accountId', ({ request, params }) =>

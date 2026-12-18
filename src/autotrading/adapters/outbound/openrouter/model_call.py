@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 import httpx
 
 from autotrading.application.agent.errors import (
+    ModelAnswerTruncatedError,
     ModelCreditExhaustedError,
     ModelKeyRejectedError,
     ModelUnavailableError,
@@ -28,7 +29,12 @@ KEY_REJECTED = frozenset({401, 403})
 CREDIT_EXHAUSTED = 402
 ORIGINAL_LIMIT = 300
 UNEXPECTED_ANSWER = "risposta del fornitore inattesa"
+UNREADABLE = (KeyError, IndexError, TypeError, ValueError, InvalidOperation, InvalidModelUsageError)
+# Failures before the request leaves: OpenRouter never received it, so it cannot have charged it.
+NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 DEFAULT_MAX_TOKENS = 4096
+# The model stopped at the token limit of the call, not at the end of its answer: what it wrote is not a decision.
+CUT_AT_LIMIT = "length"
 EFFORTS: Mapping[str, str] = {"basso": "low", "medio": "medium", "alto": "high"}
 # Routed only to the providers that take every parameter: the format of the answer is enforced, never dropped.
 REQUIRE_EVERY_PARAMETER: Mapping[str, bool] = {"require_parameters": True}
@@ -54,11 +60,19 @@ class OpenRouterModelCallAdapter:
         messages: tuple[ModelMessage, ...],
         answer: AnswerFormat,
     ) -> ModelReply:
-        document = self._complete(key, _request(model, settings, messages, answer))
+        max_tokens = _max_tokens_of(settings)
+        document = self._complete(key, _request(model, settings, max_tokens, messages, answer))
+        # Whatever the answer looks like, the request went out and OpenRouter may have charged it (R1.4.6).
         try:
-            return _reply_of(document)
-        except (KeyError, IndexError, TypeError, ValueError, InvalidOperation, InvalidModelUsageError) as error:
-            raise ModelUnavailableError(OPENROUTER, UNEXPECTED_ANSWER) from error
+            usage = _usage_of(document)
+        except UNREADABLE as error:
+            raise _unusable(key, document, None) from error
+        if _cut_at_limit(document):
+            raise ModelAnswerTruncatedError(OPENROUTER, max_tokens, usage=usage, sent=True)
+        try:
+            return ModelReply(_text_of(document), usage)
+        except UNREADABLE as error:
+            raise _unusable(key, document, usage) from error
 
     def _complete(self, key: ProviderKey, request: Mapping[str, object]) -> object:
         try:
@@ -69,26 +83,26 @@ class OpenRouterModelCallAdapter:
                 timeout=TIMEOUT_SECONDS,
             )
         # The errors of httpx carry the request, and with it the key in its header: they never travel as a cause.
-        except httpx.TimeoutException:
-            raise ModelUnavailableError(OPENROUTER, "tempo di risposta scaduto") from None
+        except NOT_SENT as error:
+            raise ModelUnavailableError(OPENROUTER, _reason_of(error)) from None
         except httpx.HTTPError as error:
-            raise ModelUnavailableError(OPENROUTER, type(error).__name__) from None
+            raise ModelUnavailableError(OPENROUTER, _reason_of(error), sent=True) from None
         if response.status_code != httpx.codes.OK:
-            raise _refusal(key, response)
+            raise _refusal(key, response.status_code, _original_message(response))
         try:
             document: object = response.json()
         except ValueError:
-            raise ModelUnavailableError(OPENROUTER, UNEXPECTED_ANSWER) from None
+            raise ModelUnavailableError(OPENROUTER, UNEXPECTED_ANSWER, sent=True) from None
         return document
 
 
 def _request(
-    model: str, settings: Settings, messages: tuple[ModelMessage, ...], answer: AnswerFormat
+    model: str, settings: Settings, max_tokens: int, messages: tuple[ModelMessage, ...], answer: AnswerFormat
 ) -> dict[str, object]:
     request: dict[str, object] = {
         "model": model.removeprefix(PREFIX),
         "messages": [{"role": _role(message), "content": message.content} for message in messages],
-        "max_tokens": int(Decimal(settings.get("max_tokens", DEFAULT_MAX_TOKENS))),
+        "max_tokens": max_tokens,
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": answer.name, "strict": True, "schema": answer.schema},
@@ -104,18 +118,35 @@ def _request(
     return request
 
 
+def _max_tokens_of(settings: Settings) -> int:
+    return int(Decimal(settings.get("max_tokens", DEFAULT_MAX_TOKENS)))
+
+
 def _role(message: ModelMessage) -> str:
     return "system" if message.role is MessageRole.SYSTEM else "user"
 
 
-def _refusal(key: ProviderKey, response: httpx.Response) -> Exception:
-    status = response.status_code
+def _refusal(key: ProviderKey, status: int, message: str, usage: ModelUsage | None = None) -> Exception:
     if status in KEY_REJECTED:
         return ModelKeyRejectedError(OPENROUTER)
     if status == CREDIT_EXHAUSTED:
         return ModelCreditExhaustedError(OPENROUTER)
     # A provider may echo part of the request in its message: the key is masked before it can travel further.
-    return ModelUnavailableError(OPENROUTER, key.redact(f"{status} {_original_message(response)}"))
+    return ModelUnavailableError(OPENROUTER, key.redact(f"{status} {message}"), usage=usage, sent=True)
+
+
+def _unusable(key: ProviderKey, document: object, usage: ModelUsage | None) -> Exception:
+    """The error OpenRouter puts in an answer when the provider behind it fails, with the code of that failure when it
+    gives one; else an answer that cannot be read (ADR errore-di-openrouter-nella-risposta).
+    """
+    error = _error_of(document)
+    message = error.get("message")
+    if not isinstance(message, str):
+        return ModelUnavailableError(OPENROUTER, UNEXPECTED_ANSWER, usage=usage, sent=True)
+    code = error.get("code")
+    if isinstance(code, int) and not isinstance(code, bool):
+        return _refusal(key, code, _compact(message), usage)
+    return ModelUnavailableError(OPENROUTER, key.redact(_compact(message)), usage=usage, sent=True)
 
 
 def _original_message(response: httpx.Response) -> str:
@@ -123,19 +154,49 @@ def _original_message(response: httpx.Response) -> str:
         document: object = response.json()
     except ValueError:
         document = None
+    message = _error_of(document).get("message")
+    return _compact(message if isinstance(message, str) else response.text)
+
+
+def _error_of(document: object) -> Mapping[str, object]:
     error = document.get("error") if isinstance(document, Mapping) else None
-    message = error.get("message") if isinstance(error, Mapping) else None
-    text = message if isinstance(message, str) else response.text
+    return error if isinstance(error, Mapping) else {}
+
+
+def _compact(text: str) -> str:
     return " ".join(text.split())[:ORIGINAL_LIMIT]
 
 
-def _reply_of(document: object) -> ModelReply:
+def _reason_of(error: httpx.HTTPError) -> str:
+    if isinstance(error, httpx.TimeoutException):
+        return "tempo di risposta scaduto"
+    return type(error).__name__
+
+
+def _usage_of(document: object) -> ModelUsage:
     if not isinstance(document, Mapping):
         raise InvalidModelUsageError
-    text = document["choices"][0]["message"]["content"]
     usage = document["usage"]
-    if not isinstance(text, str) or not isinstance(usage, Mapping):
+    if not isinstance(usage, Mapping):
         raise InvalidModelUsageError
     cost = usage.get("cost")
     reported = None if cost is None else Decimal(str(cost))
-    return ModelReply(text, ModelUsage(int(usage["prompt_tokens"]), int(usage["completion_tokens"]), reported))
+    return ModelUsage(int(usage["prompt_tokens"]), int(usage["completion_tokens"]), reported)
+
+
+def _cut_at_limit(document: object) -> bool:
+    """The first choice ended at the token limit, with no text or only part of it (Bug 733)."""
+    choices = document.get("choices") if isinstance(document, Mapping) else None
+    if not isinstance(choices, list) or not choices:
+        return False
+    first = choices[0]
+    return isinstance(first, Mapping) and first.get("finish_reason") == CUT_AT_LIMIT
+
+
+def _text_of(document: object) -> str:
+    if not isinstance(document, Mapping):
+        raise InvalidModelUsageError
+    text = document["choices"][0]["message"]["content"]
+    if not isinstance(text, str):
+        raise InvalidModelUsageError
+    return text

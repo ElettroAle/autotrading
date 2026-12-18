@@ -28,7 +28,7 @@ describe('AccountsRoute', () => {
   // Bug 437: the flow page and the flow editor read the accounts with schemas of their own; the accounts page must not
   // receive their reduced accounts from the cache.
   it.each([
-    ['the configuration of a flow', '/flows/flow-alfa/versions'],
+    ['the configuration of a flow', '/flows/flow-alfa/settings'],
     ['the editor of a flow', '/flows/new'],
   ])('shows the allocated capital after %s', async (_page, url) => {
     fakePlatform.addUser('anna', { hasUserRole: true });
@@ -38,9 +38,14 @@ describe('AccountsRoute', () => {
 
     await openAccountsFromTheMenu();
 
-    const table = await screen.findByRole('table');
-    expect(within(table).getByRole('columnheader', { name: 'Capitale allocato' })).toBeVisible();
-    expect(await within(table).findByRole('row', { name: /principale/ })).toBeVisible();
+    const item = await within(await screen.findByRole('region', { name: 'Conti' })).findByRole(
+      'article',
+      { name: 'principale' },
+    );
+    // The capital allocated is on the overview of the page of the account (ADR elenco-dei-conti-e-pagina-del-conto).
+    await userEvent.click(within(item).getByRole('link', { name: 'principale' }));
+    const overview = await screen.findByRole('region', { name: 'Panoramica del conto principale' });
+    expect(within(overview).getByLabelText('capitale allocato', { selector: 'dd' })).toBeVisible();
   });
 
   it('rereads the accounts of the flow editor after an account is registered', async () => {
@@ -67,5 +72,19 @@ describe('AccountsRoute', () => {
     await act(() => router.navigate('/flows/new'));
 
     expect(await screen.findByRole('option', { name: 'secondario' })).toBeInTheDocument();
+  });
+
+  // ADR zona-di-emergenza-nella-pagina-del-conto: the emergency closing of an account is on its page, not in the list.
+  it('offers no emergency command', async () => {
+    fakePlatform.addUser('anna', { hasUserRole: true });
+    fakePlatform.addAccount('anna', 'test-1');
+    fakePlatform.addAccount('anna', 'test-2');
+    await renderApp({ account: 'anna', url: '/accounts' });
+
+    await within(await screen.findByRole('region', { name: 'Conti' })).findByRole('article', {
+      name: 'test-2',
+    });
+    expect(screen.queryByRole('button', { name: /Chiusura di emergenza/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Zona di emergenza' })).toBeNull();
   });
 });
