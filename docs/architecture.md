@@ -235,7 +235,7 @@ Decisioni dell'8 novembre 2026; gli scenari di riferimento sono in `specs/E0-ese
 - Credenziali di sola operatività: su Hyperliquid l'API wallet non può prelevare; il wallet principale con i fondi non tocca mai la piattaforma.
 - Rilevazione: registro delle decifrature, riconciliazione con allarme, notifica di ogni apertura.
 - Revoca: playbook scritto per revocare l'API wallet dal wallet principale e ruotare le chiavi dei servizi.
-- Esposizione: nessuna porta verso Internet; HTTPS (Tailscale Serve) e Tailscale SSH solo dal tailnet del proprietario (ADR 0013); `postgres`, `forecaster` su rete interna. Container non root, filesystem in sola lettura dove possibile, nessun accesso al socket Docker.
+- Esposizione: nessuna porta verso Internet sulla macchina; HTTPS pubblico con Tailscale Funnel per API, dashboard e server MCP (ADR installazioni-raggiungibili-da-internet-con-tailscale-funnel); Tailscale SSH solo dal tailnet del proprietario (ADR 0013); `postgres`, `forecaster` su rete interna. Container non root, filesystem in sola lettura dove possibile, nessun accesso al socket Docker.
 
 ---
 
@@ -285,7 +285,7 @@ Configurazione del nodo (E0):
 
 1. Ubuntu LTS, utente non root, nessuna connessione accettata da Internet: accesso solo dal tailnet Tailscale del proprietario con Tailscale SSH (nessuna chiave SSH, `sshd` spento), `ufw` aperto solo sull'interfaccia `tailscale0`; aggiornamenti automatici di sicurezza (ADR 0013).
 2. Docker Engine + plugin compose; immagini da GHCR.
-3. Tailscale Serve davanti ad `api` (in ascolto solo su `127.0.0.1`), con TLS automatico sul nome `autotrading-<ambiente>.<tailnet>.ts.net`; `postgres`, `forecaster` su rete interna del compose, mai esposti.
+3. Tailscale Funnel davanti ad `api`, `dashboard` e `mcp` (in ascolto solo su `127.0.0.1`, ADR installazioni-raggiungibili-da-internet-con-tailscale-funnel), con TLS automatico sul nome `autotrading-<ambiente>.<tailnet>.ts.net`; `postgres`, `forecaster` su rete interna del compose, mai esposti.
 4. Segreti secondo la sezione 8.2: segreti dei servizi come file montati dalla pipeline; coppia di chiavi delle credenziali generata sul server, privata leggibile solo da root.
 5. Entra ID: redirect URI sul nome `.ts.net` dell'installazione (e `http://localhost` per lo sviluppo).
 

@@ -1,6 +1,7 @@
 # Installazione dev o prod. I valori arrivano dal file .env scritto dalla pipeline
 # (nessun segreto): immagine per digest, ambiente, versione.
-# L'API ascolta solo sull'interfaccia locale: la espone Tailscale Serve, in HTTPS e solo nel tailnet (ADR 0013).
+# L'API ascolta solo sull'interfaccia locale: la espone Tailscale Funnel, in HTTPS, al tailnet e a internet (ADR 0013, ADR
+# installazioni-raggiungibili-da-internet-con-tailscale-funnel).
 # I segreti dei servizi sono file generati sulla macchina da prepare-installation.sh e montati in sola
 # lettura; mai variabili d'ambiente (ADR 0015).
 # Ogni servizio ha un limite di memoria tarato sul consumo misurato a ogni rilascio (ADR 0162, ADR 0165): un servizio che
@@ -173,8 +174,7 @@ services:
   # Il server MCP (ADR server-mcp-in-un-container-proprio-con-accesso-entra): stessa immagine e stessi casi d'uso di api,
   # resource server di Entra con la stessa configurazione OIDC; nessun segreto nuovo e mai la chiave privata delle
   # credenziali, che resta al worker. Ascolta solo sull'interfaccia locale: Tailscale Funnel lo espone su /mcp, e i suoi
-  # metadati RFC 9728 sul loro percorso, alla porta pubblica 8443 dello stesso nome HTTPS dell'API (ADR
-  # server-mcp-raggiungibile-da-internet-con-tailscale-funnel). Limite di memoria per ADR
+  # metadati RFC 9728 sul loro percorso, dello stesso nome HTTPS dell'API. Limite di memoria per ADR
   # budget-di-memoria-alzato-per-il-server-mcp.
   mcp:
     image: ${API_IMAGE:-}
@@ -192,7 +192,7 @@ services:
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-}
       AUTH_CLIENT_ID: ${AUTH_CLIENT_ID:-}
       AUTH_SCOPE: ${AUTH_SCOPE:-}
-      # The public address on port 8443, the resource the metadata declare: https://<nome>:8443/mcp.
+      # The address the clients reach, the resource the metadata declare: https://<nome>/mcp.
       MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
       WORKER_URL: http://worker:8000
       WORKER_TOKEN_FILE: /run/secrets/worker_token
@@ -222,7 +222,7 @@ services:
 
   # La dashboard (ADR 0116, ADR 0117): build statica servita da un server Node non privilegiato, in sola lettura e senza
   # segreti; la configurazione pubblica dell'installazione diventa il suo config.json all'avvio. Ascolta solo
-  # sull'interfaccia locale: Tailscale Serve la espone sul percorso /dashboard dello stesso nome HTTPS dell'API, quindi
+  # sull'interfaccia locale: Tailscale Funnel la espone sul percorso /dashboard dello stesso nome HTTPS dell'API, quindi
   # dashboard e API hanno la stessa origine.
   dashboard:
     image: ${DASHBOARD_IMAGE:-}

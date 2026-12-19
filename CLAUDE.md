@@ -27,7 +27,7 @@ Dettagli e motivazioni in `docs/architecture.md`.
 ### Container (installazioni `dev` e `prod`, OVH Public Cloud, Docker Compose)
 
 ```text
-Utente (tailnet) ──HTTPS──> Tailscale Serve ──> api (FastAPI) ──┬──> PostgreSQL (credenziali cifrate, chiave pubblica)
+Utente (internet) ──HTTPS──> Tailscale Funnel ──> api (FastAPI) ──┬──> PostgreSQL (credenziali cifrate, chiave pubblica)
                                             ├──> Hyperliquid (internet)
                                             └──> Entra ID (validazione token)
 worker (chiave privata) ──> PostgreSQL, Hyperliquid, litellm, forecaster (Prophet)

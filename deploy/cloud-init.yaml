@@ -1,8 +1,8 @@
 #cloud-config
 # Configurazione versionata di una macchina dell'installazione (R0.5.4, ADR 0013).
 # I segnaposto con il dollaro sono riempiti da tools/render_cloud_init.py nella pipeline.
-# La macchina non accetta connessioni da Internet: si raggiunge solo dal tailnet, con Tailscale SSH e
-# Tailscale Serve (HTTPS sul nome autotrading-<ambiente>.<tailnet>.ts.net).
+# La macchina non accetta connessioni da Internet: l'SSH si raggiunge solo dal tailnet con Tailscale SSH, l'HTTPS sul nome
+# autotrading-<ambiente>.<tailnet>.ts.net anche da internet con Tailscale Funnel (ADR installazioni-raggiungibili-da-internet-con-tailscale-funnel).
 package_update: true
 package_upgrade: true
 packages:
@@ -36,10 +36,11 @@ runcmd:
   - apt-get update
   - apt-get install -y tailscale
   - tailscale up --auth-key=${TAILSCALE_AUTH_KEY} --hostname=autotrading-${ENVIRONMENT} --advertise-tags=tag:autotrading-${ENVIRONMENT} --ssh
-  - tailscale serve --bg --https=443 http://127.0.0.1:8000
+  # API, dashboard and MCP server on port 443 of the name, public with Funnel (ADR installazioni-raggiungibili-da-internet-con-tailscale-funnel).
+  - tailscale funnel --bg --https=443 http://127.0.0.1:8000
   # The dashboard on /dashboard of the same name, so it shares the origin of the API (ADR 0117).
-  - tailscale serve --bg --https=443 --set-path=/dashboard http://127.0.0.1:8080/dashboard
-  # The MCP server on /mcp and its RFC 9728 metadata, alone on public port 8443 with Funnel (ADR server-mcp-raggiungibile-da-internet-con-tailscale-funnel).
-  - tailscale funnel --bg --https=8443 --set-path=/mcp http://127.0.0.1:8090/mcp
-  - tailscale funnel --bg --https=8443 --set-path=/.well-known/oauth-protected-resource/mcp http://127.0.0.1:8090/.well-known/oauth-protected-resource/mcp
+  - tailscale funnel --bg --https=443 --set-path=/dashboard http://127.0.0.1:8080/dashboard
+  # The MCP server on /mcp and its RFC 9728 metadata on their path, same name (ADR server-mcp-in-un-container-proprio-con-accesso-entra).
+  - tailscale funnel --bg --https=443 --set-path=/mcp http://127.0.0.1:8090/mcp
+  - tailscale funnel --bg --https=443 --set-path=/.well-known/oauth-protected-resource/mcp http://127.0.0.1:8090/.well-known/oauth-protected-resource/mcp
   - systemctl disable --now ssh.socket ssh.service

@@ -1,7 +1,7 @@
 # ADR 0013 — Installazioni raggiungibili solo dal tailnet Tailscale
 
-- Stato: accettata (10 novembre 2026); per il solo server MCP sostituita dall'ADR
-  server-mcp-raggiungibile-da-internet-con-tailscale-funnel (19 dicembre 2026)
+- Stato: accettata (10 novembre 2026); la parte sull'HTTPS dal solo tailnet è sostituita dall'ADR
+  installazioni-raggiungibili-da-internet-con-tailscale-funnel (19 dicembre 2026)
 - Requisiti: R0.5.2, R0.5.3, R0.5.4
 - Sostituisce: ADR 0012; le parti "Segreti e variabili" (chiavi SSH), "Firewall" e "Indirizzo" dell'ADR 0008
 

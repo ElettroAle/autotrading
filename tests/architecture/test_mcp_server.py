@@ -271,11 +271,6 @@ MCP_SERVICE = re.compile(r"^  mcp:\n(?P<body>(?:    .*\n|\n)+)", re.MULTILINE)
 COMMAND = '["autotrading.bootstrap:create_mcp_application", "--factory", "--host", "0.0.0.0", "--port", "8000"'
 LOCAL_PORT = '      - "127.0.0.1:8090:8000"'
 HEALTH = "http://127.0.0.1:8000/health"
-FUNNELS = (
-    "funnel --bg --https=8443 --set-path=/mcp http://127.0.0.1:8090/mcp",
-    "funnel --bg --https=8443 --set-path=/.well-known/oauth-protected-resource/mcp "
-    "http://127.0.0.1:8090/.well-known/oauth-protected-resource/mcp",
-)
 
 
 def mcp_service(compose: str) -> str:
@@ -339,52 +334,48 @@ def test_adr_server_mcp_the_compose_runs_the_server_in_its_own_container() -> No
 
 
 TAILSCALE_ENTRY = re.compile(r"\b(?:serve|funnel) --[^\n]*")
+FUNNELS = (
+    "funnel --bg --https=443 http://127.0.0.1:8000",
+    "funnel --bg --https=443 --set-path=/dashboard http://127.0.0.1:8080/dashboard",
+    "funnel --bg --https=443 --set-path=/mcp http://127.0.0.1:8090/mcp",
+    "funnel --bg --https=443 --set-path=/.well-known/oauth-protected-resource/mcp "
+    "http://127.0.0.1:8090/.well-known/oauth-protected-resource/mcp",
+)
 
 
 def exposure_violations(text: str) -> list[str]:
-    """ADR server-mcp-raggiungibile-da-internet-con-tailscale-funnel: the broken rules of the entries of Tailscale."""
+    """ADR-installazioni-raggiungibili-da-internet-con-tailscale-funnel: the broken rules of the Tailscale entries."""
     entries = [" ".join(entry.split()) for entry in TAILSCALE_ENTRY.findall(text)]
     found = []
     if [funnel for funnel in FUNNELS if funnel not in entries]:
-        found.append("il server MCP e i suoi metadati sono su Funnel, porta 8443")
-    if [entry for entry in entries if entry.startswith("funnel") and entry not in FUNNELS]:
-        found.append("solo il server MCP e i suoi metadati vanno su Funnel")
-    if [entry for entry in entries if entry.startswith("serve") and "127.0.0.1:8090" in entry]:
-        found.append("il server MCP non resta sulla porta 443 di Serve")
+        found.append("API, dashboard, server MCP e metadati sono su Funnel, porta 443")
+    if [entry for entry in entries if entry.startswith("serve")]:
+        found.append("nessun ingresso resta solo su Serve")
+    if [entry for entry in entries if "--https=443 " not in entry]:
+        found.append("nessun ingresso usa una porta diversa dalla 443")
     return found
 
 
-CONFORMING_ENTRIES = """tailscale serve --bg --https=443 http://127.0.0.1:8000
-tailscale serve --bg --https=443 --set-path=/dashboard http://127.0.0.1:8080/dashboard
-tailscale {}
-tailscale {}
-""".format(*FUNNELS)
+CONFORMING_ENTRIES = "".join(f"tailscale {funnel}\n" for funnel in FUNNELS)
 VIOLATING_ENTRIES = [
-    CONFORMING_ENTRIES.replace(f"tailscale {FUNNELS[1]}\n", ""),
-    CONFORMING_ENTRIES.replace("serve --bg --https=443 http", "funnel --bg --https=443 http"),
-    CONFORMING_ENTRIES + "tailscale serve --bg --https=443 --set-path=/mcp http://127.0.0.1:8090/mcp\n",
+    CONFORMING_ENTRIES.replace(f"tailscale {FUNNELS[2]}\n", ""),
+    CONFORMING_ENTRIES + "tailscale serve --bg --https=443 --set-path=/x http://127.0.0.1:9000/x\n",
+    CONFORMING_ENTRIES + "tailscale funnel --bg --https=8443 --set-path=/x http://127.0.0.1:9000/x\n",
 ]
 
 
 @pytest.mark.parametrize("entries", VIOLATING_ENTRIES)
-def test_adr_server_mcp_raggiungibile_da_internet_each_rule_catches_its_violation(entries: str) -> None:
+def test_adr_installazioni_raggiungibili_da_internet_each_rule_catches_its_violation(entries: str) -> None:
     assert len(exposure_violations(entries)) == 1
 
 
-def test_adr_server_mcp_raggiungibile_da_internet_conforming_entries_break_no_rule() -> None:
+def test_adr_installazioni_raggiungibili_da_internet_conforming_entries_break_no_rule() -> None:
     assert exposure_violations(CONFORMING_ENTRIES) == []
 
 
 @pytest.mark.parametrize("path", ["deploy/cloud-init.yaml", "deploy/configure-serve.sh"])
-def test_adr_server_mcp_raggiungibile_da_internet_only_the_server_goes_on_funnel(path: str) -> None:
+def test_adr_installazioni_raggiungibili_da_internet_the_entries_are_published_on_funnel(path: str) -> None:
     assert exposure_violations((REPOSITORY / path).read_text(encoding="utf-8")) == []
-
-
-def test_adr_server_mcp_raggiungibile_da_internet_every_release_rewrites_the_whole_configuration() -> None:
-    """The entry /mcp of port 443 of an installation created before stays until Serve is reset."""
-    script = (REPOSITORY / "deploy" / "configure-serve.sh").read_text(encoding="utf-8")
-
-    assert script.index("serve reset") < script.index("serve --bg")
 
 
 def policy() -> dict[str, list[dict[str, list[str]]]]:
@@ -394,10 +385,8 @@ def policy() -> dict[str, list[dict[str, list[str]]]]:
     return loaded
 
 
-def test_adr_server_mcp_raggiungibile_da_internet_the_tailnet_allows_funnel_on_the_installations() -> None:
+def test_adr_installazioni_raggiungibili_da_internet_the_tailnet_allows_funnel_on_the_installations() -> None:
     installations = {"tag:autotrading-dev", "tag:autotrading-prod"}
     funnels = [attribute for attribute in policy()["nodeAttrs"] if "funnel" in attribute["attr"]]
-    owner_ports = [grant["ip"] for grant in policy()["grants"] if grant["src"] == ["autogroup:member"]]
 
     assert installations <= {target for attribute in funnels for target in attribute["target"]}
-    assert ["tcp:22", "tcp:443", "tcp:8443"] in owner_ports
