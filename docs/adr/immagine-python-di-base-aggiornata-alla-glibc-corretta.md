@@ -50,7 +50,10 @@ esegue.
 ### Conseguenze
 
 - Le quattro righe `FROM cgr.dev/chainguard/python` del `Dockerfile` portano i digest del giorno.
-- La prova è il controllo `quality / vulnerabilità` della PR: Trivy non trova la CVE nelle immagini candidate.
+- La prova `tests/architecture/test_python_base_image_with_corrected_glibc.py` verifica che ogni immagine Chainguard
+  Python sia fissata per digest, che nessun digest sia uno di quelli con la glibc 2.44-r32, che le fasi con lo stesso
+  tag abbiano lo stesso digest e che `.trivyignore` non escluda CVE-2026-136270; il controllo `quality /
+  vulnerabilità` conferma con Trivy che la CVE non c'è nelle immagini candidate.
 - Nessuna voce nuova in `.trivyignore`.
 
 ## Ulteriori informazioni
