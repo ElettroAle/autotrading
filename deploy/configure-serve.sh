@@ -19,3 +19,5 @@ tailscale_cli funnel --bg --https=443 http://127.0.0.1:8000
 tailscale_cli funnel --bg --https=443 --set-path=/dashboard http://127.0.0.1:8080/dashboard
 tailscale_cli funnel --bg --https=443 --set-path=/mcp http://127.0.0.1:8090/mcp
 tailscale_cli funnel --bg --https=443 --set-path=/.well-known/oauth-protected-resource/mcp http://127.0.0.1:8090/.well-known/oauth-protected-resource/mcp
+# The RFC 8414 metadata of its authorization server (ADR server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp).
+tailscale_cli funnel --bg --https=443 --set-path=/.well-known/oauth-authorization-server/mcp http://127.0.0.1:8090/.well-known/oauth-authorization-server/mcp

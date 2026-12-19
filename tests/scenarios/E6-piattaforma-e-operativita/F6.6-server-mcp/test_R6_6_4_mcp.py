@@ -19,7 +19,6 @@ from autotrading.domain.accounts.account import Account
 from autotrading.domain.flows.flow import Flow
 from tests.fakes.sources import FakeSentimentAdapter
 from tests.support.api_session import ApiSession
-from tests.support.directory import Person
 from tests.support.flows import a_configuration, a_flow
 from tests.support.ledger_rows import NOON, an_execution, record
 from tests.support.mcp_session import McpSession, body_of, credential_exposures
@@ -208,7 +207,9 @@ def agent_closes(session: Session, user: str, tool: str, account: str, coin: str
 @when(quoted(AGENT + ' sul conto "{account}" di "{owner}"'))
 def agent_reaches_the_account_of_another(session: Session, user: str, tool: str, account: str, owner: str) -> None:
     session.before = session.held_by(owner)
-    session.call_as(user, tool, {"account_id": str(session.account(owner, account).id.value), "coin": "BTC"})
+    # FastMCP refuses an argument the tool does not declare: only the closing names the asset.
+    position: dict[str, object] = {"coin": "BTC"} if tool == "close_position" else {}
+    session.call_as(user, tool, {"account_id": str(session.account(owner, account).id.value)} | position)
 
 
 @when(quoted(AGENT + ' sul flusso "{flow}" di "{owner}"'))
@@ -224,7 +225,7 @@ def tools_listed(session: Session, user: str) -> None:
 
 @when(quoted('un agente con un token senza il ruolo Utente chiama "{tool}"'))
 def agent_without_role(session: Session, tool: str) -> None:
-    token = session.mcp.identity_provider.token_for(Person("ospite"))
+    token = session.mcp.token_of("ospite", roles=())
     call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": {}}}
     session.refusal = session.mcp.post("/mcp", call, {"Authorization": f"Bearer {token}"})
 

@@ -1,7 +1,8 @@
 """The Entra settings of the MCP access, applied once per installation by the owner (Bug 738).
 
 ADR-impostazioni-entra-dell-accesso-mcp-riproducibili: the script runs against an `az` that logs its calls and keeps
-its state; the pipeline never touches Entra.
+its state; the pipeline never touches Entra. ADR-server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp: the only
+redirect of the client is the callback of the authorization server of the MCP server.
 """
 
 from pathlib import Path
@@ -10,12 +11,16 @@ import pytest
 
 from tests.support.entra_installation import (
     API_CLIENT_ID,
+    INSTALLATION_NAME,
     MCP_CLIENT_ID,
     REDIRECT_BEFORE_THE_FIX,
     EntraInstallation,
 )
 
-REDIRECT = "http://localhost/callback"
+REDIRECT = f"https://{INSTALLATION_NAME}/mcp/auth/callback"
+# The only redirect before the server became the authorization server of its clients: a client on the computer of the
+# user received the code itself.
+LOCAL_REDIRECT = "http://localhost/callback"
 
 
 @pytest.fixture
@@ -50,6 +55,16 @@ def test_adr_impostazioni_entra_sets_the_redirect_with_the_path_as_the_only_one(
     installation: EntraInstallation,
 ) -> None:
     assert installation.client_redirects == [REDIRECT_BEFORE_THE_FIX]
+
+    installation.configure()
+
+    assert installation.client_redirects == [REDIRECT]
+
+
+def test_adr_server_di_autorizzazione_mcp_the_callback_of_the_server_replaces_the_local_redirect(
+    installation: EntraInstallation,
+) -> None:
+    installation.seed(MCP_CLIENT_ID, "publicClient.redirectUris", [LOCAL_REDIRECT])
 
     installation.configure()
 

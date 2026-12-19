@@ -3,13 +3,12 @@ strumento-mcp-per-il-conto-simulato)."""
 
 from collections.abc import Callable
 from decimal import Decimal
-from typing import Annotated
 
-from mcp.server.mcpserver import MCPServer
+from fastmcp import FastMCP
 from mcp.types import CallToolResult, ToolAnnotations
 
 from autotrading.adapters.inbound.mcp.account_views import SimulatedAccountView
-from autotrading.adapters.inbound.mcp.tool_results import answer_of
+from autotrading.adapters.inbound.mcp.tool_results import answer_of, output_of
 from autotrading.adapters.inbound.mcp.use_cases import McpUseCases
 from autotrading.application.accounts.register_account import RegisterAccountCommand
 
@@ -17,7 +16,7 @@ from autotrading.application.accounts.register_account import RegisterAccountCom
 CREATING = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False)
 
 
-def install_account_tools(server: MCPServer, use_cases: Callable[[], McpUseCases]) -> None:
+def install_account_tools(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:
     @server.tool(
         description=(
             "Crea un conto simulato dell'utente su un exchange a saldo virtuale, col saldo di partenza dato, maggiore "
@@ -25,10 +24,9 @@ def install_account_tools(server: MCPServer, use_cases: Callable[[], McpUseCases
             "e la sua valuta. Un exchange che muove fondi veri o di prova è rifiutato."
         ),
         annotations=CREATING,
+        output_schema=output_of(SimulatedAccountView),
     )
-    def create_simulated_account(
-        name: str, exchange: str, virtual_balance: Decimal
-    ) -> Annotated[CallToolResult, SimulatedAccountView]:
+    def create_simulated_account(name: str, exchange: str, virtual_balance: Decimal) -> CallToolResult:
         # No credentials and no expiry, whatever the caller sends: the tool has no field for them.
         command = RegisterAccountCommand(name, exchange, {}, None, virtual_balance)
         return answer_of(lambda: SimulatedAccountView.of(use_cases().register_account.execute(command)))

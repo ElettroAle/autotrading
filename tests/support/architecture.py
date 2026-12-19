@@ -132,9 +132,10 @@ TRANSPORT_LIBRARIES = frozenset({"httpx"})
 # The external libraries each technology folder may import: one system per folder.
 TECHNOLOGY_LIBRARIES: dict[str, frozenset[str]] = {
     "adapters/inbound/api": frozenset({"fastapi", "pydantic", "starlette"}),
-    # The official SDK of the Model Context Protocol, the server of the tools of the flows (ADR
-    # server-mcp-in-un-container-proprio-con-accesso-entra).
-    "adapters/inbound/mcp": frozenset({"mcp"}),
+    # FastMCP, its OAuth proxy and the encrypted store of its state, over the types of the protocol of the official
+    # SDK (ADR server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp, ADR
+    # stato-del-proxy-oauth-cifrato-su-un-volume).
+    "adapters/inbound/mcp": frozenset({"fastmcp", "key_value", "mcp"}),
     "adapters/outbound/alternative_me": frozenset({"httpx"}),
     # The scheduler of the cycles of the worker (docs/architecture.md:144, ADR 0112).
     "adapters/outbound/apscheduler": frozenset({"apscheduler"}),

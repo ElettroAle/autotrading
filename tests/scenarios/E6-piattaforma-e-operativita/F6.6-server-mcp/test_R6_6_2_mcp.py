@@ -24,7 +24,6 @@ from autotrading.domain.notifications.notification_channel import NotificationCh
 from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.notifications.outbox_message import CHAT, CHAT_MESSAGE, EMAIL_MESSAGE, TEXT, TO
 from autotrading.domain.tenancy.tenant_id import TenantId
-from tests.support.directory import Person
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.notifications import chat_named
 from tests.support.platform import Platform
@@ -205,7 +204,7 @@ def agent_sends_text(session: Session, user: str, tool: str, text: str) -> None:
 @when(quoted('un agente con un token senza il ruolo Utente chiama "{tool}"'))
 def agent_without_role(session: Session, tool: str) -> None:
     assert tool == TOOL
-    token = session.mcp.identity_provider.token_for(Person("ospite"))
+    token = session.mcp.token_of("ospite", roles=())
     call = {**A_CALL, "params": {"name": tool, "arguments": {"title": TITLE, "text": TEXT_OF_THE_AGENT}}}
     session.refusal = session.mcp.post("/mcp", call, {"Authorization": f"Bearer {token}"})
 

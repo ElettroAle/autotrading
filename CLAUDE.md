@@ -19,7 +19,7 @@ Le regole di dettaglio per percorso sono in `.claude/rules/` (indice in fondo).
 
 Python 3.15, uv, ruff, mypy (strict), pytest + pytest-bdd, import-linter. FastAPI, SQLAlchemy 2 +
 Alembic, PostgreSQL 16, PyNaCl (libsodium), SDK ufficiale Hyperliquid, LangGraph (ciclo decisionale), APScheduler 3
-(pianificazione dei cicli), Entra ID.
+(pianificazione dei cicli), Entra ID, FastMCP (server MCP e suo proxy OAuth verso Entra).
 Dettagli e motivazioni in `docs/architecture.md`.
 
 ## Architettura target
@@ -76,7 +76,7 @@ src/autotrading/
       <verbo>_<oggetto>.py      un caso d'uso per modulo
   adapters/                     livello 3: tecnologie, ognuna incapsulata
     inbound/api/                FastAPI
-    inbound/mcp/                server MCP degli strumenti dei flussi (container mcp)
+    inbound/mcp/                server MCP degli strumenti dei flussi, FastMCP (container mcp)
     outbound/<tecnologia>/      un sistema integrato per cartella: hyperliquid/, libsodium/, sqlalchemy/,
                                 json/, oidc/, threads/, system_clock/, telegram/, worker/, rss/,
                                 alternative_me/, coinmarketcap/, arkham/, binance/, lunarcrush/, litellm/,

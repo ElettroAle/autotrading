@@ -9,6 +9,9 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
+# The state of the authorization server of the MCP server lives on a volume, which takes this directory and its owner
+# when it is created (ADR stato-del-proxy-oauth-cifrato-su-un-volume).
+RUN install -d -m 700 /var/lib/autotrading/mcp-authorization
 
 # The forecaster has its own image: Prophet, cmdstan and the scientific libraries stay out of api and worker (ADR 0107).
 FROM cgr.dev/chainguard/python:latest-dev@sha256:d9fb149cce4021cf6b36c8db5e4223c69feac73462c1932b79e2773360b70daa AS forecaster-build
@@ -57,6 +60,7 @@ ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/ElettroAle/autotrading" \
       org.opencontainers.image.revision="${REVISION}"
 COPY --from=build /app/.venv /app/.venv
+COPY --from=build --chown=65532:65532 /var/lib/autotrading /var/lib/autotrading
 # The migrate service of the compose runs Alembic from the same image (ADR 0015).
 COPY migrations /app/migrations
 COPY deploy/logging.json /app/logging.json

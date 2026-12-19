@@ -15,7 +15,6 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from autotrading.application.accounts.read_account_state import ReadAccountStateCommand
 from autotrading.application.accounts.register_account import RegisterAccountCommand
 from tests.fakes.simulated_exchange import CURRENCY, SIMULATED
-from tests.support.directory import Person
 from tests.support.flow_cycles import FlowCycles
 from tests.support.flows import OPENROUTER_MODEL
 from tests.support.mcp_session import McpSession, body_of, credential_exposures
@@ -166,7 +165,7 @@ def tools_listed(session: Session, user: str) -> None:
 
 @when(quoted('un agente con un token senza il ruolo Utente chiama "{tool}"'))
 def agent_without_role(session: Session, tool: str) -> None:
-    token = session.mcp.identity_provider.token_for(Person("ospite"))
+    token = session.mcp.token_of("ospite", roles=())
     arguments = {"name": A_NAME, "exchange": SIMULATED, "virtual_balance": A_BALANCE}
     call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
     session.refusal = session.mcp.post("/mcp", call, {"Authorization": f"Bearer {token}"})
