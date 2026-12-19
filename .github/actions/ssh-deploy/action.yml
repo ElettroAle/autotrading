@@ -134,8 +134,8 @@ runs:
           < deploy/prepare-installation.sh
         ssh "${ssh_options[@]}" "$target" 'bash /opt/autotrading/prepare-installation.sh' \
           < deploy/postgres/10-application-role.sh
-        # The dashboard and the MCP server on their paths of the same HTTPS name as the API, applied at every release
-        # (ADR 0117, ADR server-mcp-in-un-container-proprio-con-accesso-entra).
+        # API and dashboard on port 443 of the tailnet, the MCP server alone on public port 8443, applied at every release
+        # (ADR 0117, ADR server-mcp-raggiungibile-da-internet-con-tailscale-funnel).
         ssh "${ssh_options[@]}" "$target" 'cat > /opt/autotrading/configure-serve.sh' < deploy/configure-serve.sh
         ssh "${ssh_options[@]}" "$target" 'bash /opt/autotrading/configure-serve.sh'
         # The token of the bot is created outside the machine: it travels only inside SSH, on stdin (ADR 0071).

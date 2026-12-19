@@ -8,7 +8,8 @@ paths:
 
 # Adapter in ingresso: server MCP
 
-Decisione in `docs/adr/server-mcp-in-un-container-proprio-con-accesso-entra.md`.
+Decisione in `docs/adr/server-mcp-in-un-container-proprio-con-accesso-entra.md`; raggiungibile da internet solo sulla
+porta 8443 con Tailscale Funnel (`docs/adr/server-mcp-raggiungibile-da-internet-con-tailscale-funnel.md`).
 
 - Il sistema integrato è il Model Context Protocol: la libreria ufficiale `mcp` si importa solo qui, con la classe
   server alta (`MCPServer`) e gli strumenti dichiarati per funzione. Trasporto Streamable HTTP su `/mcp`, senza stato

@@ -16,7 +16,8 @@ class _McpSettings:
 
 
 def _mcp_settings_of(source: ConfigurationSource) -> _McpSettings:
-    """The public address of the server, the resource its metadata declare, is HTTPS on the tailnet (ADR 0013); the
+    """The public address of the server, the resource its metadata declare, is HTTPS on public port 8443
+    (ADR server-mcp-raggiungibile-da-internet-con-tailscale-funnel); the
     issuer and the scope are those of the API (ADR 0016).
     """
     public_url = source.value(PUBLIC_URL)

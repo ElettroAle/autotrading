@@ -172,8 +172,9 @@ services:
 
   # Il server MCP (ADR server-mcp-in-un-container-proprio-con-accesso-entra): stessa immagine e stessi casi d'uso di api,
   # resource server di Entra con la stessa configurazione OIDC; nessun segreto nuovo e mai la chiave privata delle
-  # credenziali, che resta al worker. Ascolta solo sull'interfaccia locale: Tailscale Serve lo espone su /mcp, e i suoi
-  # metadati RFC 9728 sul loro percorso, dello stesso nome HTTPS dell'API. Limite di memoria per ADR
+  # credenziali, che resta al worker. Ascolta solo sull'interfaccia locale: Tailscale Funnel lo espone su /mcp, e i suoi
+  # metadati RFC 9728 sul loro percorso, alla porta pubblica 8443 dello stesso nome HTTPS dell'API (ADR
+  # server-mcp-raggiungibile-da-internet-con-tailscale-funnel). Limite di memoria per ADR
   # budget-di-memoria-alzato-per-il-server-mcp.
   mcp:
     image: ${API_IMAGE:-}
@@ -191,7 +192,7 @@ services:
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-}
       AUTH_CLIENT_ID: ${AUTH_CLIENT_ID:-}
       AUTH_SCOPE: ${AUTH_SCOPE:-}
-      # The address the clients of the tailnet reach, the resource the metadata declare: https://<nome>/mcp.
+      # The public address on port 8443, the resource the metadata declare: https://<nome>:8443/mcp.
       MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
       WORKER_URL: http://worker:8000
       WORKER_TOKEN_FILE: /run/secrets/worker_token

@@ -15,16 +15,24 @@
       "dst": ["tag:autotrading-dev", "tag:autotrading-prod"],
       "ip": ["tcp:22", "tcp:443"]
     },
-    // I dispositivi del proprietario raggiungono la dashboard (443) e, con nuovo login, l'SSH (22).
+    // I dispositivi del proprietario raggiungono la dashboard (443), il server MCP (8443) e, con nuovo login, l'SSH (22).
     {
       "src": ["autogroup:member"],
       "dst": ["tag:autotrading-dev", "tag:autotrading-prod"],
-      "ip": ["tcp:22", "tcp:443"]
+      "ip": ["tcp:22", "tcp:443", "tcp:8443"]
     },
     {
       "src": ["autogroup:member"],
       "dst": ["autogroup:self"],
       "ip": ["*"]
+    }
+  ],
+  // Funnel rende pubblica la porta 8443 delle installazioni, che porta solo il server MCP (ADR
+  // server-mcp-raggiungibile-da-internet-con-tailscale-funnel).
+  "nodeAttrs": [
+    {
+      "target": ["tag:autotrading-dev", "tag:autotrading-prod"],
+      "attr": ["funnel"]
     }
   ],
   "ssh": [
