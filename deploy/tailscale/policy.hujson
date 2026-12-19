@@ -27,6 +27,14 @@
       "ip": ["*"]
     }
   ],
+  // Funnel rende pubblica la porta 443 delle installazioni: API, dashboard e server MCP (ADR
+  // installazioni-raggiungibili-da-internet-con-tailscale-funnel). L'SSH resta solo dal tailnet.
+  "nodeAttrs": [
+    {
+      "target": ["tag:autotrading-dev", "tag:autotrading-prod"],
+      "attr": ["funnel"]
+    }
+  ],
   "ssh": [
     {
       "action": "accept",

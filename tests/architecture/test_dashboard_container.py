@@ -1,8 +1,8 @@
 """The dashboard is a static container served on /dashboard of the name of the installation (ADR 0117).
 
 It runs read only, without secrets and with only the public configuration of the installation; it listens on the local
-interface alone, and Tailscale Serve exposes it on /dashboard of the same HTTPS name as the API, both at the creation of
-a machine and at every release.
+interface alone, and Tailscale exposes it on /dashboard of the same HTTPS name as the API, with Funnel (ADR
+installazioni-raggiungibili-da-internet-con-tailscale-funnel), both at the creation of a machine and at every release.
 """
 
 import re
@@ -14,7 +14,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 PUBLIC_CONFIGURATION = frozenset({"APP_ENVIRONMENT", "AUTH_ISSUER", "AUTH_CLIENT_ID", "AUTH_SCOPE"})
 LOCAL_PORT = '- "127.0.0.1:8080:8080"'
 HEALTH = "http://127.0.0.1:8080/dashboard/health"
-SERVE = "serve --bg --https=443 --set-path=/dashboard http://127.0.0.1:8080/dashboard"
+SERVE = "funnel --bg --https=443 --set-path=/dashboard http://127.0.0.1:8080/dashboard"
 PINNED_IMAGE = re.compile(r"^FROM \S+@sha256:[0-9a-f]{64}( AS \S+)?$")
 SERVICE_BLOCK = re.compile(r"^  dashboard:\n(?P<body>(?:    .*\n|\n)+)", re.MULTILINE)
 VARIABLE = re.compile(r"^      (?P<name>[A-Z_]+):", re.MULTILINE)

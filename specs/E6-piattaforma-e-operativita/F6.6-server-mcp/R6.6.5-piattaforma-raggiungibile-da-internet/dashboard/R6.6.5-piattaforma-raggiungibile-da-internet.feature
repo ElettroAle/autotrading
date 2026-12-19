@@ -1,0 +1,15 @@
+# language: it
+@R6.6.5 @pipeline
+Funzionalità: R6.6.5 Piattaforma raggiungibile da internet
+  Come utente della piattaforma
+  Voglio usare dashboard, API e server MCP anche da un dispositivo o da un client che non sta nella rete privata dell'installazione
+  Perché gestisco i miei flussi da qualunque rete e gli agenti che girano nel cloud, come i connettori di claude.ai, li usano senza l'app della rete privata
+
+  Dashboard, API e server MCP si raggiungono da internet agli indirizzi di oggi, con lo stesso accesso Entra: senza un accesso valido con il ruolo Utente ogni richiesta ai dati è rifiutata. L'accesso amministrativo alla macchina resta solo dalla rete privata, e la macchina continua a non accettare connessioni dirette da Internet.
+
+  Fuori ambito: dominio personalizzato, limite di frequenza delle richieste, registrazione del client dei connettori di claude.ai.
+
+  Scenario: Dashboard da fuori la rete privata
+    Dato che "anna" ha il ruolo Utente e il flusso "alfa" nell'installazione "dev"
+    Quando "anna" apre la dashboard dell'installazione "dev" da un browser fuori dalla rete privata e accede con Entra
+    Allora vede il flusso "alfa" nell'elenco dei flussi
