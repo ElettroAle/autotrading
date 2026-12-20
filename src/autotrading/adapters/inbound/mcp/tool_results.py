@@ -8,6 +8,8 @@ from decimal import Decimal
 from enum import Enum
 from http import HTTPStatus
 
+from fastmcp.utilities.json_schema import compress_schema
+from fastmcp.utilities.types import get_cached_typeadapter
 from mcp.types import CallToolResult, TextContent
 
 from autotrading.adapters.inbound.mcp.formats import instant_text
@@ -26,6 +28,12 @@ def answer_of(read: Callable[[], object]) -> CallToolResult:
         return problem_of(error)
     structured = asdict(view, dict_factory=_plain)  # type: ignore[call-overload]  # every view is a dataclass instance
     return CallToolResult(content=[_text_of(structured)], structured_content=structured)
+
+
+def output_of(view: type) -> dict[str, object]:
+    """The schema of the structured result of a tool: the view it reads, as it is written."""
+    schema: dict[str, object] = get_cached_typeadapter(view).json_schema(mode="serialization")
+    return compress_schema(schema, prune_titles=True)
 
 
 def problem_of(error: AutotradingError) -> CallToolResult:

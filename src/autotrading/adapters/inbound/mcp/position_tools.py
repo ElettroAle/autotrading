@@ -2,14 +2,13 @@
 (ADR strumenti-mcp-per-conti-operazioni-fonti-e-chiusura)."""
 
 from collections.abc import Callable
-from typing import Annotated
 from uuid import UUID
 
-from mcp.server.mcpserver import MCPServer
+from fastmcp import FastMCP
 from mcp.types import CallToolResult, ToolAnnotations
 
 from autotrading.adapters.inbound.mcp.position_views import OrderOutcomeView
-from autotrading.adapters.inbound.mcp.tool_results import answer_of
+from autotrading.adapters.inbound.mcp.tool_results import answer_of, output_of
 from autotrading.adapters.inbound.mcp.use_cases import McpUseCases
 from autotrading.application.orders.close_position import ClosePositionCommand
 from autotrading.domain.tenancy.user_id import UserId
@@ -19,7 +18,7 @@ CLOSING = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempoten
 
 
 def install_position_tools(
-    server: MCPServer, use_cases: Callable[[], McpUseCases], user_of_request: Callable[[], UserId]
+    server: FastMCP[object], use_cases: Callable[[], McpUseCases], user_of_request: Callable[[], UserId]
 ) -> None:
     @server.tool(
         description=(
@@ -28,8 +27,9 @@ def install_position_tools(
             "rifiuto. Ciò che è eseguito entra nella storia del flusso che tratta l'asset."
         ),
         annotations=CLOSING,
+        output_schema=output_of(OrderOutcomeView),
     )
-    def close_position(account_id: UUID, coin: str) -> Annotated[CallToolResult, OrderOutcomeView]:
+    def close_position(account_id: UUID, coin: str) -> CallToolResult:
         def close() -> OrderOutcomeView:
             # The outcome is the answer, even when the exchange refuses the order (R0.3.3, ADR 0023).
             command = ClosePositionCommand(account_id, coin, user_of_request())

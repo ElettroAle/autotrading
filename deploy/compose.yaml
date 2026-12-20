@@ -172,10 +172,12 @@ services:
       - "127.0.0.1:8000:8000"
 
   # Il server MCP (ADR server-mcp-in-un-container-proprio-con-accesso-entra): stessa immagine e stessi casi d'uso di api,
-  # resource server di Entra con la stessa configurazione OIDC; nessun segreto nuovo e mai la chiave privata delle
-  # credenziali, che resta al worker. Ascolta solo sull'interfaccia locale: Tailscale Funnel lo espone su /mcp, e i suoi
-  # metadati RFC 9728 sul loro percorso, dello stesso nome HTTPS dell'API. Limite di memoria per ADR
-  # budget-di-memoria-alzato-per-il-server-mcp.
+  # mai la chiave privata delle credenziali, che resta al worker. È server di autorizzazione per i client MCP con il
+  # proxy OAuth di FastMCP davanti a Entra (ADR server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp): login con il
+  # client MCP_CLIENT_ID, stato cifrato con la chiave del suo file segreto sul volume mcp-authorization, unico punto
+  # scrivibile del container (ADR stato-del-proxy-oauth-cifrato-su-un-volume). Ascolta solo sull'interfaccia locale:
+  # Tailscale Funnel lo espone su /mcp, con i metadati RFC 9728 e RFC 8414 sui loro percorsi, dello stesso nome HTTPS
+  # dell'API. Limite di memoria per ADR budget-di-memoria-alzato-per-il-server-mcp.
   mcp:
     image: ${API_IMAGE:-}
     command: ["autotrading.bootstrap:create_mcp_application", "--factory", "--host", "0.0.0.0", "--port", "8000", "--log-config", "/app/logging.json"]
@@ -194,6 +196,9 @@ services:
       AUTH_SCOPE: ${AUTH_SCOPE:-}
       # The address the clients reach, the resource the metadata declare: https://<nome>/mcp.
       MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
+      MCP_CLIENT_ID: ${MCP_CLIENT_ID:-}
+      MCP_AUTHORIZATION_KEY_FILE: /run/secrets/mcp_authorization_key
+      MCP_AUTHORIZATION_DIRECTORY: /var/lib/autotrading/mcp-authorization
       WORKER_URL: http://worker:8000
       WORKER_TOKEN_FILE: /run/secrets/worker_token
       FORECASTER_URL: http://forecaster:8000
@@ -201,7 +206,10 @@ services:
       - postgres_app_password
       - credentials_public_key
       - worker_token
+      - mcp_authorization_key
     read_only: true
+    volumes:
+      - mcp-authorization:/var/lib/autotrading/mcp-authorization
     tmpfs:
       - /tmp
     mem_limit: 384m
@@ -260,6 +268,9 @@ secrets:
     file: ./secrets/telegram_bot_token
   grafana_otlp_token:
     file: ./secrets/grafana_otlp_token
+  mcp_authorization_key:
+    file: ./secrets/mcp_authorization_key
 
 volumes:
   postgres-data:
+  mcp-authorization:

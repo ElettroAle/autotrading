@@ -10,6 +10,7 @@ dependencies = [
     "fastapi>=0.120",
     # The SQLAlchemy instrumentation of OpenTelemetry imports sqlalchemy.ext.asyncio, which needs it (ADR
     # telemetria-opentelemetry-verso-grafana-cloud).
+    "fastmcp>=4.2",
     "greenlet>=3.5",
     "httpx>=0.28",
     "hyperliquid-python-sdk>=0.24.0",

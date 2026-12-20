@@ -8,16 +8,29 @@ paths:
 
 # Adapter in ingresso: server MCP
 
-Decisione in `docs/adr/server-mcp-in-un-container-proprio-con-accesso-entra.md`.
+Decisioni in `docs/adr/server-mcp-in-un-container-proprio-con-accesso-entra.md`,
+`docs/adr/server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp.md` (che ne sostituisce il resource server e la
+libreria) e `docs/adr/stato-del-proxy-oauth-cifrato-su-un-volume.md`.
 
-- Il sistema integrato è il Model Context Protocol: la libreria ufficiale `mcp` si importa solo qui, con la classe
-  server alta (`MCPServer`) e gli strumenti dichiarati per funzione. Trasporto Streamable HTTP su `/mcp`, senza stato
-  di sessione, risposte JSON; `/health` per il controllo del container.
-- Il server è solo resource server: non emette token. `TenantTokenVerifier` verifica il token Entra con
-  `AccessTokenVerifierPort`, la stessa porta dell'API: un token rifiutato risponde 401 con `WWW-Authenticate` verso i
-  metadati RFC 9728 (issuer Entra dell'API, risorsa `MCP_PUBLIC_URL`, scope dell'API); un token senza il ruolo Utente
-  non riceve lo scope della piattaforma e risponde 403, senza tenant creato (R0.1.1). Il tenant si risolve dall'`oid`
-  con `ResolveTenantUseCase`.
+- Il sistema integrato è il Model Context Protocol: `fastmcp` si importa solo qui, con la classe server `FastMCP` e
+  gli strumenti dichiarati per funzione; dalla libreria ufficiale `mcp`, su cui FastMCP poggia, vengono solo i tipi del
+  protocollo, e da `key_value` l'archivio dello stato. Trasporto Streamable HTTP su `/mcp`, senza stato di sessione,
+  risposte JSON; `/health` per il controllo del container. Uno strumento restituisce `CallToolResult` e dichiara lo
+  schema della sua vista con `output_of`.
+- Il server è server di autorizzazione per i client MCP con l'`OAuthProxy` di FastMCP davanti a Entra
+  (`authorization.py`): registrazione dinamica e documento di metadati del client, PKCE, pagina di consenso sempre
+  attiva; indirizzi OAuth sotto `/mcp` (`/mcp/register`, `/mcp/authorize`, `/mcp/token`, `/mcp/auth/callback`,
+  `/mcp/consent`), metadati RFC 8414 su `/.well-known/oauth-authorization-server/mcp` e RFC 9728 della risorsa
+  `MCP_PUBLIC_URL` che indicano il server stesso. Il login va su Entra con il client pubblico `MCP_CLIENT_ID`, il cui
+  unico redirect è `https://<nome>/mcp/auth/callback` (`deploy/entra/configure-mcp-access.sh`); gli endpoint di login
+  si leggono dalla discovery OIDC all'avvio.
+- Il client riceve un token firmato dal server; a ogni richiesta `TenantTokenVerifier` verifica il token Entra che gli
+  corrisponde con `AccessTokenVerifierPort`, la stessa porta dell'API: un token rifiutato risponde 401 con
+  `WWW-Authenticate` verso i metadati; un token senza il ruolo Utente non riceve lo scope della piattaforma e risponde
+  403, senza tenant creato (R0.1.1). Il tenant si risolve dall'`oid` con `ResolveTenantUseCase`.
+- Lo stato del proxy (client registrati, codici, token) sta nei file di `MCP_AUTHORIZATION_DIRECTORY`, il volume
+  `mcp-authorization`, cifrati con la chiave del file `MCP_AUTHORIZATION_KEY_FILE`, che firma anche i token del server;
+  uno stato che la chiave non apre vale come assente (verificato in `tests/architecture/`).
 - Uno strumento per ciascuna lettura e operazione sui flussi dell'API, sullo stesso caso d'uso con lo stesso comando;
   i casi d'uso arrivano in `McpUseCases`, presi da `bootstrap.mcp_use_cases` tra quelli che l'API costruisce per il
   tenant della richiesta. Nomi inglesi in snake_case, descrizione in italiano.

@@ -1,8 +1,11 @@
 import base64
+import io
+import json
 from collections.abc import Callable
 from dataclasses import fields
 from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
@@ -211,19 +214,46 @@ def test_an_issuer_without_the_rest_of_the_login_refuses_to_start(tmp_path: Path
     assert raised.value.name == name
 
 
-MCP_SERVER = {**AUTHENTICATION, "MCP_PUBLIC_URL": "https://autotrading.example.ts.net/mcp"}
+MCP_SERVER = {
+    **AUTHENTICATION,
+    "MCP_PUBLIC_URL": "https://autotrading.example.ts.net/mcp",
+    "MCP_CLIENT_ID": "autotrading-mcp",
+}
+DIRECTORY_DOCUMENT = {
+    "authorization_endpoint": "https://login.example.test/tenant/oauth2/v2.0/authorize",
+    "token_endpoint": "https://login.example.test/tenant/oauth2/v2.0/token",
+}
 
 
-def test_the_mcp_server_starts_with_the_configuration_of_the_api_and_its_public_address(tmp_path: Path) -> None:
-    client = TestClient(create_mcp_application(installation_configuration(tmp_path, APP_VERSION="1.2.1", **MCP_SERVER)))
+def mcp_server_configuration(tmp_path: Path, **overrides: str) -> dict[str, str]:
+    """The configuration of the MCP server, with the key and the directory of the state of its authorization server
+    (ADR stato-del-proxy-oauth-cifrato-su-un-volume)."""
+    key = tmp_path / "mcp_authorization_key"
+    key.write_text("k" * 48, encoding="utf-8")
+    state = tmp_path / "mcp-authorization"
+    state.mkdir(exist_ok=True)
+    authorization = {"MCP_AUTHORIZATION_KEY_FILE": str(key), "MCP_AUTHORIZATION_DIRECTORY": str(state)}
+    return installation_configuration(tmp_path, **{**MCP_SERVER, **authorization, **overrides})
+
+
+def test_the_mcp_server_starts_with_the_configuration_of_the_api_and_its_authorization_server(tmp_path: Path) -> None:
+    """The server reads the login endpoints of the directory when it starts, for its authorization server (ADR
+    server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp)."""
+    with patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(DIRECTORY_DOCUMENT).encode())):
+        client = TestClient(create_mcp_application(mcp_server_configuration(tmp_path, APP_VERSION="1.2.1")))
 
     assert client.get("/health").json() == {"name": "AutoTrading", "version": "1.2.1"}
+    metadata = client.get("/.well-known/oauth-authorization-server").json()
+    assert metadata["authorization_endpoint"] == "https://autotrading.example.ts.net/mcp/authorize"
 
 
-@pytest.mark.parametrize("name", ["AUTH_ISSUER", "MCP_PUBLIC_URL"])
+@pytest.mark.parametrize(
+    "name",
+    ["AUTH_ISSUER", "MCP_PUBLIC_URL", "MCP_CLIENT_ID", "MCP_AUTHORIZATION_DIRECTORY", "MCP_AUTHORIZATION_KEY_FILE"],
+)
 def test_the_mcp_server_refuses_to_start_without_the_directory_or_its_address(tmp_path: Path, name: str) -> None:
     with pytest.raises(MissingConfigurationError) as raised:
-        create_mcp_application(installation_configuration(tmp_path, **{**MCP_SERVER, name: " "}))
+        create_mcp_application(mcp_server_configuration(tmp_path, **{name: " "}))
 
     assert raised.value.name == name
 

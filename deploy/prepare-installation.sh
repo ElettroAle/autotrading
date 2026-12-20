@@ -26,6 +26,14 @@ if [ ! -s secrets/worker_token ]; then
         && chown 65532:65532 /secrets/worker_token && chmod 0400 /secrets/worker_token"
 fi
 
+# The key of the authorization server of the MCP server (ADR stato-del-proxy-oauth-cifrato-su-un-volume): it signs the
+# tokens the server issues and encrypts its state; generated once, so a release keeps the clients logged in.
+if [ ! -s secrets/mcp_authorization_key ]; then
+  docker run --rm --user 0 --network none -v /opt/autotrading/secrets:/secrets --entrypoint sh "$postgres_image" \
+    -c "umask 077 && tr -dc A-Za-z0-9 </dev/urandom | head -c 48 > /secrets/mcp_authorization_key \
+        && chown 65532:65532 /secrets/mcp_authorization_key && chmod 0400 /secrets/mcp_authorization_key"
+fi
+
 # The token of the Telegram bot (ADR 0035, ADR 0071): created by the owner with BotFather, it arrives from the
 # secret of the GitHub environment. Until then the file stays empty and the worker runs with the notifications off.
 if [ ! -e secrets/telegram_bot_token ]; then

@@ -43,4 +43,6 @@ runcmd:
   # The MCP server on /mcp and its RFC 9728 metadata on their path, same name (ADR server-mcp-in-un-container-proprio-con-accesso-entra).
   - tailscale funnel --bg --https=443 --set-path=/mcp http://127.0.0.1:8090/mcp
   - tailscale funnel --bg --https=443 --set-path=/.well-known/oauth-protected-resource/mcp http://127.0.0.1:8090/.well-known/oauth-protected-resource/mcp
+  # The RFC 8414 metadata of its authorization server (ADR server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp).
+  - tailscale funnel --bg --https=443 --set-path=/.well-known/oauth-authorization-server/mcp http://127.0.0.1:8090/.well-known/oauth-authorization-server/mcp
   - systemctl disable --now ssh.socket ssh.service
