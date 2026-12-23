@@ -9,3 +9,5 @@ CVE-2026-111182 exp:2026-12-25
 CVE-2026-111186 exp:2026-12-25
 # Aggiunta il 2026-12-23. orjson 3.13.0 è l'ultima versione, nessuna correzione; arriva da LangGraph e langsmith. Stessa eccezione e scadenza delle voci PYSEC-2026-4403..4406 di .pip-audit-ignore.
 CVE-2026-111189 exp:2026-12-25
+# Aggiunta il 2026-12-23. pillow 13.0.0 è l'ultima versione, nessuna correzione; arriva da prophet attraverso matplotlib, nel servizio forecaster. Stessa eccezione e scadenza della voce CVE-2026-137940 di .pip-audit-ignore.
+CVE-2026-137940 exp:2027-01-06
