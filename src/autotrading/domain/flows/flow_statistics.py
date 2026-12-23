@@ -20,8 +20,10 @@ class FlowStatistics:
     and is not available without a won or lost operation. The model cost leaves the calls whose cost nobody knows
     apart, as the cost of the flow does (R1.4.6). The net PnL is the sum of the net results of the operations, the
     PnL the ranking compares (R2.4.2). The return is the one of the period: from the first value the flow recorded in
-    it to the last, compounded across the changes of the capital between them as the return of the flow is (R3.4.3,
-    ADR rendimento-del-periodo-nelle-statistiche), and not available without a value in the period.
+    it to the end of the curve of the period, its value now when the period reaches now (ADR
+    periodo-chiuso-sul-valore-attuale-del-flusso), compounded across the changes of the capital between them as the
+    return of the flow is (R3.4.3, ADR rendimento-del-periodo-nelle-statistiche), and not available without a value in
+    the period.
     """
 
     won: int

@@ -10,8 +10,8 @@ Funzionalità: R2.2.6 Statistiche del flusso
   e delle perdenti, commissioni totali, numero di operazioni, costo del modello IA (RF-23.05). Un'operazione è una posizione chiusa nel periodo:
   vinta con PnL netto positivo, persa con PnL netto negativo; con PnL netto nullo non è né vinta né persa,
   conta nel numero di operazioni ma non nel win rate, che è vinte su vinte più perse. Mostra anche il rendimento del
-  periodo: dal valore all'inizio del periodo, o all'avvio se dopo, al valore alla fine, composto tra le variazioni di
-  capitale nel periodo come in R3.4.3; con «Dall'inizio» è quello del riepilogo, senza valori nel periodo non è
+  periodo: dal valore all'inizio del periodo, o all'avvio se dopo, al valore alla fine (il valore attuale se il periodo
+  arriva a ora, l'ultimo ciclo se finisce prima), composto tra le variazioni di capitale nel periodo come in R3.4.3; con «Dall'inizio» è quello del riepilogo, senza valori nel periodo non è
   disponibile. Disponibile dalla dashboard e dall'interfaccia programmatica.
 
   Fuori ambito: il drawdown, che sta nella classifica (R2.4.2).
@@ -49,3 +49,7 @@ Funzionalità: R2.2.6 Statistiche del flusso
   Scenario: Statistiche dall'interfaccia programmatica
     Quando "anna" chiede all'interfaccia programmatica le statistiche del flusso "alfa"
     Allora la risposta riporta 2 vinte, 2 perse, win rate 50,00%, commissioni 3 USDC, 4 operazioni e costo del modello 1,20 USD
+
+  Scenario: Un intervallo chiuso nel passato resta sui cicli
+    Quando "anna" sceglie un intervallo che finisce ieri
+    Allora il periodo va dal primo all'ultimo ciclo dell'intervallo
