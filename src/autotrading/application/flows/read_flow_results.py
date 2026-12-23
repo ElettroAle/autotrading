@@ -12,6 +12,8 @@ from autotrading.application.flows.read_openings_suspension import (
 )
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_results import FlowResults
+from autotrading.domain.flows.flow_state import FlowState
+from autotrading.domain.flows.period_curve import period_curve
 from autotrading.domain.flows.statistics_period import StatisticsPeriod, StatisticsPeriodKind
 
 
@@ -35,7 +37,9 @@ class FlowPeriodPorts:
 
 class ReadFlowResultsUseCase:
     """How a flow of the tenant is doing at a glance in the period the user chooses: its state read now, the equity its
-    cycles recorded in the period and its failed cycles in the period (R6.4.2, ADR riepilogo-dei-risultati-nell-api),
+    cycles recorded in the period, closed on that state when the period reaches now (ADR
+    periodo-chiuso-sul-valore-attuale-del-flusso), and its failed cycles in the period (R6.4.2, ADR
+    riepilogo-dei-risultati-nell-api),
     with why its openings are suspended, if they are (R3.3.2), and when its next cycle falls (R6.4.8, ADR
     prossima-esecuzione-nel-riepilogo-del-flusso).
     """
@@ -60,7 +64,12 @@ class ReadFlowResultsUseCase:
         window = period.window(now)
         flow_id = FlowId(command.flow_id)
         state = self._flow_state.execute(ReadFlowStateCommand(flow_id))
-        snapshots = self._recorded.equity.of_flow(command.flow_id, window.ending_by(now))
+        recorded = self._recorded.equity.of_flow(command.flow_id, window.ending_by(now))
+
+        def state_now() -> FlowState:
+            return state
+
+        snapshots = period_curve(window, recorded, now, state_now)
         failed_cycles = self._recorded.history.failed_within(command.flow_id, window)
         suspension = self._openings_suspension.execute(ReadOpeningsSuspensionCommand(flow_id))
         next_cycle_at = self._next_cycle.execute(ReadNextCycleCommand(flow_id))
