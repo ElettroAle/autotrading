@@ -9,3 +9,5 @@ PYSEC-2026-4404 exp:2026-12-25
 PYSEC-2026-4405 exp:2026-12-25
 # Aggiunta il 2026-12-11. orjson 3.13.0 è l'ultima versione, nessuna correzione; arriva da LangGraph e langsmith.
 PYSEC-2026-4406 exp:2026-12-25
+# Aggiunta il 2026-12-23. pillow 13.0.0 è l'ultima versione, nessuna correzione; arriva da prophet attraverso matplotlib, nel servizio forecaster.
+CVE-2026-137940 exp:2027-01-06
