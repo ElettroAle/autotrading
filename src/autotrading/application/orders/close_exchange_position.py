@@ -10,6 +10,7 @@ from autotrading.application.orders.sending import send_order, supported_exchang
 from autotrading.domain.orders.closing_share import ClosingShare
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.order import Order, OrderRequest, OrderSource
+from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.trading_access import TradingAccess
 
@@ -25,6 +26,20 @@ class CloseExchangePositionCommand:
     share: ClosingShare = field(default_factory=ClosingShare)
 
 
+@dataclass(frozen=True, slots=True)
+class ExchangeClosing:
+    """The closing order as recorded, and whether it takes the whole position (R5.4.1, ADR
+    chiusura-parziale-in-percentuale).
+    """
+
+    order: Order
+    whole_position: bool
+
+    @property
+    def outcome(self) -> OrderOutcome:
+        return OrderOutcome.of(self.order, whole_position=self.whole_position)
+
+
 class CloseExchangePositionUseCase:
     """Closes in the worker the position on an asset, at a manual command of a user or for the procedure of
     verification (R0.3.2, R0.4.1, ADR 0023, ADR 0024).
@@ -33,7 +48,8 @@ class CloseExchangePositionUseCase:
     the source of the command. An executed closing of the whole position leaves no protection of a flow behind on the
     exchange (R3.1.2). A closing of a part takes that share of the position, rounded to the step of the exchange: the
     whole position when the rest would be worth less than the exchange minimum, nothing when the part is worth less
-    than it; the protections stay on what is left (R5.4.1, ADR chiusura-parziale-in-percentuale).
+    than it; the protections stay on what is left. The answer says whether the closing takes the whole position (R5.4.1,
+    ADR chiusura-parziale-in-percentuale).
     """
 
     def __init__(
@@ -50,7 +66,7 @@ class CloseExchangePositionUseCase:
         self._slippage = slippage
         self._protections = protections
 
-    def execute(self, command: CloseExchangePositionCommand) -> Order:
+    def execute(self, command: CloseExchangePositionCommand) -> ExchangeClosing:
         access = self._access.execute(OpenTradingAccessCommand(command.account_id))
         exchange = supported_exchange(self._exchanges, access.exchange)
         position = _open_position(exchange.account, access, command.coin)
@@ -60,9 +76,10 @@ class CloseExchangePositionUseCase:
         request = OrderRequest(command.account_id, command.source, position.leverage, closing)
         order = send_order(exchange.account, access, request, market)
         self._orders.add(order)
-        if order.execution is not None and size == position.size:
+        whole_position = size == position.size
+        if order.execution is not None and whole_position:
             self._protections.execute(CancelProtectionsCommand(command.account_id, command.coin))
-        return order
+        return ExchangeClosing(order, whole_position)
 
 
 def _open_position(exchange: OrderExchangePort, access: TradingAccess, coin: str) -> HeldPosition:

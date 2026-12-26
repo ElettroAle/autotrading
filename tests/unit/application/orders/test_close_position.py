@@ -1,3 +1,4 @@
+from dataclasses import replace
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -73,7 +74,10 @@ def test_the_coin_keeps_its_case() -> None:
 
 
 def test_what_the_exchange_executed_enters_the_history_with_the_asset_asked() -> None:
-    executed = OrderOutcome(uuid4(), OrderStatus.FILLED, "BTC", Decimal("0.01"), Decimal(64000), Decimal("0.3"))
+    executed = replace(
+        OrderOutcome(uuid4(), OrderStatus.FILLED, "BTC", Decimal("0.01"), Decimal(64000), Decimal("0.3")),
+        whole_position=True,
+    )
     history, account_id = RecordedHistory(), uuid4()
 
     outcome = ClosePositionUseCase(RecordingClosing(executed), history, FakeWaitingOrdersAdapter()).execute(
@@ -153,7 +157,10 @@ def test_a_percentage_outside_1_to_100_is_refused_before_the_worker_is_asked() -
 
 
 def test_a_close_of_a_part_leaves_the_position_out_of_the_history() -> None:
-    executed = OrderOutcome(uuid4(), OrderStatus.FILLED, "BTC", Decimal("0.005"), Decimal(64000), Decimal("0.3"))
+    executed = replace(
+        OrderOutcome(uuid4(), OrderStatus.FILLED, "BTC", Decimal("0.005"), Decimal(64000), Decimal("0.3")),
+        whole_position=False,
+    )
     history = RecordedHistory()
 
     ClosePositionUseCase(RecordingClosing(executed), history, FakeWaitingOrdersAdapter()).execute(
@@ -161,3 +168,18 @@ def test_a_close_of_a_part_leaves_the_position_out_of_the_history() -> None:
     )
 
     assert history.closings == []
+
+
+def test_a_close_of_a_part_that_takes_the_whole_position_enters_the_history() -> None:
+    # ADR chiusura-parziale-in-percentuale, «Chiusura che diventa totale»: the rest would be under the exchange minimum.
+    executed = replace(
+        OrderOutcome(uuid4(), OrderStatus.FILLED, "BTC", Decimal("0.01"), Decimal(64000), Decimal("0.3")),
+        whole_position=True,
+    )
+    history, account_id = RecordedHistory(), uuid4()
+
+    ClosePositionUseCase(RecordingClosing(executed), history, FakeWaitingOrdersAdapter()).execute(
+        ClosePositionCommand(account_id, "BTC", ANNA, percent=95)
+    )
+
+    assert history.closings == [(account_id, "BTC", executed)]

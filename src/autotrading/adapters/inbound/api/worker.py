@@ -60,7 +60,6 @@ from autotrading.domain.notifications.notification_event import NotificationEven
 from autotrading.domain.notifications.notification_target import NotificationTarget, TargetKind
 from autotrading.domain.orders.closing_share import WHOLE_PERCENT, ClosingShare
 from autotrading.domain.orders.order import OrderOrigin, OrderSource
-from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
 
@@ -371,8 +370,8 @@ def create_worker_api(
     ) -> OrderOutcomeResponse:
         source = OrderSource(OrderOrigin.MANUAL, request.user_id, closing_flow_id=request.flow_id)
         command = CloseExchangePositionCommand(account_id, coin, source, ClosingShare(request.percent))
-        order = for_tenant(TenantId(tenant_id)).close_exchange_position.execute(command)
-        return OrderOutcomeResponse.of(OrderOutcome.of(order))
+        closing = for_tenant(TenantId(tenant_id)).close_exchange_position.execute(command)
+        return OrderOutcomeResponse.of(closing.outcome)
 
     @api.post("/tenants/{tenant_id}/waiting-orders/end", dependencies=[Depends(require_api)], status_code=204)
     def end_waiting_orders(tenant_id: UUID, request: WaitingOrdersEndRequest) -> None:

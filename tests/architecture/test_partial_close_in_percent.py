@@ -28,6 +28,7 @@ from autotrading.application.flows.import_flow_strategy import ImportFlowStrateg
 from autotrading.application.flows.modify_flow import ModifyFlowCommand
 from autotrading.application.orders import close_position
 from autotrading.application.orders import ports as order_ports
+from autotrading.application.orders.close_exchange_position import ExchangeClosing
 from autotrading.application.orders.close_position import ClosePositionCommand
 from autotrading.domain.agent import agent_response
 from autotrading.domain.agent import errors as agent_errors
@@ -41,6 +42,7 @@ from autotrading.domain.flows.risk_outcome import ApprovedClose
 from autotrading.domain.flows.system_prompt import DEFAULT_SYSTEM_PROMPT, PARTIAL_CLOSE_SYSTEM_PROMPT
 from autotrading.domain.orders import errors as order_errors
 from autotrading.domain.orders import held_position
+from autotrading.domain.orders.order_outcome import OrderOutcome
 
 SOURCES = Path(__file__).resolve().parents[2] / "src" / "autotrading"
 RANGE_REASON = "percentuale di chiusura da 1 a 100"
@@ -144,3 +146,11 @@ def test_adr_chiusura_parziale_the_manual_close_takes_the_percentage_on_the_same
     assert "percent" in {field.name for field in fields(ClosePositionCommand)}
     assert "ClosePositionCommand(account_id, coin, user_id, percent)" in inspect.getsource(api_orders)
     assert "ClosePositionCommand(account_id, coin, user_of_request(), percent)" in inspect.getsource(position_tools)
+
+
+def test_adr_chiusura_parziale_a_close_that_takes_the_whole_position_enters_the_history() -> None:
+    # «Chiusura che diventa totale»: the worker decides whether the close takes the whole position, the answer says it.
+    assert get_type_hints(ExchangeClosing)["whole_position"] is bool
+    assert get_type_hints(OrderOutcome)["whole_position"] == bool | None
+    assert "if outcome.whole_position:" in inspect.getsource(close_position)
+    assert "is_whole" not in inspect.getsource(close_position)

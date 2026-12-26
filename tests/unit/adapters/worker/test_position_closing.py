@@ -64,7 +64,7 @@ def test_the_outcome_of_the_worker_arrives_unchanged(worker: Worker) -> None:
     outcome = adapter_on(worker).close(account.id.value, "BTC", ANNA, None)
 
     (order,) = worker.orders.orders
-    assert outcome == OrderOutcome.of(order)
+    assert outcome == OrderOutcome.of(order, whole_position=True)
     assert (outcome.status, outcome.filled_size) == (OrderStatus.FILLED, Decimal("0.0002"))
 
 
@@ -216,7 +216,7 @@ def test_the_worker_closes_the_share_of_the_position_asked(worker: Worker) -> No
 
     outcome = adapter_on(worker).close(account.id.value, "ETH", ANNA, None, ClosingShare(40))
 
-    assert outcome.filled_size == Decimal("0.2")
+    assert (outcome.filled_size, outcome.whole_position) == (Decimal("0.2"), False)
 
 
 def test_a_share_the_worker_refuses_is_refused_with_its_reason(worker: Worker) -> None:
@@ -237,3 +237,27 @@ def test_a_share_the_worker_refuses_is_refused_with_its_reason(worker: Worker) -
 def test_a_refusal_without_a_reason_is_a_worker_not_available() -> None:
     with pytest.raises(OrderWorkerUnavailableError):
         answering(400, {"title": "senza motivo"}).close(uuid4(), "ETH", ANNA, None, ClosingShare(1))
+
+
+@pytest.mark.parametrize("whole_position", [None, "sì"])
+def test_an_answer_that_does_not_say_whether_the_position_is_closed_whole_is_a_worker_not_available(
+    whole_position: object,
+) -> None:
+    # ADR chiusura-parziale-in-percentuale, «Chiusura che diventa totale».
+    body = {
+        "order_id": str(uuid4()),
+        "status": "eseguito",
+        "coin": "ETH",
+        "filled_size": "0.5",
+        "average_price": "4000",
+        "fee": "0.1",
+        "realized_pnl": "3",
+        "executed_at": None,
+        "reason": None,
+        "exchange_message": None,
+        "whole_position": whole_position,
+    }
+
+    with pytest.raises(OrderWorkerUnavailableError):
+        answering(200, body).close(uuid4(), "ETH", ANNA, None, ClosingShare(95))
+    assert answering(200, body | {"whole_position": True}).close(uuid4(), "ETH", ANNA, None).whole_position is True

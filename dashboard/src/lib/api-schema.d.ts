@@ -3753,6 +3753,8 @@ export interface components {
             reason: string | null;
             /** Exchange Message */
             exchange_message: string | null;
+            /** Whole Position */
+            whole_position?: boolean | null;
         };
         /** OrderResultResponse */
         OrderResultResponse: {

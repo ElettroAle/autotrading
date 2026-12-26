@@ -24,8 +24,9 @@ def install_position_tools(
         description=(
             "Chiude a mercato la posizione aperta dell'asset su un conto dell'utente, come il comando di chiusura "
             "dell'API: tutta, o la percentuale indicata da 1 a 100. Risponde con l'esito dell'ordine: ciò che "
-            "l'exchange ha eseguito, o il motivo del rifiuto. La chiusura di tutta la posizione entra nella storia del "
-            "flusso che tratta l'asset."
+            "l'exchange ha eseguito, o il motivo del rifiuto, e whole_position dice se la posizione è chiusa "
+            "tutta, anche quando lo diventa perché il resto sarebbe sotto il minimo dell'exchange. La chiusura di "
+            "tutta la posizione entra nella storia del flusso che tratta l'asset."
         ),
         annotations=CLOSING,
         output_schema=output_of(OrderOutcomeView),

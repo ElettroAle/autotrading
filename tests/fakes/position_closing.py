@@ -25,4 +25,4 @@ class FakePositionClosingAdapter:
         if not self.reachable:
             raise OrderWorkerUnavailableError
         source = OrderSource(OrderOrigin.MANUAL, user_id.value, closing_flow_id=flow_id)
-        return OrderOutcome.of(self._worker().execute(CloseExchangePositionCommand(account_id, coin, source, share)))
+        return self._worker().execute(CloseExchangePositionCommand(account_id, coin, source, share)).outcome

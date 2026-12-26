@@ -99,9 +99,17 @@ def _outcome_of(response: httpx.Response) -> OrderOutcome:
             executed_at=None if body["executed_at"] is None else datetime.fromisoformat(body["executed_at"]),
             reason=None if body["reason"] is None else RejectionReason(body["reason"]),
             exchange_message=body["exchange_message"],
+            whole_position=_whole_position(body.get("whole_position")),
         )
     except (KeyError, TypeError, ValueError, InvalidOperation) as error:
         raise OrderWorkerUnavailableError from error
+
+
+def _whole_position(value: object) -> bool:
+    """A close the worker answers says whether it took the whole position (R5.4.1); any other answer is unexpected."""
+    if not isinstance(value, bool):
+        raise OrderWorkerUnavailableError
+    return value
 
 
 def _decimal(value: str | int | float | None) -> Decimal | None:

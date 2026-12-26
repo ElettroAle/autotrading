@@ -15,6 +15,7 @@ from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import ClosingBelowMinimumError
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.order import OrderOrigin, OrderSource, OrderStatus
+from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.orders.placed_protection import PlacedProtection
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ProtectionOrder
@@ -81,7 +82,7 @@ def use_case(
 def test_closes_the_whole_position_with_a_reduce_only_order(
     use_case: CloseExchangePositionUseCase, exchange: FakeOrderExchangeAdapter, account_id: UUID
 ) -> None:
-    order = use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL))
+    order = use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL)).order
 
     (sent,) = exchange.sent
     assert (sent.coin, sent.direction, sent.size, sent.reduce_only, sent.slippage) == (
@@ -99,7 +100,7 @@ def test_closes_the_whole_position_with_a_reduce_only_order(
 def test_the_close_is_recorded_with_the_source_of_the_command_and_the_leverage(
     use_case: CloseExchangePositionUseCase, orders: InMemoryOrderRepositoryAdapter, account_id: UUID
 ) -> None:
-    order = use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL))
+    order = use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL)).order
 
     assert orders.orders == [order]
     assert order.request.source == MANUAL
@@ -127,7 +128,7 @@ def test_a_refused_close_is_recorded_as_an_outcome(
 ) -> None:
     exchange.rejection = "Order could not immediately match against any resting orders. asset=4"
 
-    order = use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL))
+    order = use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL)).order
 
     assert order.status is OrderStatus.REJECTED
     assert orders.orders == [order]
@@ -233,3 +234,31 @@ def test_a_part_worth_less_than_the_exchange_minimum_sends_nothing(
         use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL, ClosingShare(1)))
 
     assert exchange.sent == []
+
+
+def test_a_closing_says_whether_it_takes_the_whole_position(
+    use_case: CloseExchangePositionUseCase, account_id: UUID
+) -> None:
+    # ADR chiusura-parziale-in-percentuale, «Chiusura che diventa totale».
+    part = use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL, ClosingShare(40)))
+    rest = use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL))
+
+    assert (part.whole_position, rest.whole_position) == (False, True)
+    assert (part.outcome, rest.outcome) == (
+        OrderOutcome.of(part.order, whole_position=False),
+        OrderOutcome.of(rest.order, whole_position=True),
+    )
+
+
+def test_a_part_that_would_leave_less_than_the_exchange_minimum_takes_the_whole_position(
+    use_case: CloseExchangePositionUseCase, exchange: FakeOrderExchangeAdapter, account_id: UUID
+) -> None:
+    market = exchange.markets["ETH"]
+    value = Decimal("1.5") * market.mid_price
+    exchange.markets["ETH"] = replace(market, min_order_value=value / 10)
+
+    closing = use_case.execute(CloseExchangePositionCommand(account_id, "ETH", MANUAL, ClosingShare(95)))
+
+    (sent,) = exchange.sent
+    assert sent.size == Decimal("1.5")
+    assert closing.whole_position is True

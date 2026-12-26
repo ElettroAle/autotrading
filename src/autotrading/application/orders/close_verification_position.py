@@ -20,7 +20,7 @@ class CloseVerificationPositionUseCase:
     def execute(self, position: VerificationClosingPort) -> OrderOutcome:
         source = OrderSource(OrderOrigin.VERIFICATION, position.user_id.value)
         command = CloseExchangePositionCommand(position.account_id, position.coin, source)
-        order = answered_or_named(
+        closing = answered_or_named(
             lambda: self._closing.execute(command), self._failures.account_missing, self._failures.failed
         )
-        return OrderOutcome.of(order)
+        return closing.outcome

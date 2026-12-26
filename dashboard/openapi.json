@@ -11897,6 +11897,17 @@
               }
             ],
             "title": "Exchange Message"
+          },
+          "whole_position": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whole Position"
           }
         },
         "type": "object",

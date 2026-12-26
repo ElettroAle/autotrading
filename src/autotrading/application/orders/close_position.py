@@ -31,7 +31,9 @@ class ClosePositionUseCase:
     executed closes with the position (R1.5.6, ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
 
     A close of a part of the position takes the percentage the user gives, refused outside 1 to 100 before anything is
-    asked; the position stays open, so it enters no history (R5.4.1, ADR chiusura-parziale-in-percentuale).
+    asked. Only a close that takes the whole position enters the history, also a part that becomes the whole of it
+    because the rest would be worth less than the exchange minimum: one that leaves the position open does not (R5.4.1,
+    ADR chiusura-parziale-in-percentuale).
     """
 
     def __init__(
@@ -50,6 +52,6 @@ class ClosePositionUseCase:
         # A manual command closes for no flow: what it executes is of the flow holding the asset (ADR 0063).
         self._waiting.cancel_on(command.account_id, coin)
         outcome = self._closing.close(command.account_id, coin, command.user_id, None, share)
-        if share.is_whole:
+        if outcome.whole_position:
             self._history.execute(command.account_id, coin, outcome)
         return outcome

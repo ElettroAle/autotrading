@@ -136,6 +136,7 @@ def test_a_closing_the_exchange_refuses_is_an_outcome_with_reason_and_message(pl
         "executed_at": None,
         "reason": "margine insufficiente",
         "exchange_message": REFUSAL,
+        "whole_position": True,
     }
 
 

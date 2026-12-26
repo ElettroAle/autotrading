@@ -79,6 +79,7 @@ def test_a_close_answers_with_what_the_exchange_executed(
         "executed_at": EXECUTED_AT.isoformat(),
         "reason": None,
         "exchange_message": None,
+        "whole_position": True,
     }
 
 
@@ -153,6 +154,9 @@ def test_a_close_closes_the_percentage_of_the_position_asked(
 
     assert response.status_code == 200
     assert Decimal(response.json()["filled_size"]) == Decimal("0.2")
+    # The position stays open: the answer says so and nothing enters the history (ADR
+    # chiusura-parziale-in-percentuale).
+    assert response.json()["whole_position"] is False
 
 
 def test_a_close_without_a_percentage_in_the_body_closes_the_whole_position(
