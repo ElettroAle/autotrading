@@ -5,7 +5,8 @@ Funzionalità: R0.5.5 Integrazione automatica degli aggiornamenti compatibili de
   Voglio che gli aggiornamenti compatibili delle dipendenze entrino da soli nel ramo principale quando superano tutti i controlli
   Perché le dipendenze restino aggiornate senza che io debba integrarle a mano
 
-  Dependabot apre una pull request a settimana per ecosistema con gli aggiornamenti patch e minor, e una pull request per ogni aggiornamento major.
+  Dependabot apre una pull request a settimana per ecosistema con gli aggiornamenti patch, e una pull request per ogni aggiornamento minor o major,
+  così un aggiornamento non compatibile non trattiene gli altri.
   Un aggiornamento è compatibile quando la versione di partenza e quella di arrivo sono versioni stabili con la stessa parte compatibile:
   la major se è almeno 1, altrimenti la major e la minor (da 0.17.4 a 0.17.7 è compatibile, da 0.28.1 a 0.29.0 no).
   Una versione con parti non numeriche (0.67b2, 2.0.0-rc.1) non è stabile; un prefisso "v" non conta.

@@ -21,6 +21,8 @@ runs:
         private-key: ${{ inputs.private-key }}
         permission-contents: write
         permission-pull-requests: write
+        # Updating or integrating a branch that touches .github/workflows needs it (action updates).
+        permission-workflows: write
     - name: Integrazione automatica delle pull request ammesse
       shell: bash
       env:

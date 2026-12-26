@@ -19,7 +19,7 @@ ORCHESTRATOR = GITHUB / "workflows" / "reusable-dependabot.yml"
 ACTION = GITHUB / "actions" / "dependabot-auto-merge" / "action.yml"
 GITHUB_APP_ACTION = "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0"
 APP_SECRET = re.compile(r"DEPENDABOT_APP_(ID|PRIVATE_KEY)")
-GROUP = "    groups:\n      minor-patch:\n        update-types: [minor, patch]\n"
+GROUP = "    groups:\n      patch:\n        update-types: [patch]\n"
 ECOSYSTEM = "  - package-ecosystem:"
 WORKFLOW_TRIGGERS = ("  push:\n    branches: [main]\n", "  schedule:\n    - cron:", "  workflow_dispatch:")
 ORCHESTRATOR_JOB = "  integrazione:\n    name: integrazione\n"
@@ -38,7 +38,7 @@ OTHER_MERGE_METHODS = ("--merge", "--rebase", "--admin")
 def configuration_violations(configuration: str) -> list[str]:
     ecosystems = configuration.split(ECOSYSTEM)[1:]
     return [
-        f"l'ecosistema{ecosystem.splitlines()[0]} raggruppa patch e minor nel gruppo minor-patch"
+        f"l'ecosistema{ecosystem.splitlines()[0]} raggruppa le patch nel gruppo patch"
         for ecosystem in ecosystems
         if GROUP not in ecosystem
     ]
@@ -91,7 +91,7 @@ CONFORMING_CONFIGURATION = (
 )
 VIOLATING_CONFIGURATIONS = [
     CONFORMING_CONFIGURATION.replace(GROUP, "", 1),
-    CONFORMING_CONFIGURATION.replace("[minor, patch]", "[major, minor, patch]", 1),
+    CONFORMING_CONFIGURATION.replace("[patch]", "[minor, patch]", 1),
 ]
 CONFORMING_WORKFLOW = "on:\n" + "".join(f"{trigger}\n" for trigger in WORKFLOW_TRIGGERS) + "cancel-in-progress: false\n"
 VIOLATING_WORKFLOWS = [

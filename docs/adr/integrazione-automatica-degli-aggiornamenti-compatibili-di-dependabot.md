@@ -25,7 +25,8 @@ Dependabot, non quelli di Actions.
 ## Fattori decisionali
 
 - Decisione del proprietario, 26 dicembre 2026: integrazione automatica delle patch e minor delle versioni stabili,
-  major e versioni instabili a mano, aggiornamenti raggruppati una volta a settimana per ecosistema, prod dietro la sua
+  major e versioni instabili a mano, aggiornamenti raggruppati una volta a settimana per ecosistema (le patch; minor e major una per pull request, scelta di
+  dettaglio presa in sviluppo perché un 0.x «minor» non trattenga le altre), prod dietro la sua
   approvazione; token di una GitHub App con i segreti a livello di repository, scelta rispetto al solo `GITHUB_TOKEN`.
 - ADR 0004: ruleset di `main` con sole pull request, solo squash, tutti i controlli obbligatori.
 - ADR 0113: il job `review / revisione` è saltato per `dependabot[bot]`, e il salto soddisfa il controllo obbligatorio.
@@ -67,9 +68,10 @@ aggiorna i rami da sola.
 
 ### Conseguenze
 
-- **Raggruppamento.** `.github/dependabot.yml` dà a ogni ecosistema un gruppo `minor-patch` con
-  `update-types: [minor, patch]`, così patch e minor arrivano in una pull request a settimana per ecosistema e ogni
-  major in una propria. Pianificazione `weekly` invariata.
+- **Raggruppamento.** `.github/dependabot.yml` dà a ogni ecosistema un gruppo `patch` con `update-types: [patch]`:
+  le patch arrivano in una pull request a settimana per ecosistema, ogni minor e ogni major in una propria. Per
+  Dependabot un passaggio da 0.28 a 0.29 è «minor»: in un gruppo con le minor lascerebbe a mano l'intero gruppo,
+  da solo lascia a mano solo sé stesso. Pianificazione `weekly` invariata.
 - **Regola di ammissione** in `tools/dependabot_eligibility.py` (stessi principi di `tools/`, errori da
   `PipelineError`, unit test in `tests/unit/tools/`, scenari di R0.5.5 eseguiti sul modulo). Riceve l'autore come
   argomento e titolo e descrizione della pull request sullo stdin, mai come argomento. Una pull request è ammessa se
@@ -92,7 +94,8 @@ aggiorna i rami da sola.
   l'integrazione automatica per squash con `gh pr merge <n> --auto --squash`, e se `mergeable_state` è `behind`
   chiama `gh api -X PUT repos/<repo>/pulls/<n>/update-branch`. Titoli, descrizioni e numeri passano ai comandi via `env:` o stdin.
 - **Segreti** a livello di repository `DEPENDABOT_APP_ID` e `DEPENDABOT_APP_PRIVATE_KEY`, della GitHub App del
-  proprietario installata solo su questo repository con i permessi Contents e Pull requests in scrittura. La rule
+  proprietario installata solo su questo repository con i permessi Contents, Pull requests e Workflows in scrittura: Workflows serve per aggiornare e integrare i rami che
+  toccano `.github/workflows`, come gli aggiornamenti delle action. Il token chiede solo questi tre permessi. La rule
   `ci.md` li aggiunge ai segreti di repository ammessi. Il token dell'App dura un'ora e nasce a ogni esecuzione.
 - `tools/work_item_link.py`: il commento su Dependabot «never integrated without review» diventa coerente con questa
   ADR; l'esenzione resta.

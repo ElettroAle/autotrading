@@ -1,4 +1,4 @@
-# Patch e minor arrivano in una pull request a settimana per ecosistema, ogni major in una propria; le compatibili
+# Le patch arrivano in una pull request a settimana per ecosistema, ogni minor e ogni major in una propria; le compatibili
 # entrano da sole (R0.5.5, ADR integrazione-automatica-degli-aggiornamenti-compatibili-di-dependabot).
 version: 2
 updates:
@@ -7,8 +7,8 @@ updates:
     schedule:
       interval: weekly
     groups:
-      minor-patch:
-        update-types: [minor, patch]
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: build
   - package-ecosystem: pip
@@ -16,8 +16,8 @@ updates:
     schedule:
       interval: weekly
     groups:
-      minor-patch:
-        update-types: [minor, patch]
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: build
   - package-ecosystem: github-actions
@@ -25,8 +25,8 @@ updates:
     schedule:
       interval: weekly
     groups:
-      minor-patch:
-        update-types: [minor, patch]
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: ci
   - package-ecosystem: npm
@@ -34,8 +34,8 @@ updates:
     schedule:
       interval: weekly
     groups:
-      minor-patch:
-        update-types: [minor, patch]
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: build
   - package-ecosystem: docker
@@ -43,7 +43,7 @@ updates:
     schedule:
       interval: weekly
     groups:
-      minor-patch:
-        update-types: [minor, patch]
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: build
