@@ -65,6 +65,7 @@ const CONFIGURATION: Configuration = {
   account_exposure_for_agent: true,
   fees_for_agent: false,
   execution: { mode: 'limit', limit_wait_minutes: 20 },
+  cycle_start_time: '00:00',
 };
 
 // Every field of a configuration the API returns, with the names of the parts its differences give it; no part for the
@@ -73,6 +74,7 @@ const PARTS_OF_FIELD = {
   version: [],
   assets: ['asset'],
   cycle_minutes: ['intervallo di ciclo'],
+  cycle_start_time: ['orario di partenza'],
   model: ['modello', 'parametri del modello'],
   sources: ['fonti'],
   instructions: ['istruzioni'],
@@ -116,6 +118,7 @@ describe('configurationRows', () => {
     expect(configurationRows(CONFIGURATION)).toEqual([
       { part: 'asset', value: 'BTC, ETH' },
       { part: 'intervallo di ciclo', value: '30 minuti' },
+      { part: 'orario di partenza', value: '00:00 UTC' },
       { part: 'modello', value: 'openrouter/deepseek-chat' },
       { part: 'parametri del modello', value: 'effort alto, temperature 0.5' },
       {
@@ -214,9 +217,11 @@ describe('configurationRows', () => {
         summary: false,
         other_assets: false,
       },
+      cycle_start_time: null,
     });
 
     expect(Object.fromEntries(rows.map((row) => [row.part, row.value]))).toMatchObject({
+      'orario di partenza': 'nessuno',
       'parametri del modello': 'nessuno',
       fonti: 'nessuno',
       'leva massima': 'nessuno',

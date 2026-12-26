@@ -14,6 +14,8 @@ export const flowSchema = z.object({
   version: z.number(),
   assets: z.array(z.string()),
   cycle_minutes: z.number(),
+  // HH:MM UTC the cycles start at, null when they start from the start of the flow (R1.1.9).
+  cycle_start_time: z.string().nullable(),
   model: z.object({ name: z.string(), parameters: z.record(z.string(), z.string()) }),
   // Every active source with the adapters chosen, each with its weight and its parameters (R4.1.1).
   sources: z.array(

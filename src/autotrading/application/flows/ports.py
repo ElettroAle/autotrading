@@ -65,6 +65,7 @@ from autotrading.domain.flows.selections import ActiveSource, AdapterParameterVa
 from autotrading.domain.flows.source_data import SourceData
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.stop_outcome import PositionOpening
+from autotrading.domain.flows.trade_intent import OpenIntent
 from autotrading.domain.flows.unattributable import UnattributableItem
 from autotrading.domain.flows.unattributable_page import UnattributableCursor, UnattributableFilter, UnattributablePage
 from autotrading.domain.flows.waiting_order import FlowWaitingOrder
@@ -1092,24 +1093,31 @@ class SourceReading[D = object]:
 class RiskReview[O = object]:
     """The orders the risk check approved, and the outcome of every decision; the execution orders them (R1.5.5).
 
-    The outcomes travel only to the record: approved, reduced, blocked or discarded (R1.7.1). Reversing says that the
-    opening of a reversal waits for the close among the orders: the cycle checks and sends it in a second execution
-    (R1.4.10).
+    The outcomes travel only to the record: approved, reduced, blocked or discarded (R1.7.1). The openings after the
+    closes are those that wait for the closes among the orders, of the reversals (R1.4.10) and of a cycle with an
+    approved close (ADR aperture-controllate-dopo-le-chiusure-del-ciclo): the cycle checks and sends them in a second
+    execution, in the order of the decisions.
     """
 
     orders: tuple[O, ...]
     outcomes: object
-    reversing: bool = False
+    openings_after_closes: tuple[OpenIntent, ...] = ()
+
+    @property
+    def opens_after_closes(self) -> bool:
+        return bool(self.openings_after_closes)
 
 
 @dataclass(frozen=True, slots=True)
-class ReversedExecutions[E = object]:
-    """The executions of a cycle with reversals: those of the orders sent, and the outcome of the opening of every
-    reversal, checked on the state of the flow after its close (R1.4.10).
+class ExecutionsAfterCloses[E = object]:
+    """The executions of a cycle with openings after its closes: those of the orders sent, the outcome of every opening
+    checked on the state of the flow after the closes, and the liquidity each was checked with, by asset (R1.4.10, ADR
+    aperture-controllate-dopo-le-chiusure-del-ciclo).
     """
 
     executions: tuple[E, ...]
-    reversals: object
+    openings: object
+    liquidity: Mapping[str, Decimal] = field(default_factory=lambda: frozendict({}))
     # The attempts of the readings after the closes that failed before one went through (ADR
     # errori-temporanei-ritentati-in-ogni-passo-del-ciclo).
     failed_attempts: tuple[FailedAttempt, ...] = ()
@@ -1337,12 +1345,13 @@ class OrderPort[O = object, E = object](Protocol):
         ...
 
 
-class ReversalPort[O = object, E = object](Protocol):
+class OpeningsAfterClosesPort[O = object, E = object](Protocol):
     def execute(
-        self, flow_id: UUID, planned_at: datetime, anchor: datetime, orders: Sequence[O]
-    ) -> ReversedExecutions[E]:
-        """After the orders of the cycle are sent: the opening of every reversal among them checked on the state of the
-        flow after its close, the approved ones sent, with their outcomes (R1.4.10).
+        self, flow_id: UUID, planned_at: datetime, anchor: datetime, review: RiskReview[O]
+    ) -> ExecutionsAfterCloses[E]:
+        """After the orders of the cycle are sent: every opening waiting for the closes checked on the state of the flow
+        after them, the approved ones sent, with their outcomes (R1.4.10, ADR
+        aperture-controllate-dopo-le-chiusure-del-ciclo).
         """
         ...
 

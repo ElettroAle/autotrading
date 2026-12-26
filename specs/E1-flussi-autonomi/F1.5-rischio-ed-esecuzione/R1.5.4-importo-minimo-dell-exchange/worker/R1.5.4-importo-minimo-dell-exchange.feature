@@ -43,3 +43,22 @@ Funzionalità: R1.5.4 Apertura sotto l'importo minimo dell'exchange
     Quando il rischio controlla la decisione
     Allora la decisione su "BTC" è bloccata con il motivo "liquidità del flusso insufficiente: 8 USDC"
     E il ciclo non invia ordini su "BTC"
+
+  Regola: un'apertura o un'inversione con quota 0 non genera alcun ordine di apertura, con "porta al minimo" attivata o disattivata (Bug 777)
+
+    Scenario: apertura con quota 0 e porta al minimo acceso
+      Dato un flusso con «porta al minimo» acceso
+      Quando l'agente decide un'apertura con quota 0
+      Allora nessun ordine viene inviato
+      E il ciclo registra la decisione come non eseguita con il motivo «quota 0: nessuna apertura»
+
+    Scenario: inversione con quota 0
+      Dato un flusso con una posizione aperta su un asset
+      Quando l'agente decide un'inversione con quota 0 su quell'asset
+      Allora la posizione aperta viene chiusa
+      E nessuna posizione nuova viene aperta
+
+    Scenario: quota maggiore di 0 sotto il minimo dell'exchange
+      Dato un flusso con «porta al minimo» acceso
+      Quando l'agente decide un'apertura con una quota maggiore di 0 il cui valore è sotto il minimo dell'exchange
+      Allora l'apertura è portata al minimo dell'exchange come oggi

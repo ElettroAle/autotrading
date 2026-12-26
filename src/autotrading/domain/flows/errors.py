@@ -33,6 +33,22 @@ class CycleIntervalOutOfRangeError(FlowSettingError):
         super().__init__("intervallo di ciclo fuori da 1-1440 minuti", FlowSetting.CYCLE_MINUTES)
 
 
+class CycleStartTimeInvalidError(FlowSettingError):
+    def __init__(self) -> None:
+        super().__init__("orario di partenza nella forma HH:MM, da 00:00 a 23:59", FlowSetting.CYCLE_START_TIME)
+
+
+class CycleStartTimeIntervalError(FlowSettingError):
+    # The status the ADR of the start time declares (ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca); the field
+    # still names it.
+    status_code = 400
+
+    def __init__(self) -> None:
+        super().__init__(
+            "con un orario di partenza l'intervallo divide 24 ore o ne è un multiplo", FlowSetting.CYCLE_START_TIME
+        )
+
+
 class AssetsRequiredError(FlowSettingError):
     def __init__(self) -> None:
         super().__init__("almeno un asset è obbligatorio", FlowSetting.ASSETS)

@@ -16,7 +16,7 @@ from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.cycle_order import CycleOrder
 from autotrading.domain.flows.exit_plan import ExitPlan
 from autotrading.domain.flows.opening_review import blocked_openings, reduced_openings
-from autotrading.domain.flows.risk_outcome import ApprovedClose, RiskOutcome, approved_of
+from autotrading.domain.flows.risk_outcome import RiskOutcome, approved_of, openings_after_closes
 from autotrading.domain.flows.trade_intent import CloseIntent, HoldIntent, OpenIntent, ReverseIntent, UpdateIntent
 
 
@@ -26,7 +26,8 @@ class ReviewCycleRiskUseCase:
 
     The guard of the losses comes first: openings suspended for maximum loss are blocked by the check (R3.2.2). Every
     opening reduced or blocked is told before the orders go (R3.5.1). The opening of a reversal waits for the close of
-    its position, which goes with the orders (R1.4.10).
+    its position, which goes with the orders (R1.4.10); in a cycle with an approved close every opening waits for the
+    closes (ADR aperture-controllate-dopo-le-chiusure-del-ciclo).
     """
 
     def __init__(
@@ -58,10 +59,10 @@ class ReviewCycleRiskUseCase:
             cycle_flow.risk_state(loss_suspension=loss_suspension),
             cycle_flow.exchange,
         )
-        outcomes = self._check_risk.execute(command)
+        outcomes = self._check_risk.execute(command).outcomes
         self._tell_openings(cycle_flow, command, outcomes)
         orders = tuple(CycleOrder(cycle_flow, outcome) for outcome in approved_of(outcomes))
-        return RiskReview(orders, tuple(outcomes), reversing=_reversing(outcomes))
+        return RiskReview(orders, outcomes, openings_after_closes(outcomes))
 
     def _tell_openings(
         self, cycle_flow: CycleFlow, command: CheckRiskCommand, outcomes: tuple[RiskOutcome, ...]
@@ -91,7 +92,3 @@ def _reverse_intent(
 ) -> ReverseIntent:
     plan = ExitPlan(exit_plan.target, exit_plan.stop, exit_plan.invalidation)
     return ReverseIntent(asset, margin_fraction, leverage, confidence, plan)
-
-
-def _reversing(outcomes: tuple[RiskOutcome, ...]) -> bool:
-    return any(isinstance(outcome, ApprovedClose) and outcome.reopening is not None for outcome in outcomes)

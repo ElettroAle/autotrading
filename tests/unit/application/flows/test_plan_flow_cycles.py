@@ -1,8 +1,10 @@
 from collections.abc import Iterator
+from dataclasses import replace
 
 import pytest
 
 from autotrading.domain.flows.cycle_record import CycleOutcome
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.support.cycles import Cycles, at
 
@@ -110,6 +112,21 @@ def test_a_resumed_flow_or_a_new_interval_is_a_new_job(cycles: Cycles) -> None:
     [third] = cycles.scheduler.kept
 
     assert len({first.key, second.key, third.key}) == 3
+
+
+def test_a_new_start_time_is_a_new_job_from_the_next_cycle(cycles: Cycles) -> None:
+    # R1.1.9: the start time changed is a version of the configuration in force from the next cycle.
+    cycles.add_flow("alfa", 60)
+    cycles.tick("10:01:00")
+    [first] = cycles.scheduler.kept
+
+    flow = cycles.flow("alfa")
+    flow.schedule = replace(flow.schedule, start_time=CycleStartTime(0, 30))
+    cycles.tick("10:02:00")
+    [second] = cycles.scheduler.kept
+
+    assert first.key != second.key
+    assert second.schedule.next_after(at("10:02:00")) == at("10:30:00")
 
 
 def test_the_same_flow_keeps_the_same_job_round_after_round(cycles: Cycles) -> None:
