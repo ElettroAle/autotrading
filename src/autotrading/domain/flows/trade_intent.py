@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from autotrading.domain.flows.exit_plan import ExitPlan, ExitPlanChange
+from autotrading.domain.flows.risk_limits import HUNDRED
 from autotrading.domain.flows.trade_side import TradeSide
 
 
@@ -40,11 +41,27 @@ class OpenIntent:
         return self.margin_fraction == 0
 
 
+WHOLE_POSITION_PERCENT = 100
+
+
 @dataclass(frozen=True, slots=True)
 class CloseIntent:
-    """A close is always total (R1.4.4)."""
+    """A close takes the percentage of the position the agent gives: none is the whole of it (R1.4.4, R5.4.1)."""
 
     asset: str
+    percent: int = WHOLE_POSITION_PERCENT
+
+    @classmethod
+    def of(cls, asset: str, percent: int | None) -> CloseIntent:
+        return cls(asset, WHOLE_POSITION_PERCENT if percent is None else percent)
+
+    @property
+    def fraction(self) -> Decimal:
+        return Decimal(self.percent) / HUNDRED
+
+    @property
+    def is_partial(self) -> bool:
+        return self.percent < WHOLE_POSITION_PERCENT
 
 
 @dataclass(frozen=True, slots=True)

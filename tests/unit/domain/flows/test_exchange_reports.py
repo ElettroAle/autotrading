@@ -13,7 +13,7 @@ from autotrading.domain.flows.trade_side import TradeSide
 
 BUILDERS = (
     lambda *values: ("apri", *values),
-    lambda asset, reversing: ("chiudi", asset, reversing),
+    lambda asset, reversing, fraction: ("chiudi", asset, reversing, fraction),
     lambda *values: ("aggiorna", *values),
 )
 AT = datetime(2026, 11, 12, 9, 45, tzinfo=UTC)
@@ -70,13 +70,19 @@ def test_an_approved_opening_hands_the_levels_of_its_exit_plan_to_its_order() ->
 def test_an_approved_close_becomes_the_order_that_closes() -> None:
     order = ApprovedClose("ETH").order_with(*BUILDERS)
 
-    assert order == ("chiudi", "ETH", False)
+    assert order == ("chiudi", "ETH", False, Decimal(1))
+
+
+def test_an_approved_close_of_a_part_tells_its_order_the_fraction_of_the_position() -> None:
+    order = ApprovedClose("ETH", fraction=Decimal("0.4")).order_with(*BUILDERS)
+
+    assert order == ("chiudi", "ETH", False, Decimal("0.4"))
 
 
 def test_the_close_of_a_reversal_tells_its_order_it_reverses() -> None:
     reopening = OpenIntent("ETH", TradeSide.SHORT, Decimal("0.1"), 2, 70)
 
-    assert ApprovedClose("ETH", reopening).order_with(*BUILDERS) == ("chiudi", "ETH", True)
+    assert ApprovedClose("ETH", reopening).order_with(*BUILDERS) == ("chiudi", "ETH", True, Decimal(1))
 
 
 def test_an_approved_update_becomes_the_order_that_replaces_the_protection() -> None:

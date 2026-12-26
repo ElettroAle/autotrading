@@ -12,4 +12,4 @@ class AskFlowAgentUseCase:
 
     def execute(self, question: AgentQuestionPort) -> AgentAnswer:
         context = self._compose.execute(question)
-        return self._ask.execute(AskAgentCommand(question.model, question.settings, context))
+        return self._ask.execute(AskAgentCommand(question.model, question.settings, context, question.partial_close))

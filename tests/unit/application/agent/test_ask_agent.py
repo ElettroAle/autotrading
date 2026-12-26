@@ -16,6 +16,7 @@ from autotrading.application.agent.errors import (
     ProviderKeyNotOpenedError,
 )
 from autotrading.domain.agent.agent_context import AgentContext, FlowStateView, SourceData
+from autotrading.domain.agent.answer_format import DECISIONS_FORMAT, PARTIAL_CLOSE_DECISIONS_FORMAT
 from autotrading.domain.agent.decision import TradeAction
 from autotrading.domain.agent.errors import ModelNotAvailableError
 from autotrading.domain.agent.model_catalog import ModelCatalog
@@ -385,6 +386,7 @@ class Question:
     state: FlowStateView = CONTEXT.state
     sources: tuple[SourceData, ...] = ()
     missing: tuple[str, ...] = ()
+    partial_close: bool = False
 
 
 def test_the_question_of_a_flow_asks_its_model_with_the_composed_context() -> None:
@@ -395,3 +397,30 @@ def test_the_question_of_a_flow_asks_its_model_with_the_composed_context() -> No
 
     assert world.model.calls[-1].messages == CONTEXT.messages()
     assert [decision.action for decision in answer.response.decisions] == [TradeAction.OPEN]
+
+
+PARTIAL_CLOSE_ANSWER = (
+    '{"decisioni": [{"asset": "BTC", "azione": "chiudi", "percentuale": 40, "confidenza": 70,'
+    ' "ragionamento": "incasso"}]}'
+)
+
+
+def test_a_flow_without_the_partial_close_asks_and_reads_whole_closes_only(world: World) -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale.
+    world.register("openrouter", TENANT_KEY)
+    world.model.text = PARTIAL_CLOSE_ANSWER
+
+    answer = world.use_case.execute(AskAgentCommand("openrouter/deepseek-chat", {}, CONTEXT))
+
+    assert world.model.calls[-1].answer is DECISIONS_FORMAT
+    assert [discarded.reason for discarded in answer.response.discarded] == ["chiusura parziale non attiva nel flusso"]
+
+
+def test_a_flow_with_the_partial_close_asks_and_reads_the_percentage_of_a_close(world: World) -> None:
+    world.register("openrouter", TENANT_KEY)
+    world.model.text = PARTIAL_CLOSE_ANSWER
+
+    answer = AskFlowAgentUseCase(ComposeAgentContextUseCase(), world.use_case).execute(Question(partial_close=True))
+
+    assert world.model.calls[-1].answer is PARTIAL_CLOSE_DECISIONS_FORMAT
+    assert [decision.closing_percent for decision in answer.response.decisions] == [40]

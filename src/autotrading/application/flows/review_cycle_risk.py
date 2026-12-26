@@ -52,7 +52,7 @@ class ReviewCycleRiskUseCase:
         loss_suspension = self._loss_guard.execute(cycle_flow)
         command = CheckRiskCommand(
             tuple(
-                decision.intent_with(_open_intent, CloseIntent, HoldIntent, _update_intent, _reverse_intent)
+                decision.intent_with(_open_intent, CloseIntent.of, HoldIntent, _update_intent, _reverse_intent)
                 for decision in decisions.reply.response.decisions
             ),
             cycle_flow.configuration.risk_policy,

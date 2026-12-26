@@ -123,6 +123,8 @@ class FlowCreationRequest(BaseModel):
     account_exposure_for_agent: bool = False
     # Missing: the agent does not see the cost of opening and closing a position (R5.5.6).
     fees_for_agent: bool = False
+    # Missing: the agent closes a position only whole (R5.4.1).
+    partial_close: bool = False
     # Missing: at market. At limit, a null or missing wait takes 240 minutes, the cycle interval when shorter (R1.5.6).
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
     # HH:MM UTC; null or missing: the cycles start from the start of the flow (R1.1.9).
@@ -158,6 +160,7 @@ class FlowCreationRequest(BaseModel):
             consecutive_loss_limit=self.consecutive_loss_limit,
             account_exposure_for_agent=self.account_exposure_for_agent,
             fees_for_agent=self.fees_for_agent,
+            partial_close=self.partial_close,
             execution=self.execution,
             cycle_start_time=self.cycle_start_time,
         )
@@ -209,6 +212,8 @@ class FlowModificationRequest(BaseModel):
     account_exposure_for_agent: bool | None = None
     # Missing keeps the option in force (R5.5.6).
     fees_for_agent: bool | None = None
+    # Missing keeps the option in force (R5.4.1).
+    partial_close: bool | None = None
     # Only the parts of the execution sent change; the limit chosen without a wait takes the default (R1.5.6).
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
     # A null sent on purpose takes the start time away; a missing one keeps the version in force (R1.1.9).
@@ -255,6 +260,7 @@ class FlowModificationRequest(BaseModel):
             consecutive_loss_limit=self.consecutive_loss_limit,
             account_exposure_for_agent=self.account_exposure_for_agent,
             fees_for_agent=self.fees_for_agent,
+            partial_close=self.partial_close,
             execution=self.execution,
             cycle_start_time=self.cycle_start_time,
             remove_cycle_start_time=self._sent_as_null("cycle_start_time"),
@@ -428,6 +434,7 @@ class ConfigurationResponse(BaseModel):
     consecutive_loss_limit: ConsecutiveLossLimitResponse | None
     account_exposure_for_agent: bool
     fees_for_agent: bool
+    partial_close: bool
     execution: ExecutionResponse
     # HH:MM UTC, null without a start time (R1.1.9).
     cycle_start_time: str | None
@@ -462,6 +469,7 @@ class ConfigurationResponse(BaseModel):
             consecutive_loss_limit=ConsecutiveLossLimitResponse.of(configuration.consecutive_loss_limit),
             account_exposure_for_agent=configuration.account_exposure_for_agent,
             fees_for_agent=configuration.fees_for_agent,
+            partial_close=configuration.partial_close,
             execution=ExecutionResponse.of(configuration),
             cycle_start_time=text_of(configuration.cycle_start_time),
         )
@@ -520,6 +528,7 @@ class FlowResponse(BaseModel):
     consecutive_loss_limit: ConsecutiveLossLimitResponse | None
     account_exposure_for_agent: bool
     fees_for_agent: bool
+    partial_close: bool
     execution: ExecutionResponse
     # HH:MM UTC, null without a start time (R1.1.9).
     cycle_start_time: str | None
@@ -560,6 +569,7 @@ class FlowResponse(BaseModel):
             consecutive_loss_limit=ConsecutiveLossLimitResponse.of(configuration.consecutive_loss_limit),
             account_exposure_for_agent=configuration.account_exposure_for_agent,
             fees_for_agent=configuration.fees_for_agent,
+            partial_close=configuration.partial_close,
             execution=ExecutionResponse.of(configuration),
             cycle_start_time=text_of(configuration.cycle_start_time),
             missing=list(flow.missing_before_start),

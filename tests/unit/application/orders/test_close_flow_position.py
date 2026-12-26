@@ -17,6 +17,7 @@ from autotrading.application.orders.errors import (
     OrderExchangeUnavailableError,
     OrderWorkerUnavailableError,
 )
+from autotrading.domain.orders.closing_share import WHOLE_POSITION, ClosingShare
 from autotrading.domain.orders.order import OrderStatus
 from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.orders.rejection import RejectionReason
@@ -34,7 +35,10 @@ class ScriptedClosing:
         self.failure = failure
         self.calls: list[tuple[UUID, str, UserId, UUID | None]] = []
 
-    def close(self, account_id: UUID, coin: str, user_id: UserId, flow_id: UUID | None) -> OrderOutcome:
+    def close(
+        self, account_id: UUID, coin: str, user_id: UserId, flow_id: UUID | None, share: ClosingShare = WHOLE_POSITION
+    ) -> OrderOutcome:
+        assert share.is_whole
         self.calls.append((account_id, coin, user_id, flow_id))
         if self.failure is not None:
             raise self.failure

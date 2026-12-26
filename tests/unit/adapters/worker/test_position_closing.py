@@ -1,5 +1,6 @@
 """The API side and the worker side of the close of a position, run against each other in memory (ADR 0023)."""
 
+from dataclasses import replace
 from decimal import Decimal
 from secrets import token_hex
 from uuid import UUID, uuid4
@@ -10,12 +11,14 @@ import pytest
 from autotrading.adapters.inbound.api.worker import create_worker_api
 from autotrading.adapters.outbound.worker.position_closing import TIMEOUT_SECONDS, WorkerPositionClosingAdapter
 from autotrading.application.orders.errors import (
+    ClosingRefusedError,
     NoOpenPositionError,
     OrderAccountNotFoundError,
     OrderExchangeUnavailableError,
     OrderWorkerUnavailableError,
 )
 from autotrading.domain.accounts.account import Account
+from autotrading.domain.orders.closing_share import ClosingShare
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.order import OrderOrigin, OrderSource, OrderStatus
@@ -61,7 +64,7 @@ def test_the_outcome_of_the_worker_arrives_unchanged(worker: Worker) -> None:
     outcome = adapter_on(worker).close(account.id.value, "BTC", ANNA, None)
 
     (order,) = worker.orders.orders
-    assert outcome == OrderOutcome.of(order)
+    assert outcome == OrderOutcome.of(order, whole_position=True)
     assert (outcome.status, outcome.filled_size) == (OrderStatus.FILLED, Decimal("0.0002"))
 
 
@@ -99,7 +102,7 @@ def test_the_request_of_a_closing_of_a_flow_names_the_flow() -> None:
         WorkerPositionClosingAdapter(client, TOKEN, TENANT).close(uuid4(), "BTC", ANNA, flow_id)
 
     (request,) = seen
-    assert request.content == f'{{"user_id":"oid-anna","flow_id":"{flow_id}"}}'.encode()
+    assert request.content == f'{{"user_id":"oid-anna","flow_id":"{flow_id}","percent":100}}'.encode()
 
 
 def test_a_refused_close_arrives_with_reason_and_message(worker: Worker) -> None:
@@ -191,7 +194,7 @@ def test_the_request_names_tenant_account_coin_user_and_token() -> None:
     (request,) = seen
     assert request.url.path == f"/tenants/{TENANT.value}/accounts/{account_id}/positions/BTC/close"
     assert request.headers["Authorization"] == f"Bearer {TOKEN}"
-    assert request.content == b'{"user_id":"oid-anna","flow_id":null}'
+    assert request.content == b'{"user_id":"oid-anna","flow_id":null,"percent":100}'
     assert request.extensions["timeout"]["read"] == TIMEOUT_SECONDS
 
 
@@ -199,3 +202,62 @@ def test_the_representation_never_shows_the_token() -> None:
     adapter = WorkerPositionClosingAdapter(httpx.Client(), TOKEN, TENANT)
 
     assert TOKEN not in repr(adapter)
+
+
+# R5.4.1, ADR chiusura-parziale-in-percentuale: the share of the position travels to the worker.
+
+LONG_ETH = HeldPosition("ETH", Direction.LONG, Decimal("0.5"), 2, Decimal(4000))
+
+
+def test_the_worker_closes_the_share_of_the_position_asked(worker: Worker) -> None:
+    account = worker.saved_account()
+    credentials = worker.vault[account.credentials.ciphertext][2]
+    worker.order_exchange.hold(TradingAccess(HYPERLIQUID, credentials.values), LONG_ETH)
+
+    outcome = adapter_on(worker).close(account.id.value, "ETH", ANNA, None, ClosingShare(40))
+
+    assert (outcome.filled_size, outcome.whole_position) == (Decimal("0.2"), False)
+
+
+def test_a_share_the_worker_refuses_is_refused_with_its_reason(worker: Worker) -> None:
+    account = worker.saved_account()
+    credentials = worker.vault[account.credentials.ciphertext][2]
+    worker.order_exchange.hold(TradingAccess(HYPERLIQUID, credentials.values), LONG_ETH)
+    markets = worker.order_exchange.markets
+    markets["ETH"] = replace(markets["ETH"], min_order_value=Decimal(100))
+
+    with pytest.raises(ClosingRefusedError) as refused:
+        adapter_on(worker).close(account.id.value, "ETH", ANNA, None, ClosingShare(1))
+
+    assert str(refused.value) == "parte da chiudere sotto il minimo dell'exchange per ETH: 100"
+    assert refused.value.status_code == 400
+    assert worker.order_exchange.sent == []
+
+
+def test_a_refusal_without_a_reason_is_a_worker_not_available() -> None:
+    with pytest.raises(OrderWorkerUnavailableError):
+        answering(400, {"title": "senza motivo"}).close(uuid4(), "ETH", ANNA, None, ClosingShare(1))
+
+
+@pytest.mark.parametrize("whole_position", [None, "sì"])
+def test_an_answer_that_does_not_say_whether_the_position_is_closed_whole_is_a_worker_not_available(
+    whole_position: object,
+) -> None:
+    # ADR chiusura-parziale-in-percentuale, «Chiusura che diventa totale».
+    body = {
+        "order_id": str(uuid4()),
+        "status": "eseguito",
+        "coin": "ETH",
+        "filled_size": "0.5",
+        "average_price": "4000",
+        "fee": "0.1",
+        "realized_pnl": "3",
+        "executed_at": None,
+        "reason": None,
+        "exchange_message": None,
+        "whole_position": whole_position,
+    }
+
+    with pytest.raises(OrderWorkerUnavailableError):
+        answering(200, body).close(uuid4(), "ETH", ANNA, None, ClosingShare(95))
+    assert answering(200, body | {"whole_position": True}).close(uuid4(), "ETH", ANNA, None).whole_position is True

@@ -2097,6 +2097,8 @@ export interface components {
             account_exposure_for_agent: boolean;
             /** Fees For Agent */
             fees_for_agent: boolean;
+            /** Partial Close */
+            partial_close: boolean;
             execution: components["schemas"]["ExecutionResponse"];
             /** Cycle Start Time */
             cycle_start_time: string | null;
@@ -2601,6 +2603,11 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
+            /**
+             * Partial Close
+             * @default false
+             */
+            partial_close: boolean;
             execution?: components["schemas"]["ExecutionRequest"];
             /** Cycle Start Time */
             cycle_start_time?: string | null;
@@ -2767,6 +2774,8 @@ export interface components {
             account_exposure_for_agent?: boolean | null;
             /** Fees For Agent */
             fees_for_agent?: boolean | null;
+            /** Partial Close */
+            partial_close?: boolean | null;
             execution?: components["schemas"]["ExecutionRequest"];
             /** Cycle Start Time */
             cycle_start_time?: string | null;
@@ -2933,6 +2942,8 @@ export interface components {
             account_exposure_for_agent: boolean;
             /** Fees For Agent */
             fees_for_agent: boolean;
+            /** Partial Close */
+            partial_close: boolean;
             execution: components["schemas"]["ExecutionResponse"];
             /** Cycle Start Time */
             cycle_start_time: string | null;
@@ -3742,6 +3753,8 @@ export interface components {
             reason: string | null;
             /** Exchange Message */
             exchange_message: string | null;
+            /** Whole Position */
+            whole_position?: boolean | null;
         };
         /** OrderResultResponse */
         OrderResultResponse: {
@@ -3763,6 +3776,14 @@ export interface components {
             fees: string;
         };
         ParameterBody: number | number[];
+        /**
+         * PositionCloseRequest
+         * @description The percentage of the position to close, from 1 to 100; none, or no body, is the whole position (R5.4.1).
+         */
+        PositionCloseRequest: {
+            /** Percent */
+            percent?: number | null;
+        };
         /** PositionLeftOpenResponse */
         PositionLeftOpenResponse: {
             /** Asset */
@@ -4203,6 +4224,11 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
+            /**
+             * Partial Close
+             * @default false
+             */
+            partial_close: boolean;
             execution?: components["schemas"]["ExecutionRequest"];
             /** Cycle Start Time */
             cycle_start_time?: string | null;
@@ -4259,6 +4285,11 @@ export interface components {
              * @default false
              */
             fees_for_agent: boolean;
+            /**
+             * Partial Close
+             * @default false
+             */
+            partial_close: boolean;
             execution?: components["schemas"]["ExecutionRequest"];
             /** Cycle Start Time */
             cycle_start_time?: string | null;
@@ -5236,7 +5267,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PositionCloseRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -6,6 +6,7 @@ from autotrading.application.orders.close_exchange_position import (
     CloseExchangePositionUseCase,
 )
 from autotrading.application.orders.errors import OrderWorkerUnavailableError
+from autotrading.domain.orders.closing_share import WHOLE_POSITION, ClosingShare
 from autotrading.domain.orders.order import OrderOrigin, OrderSource
 from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.tenancy.user_id import UserId
@@ -18,8 +19,10 @@ class FakePositionClosingAdapter:
         self._worker = worker
         self.reachable = True
 
-    def close(self, account_id: UUID, coin: str, user_id: UserId, flow_id: UUID | None) -> OrderOutcome:
+    def close(
+        self, account_id: UUID, coin: str, user_id: UserId, flow_id: UUID | None, share: ClosingShare = WHOLE_POSITION
+    ) -> OrderOutcome:
         if not self.reachable:
             raise OrderWorkerUnavailableError
         source = OrderSource(OrderOrigin.MANUAL, user_id.value, closing_flow_id=flow_id)
-        return OrderOutcome.of(self._worker().execute(CloseExchangePositionCommand(account_id, coin, source)))
+        return self._worker().execute(CloseExchangePositionCommand(account_id, coin, source, share)).outcome

@@ -5,11 +5,13 @@ from uuid import UUID
 import httpx
 
 from autotrading.application.orders.errors import (
+    ClosingRefusedError,
     NoOpenPositionError,
     OrderAccountNotFoundError,
     OrderExchangeUnavailableError,
     OrderWorkerUnavailableError,
 )
+from autotrading.domain.orders.closing_share import WHOLE_POSITION, ClosingShare
 from autotrading.domain.orders.order import OrderStatus
 from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.orders.rejection import RejectionReason
@@ -35,24 +37,34 @@ class WorkerPositionClosingAdapter:
     def __repr__(self) -> str:
         return f"WorkerPositionClosingAdapter(tenant_id={self._tenant_id.value})"
 
-    def close(self, account_id: UUID, coin: str, user_id: UserId, flow_id: UUID | None) -> OrderOutcome:
+    def close(
+        self, account_id: UUID, coin: str, user_id: UserId, flow_id: UUID | None, share: ClosingShare = WHOLE_POSITION
+    ) -> OrderOutcome:
         path = f"/tenants/{self._tenant_id.value}/accounts/{account_id}/positions/{coin}/close"
+        body = {
+            "user_id": user_id.value,
+            "flow_id": None if flow_id is None else str(flow_id),
+            "percent": share.percent,
+        }
         try:
             response = self._client.post(
                 path,
-                json={"user_id": user_id.value, "flow_id": None if flow_id is None else str(flow_id)},
+                json=body,
                 headers={"Authorization": f"Bearer {self._token}"},
                 timeout=TIMEOUT_SECONDS,
             )
         except httpx.HTTPError as error:
             raise OrderWorkerUnavailableError from error
-        _raise_for_refusal(response.status_code, coin)
+        _raise_for_refusal(response, coin)
         return _outcome_of(response)
 
 
-def _raise_for_refusal(status: int, coin: str) -> None:
+def _raise_for_refusal(response: httpx.Response, coin: str) -> None:
+    status = response.status_code
     if status == httpx.codes.OK:
         return
+    if status == httpx.codes.BAD_REQUEST:
+        raise ClosingRefusedError(_reason_of(response))
     if status == httpx.codes.NOT_FOUND:
         raise OrderAccountNotFoundError
     if status == httpx.codes.CONFLICT:
@@ -60,6 +72,17 @@ def _raise_for_refusal(status: int, coin: str) -> None:
     if status == httpx.codes.SERVICE_UNAVAILABLE:
         raise OrderExchangeUnavailableError
     raise OrderWorkerUnavailableError
+
+
+def _reason_of(response: httpx.Response) -> str:
+    """The reason the worker gave for refusing the share of the position (R5.4.1); without one it is not available."""
+    try:
+        reason = response.json()["detail"]
+    except (KeyError, TypeError, ValueError) as error:
+        raise OrderWorkerUnavailableError from error
+    if not isinstance(reason, str):
+        raise OrderWorkerUnavailableError
+    return reason
 
 
 def _outcome_of(response: httpx.Response) -> OrderOutcome:
@@ -76,9 +99,17 @@ def _outcome_of(response: httpx.Response) -> OrderOutcome:
             executed_at=None if body["executed_at"] is None else datetime.fromisoformat(body["executed_at"]),
             reason=None if body["reason"] is None else RejectionReason(body["reason"]),
             exchange_message=body["exchange_message"],
+            whole_position=_whole_position(body.get("whole_position")),
         )
     except (KeyError, TypeError, ValueError, InvalidOperation) as error:
         raise OrderWorkerUnavailableError from error
+
+
+def _whole_position(value: object) -> bool:
+    """A close the worker answers says whether it took the whole position (R5.4.1); any other answer is unexpected."""
+    if not isinstance(value, bool):
+        raise OrderWorkerUnavailableError
+    return value
 
 
 def _decimal(value: str | int | float | None) -> Decimal | None:

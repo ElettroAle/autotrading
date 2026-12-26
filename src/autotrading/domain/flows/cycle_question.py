@@ -27,3 +27,5 @@ class CycleQuestion:
     missing: tuple[str, ...]
     # None with the memory of the flow off: its placeholder in the system prompt is an empty text (R5.3.4).
     memory: tuple[AssetMemory, ...] | None = None
+    # Off unless the flow has it on: the agent closes a position only whole (R5.4.1).
+    partial_close: bool = False

@@ -108,6 +108,7 @@ const configurationResponse = (configuration: FakeConfiguration) => ({
   minimum_confidence: configuration.minimumConfidence,
   allocated_capital: configuration.allocatedCapital,
   bring_to_minimum: false,
+  partial_close: false,
   system_prompt: configuration.systemPrompt ?? FAKE_SYSTEM_PROMPT.system_prompt,
   system_prompt_is_default: configuration.systemPrompt === null,
   max_consecutive_failures: configuration.maxConsecutiveFailures,

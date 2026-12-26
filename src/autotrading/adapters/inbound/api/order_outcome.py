@@ -23,6 +23,8 @@ class OrderOutcomeResponse(BaseModel):
     executed_at: str | None
     reason: str | None
     exchange_message: str | None
+    # Only for a close: whether it takes the whole position (R5.4.1, ADR chiusura-parziale-in-percentuale).
+    whole_position: bool | None = None
 
     @classmethod
     def of(cls, outcome: OrderOutcome) -> OrderOutcomeResponse:
@@ -37,4 +39,5 @@ class OrderOutcomeResponse(BaseModel):
             executed_at=None if outcome.executed_at is None else outcome.executed_at.isoformat(),
             reason=None if outcome.reason is None else outcome.reason.value,
             exchange_message=outcome.exchange_message,
+            whole_position=outcome.whole_position,
         )

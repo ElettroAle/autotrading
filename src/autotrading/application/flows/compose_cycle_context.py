@@ -65,6 +65,7 @@ class ComposeCycleContextUseCase:
                 *cycle_flow.round_trip_cost.missing,
             ),
             memory=memory,
+            partial_close=configuration.partial_close,
         )
         return CycleContext(cycle_flow, question, self._composer.execute(question))
 
