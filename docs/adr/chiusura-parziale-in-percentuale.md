@@ -75,6 +75,10 @@ Scelta: **opzione 1**.
   totale si cancellano come oggi.
 - **Comando manuale.** `ClosePositionCommand`, l'endpoint di chiusura dell'API e lo strumento MCP `close_position`
   accettano la percentuale facoltativa, con la stessa regola dell'intervallo e del minimo (errori tipizzati, 400).
+- **Chiusura che diventa totale.** Chi chiude sa se la posizione è chiusa tutta: la risposta della chiusura (worker,
+  API, strumento MCP) dice se la posizione è chiusa tutta, anche quando lo diventa per la regola del residuo. Una
+  chiusura manuale che chiude tutta la posizione entra nello storico delle posizioni chiuse, toglie il piano di uscita e
+  manda la notifica come oggi; una che lascia la posizione aperta no.
 - **PnL e storico.** Il PnL realizzato della parte chiusa arriva dall'esecuzione dell'exchange (ADR 0070) e la
   riconciliazione del conto lo attribuisce al flusso come ogni esecuzione (ADR 0063). La posizione restante mantiene il
   prezzo di apertura dell'exchange.
