@@ -20,10 +20,10 @@ from autotrading.adapters.outbound.sqlalchemy.simulated_exchange import SqlAlche
 from autotrading.application.flows import (
     compose_cycle_context,
     end_cycle_flow,
+    open_after_closes,
     ports,
     read_cycle_flow,
     read_round_trip_cost,
-    reverse_cycle_positions,
     start_cycle_flow,
 )
 from autotrading.application.flows.create_flow import CreateFlowCommand
@@ -78,7 +78,7 @@ def test_adr_costo_di_andata_e_ritorno_the_fee_is_read_once_for_the_cycle_and_on
     reading = inspect.getsource(read_round_trip_cost)
 
     assert "ReadRoundTripCostUseCase" in inspect.getsource(start_cycle_flow)
-    for module in (read_cycle_flow, end_cycle_flow, reverse_cycle_positions):
+    for module in (read_cycle_flow, end_cycle_flow, open_after_closes):
         assert "ReadRoundTripCostUseCase" not in inspect.getsource(module)
     assert reading.index(f"configuration.{OPTION}") < reading.index(f".{READING}(")
 

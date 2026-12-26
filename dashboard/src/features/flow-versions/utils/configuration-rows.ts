@@ -69,6 +69,10 @@ const EXECUTION_LABELS: Readonly<Record<Configuration['execution']['mode'], stri
   limit: 'a limite',
 };
 
+// The start time as the API writes it in its differences (R1.1.9).
+const startTimeText = (startTime: string | null): string =>
+  startTime === null ? NONE : `${startTime} UTC`;
+
 const minutesText = (minutes: number | null): string =>
   minutes === null ? NONE : `${minutes} minuti`;
 
@@ -81,6 +85,7 @@ export const configurationRows = (configuration: Configuration): ConfigurationRo
   return [
     { part: 'asset', value: configuration.assets.join(', ') },
     { part: 'intervallo di ciclo', value: `${configuration.cycle_minutes} minuti` },
+    { part: 'orario di partenza', value: startTimeText(configuration.cycle_start_time) },
     { part: 'modello', value: configuration.model.name },
     {
       part: 'parametri del modello',

@@ -24,9 +24,13 @@ class CycleInterval:
         return DEFAULT_CYCLE_INTERVAL if minutes is None else cls(minutes)
 
     @property
+    def duration(self) -> timedelta:
+        return timedelta(minutes=self.minutes)
+
+    @property
     def source_wait(self) -> timedelta:
         """How long a cycle of this interval waits for a source (R1.2.5)."""
-        return source_wait_of(timedelta(minutes=self.minutes))
+        return source_wait_of(self.duration)
 
 
 # The interval of a flow that names none: a trial of a source reads it as a cycle of this interval (R6.3.1).

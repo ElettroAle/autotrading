@@ -128,6 +128,7 @@ def test_a_created_flow_answers_stopped_with_its_whole_configuration(client_of: 
         "account_exposure_for_agent": False,
         "fees_for_agent": False,
         "execution": {"mode": "market", "limit_wait_minutes": None, "default_limit_wait_minutes": 15},
+        "cycle_start_time": None,
         "missing": [],
     }
     assert [(source["name"], source["adapters"][0]["weight"]) for source in sources] == [("notizie", 7)]
@@ -1073,4 +1074,43 @@ def test_a_wait_longer_than_the_cycle_is_refused_beside_its_field(client_of: Cli
     assert refused.status_code == 422
     assert refused.json()["detail"] == "il tempo di attesa non supera l'intervallo del ciclo: 60 minuti"
     assert refused.json()["field"] == "execution.limit_wait_minutes"
+    assert anna.get(f"/flows/{flow_id}").json()["version"] == 1
+
+
+def test_the_start_time_is_created_read_changed_compared_and_taken_away_with_a_null(
+    client_of: Client, platform: Platform
+) -> None:
+    # R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca: HH:MM UTC or absent, a new version at every change.
+    anna = client_of("anna")
+    request = a_request(platform, "anna", cycle_minutes=1440, cycle_start_time="00:00")
+    created = anna.post("/flows", json=request).json()
+    flow_id = created["id"]
+
+    moved = anna.patch(f"/flows/{flow_id}", json={"cycle_start_time": "04:30"}).json()
+    kept = anna.patch(f"/flows/{flow_id}", json={"instructions": "aggressivo"}).json()
+    removed = anna.patch(f"/flows/{flow_id}", json={"cycle_start_time": None}).json()
+
+    assert created["cycle_start_time"] == "00:00"
+    assert (moved["version"], moved["cycle_start_time"]) == (2, "04:30")
+    assert kept["cycle_start_time"] == "04:30"
+    assert (removed["version"], removed["cycle_start_time"]) == (4, None)
+    assert anna.get(f"/flows/{flow_id}/versions/1").json()["cycle_start_time"] == "00:00"
+    assert anna.get(f"/flows/{flow_id}/versions/1/differences/2").json() == [
+        {"part": "orario di partenza", "before": "00:00 UTC", "after": "04:30 UTC"},
+    ]
+
+
+def test_a_start_time_with_an_interval_that_does_not_divide_a_day_is_refused_beside_its_field(
+    client_of: Client, platform: Platform
+) -> None:
+    anna = client_of("anna")
+    flow_id = anna.post("/flows", json=a_request(platform, "anna", cycle_minutes=50)).json()["id"]
+
+    refused = anna.patch(f"/flows/{flow_id}", json={"cycle_start_time": "00:00"})
+    malformed = anna.patch(f"/flows/{flow_id}", json={"cycle_start_time": "25:00"})
+
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == "con un orario di partenza l'intervallo divide 24 ore o ne è un multiplo"
+    assert refused.json()["field"] == "cycle_start_time"
+    assert (malformed.status_code, malformed.json()["field"]) == (422, "cycle_start_time")
     assert anna.get(f"/flows/{flow_id}").json()["version"] == 1

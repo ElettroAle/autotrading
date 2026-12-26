@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import StrategyModelMissingError
 from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
@@ -20,9 +21,9 @@ class FlowStrategy:
     """What a flow does, without where and with how much: the part of a configuration a strategy file carries.
 
     Interval, sources with weights and parameters, model with its parameters, instructions, risk rules, protection, the
-    stop that follows the price, the limit of consecutive losses, memory and the execution of the orders; account,
-    allocated capital and assets belong to the flow that uses the strategy, assigned to its draft (R2.5.2, ADR 0140,
-    R5.3.4, R5.5.1, R5.5.2, R1.5.6).
+    stop that follows the price, the limit of consecutive losses, memory, the execution of the orders and the start
+    time of the cycles; account, allocated capital and assets belong to the flow that uses the strategy, assigned to its
+    draft (R2.5.2, ADR 0140, R5.3.4, R5.5.1, R5.5.2, R1.5.6, R1.1.9).
     """
 
     cycle_interval: CycleInterval
@@ -58,6 +59,8 @@ class FlowStrategy:
     # (R1.5.6).
     execution: ExecutionMode = ExecutionMode.MARKET
     limit_wait_minutes: int | None = None
+    # When the cycles start, with the interval; none unless the strategy has one (R1.1.9).
+    cycle_start_time: CycleStartTime | None = None
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> FlowStrategy:
@@ -82,6 +85,7 @@ class FlowStrategy:
             configuration.fees_for_agent,
             configuration.execution,
             configuration.limit_wait_minutes,
+            configuration.cycle_start_time,
         )
 
     def draft_configuration(self, version: int) -> FlowConfiguration:
@@ -110,6 +114,7 @@ class FlowStrategy:
             fees_for_agent=self.fees_for_agent,
             execution=self.execution,
             limit_wait_minutes=self.limit_wait_minutes,
+            cycle_start_time=self.cycle_start_time,
         )
 
 
