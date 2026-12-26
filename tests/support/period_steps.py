@@ -29,6 +29,7 @@ from autotrading.domain.flows.flow_return import FlowReturn
 from autotrading.domain.flows.statistics_period import StatisticsPeriod, StatisticsPeriodKind, TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
 from tests.fakes.equity_snapshots import InMemoryEquitySnapshotRepositoryAdapter
+from tests.support.flow_values import worth_now
 from tests.support.flows import a_configuration, a_flow, account_id_of
 from tests.support.platform import Platform
 from tests.support.steps import quoted
@@ -65,7 +66,8 @@ class Readings:
 
     def give(self, name: str, every: timedelta, last_ago: timedelta = timedelta(0)) -> None:
         """A flow of anna with a cycle every `every` in the last 30 days, the last one `last_ago` before now: each cycle
-        closes a position and records an equity higher than the one before.
+        closes a position and records an equity higher than the one before, and the flow is worth now what its last
+        cycle recorded (ADR periodo-chiuso-sul-valore-attuale-del-flusso).
         """
         configuration = a_configuration(assets=("BTC",), allocated_capital=CAPITAL)
         account_id = account_id_of(self.platform, "anna")
@@ -80,6 +82,7 @@ class Readings:
             gain = index * EQUITY_STEP
             equity.record(EquitySnapshot(flow.id.value, planned_at, CAPITAL, gain, Decimal(0), Decimal(0), Decimal(0)))
             self.platform.closed_positions.positions.append(_position(flow, planned_at))
+        worth_now(self.platform, flow, CAPITAL + (count - 1) * EQUITY_STEP)
 
     def flow_id(self, name: str) -> UUID:
         return self.flows[name].id.value

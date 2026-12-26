@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -30,6 +30,11 @@ class _Candle(TypedDict):
     h: str
     l: str  # noqa: E741 - the name Hyperliquid gives the low of the candle
 
+
+# The current values of an asset in its context, as Hyperliquid names them: an asset it no longer trades keeps its row
+# without some of them.
+MARK_PRICE, MID_PRICE, OPEN_INTEREST, FUNDING = "markPx", "midPx", "openInterest", "funding"
+type _AssetContext = Mapping[str, str | None]
 
 MINUTES_PER_HOUR = 60
 MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
@@ -192,19 +197,21 @@ class HyperliquidMarketDataAdapter:
             raise SourceUnavailableError(MARKET_DATA) from error
         return closed[-count:]
 
-    def snapshot(self, asset: str) -> MarketSnapshot:
+    def snapshots(self) -> Mapping[str, MarketSnapshot]:
+        """The current values of every asset of the exchange from one request (ADR
+        valori-correnti-del-mercato-letti-una-volta-per-raccolta)."""
         try:
             meta, contexts = self._info().meta_and_asset_ctxs()
-            names = [market["name"] for market in meta["universe"]]
-            context = contexts[names.index(asset)]
-            return MarketSnapshot(
-                price=Decimal(context["markPx"]),
-                mid=Decimal(context["midPx"]),
-                open_interest=Decimal(context["openInterest"]),
-                funding_rate=Decimal(context["funding"]),
-            )
-        except (*UNAVAILABLE, ValueError, IndexError) as error:
+            listed = zip((market["name"] for market in meta["universe"]), contexts, strict=True)
+            return {name: _snapshot_of(context) for name, context in listed if _has_current_values(context)}
+        except (*UNAVAILABLE, ValueError) as error:
             raise SourceUnavailableError(MARKET_DATA) from error
+
+    def snapshot(self, asset: str) -> MarketSnapshot:
+        snapshots = self.snapshots()
+        if asset not in snapshots:
+            raise SourceUnavailableError(MARKET_DATA)
+        return snapshots[asset]
 
     def _info(self) -> Info:
         return self._sdk.info(self._base_url, self._timeout)
@@ -218,4 +225,19 @@ def _candle_of(candle: _Candle) -> Candle:
         Decimal(str(candle["v"])),
         Decimal(str(candle["h"])),
         Decimal(str(candle["l"])),
+    )
+
+
+def _has_current_values(context: _AssetContext) -> bool:
+    return all(
+        name in context and context[name] is not None for name in (MARK_PRICE, MID_PRICE, OPEN_INTEREST, FUNDING)
+    )
+
+
+def _snapshot_of(context: _AssetContext) -> MarketSnapshot:
+    return MarketSnapshot(
+        price=Decimal(str(context[MARK_PRICE])),
+        mid=Decimal(str(context[MID_PRICE])),
+        open_interest=Decimal(str(context[OPEN_INTEREST])),
+        funding_rate=Decimal(str(context[FUNDING])),
     )

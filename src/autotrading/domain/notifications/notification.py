@@ -4,7 +4,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from autotrading.domain.italian_text import money_text
+from autotrading.domain.italian_text import money_text, number_text
+from autotrading.domain.notifications.agent_message import AgentMessage
 from autotrading.domain.notifications.errors import InvalidNotificationError
 from autotrading.domain.notifications.expiring_key import ExpiringKey
 from autotrading.domain.notifications.flow_status import FlowStatusLine
@@ -16,6 +17,8 @@ WHOLE_UNIT = Decimal(1)
 TEST_ICON = "\U0001f514"
 TEST_SUBJECT = "AutoTrading"
 EMERGENCY_CLOSING_SUBJECT = "chiusura di emergenza"
+# The header every channel shows before the title of an agent, so the user tells it from the platform (R6.6.2).
+AGENT_MESSAGE_SUBJECT = "Messaggio di un agente"
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,13 +32,30 @@ class Amount:
 
 @dataclass(frozen=True, slots=True)
 class NotificationLine:
-    """A value of the event, on a line of its own (R3.5.4)."""
+    """A value of the event, on a line of its own (R3.5.4); a line without a label is its value alone."""
 
     label: str
     value: str
 
     def __str__(self) -> str:
+        if not self.label:
+            return self.value
         return f"{self.label}: {self.value}"
+
+    @classmethod
+    def free(cls, value: str) -> NotificationLine:
+        return cls("", value)
+
+
+def execution_lines(average_price: Amount, limit_size: Decimal, market_size: Decimal) -> tuple[NotificationLine, ...]:
+    """How an order sent at limit was executed: its average price and the quantity the book took at its price and the
+    one that went to the market after its wait (R1.5.6).
+    """
+    return (
+        NotificationLine("Prezzo medio", str(average_price)),
+        NotificationLine("Eseguito a limite", number_text(limit_size)),
+        NotificationLine("Eseguito a mercato", number_text(market_size)),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,8 +136,16 @@ class Notification:
 
     @classmethod
     def position_opened(  # noqa: PLR0913, PLR0917 - the flow, by its id and name, and the values of the opening
-        cls, flow_id: UUID, flow: str, asset: str, direction: str, leverage: int, value: Amount
+        cls,
+        flow_id: UUID,
+        flow: str,
+        asset: str,
+        direction: str,
+        leverage: int,
+        value: Amount,
+        execution: tuple[NotificationLine, ...] = (),
     ) -> Notification:
+        """The lines of the execution come only for an order sent at limit (R1.5.6)."""
         whole = Amount(value.value.quantize(WHOLE_UNIT), value.currency)
         return cls.told(
             NotificationEvent.POSITION_OPENED,
@@ -127,20 +155,29 @@ class Notification:
             NotificationLine("Direzione", direction),
             NotificationLine("Leva", str(leverage)),
             NotificationLine("Valore", str(whole)),
+            *execution,
             targets=(NotificationTarget.flow(flow_id), NotificationTarget.open_position(flow_id, asset)),
         )
 
     @classmethod
     def position_closed(  # noqa: PLR0913, PLR0917 - the flow, by its id and name, and the values of the closing
-        cls, flow_id: UUID, flow: str, asset: str, pnl: Amount, reason: str, closed_at: datetime
+        cls,
+        flow_id: UUID,
+        flow: str,
+        asset: str,
+        pnl: Amount,
+        reason: str,
+        closed_at: datetime,
+        execution: tuple[NotificationLine, ...] = (),
     ) -> Notification:
         """One notification for the closing, with the reason when the closing is an event of its own (R3.5.1); a
-        closing of its own kind tells its outcome by the icon (R3.5.4).
+        closing of its own kind tells its outcome by the icon (R3.5.4). The lines of the execution come only for an
+        order sent at limit (R1.5.6).
         """
         event = NotificationEvent.of_closing(reason)
         if event is NotificationEvent.LIQUIDATION:
             return cls.position_liquidated(flow_id, flow, asset, pnl, closed_at)
-        values = (NotificationLine("Asset", asset), NotificationLine("PnL", str(pnl)))
+        values = (NotificationLine("Asset", asset), NotificationLine("PnL", str(pnl)), *execution)
         targets = _closing_targets(flow_id, asset, closed_at)
         if event is NotificationEvent.POSITION_CLOSED:
             icon = event.icon if pnl.value > 0 else LOSS_ICON
@@ -267,6 +304,14 @@ class Notification:
             f"adapter {adapter}",
             "credenziali rifiutate dal fornitore",
             NotificationLine("Cosa fare", "sostituiscile in Impostazioni \u203a Chiavi"),
+        )
+
+    @classmethod
+    def agent_message(cls, message: AgentMessage) -> Notification:
+        """What an agent wrote, after the header that tells it from the platform: its text as written, on no page of the
+        dashboard (R6.6.2)."""
+        return cls.told(
+            NotificationEvent.AGENT_MESSAGE, AGENT_MESSAGE_SUBJECT, message.title, NotificationLine.free(message.text)
         )
 
     @classmethod

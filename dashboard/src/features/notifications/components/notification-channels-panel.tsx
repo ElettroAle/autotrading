@@ -7,6 +7,7 @@ import { ErrorMessage } from '@/components/ui/error-message';
 import { FormAlert } from '@/components/ui/form/input-field';
 import { SelectField } from '@/components/ui/form/select-field';
 import { Icon } from '@/components/ui/icons/icon';
+import { InfoButton } from '@/components/ui/info-button';
 import { Loading } from '@/components/ui/loading';
 import { SessionExpiredError } from '@/lib/auth';
 
@@ -21,6 +22,7 @@ import {
 import { useRemoveFlowChannelException } from '../api/remove-flow-channel-exception';
 import { useSetFlowChannelException } from '../api/set-flow-channel-exception';
 import { searchOfTab } from '../utils/notification-tabs';
+import { EVENT_INFO } from '../utils/setting-info';
 
 const COMMAND_FAILED = 'Operazione non riuscita';
 // The switch that takes the exception away: the flow follows the general choice again.
@@ -147,8 +149,21 @@ const ChannelsToConfigure = ({ channels, reasonsId }: ChannelsProps) => {
   );
 };
 
+// The name of the event as the API gives it, with the info button when the event has a text of its own.
+const EventName = ({ event }: { readonly event: string }) => {
+  const info = EVENT_INFO[event];
+  return info === undefined ? (
+    event
+  ) : (
+    <span className="flex flex-wrap items-center gap-1">
+      <span>{event}</span>
+      <InfoButton label={event} text={info} />
+    </span>
+  );
+};
+
 const columnsOf = (switches: (row: EventChannel) => ReactNode): DataTableColumn<EventChannel>[] => [
-  { header: 'Tipo di evento', cell: (row) => row.event },
+  { header: 'Tipo di evento', cell: (row) => <EventName event={row.event} /> },
   { header: 'Canali', cell: switches },
   { header: 'Avviso', cell: (row) => <Warnings warnings={row.warnings} /> },
 ];

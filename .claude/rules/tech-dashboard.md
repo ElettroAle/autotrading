@@ -90,7 +90,7 @@ dal client di `src/lib/api-client.ts`.
   `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, mai `'unsafe-inline'`; `X-Content-Type-Options`,
   `Referrer-Policy` e `Strict-Transport-Security`. Zod parte senza compilare gli schemi (`src/lib/zod-config.ts`), perché
   la policy vieta `eval`.
-- Nel compose: sola lettura, nessun segreto, porta solo su `127.0.0.1:8080`. Tailscale Serve la espone su `/dashboard`
+- Nel compose: sola lettura, nessun segreto, porta solo su `127.0.0.1:8080`. Tailscale Funnel la espone su `/dashboard`
   del nome dell'installazione (`deploy/configure-serve.sh` a ogni rilascio, `cloud-init.yaml` per le macchine nuove).
 
 ## Pagine di impostazioni (UX, decisione del proprietario 17/11/2026)

@@ -29,6 +29,7 @@ from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.risk_outcome import ApprovedClose, ApprovedOpening, BlockedDecision
 from autotrading.domain.flows.trade_intent import OpenIntent
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.cycles import FakePermanentError, FakeTransientError
 from tests.fakes.exchange_limits import FakeExchangeLimitsAdapter
@@ -258,3 +259,34 @@ def test_a_reversal_without_failures_records_no_failed_attempt() -> None:
     reversed_ = Bench(cycle_flow()).reverse(reversal())
 
     assert reversed_.failed_attempts == ()
+
+
+def waiting_closing(asset: str = "BTC") -> FlowWaitingOrder:
+    return FlowWaitingOrder(
+        asset, TradeSide.SHORT, False, Decimal(100010), Decimal("0.0002"), Decimal(0), 2, PLANNED_AT
+    )
+
+
+def test_an_opening_whose_close_waits_at_limit_is_checked_as_after_the_close_and_sent() -> None:
+    """ADR-ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti: the orders context hands it to the close."""
+    after = cycle_flow(position("BTC"))
+    after = replace(after, attributed=after.attributed.waiting((waiting_closing(),)))
+    bench = Bench(after)
+
+    reversed_ = bench.reverse(reversal())
+
+    opening = ApprovedOpening("BTC", TradeSide.LONG, Decimal(40), 2, (), PLAN)
+    assert reversed_.reversals == (opening,)
+    [(_, _, (order,))] = bench.sender.sent
+    assert order.outcome == opening
+
+
+def test_a_close_waiting_on_another_asset_leaves_the_opening_blocked() -> None:
+    after = cycle_flow(position("BTC"))
+    after = replace(after, attributed=after.attributed.waiting((waiting_closing("ETH"),)))
+    bench = Bench(after)
+
+    reversed_ = bench.reverse(reversal())
+
+    assert reversed_.reversals == (BlockedDecision("BTC", "apertura BTC non eseguita: chiusura non eseguita"),)
+    assert bench.sender.sent == []

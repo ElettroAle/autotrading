@@ -67,6 +67,7 @@ from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.stop_outcome import PositionOpening
 from autotrading.domain.flows.unattributable import UnattributableItem
 from autotrading.domain.flows.unattributable_page import UnattributableCursor, UnattributableFilter, UnattributablePage
+from autotrading.domain.flows.waiting_order import FlowWaitingOrder
 from autotrading.domain.flows.watched_position import WatchedPosition
 from autotrading.domain.sources.source_catalog import SourceCatalog
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -333,15 +334,62 @@ class WatchedPositionsPort(Protocol):
         ...
 
 
+class FlowWaitingOrdersPort(Protocol):
+    """Bound to the tenant of the request: the orders at limit of a flow still waiting on the exchange, from those the
+    orders context remembers (R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+    """
+
+    def waiting_of(self, flow_id: FlowId) -> tuple[FlowWaitingOrder, ...]:
+        """The first sent first; none for a flow with nothing waiting."""
+        ...
+
+
+class FlowWaitingOrdersConclusionPort(Protocol):
+    """Bound to the tenant of the cycle: the orders at limit of a flow still waiting on the exchange, concluded by the
+    orders context where the credentials are (R1.5.6, ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    It holds the account with the exclusion of its reconciliations: who calls it does not hold it.
+    """
+
+    def execute(self, flow_id: UUID) -> None:
+        """Concludes every waiting order of the flow as at its expiry: cancelled, what is left sent to the market."""
+        ...
+
+
+class FlowWaitingOrdersCancellationPort(Protocol):
+    """Bound to the tenant of the request: the orders at limit of a flow still waiting on the exchange, cancelled by
+    the orders context when the flow stops (R1.5.6, ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti). It
+    holds the account with the exclusion of its reconciliations: who calls it does not hold it.
+    """
+
+    def execute(self, flow_id: UUID) -> None:
+        """Cancels every waiting order of the flow, with nothing sent to the market for what is left."""
+        ...
+
+
+class AccountWaitingOrdersPort(Protocol):
+    """Bound to the tenant of the check: the orders at limit waiting on an account, followed between the cycles (ADR
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti). It holds the account with the exclusion of its
+    reconciliations: who calls it does not hold it.
+    """
+
+    def execute(self, account_id: UUID) -> bool:
+        """Follows the orders waiting on the account; False when it had none, and then nothing was asked of the
+        exchange.
+        """
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class OpenPositionRecords:
     """What the platform records of the open positions of a flow beside the exchange: the exit plan of the agent, the
-    protections it placed and, for a flow whose stop follows the price, the position as it watches it.
+    protections it placed, for a flow whose stop follows the price the position as it watches it, and the orders at
+    limit still waiting to open or close one (R1.5.6).
     """
 
     exit_plans: ExitPlanRepositoryPort
     protection_levels: FlowProtectionLevelsPort
     watched: WatchedPositionsPort
+    waiting_orders: FlowWaitingOrdersPort
 
 
 @dataclass(frozen=True, slots=True)
@@ -930,10 +978,19 @@ class ClosedPositionRepositoryPort(Protocol):
 
 class PositionClosedNoticePort(Protocol):
     def execute(  # noqa: PLR0913, PLR0917 - the flow, by its id and name, and the closing of the position
-        self, flow_id: UUID, flow_name: str, asset: str, pnl: Decimal, reason: str, closed_at: datetime
+        self,
+        flow_id: UUID,
+        flow_name: str,
+        asset: str,
+        pnl: Decimal,
+        reason: str,
+        closed_at: datetime,
+        shares: tuple[Decimal, Decimal, Decimal] | None = None,
     ) -> None:
         """Tells a closing of the flow once, with the PnL its history keeps or the exchange reported (ADR 0070) and the
-        reason of the closing (R3.5.1), leading to the position by its asset and the instant it closed (R3.5.6).
+        reason of the closing (R3.5.1), leading to the position by its asset and the instant it closed (R3.5.6); for an
+        order sent at limit, with its average price and the sizes executed at limit and at the market price, in this
+        order (R1.5.6).
         """
         ...
 

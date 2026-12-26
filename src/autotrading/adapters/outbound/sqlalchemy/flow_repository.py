@@ -22,6 +22,7 @@ from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow, holder_of
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
 from autotrading.domain.flows.flow_id import FlowId
@@ -172,15 +173,15 @@ class SqlAlchemyFlowRepositoryAdapter:
         return flow_of(row)
 
     def version(self, flow_id: FlowId, number: int) -> FlowConfiguration:
-        query = select(flow_versions.c.configuration).where(
+        query = select(*VERSION_COLUMNS).where(
             flow_versions.c.flow_id == flow_id.value, flow_versions.c.version == number
         )
         self.get(flow_id)
         with self._transaction() as connection:
-            document = connection.execute(query).scalar_one_or_none()
-        if document is None:
+            row = connection.execute(query).mappings().one_or_none()
+        if row is None:
             raise FlowVersionNotFoundError(number)
-        return configuration_of(number, document)
+        return _configuration_in(row)
 
     def versions(self, flow_id: FlowId) -> tuple[FlowVersion, ...]:
         query = (
@@ -320,6 +321,15 @@ class SqlAlchemyFlowRepositoryAdapter:
             yield connection
 
 
+# What a configuration version is read from: its number, its document and the execution in its own columns.
+VERSION_COLUMNS = (
+    flow_versions.c.version,
+    flow_versions.c.configuration,
+    flow_versions.c.execution,
+    flow_versions.c.limit_wait_minutes,
+)
+
+
 def flows_in_force() -> Select[tuple[object, ...]]:
     """Every flow with its configuration version in force: the highest number it has."""
     current = (
@@ -328,7 +338,7 @@ def flows_in_force() -> Select[tuple[object, ...]]:
         .subquery()
     )
     return (
-        select(flows, flow_versions.c.version, flow_versions.c.configuration)
+        select(flows, *VERSION_COLUMNS)
         .join(current, current.c.flow_id == flows.c.id)
         .join(
             flow_versions,
@@ -348,16 +358,23 @@ def _row_of(flow: Flow) -> dict[str, object]:
 
 
 def _version_row_of(flow: Flow) -> dict[str, object]:
+    configuration = flow.configuration
     return {
         "flow_id": flow.id.value,
         "tenant_id": flow.tenant_id.value,
-        "version": flow.configuration.version,
-        "configuration": document_of(flow.configuration),
+        "version": configuration.version,
+        "configuration": document_of(configuration),
+        "execution": configuration.execution.value,
+        "limit_wait_minutes": configuration.limit_wait_minutes,
     }
 
 
 def document_of(configuration: FlowConfiguration) -> dict[str, object]:
-    """The configuration as JSON: amounts and parameters as text, so no number is rounded."""
+    """The configuration as JSON: amounts and parameters as text, so no number is rounded.
+
+    The execution and its wait are not in the document: they have their own columns (ADR
+    esecuzione-a-limite-nella-configurazione-del-flusso).
+    """
     limits = configuration.risk_limits
     return {
         "assets": list(configuration.assets),
@@ -413,7 +430,15 @@ def document_of(configuration: FlowConfiguration) -> dict[str, object]:
     }
 
 
-def configuration_of(version: int, saved: Mapping[str, object]) -> FlowConfiguration:
+def configuration_of(
+    version: int,
+    saved: Mapping[str, object],
+    execution: str = ExecutionMode.MARKET.value,
+    limit_wait_minutes: int | None = None,
+) -> FlowConfiguration:
+    """The configuration of a document with the execution of its columns; a document alone reads at market, as the
+    versions saved before the execution do (R1.5.6).
+    """
     # A version saved before the adapters reads in their model, so history, differences and restore see only it.
     document = cast("_ConfigurationDocument", document_in_adapters(saved))
     limits = document["risk_limits"]
@@ -460,7 +485,13 @@ def configuration_of(version: int, saved: Mapping[str, object]) -> FlowConfigura
         consecutive_loss_limit=_consecutive_loss_limit_of(document.get("consecutive_loss_limit")),
         account_exposure_for_agent=document.get("account_exposure_for_agent", False),
         fees_for_agent=document.get("fees_for_agent", False),
+        execution=ExecutionMode(execution),
+        limit_wait_minutes=limit_wait_minutes,
     )
+
+
+def _configuration_in(row: RowMapping) -> FlowConfiguration:
+    return configuration_of(row["version"], row["configuration"], row["execution"], row["limit_wait_minutes"])
 
 
 def flow_of(row: RowMapping) -> Flow:
@@ -470,7 +501,7 @@ def flow_of(row: RowMapping) -> Flow:
         row["account_id"],
         FlowName(row["name"]),
         FlowStatus[row["status"].upper()],
-        configuration_of(row["version"], row["configuration"]),
+        _configuration_in(row),
     )
 
 

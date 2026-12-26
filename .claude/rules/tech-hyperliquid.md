@@ -21,6 +21,9 @@ paths:
 - Il prezzo di mercato di una posizione è `positionValue / |szi|` del `clearinghouseState` (R1.4.7).
 - Ogni ordine porta il `cloid` assegnato dalla piattaforma.
 - Ordini a mercato con lo scostamento massimo ricevuto dal caso d'uso.
+- Il mercato letto per inviare un ordine a mercato (`order_market`) porta il libro ordini pubblico dell'asset
+  (`l2Book`), che serve al prezzo di esecuzione del simulato; `market` non lo legge (ADR
+  prezzo-di-esecuzione-del-simulato-dal-libro-ordini-reale).
 - La leva si imposta con il modo di margine ricevuto dal caso d'uso (`is_cross` dell'SDK vero solo per `CROSS`).
 - Nessun nuovo tentativo. Timeout di 10 secondi; dopo il timeout l'esito si cerca per `cloid` (R0.3.3).
 - L'esito restituito è quello letto dall'exchange (fill reali), non quello richiesto.

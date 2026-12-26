@@ -1,11 +1,11 @@
 """The MCP server on PostgreSQL: the tools of a user reach only the flows of her tenant, under row level security
-(ADR server-mcp-in-un-container-proprio-con-accesso-entra).
+(ADR server-mcp-in-un-container-proprio-con-accesso-entra), behind its OAuth proxy (ADR
+server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp).
 """
 
 import base64
 from functools import partial
 from pathlib import Path
-from typing import cast
 
 import pytest
 from sqlalchemy import Engine
@@ -13,7 +13,6 @@ from starlette.applications import Starlette
 
 from autotrading.adapters.configuration.source import ConfigurationSource
 from autotrading.adapters.inbound.mcp.access import TenantTokenVerifier
-from autotrading.adapters.inbound.mcp.server import McpAccess, create_mcp_application
 from autotrading.adapters.outbound.libsodium.mail_password_sealer import SodiumMailPasswordSealerAdapter
 from autotrading.adapters.outbound.libsodium.provider_key_sealer import SodiumProviderKeySealerAdapter
 from autotrading.adapters.outbound.libsodium.sealer import SodiumCredentialSealerAdapter
@@ -32,9 +31,9 @@ from tests.fakes.model_catalog import InMemoryModelCatalogAdapter
 from tests.support.accounts import an_account
 from tests.support.directory import Person
 from tests.support.flows import a_flow
-from tests.support.identity_provider import ISSUER, SCOPE
-from tests.support.installation import dev_installation_on_testnet, installation_configuration
-from tests.support.mcp_session import PUBLIC_URL, USER_ROLE, VERSION, McpSession, body_of
+from tests.support.identity_provider import SCOPE
+from tests.support.installation import api_installation_on_testnet, installation_configuration
+from tests.support.mcp_session import USER_ROLE, McpSession, body_of
 from tests.support.model_catalog import PLATFORM_MODELS
 from tests.support.platform import Platform
 
@@ -59,7 +58,7 @@ class PostgresMcpSession(McpSession):
                 partial(SodiumMailPasswordSealerAdapter, public_key, 1),
                 partial(SodiumSourceSecretsSealerAdapter, public_key, 1),
             ),
-            dev_installation_on_testnet(),
+            api_installation_on_testnet(),
             (worker_adapters(ConfigurationSource(configuration)), process_memory_adapters()),
             ({"models": catalog}, {"models": catalog}),
         )
@@ -67,12 +66,12 @@ class PostgresMcpSession(McpSession):
     def application(self) -> Starlette:
         resolve_tenant = ResolveTenantUseCase(SqlAlchemyTenantRepositoryAdapter(self._database))
         verifier = TenantTokenVerifier(self.identity_provider.verifier(), resolve_tenant, SCOPE)
-        access = McpAccess(ISSUER, PUBLIC_URL, SCOPE)
-        return cast(Starlette, create_mcp_application(VERSION, access, verifier, mcp_use_cases(self._for_tenant)))
+        return self.server_of(verifier, mcp_use_cases(self._for_tenant))
 
-    def token_of(self, user: str, *, roles: tuple[str, ...] = (USER_ROLE,)) -> str:
-        person = self._people.setdefault(user, Person(user, roles=set(roles)))
-        return self.identity_provider.token_for(person)
+    def person_of(self, user: str, roles: tuple[str, ...]) -> Person:
+        person = self._people.setdefault(user, Person(user))
+        person.roles.update(roles)
+        return person
 
     def flow_of(self, user: str, name: str) -> Flow:
         """A stopped flow on an account of the tenant of the user, founded as her first access does."""

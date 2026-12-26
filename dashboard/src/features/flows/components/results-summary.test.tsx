@@ -16,7 +16,15 @@ const GAINING: Summary = {
   next_cycle_at: null,
 };
 
-const show = async (summary: Summary, currency = 'USDC', nextCycleAt?: string | null) => {
+// A period other than «Dall'inizio», which shows both gains.
+const LAST_WEEK = '/?period=7d';
+
+const show = async (
+  summary: Summary,
+  currency = 'USDC',
+  nextCycleAt?: string | null,
+  url = LAST_WEEK,
+) => {
   await renderInApp(
     <ResultsSummary
       flowId="flow-alfa"
@@ -24,6 +32,7 @@ const show = async (summary: Summary, currency = 'USDC', nextCycleAt?: string | 
       summary={summary}
       nextCycleAt={nextCycleAt}
     />,
+    { url },
   );
   return screen.findByRole('region', { name: 'Riepilogo dei risultati' });
 };
@@ -75,7 +84,7 @@ describe('ResultsSummary', () => {
 
     expect(within(summary).getByRole('link', { name: /1 posizione aperta/ })).toHaveAttribute(
       'href',
-      '/flows/flow-alfa',
+      '/flows/flow-alfa?period=7d',
     );
   });
 
@@ -89,7 +98,7 @@ describe('ResultsSummary', () => {
     const summary = await show(GAINING);
 
     const failed = within(summary).getByRole('link', { name: /2 cicli falliti/ });
-    expect(failed).toHaveAttribute('href', '/flows/flow-alfa/cycles?outcome=fallito');
+    expect(failed).toHaveAttribute('href', '/flows/flow-alfa/cycles?period=7d&outcome=fallito');
     expect(valueOf(summary, 'Cicli falliti')).toHaveClass('text-red-700');
   });
 
@@ -146,5 +155,39 @@ describe('ResultsSummary', () => {
       'Posizioni aperte',
       'Cicli falliti',
     ]);
+  });
+
+  // ADR riepilogo-senza-guadagno-nel-periodo-dall-inizio: with «Dall'inizio» the gain in the period is the current gain,
+  // shown once.
+  describe('ADR riepilogo-senza-guadagno-nel-periodo-dall-inizio', () => {
+    it("shows only the current gain with the period «Dall'inizio»", async () => {
+      const summary = await show(GAINING, 'USDC', undefined, '/');
+
+      expect(valueOf(summary, 'Guadagno attuale')).toHaveTextContent('+2,50 USDC · +2,50%');
+      expect(within(summary).queryByLabelText('Guadagno nel periodo')).not.toBeInTheDocument();
+    });
+
+    it('shows only the current gain from an address saved with the period «all»', async () => {
+      const summary = await show(GAINING, 'USDC', undefined, '/?period=all');
+
+      expect(within(summary).queryByLabelText('Guadagno nel periodo')).not.toBeInTheDocument();
+    });
+
+    it('shows the gain in the period with every other period', async () => {
+      const summary = await show(GAINING, 'USDC', undefined, '/?period=24h');
+
+      expect(valueOf(summary, 'Guadagno nel periodo')).toHaveTextContent('+0,40 USDC · +0,40%');
+    });
+
+    it('shows the gain in the period with an interval chosen on the chart', async () => {
+      const summary = await show(
+        GAINING,
+        'USDC',
+        undefined,
+        '/?from=2026-11-10T09:00Z&to=2026-11-12T09:00Z',
+      );
+
+      expect(valueOf(summary, 'Guadagno nel periodo')).toHaveTextContent('+0,40 USDC · +0,40%');
+    });
   });
 });

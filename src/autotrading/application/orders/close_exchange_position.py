@@ -50,7 +50,7 @@ class CloseExchangePositionUseCase:
         position = _open_position(exchange.account, access, command.coin)
         closing = position.closing_order(self._slippage)
         request = OrderRequest(command.account_id, command.source, position.leverage, closing)
-        order = send_order(exchange.account, access, request, exchange.market.market(command.coin))
+        order = send_order(exchange.account, access, request, exchange.market.order_market(command.coin))
         self._orders.add(order)
         if order.execution is not None:
             self._protections.execute(CancelProtectionsCommand(command.account_id, command.coin))

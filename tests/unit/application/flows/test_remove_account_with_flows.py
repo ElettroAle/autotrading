@@ -36,6 +36,7 @@ from tests.fakes.closed_position_repository import ClosedPositionStore, InMemory
 from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepositoryAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.position_closed_notices import FakePositionClosedNoticeAdapter
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.accounts import an_account
 from tests.support.flows import a_configuration, a_flow
 from tests.support.position_closings import ClosingAnswer, closed_by, refused
@@ -110,6 +111,7 @@ class Removal:
             closed_positions,
             self.notices,
             InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),
+            FakeWaitingOrdersAdapter(),
         )
 
         alerts = InMemoryAlertRepositoryAdapter({}, TENANT)
@@ -117,7 +119,7 @@ class Removal:
             repository,
             AccountRemovalPorts(self.positions, account_repository),
             StopFlowUseCase(repository, CloseFlowPositionsUseCase(closing_ports), alerts),
-            ArchiveFlowUseCase(repository, alerts),
+            ArchiveFlowUseCase(repository, alerts, FakeWaitingOrdersAdapter()),
         )
 
     def an_account(self, tenant_id: TenantId = TENANT) -> Account:

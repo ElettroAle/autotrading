@@ -8,12 +8,13 @@ from uuid import uuid4
 
 import pytest
 
+from autotrading.domain.notifications.agent_message import AgentMessage
 from autotrading.domain.notifications.chat_id import ChatId
 from autotrading.domain.notifications.errors import InvalidNotificationError
 from autotrading.domain.notifications.expiring_key import ExpiringKey, KeyKind
 from autotrading.domain.notifications.flow_status import FlowStatusLine
 from autotrading.domain.notifications.linked_chat import LinkedChat
-from autotrading.domain.notifications.notification import Amount, Notification, NotificationLine
+from autotrading.domain.notifications.notification import Amount, Notification, NotificationLine, execution_lines
 from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.notifications.notification_target import NotificationTarget
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -192,6 +193,27 @@ def test_a_closing_at_zero_is_no_profit() -> None:
 
 def test_a_line_reads_label_and_value() -> None:
     assert str(NotificationLine("Leva", "3")) == "Leva: 3"
+
+
+def test_a_free_line_reads_its_value_alone() -> None:
+    assert str(NotificationLine.free("Nessuna soglia superata")) == "Nessuna soglia superata"
+
+
+def test_the_message_of_an_agent_is_its_header_its_title_and_its_text_as_written() -> None:
+    text = "<b>grassetto</b> [link](http://esempio)\nseconda riga"
+
+    notification = Notification.agent_message(AgentMessage("Controllo del 6 dicembre", text))
+
+    assert notification.title == "\U0001f916 Messaggio di un agente: Controllo del 6 dicembre"
+    assert notification.body_lines() == (text,)
+    assert notification.text == f"{notification.title}\n\n{text}"
+
+
+def test_the_message_of_an_agent_is_an_event_of_the_account_leading_nowhere() -> None:
+    notification = Notification.agent_message(AgentMessage("Controllo", "Tutto bene"))
+
+    assert notification.event is NotificationEvent.AGENT_MESSAGE
+    assert (notification.flow, notification.flow_id, notification.targets) == (None, None, ())
 
 
 def test_an_amount_never_turns_into_an_exponent() -> None:
@@ -388,3 +410,45 @@ def test_credentials_of_a_source_refused_tell_the_adapter_and_what_to_do_for_no_
         None,
         (),
     )
+
+
+def test_the_lines_of_an_order_sent_at_limit_tell_its_average_price_and_its_two_shares() -> None:
+    lines = execution_lines(usdc(90050), Decimal("0.001"), Decimal("0.0010"))
+
+    assert [str(line) for line in lines] == [
+        "Prezzo medio: 90050 USDC",
+        "Eseguito a limite: 0,001",
+        "Eseguito a mercato: 0,001",
+    ]
+
+
+def test_an_opening_sent_at_limit_adds_how_it_was_executed_after_its_value() -> None:
+    execution = execution_lines(usdc(90050), Decimal("0.001"), Decimal(0))
+
+    notification = Notification.position_opened(FLOW_ID, "alfa", "BTC", "long", 3, usdc(150), execution)
+
+    assert notification.text.splitlines()[2:] == [
+        "Asset: BTC",
+        "Direzione: long",
+        "Leva: 3",
+        "Valore: 150 USDC",
+        "Prezzo medio: 90050 USDC",
+        "Eseguito a limite: 0,001",
+        "Eseguito a mercato: 0",
+    ]
+
+
+def test_a_closing_sent_at_limit_adds_how_it_was_executed_after_its_pnl() -> None:
+    execution = execution_lines(usdc(90050), Decimal("0.001"), Decimal("0.001"))
+
+    closing = Notification.position_closed(
+        FLOW_ID, "alfa", "BTC", usdc("4.20"), "decisione dell'agente", CLOSED_AT, execution
+    )
+
+    assert closing.text.splitlines()[2:] == [
+        "Asset: BTC",
+        "PnL: 4,20 USDC",
+        "Prezzo medio: 90050 USDC",
+        "Eseguito a limite: 0,001",
+        "Eseguito a mercato: 0,001",
+    ]

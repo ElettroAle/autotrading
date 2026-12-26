@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from autotrading.application.flows.create_flow import (
     ConsecutiveLossLimitRequest,
+    ExecutionRequest,
     MemoryRequest,
     SourceRequest,
     TrailingStopRequest,
@@ -12,6 +13,7 @@ from autotrading.application.flows.create_flow import (
 from autotrading.application.flows.errors import FlowNameInUseError
 from autotrading.application.flows.ports import FlowRepositoryPort, ModelSettingsPort, SourceSettingsPort
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.flow_name import FlowName
@@ -56,6 +58,7 @@ class ImportFlowStrategyCommand:
     consecutive_loss_limit: ConsecutiveLossLimitRequest = field(default_factory=ConsecutiveLossLimitRequest)
     account_exposure_for_agent: bool = False
     fees_for_agent: bool = False
+    execution: ExecutionRequest = field(default_factory=ExecutionRequest)
 
 
 class ImportFlowStrategyUseCase:
@@ -90,8 +93,9 @@ class ImportFlowStrategyUseCase:
             raise FlowNameInUseError
 
     def _strategy(self, command: ImportFlowStrategyCommand) -> FlowStrategy:
+        cycle_interval = CycleInterval.of(command.cycle_minutes)
         return FlowStrategy(
-            cycle_interval=CycleInterval.of(command.cycle_minutes),
+            cycle_interval=cycle_interval,
             model=self._models.execute(strategy_model(command.model), command.model_parameters),
             sources=tuple(self._sources.execute(source.name, source.adapters) for source in command.sources),
             instructions=command.instructions.strip(),
@@ -117,4 +121,5 @@ class ImportFlowStrategyUseCase:
             consecutive_loss_limit=command.consecutive_loss_limit.applied_to(None),
             account_exposure_for_agent=command.account_exposure_for_agent,
             fees_for_agent=command.fees_for_agent,
+            **command.execution.applied_to(ExecutionMode.MARKET, None, cycle_interval),
         )

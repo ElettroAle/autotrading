@@ -5,7 +5,7 @@ of every round on the real prices. The real market is the market of the fake ord
 for the installation; the simulated exchange keeps its accounts in a store that outlives the adapters, as the tables do.
 """
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -14,20 +14,10 @@ import pytest
 from pytest_bdd import given, scenarios, then, when
 
 from autotrading.application.accounts.read_exchange_state import ReadExchangeStateCommand
-from autotrading.application.orders.cancel_protections import CancelProtectionsUseCase
 from autotrading.application.orders.execute_flow_orders import (
     ExecuteFlowOrdersCommand,
-    ExecuteFlowOrdersUseCase,
-    FlowOrderProtection,
     FlowOrdersOutcome,
 )
-from autotrading.application.orders.open_trading_access import OpenTradingAccessUseCase
-from autotrading.application.orders.protect_flow_position import ProtectFlowPositionUseCase
-from autotrading.application.orders.settle_simulated_positions import (
-    SettleSimulatedPositionsCommand,
-    SettleSimulatedPositionsUseCase,
-)
-from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
 from autotrading.domain.accounts.account_state import AccountState
 from autotrading.domain.flows.account_reference import AccountReference
 from autotrading.domain.orders.direction import Direction
@@ -35,23 +25,18 @@ from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.order import Order
 from autotrading.domain.orders.protection_request import ProtectionRequest
 from autotrading.domain.orders.simulation.simulated_book import SimulatedBook
-from autotrading.domain.tenancy.tenant_id import TenantId
-from tests.fakes.account_repository import InMemoryAccountRepositoryAdapter
-from tests.fakes.pause import FakePauseAdapter
-from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter
 from tests.fakes.simulated_exchange import SIMULATED, SIMULATION_SLIPPAGE
 from tests.support.platform import Platform
-from tests.support.retries import unlimited_retry
 from tests.support.simulated_exchange_steps import *  # noqa: F403 - the steps of the simulated exchange, shared by the features
 from tests.support.simulated_exchange_steps import book_of, simulated_account_of
+from tests.support.simulated_trading_steps import *  # noqa: F403 - the steps of the orders on the simulated exchange
+from tests.support.simulated_trading_steps import TAKER_FEE_RATE, charge_taker_fee, flow_orders, real_price, settles
 from tests.support.steps import quoted
 
 scenarios(
     "E6-piattaforma-e-operativita/F6.3-strumenti-di-prova/R6.3.2-exchange-simulato/worker/R6.3.2-exchange-simulato.feature"
 )
 
-# What Hyperliquid takes of the value of an order at the market price, as the reading of the real market declares it.
-TAKER_FEE_RATE = Decimal("0.00045")
 PLANNED_AT = datetime(2026, 11, 24, 9, 0, tzinfo=UTC)
 DEFAULT_STOP_PERCENT = Decimal(5)
 
@@ -73,27 +58,8 @@ class Trading:
 
 @pytest.fixture
 def trading(platform: Platform) -> Trading:
-    for coin, market in platform.order_exchange.markets.items():
-        platform.order_exchange.markets[coin] = replace(market, taker_fee_rate=TAKER_FEE_RATE)
+    charge_taker_fee(platform)
     return Trading()
-
-
-def flow_orders(platform: Platform, tenant_id: TenantId) -> ExecuteFlowOrdersUseCase:
-    """What the worker composes to send the orders of a cycle (bootstrap.cycle_of), on the fake adapters."""
-    access = OpenTradingAccessUseCase(
-        InMemoryAccountRepositoryAdapter(platform.accounts, tenant_id), platform.credential_opener()
-    )
-    connections = platform.order_connections(tenant_id)
-    protections = InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id)
-    orders = platform.orders_of(tenant_id)
-    protection = FlowOrderProtection(
-        ProtectFlowPositionUseCase(connections, protections, orders, platform.slippage),
-        CancelProtectionsUseCase(access, connections, protections),
-        UpdateFlowProtectionUseCase(connections, protections),
-    )
-    return ExecuteFlowOrdersUseCase(
-        access, connections, orders, platform.slippage, protection, unlimited_retry(FakePauseAdapter())
-    )
 
 
 def opens(platform: Platform, trading: Trading, opening: FlowOpening) -> None:
@@ -109,20 +75,6 @@ def a_long(value: str, leverage: int, stop: Decimal | None = None) -> FlowOpenin
     )
 
 
-def settles(platform: Platform) -> None:
-    """A round of the worker: the simulated positions of every tenant on the real prices of now."""
-    SettleSimulatedPositionsUseCase(
-        platform.order_exchange,
-        platform.tenants,
-        lambda tenant_id: platform.simulated_exchanges(tenant_id)[SIMULATED],
-    ).execute(SettleSimulatedPositionsCommand())
-
-
-def real_price(platform: Platform, price: Decimal) -> None:
-    markets = platform.order_exchange.markets
-    markets["BTC"] = replace(markets["BTC"], mid_price=price)
-
-
 def state_read_by(platform: Platform) -> AccountState:
     account = simulated_account_of(platform, "anna")
     command = ReadExchangeStateCommand(account.id)
@@ -136,11 +88,6 @@ def last_fill_of(platform: Platform) -> tuple[SimulatedBook, bool, Decimal]:
     window = simulated.since(AccountReference.without_credentials(account.id.value), None)
     last = window.executions[-1]
     return simulated.book_of(account.id.value), last.liquidation, last.realized_pnl
-
-
-@given(quoted("che il prezzo reale di BTC è {price} USDC"))
-def real_price_is(platform: Platform, price: str) -> None:
-    real_price(platform, Decimal(price))
 
 
 @given(quoted('che il flusso "alfa" ha un long BTC con stop loss a {stop} USDC'))
@@ -171,12 +118,6 @@ def opens_long(platform: Platform, trading: Trading, value: str, leverage: str) 
 def opens_below_minimum(platform: Platform, trading: Trading) -> None:
     minimum = platform.order_exchange.markets["BTC"].min_order_value
     opens(platform, trading, a_long(str(minimum / 2), 2))
-
-
-@when(quoted("il prezzo reale di BTC scende a {price} USDC"))
-def price_falls_to(platform: Platform, price: str) -> None:
-    real_price(platform, Decimal(price))
-    settles(platform)
 
 
 @when("il prezzo reale scende oltre il prezzo di liquidazione")

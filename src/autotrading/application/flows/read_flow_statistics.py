@@ -6,9 +6,9 @@ from uuid import UUID
 from autotrading.application.flows.ports import (
     ClosedPositionRepositoryPort,
     CycleHistoryPort,
-    EquitySnapshotRepositoryPort,
     FlowRepositoryPort,
 )
+from autotrading.application.flows.read_period_curve import ReadPeriodCurveCommand, ReadPeriodCurveUseCase
 from autotrading.domain.flows.flow_cost import FlowCost
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_statistics import FlowStatistics
@@ -25,7 +25,9 @@ class ReadFlowStatisticsCommand:
 
 class ReadFlowStatisticsUseCase:
     """The statistics of a flow of the tenant over a period, from its closed positions, its model calls and the values
-    it recorded with the changes of its capital (R2.2.6, ADR rendimento-del-periodo-nelle-statistiche).
+    of its period with the changes of its capital (R2.2.6, ADR rendimento-del-periodo-nelle-statistiche): the values its
+    cycles recorded, closed on its value now when the period reaches now (ADR
+    periodo-chiuso-sul-valore-attuale-del-flusso).
     """
 
     def __init__(
@@ -33,13 +35,13 @@ class ReadFlowStatisticsUseCase:
         flows: FlowRepositoryPort,
         positions: ClosedPositionRepositoryPort,
         history: CycleHistoryPort,
-        equity: EquitySnapshotRepositoryPort,
+        period_curve: ReadPeriodCurveUseCase,
         clock: Callable[[], datetime],
     ) -> None:
         self._flows = flows
         self._positions = positions
         self._history = history
-        self._equity = equity
+        self._period_curve = period_curve
         self._clock = clock
 
     def execute(self, command: ReadFlowStatisticsCommand) -> FlowStatistics:
@@ -49,6 +51,6 @@ class ReadFlowStatisticsUseCase:
         window = period.window(now)
         positions = self._positions.closed_within(flow.id, window)
         cost = FlowCost.of(self._history.costs_within(flow.id.value, window))
-        values = self._equity.of_flow(flow.id.value, window.ending_by(now))
+        values = self._period_curve.execute(ReadPeriodCurveCommand(flow.id, window, now))
         changes = self._flows.capital_changes_of((flow.id,)).get(flow.id, ())
         return FlowStatistics.of(positions, cost, values, changes)

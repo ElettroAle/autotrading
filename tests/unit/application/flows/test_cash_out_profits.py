@@ -34,12 +34,15 @@ from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepo
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_protection_levels import InMemoryFlowProtectionLevelsAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.ledger_recording import FakeLedgerRecordingAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
 from tests.fakes.position_closed_notices import FakePositionClosedNoticeAdapter
 from tests.fakes.protection_repository import ProtectionStore
+from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
+from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
-from tests.support.activity import a_fill, a_position, an_activity
+from tests.support.activity import a_fill, a_position, account_readings, an_activity
 from tests.support.closings import closing_readings
 from tests.support.flows import a_configuration, a_flow
 from tests.support.position_closings import NOTHING_TO_CLOSE, ClosingAnswer, closed_by, refused
@@ -123,6 +126,7 @@ class Bench:
                 InMemoryClosedPositionRepositoryAdapter(self.closed, self.tenant_id),
                 FakePositionClosedNoticeAdapter(),
                 self.exit_plans,
+                FakeWaitingOrdersAdapter(),
             )
         )
         self.recording = FakeLedgerRecordingAdapter(
@@ -130,12 +134,13 @@ class Bench:
         )
         flow_state = ReadFlowStateUseCase(
             self.flows,
-            self.activity,
+            account_readings(self.activity),
             self.ledger,
             OpenPositionRecords(
                 self.exit_plans,
                 InMemoryFlowProtectionLevelsAdapter(ProtectionStore(), self.tenant_id),
                 InMemoryWatchedPositionsAdapter(WatchedPositionStore(), FlowStore(), self.tenant_id),
+                InMemoryFlowWaitingOrdersAdapter(WaitingOrderStore(), self.tenant_id),
             ),
             closing_readings(self.tenant_id),
         )

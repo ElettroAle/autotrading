@@ -1,13 +1,13 @@
-"""Who calls a tool: the Entra token verified as the API verifies it, the tenant resolved from its `oid` (ADR
-server-mcp-in-un-container-proprio-con-accesso-entra).
+"""Who calls a tool: the Entra token behind the token of the server, verified as the API verifies it, and the tenant
+resolved from its `oid` (ADR server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp).
 """
 
 import asyncio
 from dataclasses import dataclass
 from uuid import UUID
 
-from mcp.server.auth.middleware.auth_context import get_access_token
-from mcp.server.auth.provider import AccessToken
+from fastmcp.server.auth import AccessToken, TokenVerifier
+from fastmcp.server.dependencies import get_access_token
 
 from autotrading.application.tenancy.errors import NotAuthenticatedError
 from autotrading.application.tenancy.ports import AccessTokenVerifierPort
@@ -30,8 +30,8 @@ class RequestIdentity:
     tenant_id: TenantId
 
 
-class TenantTokenVerifier:
-    """The token verifier of the server, which is only a resource server: it never issues a token.
+class TenantTokenVerifier(TokenVerifier):
+    """The verifier of the Entra token the authorization server keeps behind each token it issues.
 
     A token the platform refuses is no token, which the server answers 401 pointing at its metadata. A person without
     the role Utente gets a token without the scope of the platform, which the server answers 403, and no tenant
@@ -39,6 +39,7 @@ class TenantTokenVerifier:
     """
 
     def __init__(self, verifier: AccessTokenVerifierPort, resolve_tenant: ResolveTenantUseCase, scope: str) -> None:
+        super().__init__(required_scopes=[scope])
         self._verifier = verifier
         self._resolve_tenant = resolve_tenant
         self._scope = scope

@@ -26,7 +26,7 @@ const accountEvent = (event: string): FakeEventType => ({
   byDefault: TELEGRAM_ONLY,
 });
 
-/** The types of event of R1.8.2 and R3.5.1, as the API lists them. */
+/** The types of event of R1.8.2, R3.5.1 and the next requirements, as the API lists them. */
 export const FAKE_EVENT_TYPES: readonly FakeEventType[] = [
   flowEvent('apertura di una posizione'),
   flowEvent('chiusura di una posizione'),
@@ -46,6 +46,7 @@ export const FAKE_EVENT_TYPES: readonly FakeEventType[] = [
   accountEvent('chiusura di emergenza eseguita'),
   accountEvent('scadenza di una chiave'),
   accountEvent('credenziali di una fonte rifiutate'),
+  accountEvent('messaggio di un agente'),
 ];
 
 /** Every channel of the platform, in its order (ADR canali-delle-notifiche-come-insieme). */

@@ -10,6 +10,7 @@ from autotrading.domain.notifications.inbox_notification import (
     InboxNotificationId,
 )
 from autotrading.domain.notifications.notification import Notification
+from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.notifications.notification_target import NotificationTarget
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.tenant_owned import TenantOwned
@@ -93,3 +94,11 @@ def test_a_notification_of_the_bell_belongs_to_its_tenant() -> None:
 
     assert isinstance(kept, TenantOwned)
     assert kept.tenant_id == TENANT
+
+
+def test_a_notification_is_kept_with_the_type_of_its_event() -> None:
+    assert a_notification().event is NotificationEvent.CYCLE_FAILED
+
+
+def test_the_test_notification_is_kept_without_a_type_of_event() -> None:
+    assert InboxNotification.of(TENANT, Notification.test(), NOTIFIED_AT).event is None

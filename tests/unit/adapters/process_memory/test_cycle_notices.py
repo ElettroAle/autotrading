@@ -139,3 +139,28 @@ def test_every_composition_holds_the_notices_of_its_own_cycle() -> None:
 
     assert rejected.told == []
     assert isinstance(first, ProcessMemoryCycleNoticesAdapter)
+
+
+TOLD = (Decimal(90050), Decimal("0.001"), Decimal("0.001"))
+
+
+def test_an_opening_sent_at_limit_leaves_with_how_it_was_executed() -> None:
+    notices, opened = ProcessMemoryCycleNoticesAdapter(), FakePositionOpenedNoticeAdapter()
+
+    ProcessMemoryPositionOpenedNoticeAdapter(opened, notices).execute(
+        FLOW, "alfa", "BTC", "long", 2, Decimal(180), TOLD
+    )
+    notices.release()
+
+    assert opened.shares == [TOLD]
+
+
+def test_a_closing_sent_at_limit_leaves_with_how_it_was_executed() -> None:
+    notices, closed = ProcessMemoryCycleNoticesAdapter(), FakePositionClosedNoticeAdapter()
+
+    ProcessMemoryPositionClosedNoticeAdapter(closed, notices).execute(
+        FLOW, "alfa", "BTC", Decimal("4.20"), "decisione dell'agente", CLOSED_AT, TOLD
+    )
+    notices.release()
+
+    assert closed.shares == [TOLD]

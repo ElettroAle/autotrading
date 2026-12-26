@@ -15,6 +15,7 @@ from autotrading.adapters.outbound.worker.on_demand_cycle import WorkerOnDemandC
 from autotrading.adapters.outbound.worker.position_closing import WorkerPositionClosingAdapter
 from autotrading.adapters.outbound.worker.source_trial import WorkerSourceTrialAdapter
 from autotrading.adapters.outbound.worker.verification import WorkerVerificationAdapter
+from autotrading.adapters.outbound.worker.waiting_orders import WorkerWaitingOrdersAdapter
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 type WorkerAdaptersOfTenant = tuple[
@@ -28,6 +29,7 @@ type WorkerAdaptersOfTenant = tuple[
     WorkerOnDemandCycleAdapter,
     WorkerEmailTestAdapter,
     WorkerSourceTrialAdapter,
+    WorkerWaitingOrdersAdapter,
 ]
 
 
@@ -52,6 +54,7 @@ def worker_adapters(
             WorkerOnDemandCycleAdapter(client, settings.token, tenant_id),
             WorkerEmailTestAdapter(client, settings.token, tenant_id),
             WorkerSourceTrialAdapter(client, settings.token, tenant_id),
+            WorkerWaitingOrdersAdapter(client, settings.token, tenant_id),
         )
 
     return adapters_of

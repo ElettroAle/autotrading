@@ -5,6 +5,7 @@ from datetime import datetime
 
 from autotrading.domain.flows.closed_position_filter import ClosedPositionFilter
 from autotrading.domain.flows.cycle_filter import CycleFilter
+from autotrading.domain.flows.operations import OperationCursor, OperationsQuery
 
 
 @dataclass(frozen=True)
@@ -32,3 +33,15 @@ class CycleFilters:
 
     def criteria(self) -> CycleFilter:
         return CycleFilter.named(self.outcome, self.decision, self.since, self.until)
+
+
+@dataclass(frozen=True)
+class OperationFilters:
+    """asset; since incluso e until escluso: istanti ISO 8601."""
+
+    asset: str | None = None
+    since: datetime | None = None
+    until: datetime | None = None
+
+    def query(self, after: OperationCursor | None) -> OperationsQuery:
+        return OperationsQuery(self.asset, self.since, self.until, after)

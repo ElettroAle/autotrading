@@ -8,8 +8,8 @@ Funzionalità: R6.6.1 Gestione dei flussi via MCP
   Un server MCP espone i dati dell'utente (flussi e loro stato, posizioni aperte e chiuse, cicli e decisioni, statistiche
   e classifica) e le stesse operazioni sui flussi dell'API (crea, importa, duplica, modifica, avvia e pausa, ferma,
   archivia, incassa, cambia capitale, ciclo a richiesta, riprendi aperture), con gli stessi casi d'uso e le stesse
-  regole. L'utente si autentica con Entra (client preregistrato) e vede solo i dati del suo tenant. Raggiungibile solo
-  dalla tailnet. Nessuno strumento legge o modifica credenziali.
+  regole. L'utente si autentica con Entra, con un client che si collega senza registrazione preventiva (R6.6.6), e vede
+  solo i dati del suo tenant. Raggiungibile anche da internet (R6.6.5). Nessuno strumento legge o modifica credenziali.
 
   Contesto:
     Dato che "anna" ha i flussi "alfa" e "beta" e "bruno" ha il flusso "gamma"

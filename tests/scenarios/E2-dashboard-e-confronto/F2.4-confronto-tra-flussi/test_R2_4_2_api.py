@@ -14,6 +14,7 @@ from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_ranking import FlowRanking
 from tests.fakes.equity_snapshots import InMemoryEquitySnapshotRepositoryAdapter
+from tests.support.flow_values import worth_now
 from tests.support.flows import a_flow
 from tests.support.platform import Platform
 from tests.support.steps import quoted
@@ -86,6 +87,9 @@ class Ranking:
         equity = InMemoryEquitySnapshotRepositoryAdapter(self.platform.equity_snapshots, flow.tenant_id)
         for planned_at, value in zip(curve.planned(self.platform.now), curve.equity, strict=True):
             equity.record(_snapshot(flow, planned_at, value))
+        # The flow is worth now what its last cycle recorded: the ranking reaches its value now (ADR
+        # periodo-chiuso-sul-valore-attuale-del-flusso).
+        worth_now(self.platform, flow, curve.equity[-1])
 
 
 def _snapshot(flow: Flow, planned_at: datetime, equity: Decimal) -> EquitySnapshot:

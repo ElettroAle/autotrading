@@ -67,6 +67,11 @@ const configurationSchema = z.object({
     .nullable(),
   account_exposure_for_agent: z.boolean(),
   fees_for_agent: z.boolean(),
+  // At market unless the user chooses the limit, which waits for its minutes (R1.5.6).
+  execution: z.object({
+    mode: z.enum(['market', 'limit']),
+    limit_wait_minutes: z.number().nullable(),
+  }),
 });
 
 export type Configuration = z.infer<typeof configurationSchema>;

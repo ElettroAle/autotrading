@@ -1,6 +1,7 @@
 # ADR impostazioni-entra-dell-accesso-mcp-riproducibili — Impostazioni Entra dell'accesso MCP in uno script del proprietario
 
-- Stato: proposta (25 novembre 2026)
+- Stato: proposta (25 novembre 2026); l'unico redirect `http://localhost/callback` del client MCP è sostituito dall'ADR
+  server-di-autorizzazione-mcp-con-il-proxy-oauth-di-fastmcp (19 dicembre 2026)
 - Requisiti: Bug 738 (padre US 527 R6.6.1), Task 739
 - Sostituisce: la parte «Autenticazione» dell'ADR server-mcp-in-un-container-proprio-con-accesso-entra (registrazione
   del client e identificativi dell'applicazione dell'API); il resto di quell'ADR resta in vigore

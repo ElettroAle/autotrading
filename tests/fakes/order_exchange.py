@@ -11,8 +11,10 @@ from autotrading.application.orders.errors import (
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
 from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
+from autotrading.domain.orders.market_depth import MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.trading_access import TradingAccess
 
@@ -23,6 +25,8 @@ PRICE_IMPACT = Decimal("1.0003")
 NO_MATCH = "Order could not immediately match against any resting orders. asset=0"
 UNKNOWN_ASSET = "Unknown asset"
 REALIZED_ON_CLOSE = Decimal("1.75")
+# What the exchange asks of an order that adds liquidity, in all: less than a market order pays.
+LIMIT_FEE = Decimal("0.03")
 
 
 def default_markets() -> dict[str, Market]:
@@ -43,6 +47,11 @@ class FakeOrderExchangeAdapter:
         self.sent: list[MarketOrder] = []
         self.signers: list[TradingAccess] = []
         self.market_readings: list[str] = []
+        # The order book of each asset, read only with the market of an order, and the assets it was read for.
+        self.depths: dict[str, MarketDepth] = {}
+        self.order_market_readings: list[str] = []
+        # The books an asset shows after each reading of its market for an order, the first after the first.
+        self.moved_depths: dict[str, list[MarketDepth]] = {}
         # The market each order was sent with, as the use case read it before.
         self.priced_on: list[Market] = []
         self.lookups: list[ClientOrderId] = []
@@ -69,6 +78,14 @@ class FakeOrderExchangeAdapter:
         self.lost_answers = 0
         # The PnL every closing realizes, when a scenario fixes it.
         self.realized_on_close = REALIZED_ON_CLOSE
+        # The orders at limit every sending asked to put on the book, those still on it, and those taken off it.
+        self.limit_sent: list[LimitOrder] = []
+        # The market each order at limit was put on the book with, as the use case read it to price the order.
+        self.limit_priced_on: list[Market] = []
+        self.resting: dict[ClientOrderId, LimitOrder] = {}
+        self.limit_cancelled: list[ClientOrderId] = []
+        # The refusals of the next orders at limit, the first for the first, each with its message.
+        self.limit_rejections: list[str] = []
         # Who hears every execution, as the account of the address shows it after the order.
         self.observers: list[Callable[[TradingAccess, MarketOrder, Execution], None]] = []
 
@@ -88,6 +105,13 @@ class FakeOrderExchangeAdapter:
         market = self.markets.get(coin)
         if market is None:
             raise ExchangeRejectedOrderError(UNKNOWN_ASSET)
+        return market
+
+    def order_market(self, coin: str) -> Market:
+        self.order_market_readings.append(coin)
+        market = replace(self.market(coin), depth=self.depths.get(coin))
+        if self.moved_depths.get(coin):
+            self.depths[coin] = self.moved_depths[coin].pop(0)
         return market
 
     def set_leverage(self, access: TradingAccess, coin: str, leverage: int, margin: MarginMode) -> None:
@@ -127,6 +151,49 @@ class FakeOrderExchangeAdapter:
         self.lookups.append(order.id)
         return self.executions.get(order.id)
 
+    def place_limit_order(self, access: TradingAccess, order: LimitOrder, market: Market) -> None:
+        self.signers.append(access)
+        self.limit_sent.append(order)
+        self.limit_priced_on.append(market)
+        self._require_reachable()
+        if self.unreached_sendings > 0:
+            self.unreached_sendings -= 1
+            raise OrderExchangeUnavailableError
+        if self.lost_answers > 0:
+            self.lost_answers -= 1
+            self.resting[order.id] = order
+            raise OrderExchangeUnavailableError
+        if self.limit_rejections:
+            raise ExchangeRejectedOrderError(self.limit_rejections.pop(0))
+        self.resting[order.id] = order
+
+    def limit_order_state(self, access: TradingAccess, order: LimitOrder) -> LimitOrderState | None:
+        self.signers.append(access)
+        self.lookups.append(order.id)
+        execution = self.executions.get(order.id)
+        if execution is None and order.id not in self.resting and order.id not in self.limit_cancelled:
+            return None
+        return LimitOrderState(execution, resting=order.id in self.resting)
+
+    def cancel_limit_order(self, access: TradingAccess, order: LimitOrder) -> None:
+        self.signers.append(access)
+        self._require_reachable()
+        if self.resting.pop(order.id, None) is not None:
+            self.limit_cancelled.append(order.id)
+
+    def fill_limit(self, order: LimitOrder, size: Decimal, access: TradingAccess | None = None) -> None:
+        """Someone takes the size from the order on the book, at its price: what is left of it keeps waiting. With the
+        account of the order, its position moves by what was taken now, as the exchange shows it after.
+        """
+        before = self.executions.get(order.id)
+        taken = size if before is None else size - before.filled_size
+        pnl = self.realized_on_close if order.reduce_only else Decimal(0)
+        self.executions[order.id] = Execution(size, order.price, LIMIT_FEE, pnl, EXECUTED_AT)
+        if size >= order.size:
+            del self.resting[order.id]
+        if access is not None:
+            self._move_position(access, order, Execution(taken, order.price, LIMIT_FEE, pnl, EXECUTED_AT))
+
     def _execute(self, access: TradingAccess, order: MarketOrder) -> Execution:
         price = self.markets[order.coin].mid_price * PRICE_IMPACT
         size = order.size * self.fill_ratio
@@ -142,7 +209,7 @@ class FakeOrderExchangeAdapter:
             observer(access, order, execution)
         return execution
 
-    def _move_position(self, access: TradingAccess, order: MarketOrder, execution: Execution) -> None:
+    def _move_position(self, access: TradingAccess, order: MarketOrder | LimitOrder, execution: Execution) -> None:
         size, price = execution.filled_size, execution.average_price
         key = (access.value("account_address"), order.coin)
         current = self.positions.get(key)

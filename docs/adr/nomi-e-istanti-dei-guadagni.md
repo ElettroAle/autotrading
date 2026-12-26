@@ -1,6 +1,7 @@
 # ADR nomi-e-istanti-dei-guadagni — «Guadagno attuale» al posto di «Guadagno totale»
 
-- Stato: proposta (18 novembre 2026)
+- Stato: proposta (18 novembre 2026); il calcolo del guadagno nel periodo fino all'ultimo ciclo è sostituito dall'ADR
+  periodo-chiuso-sul-valore-attuale-del-flusso (23 dicembre 2026)
 - Requisiti: Bug 612, Task 613; R6.4.2
 - Collegate: ADR riepilogo-dei-risultati-nell-api, ADR riepilogo-dei-risultati-nella-dashboard
 - Verifica: prova
