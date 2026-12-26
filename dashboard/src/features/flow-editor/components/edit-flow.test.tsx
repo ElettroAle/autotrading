@@ -11,6 +11,7 @@ const EDIT_ALFA = '/flows/flow-alfa/edit';
 const SAVE = 'Salva le modifiche';
 const RESTORE = 'Ripristina predefinito';
 const WAIT = 'Tempo di attesa (minuti)';
+const START_TIME = 'Orario di partenza';
 
 const field = (label: string) => screen.getByLabelText(label, { exact: true });
 
@@ -945,6 +946,58 @@ describe('EditFlow', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Modifiche salvate: versione 2'),
     );
     expect(configurationOf(fakePlatform.flowNamed('alfa')).execution.limit_wait_minutes).toBe(15);
+  });
+
+  // R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca.
+  it('offers the start time after the interval, with its info, filled with the one of the flow', async () => {
+    fakePlatform.addConfiguredFlow('anna', 'alfa', { account_id: 'account-principale' });
+    fakePlatform.changeFlow('alfa', { cycleMinutes: 1440, cycleStartTime: '00:00' });
+    await renderApp({ account: 'anna', url: EDIT_ALFA });
+
+    const startTime = await screen.findByLabelText(START_TIME, { exact: true });
+    expect(startTime).toHaveValue('00:00');
+    expect(
+      field('Intervallo del ciclo in minuti').compareDocumentPosition(startTime) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: `Informazioni su ${START_TIME}` }));
+    expect(screen.getByRole('note')).toHaveTextContent(/ore e minuti UTC.*Vuoto: i cicli partono/);
+  });
+
+  it('saves the start time as a new version, and takes it away when emptied (R1.1.9)', async () => {
+    fakePlatform.addConfiguredFlow('anna', 'alfa', { account_id: 'account-principale' });
+    await renderApp({ account: 'anna', url: EDIT_ALFA });
+
+    await userEvent.type(await screen.findByLabelText(START_TIME, { exact: true }), '04:00');
+    await userEvent.click(screen.getByRole('button', { name: SAVE }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Modifiche salvate: versione 2'),
+    );
+    expect(configurationOf(fakePlatform.flowNamed('alfa')).cycle_start_time).toBe('04:00');
+
+    await userEvent.clear(field(START_TIME));
+    await userEvent.click(screen.getByRole('button', { name: SAVE }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Modifiche salvate: versione 3'),
+    );
+    expect(configurationOf(fakePlatform.flowNamed('alfa')).cycle_start_time).toBeNull();
+  });
+
+  it.each([
+    ['00:00', "con un orario di partenza l'intervallo divide 24 ore o ne è un multiplo"],
+    ['9.30', 'Inserisci ore e minuti, per esempio 00:00'],
+  ])('shows why a start time %s is refused beside its field (R1.1.9)', async (typed, reason) => {
+    fakePlatform.addConfiguredFlow('anna', 'alfa', { account_id: 'account-principale' });
+    fakePlatform.changeFlow('alfa', { cycleMinutes: 50 });
+    await renderApp({ account: 'anna', url: EDIT_ALFA });
+
+    await userEvent.type(await screen.findByLabelText(START_TIME, { exact: true }), typed);
+    await userEvent.click(screen.getByRole('button', { name: SAVE }));
+
+    await waitFor(() => expect(field(START_TIME)).toHaveAccessibleDescription(reason));
+    expect(fakePlatform.flowNamed('alfa').version).toBe(1);
   });
 
   it('says a flow outside the tenant of the user does not exist', async () => {

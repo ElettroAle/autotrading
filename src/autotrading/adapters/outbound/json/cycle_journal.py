@@ -7,8 +7,8 @@ from autotrading.application.flows.ports import (
     AgentResponsePort,
     CycleContext,
     CycleDecisions,
+    ExecutionsAfterCloses,
     FailedModelCall,
-    ReversedExecutions,
     RiskReview,
     SourceReading,
 )
@@ -42,7 +42,7 @@ class JsonCycleJournalAdapter:
             return {"messaggi": [{"ruolo": str(message.role), "contenuto": message.content} for message in messages]}
         if isinstance(result, CycleDecisions):
             return _decisions_document(result.reply.response)
-        if isinstance(result, RiskReview | ReversedExecutions):
+        if isinstance(result, RiskReview | ExecutionsAfterCloses):
             return _orders_document(result)
         if step is CycleStep.COLLECT_SOURCES and isinstance(result, list):
             return {"fonti": [_reading_document(reading) for reading in result if isinstance(reading, SourceReading)]}
@@ -147,11 +147,17 @@ def _recorded(decision: AgentDecisionPort) -> RecordedDecision:
     )
 
 
-def _orders_document(result: RiskReview[object] | ReversedExecutions[object]) -> Mapping[str, object]:
-    """The orders the risk check approved, or those the cycle executed with the openings of its reversals (R1.4.10)."""
+def _orders_document(result: RiskReview[object] | ExecutionsAfterCloses[object]) -> Mapping[str, object]:
+    """The orders the risk check approved, or those the cycle executed with the openings checked after its closes and
+    the liquidity each was checked with (R1.4.10, ADR aperture-controllate-dopo-le-chiusure-del-ciclo).
+    """
     if isinstance(result, RiskReview):
         return {"esiti": json_document(result.outcomes), "ordini_approvati": len(result.orders)}
-    return {"risultato": _executions_document(result.executions), "inversioni": json_document(result.reversals)}
+    return {
+        "risultato": _executions_document(result.executions),
+        "aperture_dopo_le_chiusure": json_document(result.openings),
+        "liquidita_controllata": json_document(result.liquidity),
+    }
 
 
 def _executions_document(executions: object) -> object:

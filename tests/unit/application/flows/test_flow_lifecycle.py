@@ -32,6 +32,7 @@ from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import (
     AccountNotChangeableError,
     ArchivedFlowNotModifiableError,
@@ -39,6 +40,7 @@ from autotrading.domain.flows.errors import (
     AssetsAssignedToOtherFlowError,
     CapitalAboveFreeCapitalError,
     CycleIntervalOutOfRangeError,
+    CycleStartTimeIntervalError,
     ExposureLimitRequiredError,
     FlowCommandNotAllowedError,
     InvalidDefaultStopLossError,
@@ -1031,3 +1033,42 @@ def test_an_archived_flow_has_its_waiting_orders_cancelled(flows: Flows) -> None
     flows.archive.execute(ArchiveFlowCommand(flow.id))
 
     assert flows.waiting.asked == [("annulla", flow.id.value, None)]
+
+
+def test_the_start_time_changes_in_a_new_version_and_is_kept_until_taken_away(flows: Flows) -> None:
+    # R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca: a new version, in force from the next cycle.
+    flow = flows.saved()
+
+    fixed = flows.modify.execute(ModifyFlowCommand(flow.id, cycle_start_time="00:00")).configuration
+    kept = flows.modify.execute(ModifyFlowCommand(flow.id, instructions="audace")).configuration
+    removed = flows.modify.execute(ModifyFlowCommand(flow.id, remove_cycle_start_time=True)).configuration
+
+    assert (fixed.version, fixed.cycle_start_time) == (2, CycleStartTime(0, 0))
+    assert kept.cycle_start_time == CycleStartTime(0, 0)
+    assert (removed.version, removed.cycle_start_time) == (4, None)
+
+
+def test_the_remove_flag_of_the_start_time_prevails_over_a_start_time_given_with_it(flows: Flows) -> None:
+    flow = flows.saved()
+
+    modified = flows.modify.execute(ModifyFlowCommand(flow.id, cycle_start_time="00:00", remove_cycle_start_time=True))
+
+    assert modified.configuration.cycle_start_time is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [{"cycle_minutes": 50, "cycle_start_time": "00:00"}, {"cycle_minutes": 50}],
+)
+def test_an_interval_incompatible_with_the_start_time_is_refused_and_the_version_in_force_stays(
+    flows: Flows, command: dict[str, object]
+) -> None:
+    flow = flows.saved()
+    if "cycle_start_time" not in command:
+        flows.modify.execute(ModifyFlowCommand(flow.id, cycle_start_time="00:00"))
+    version = flows.repository.get(flow.id).configuration.version
+
+    with pytest.raises(CycleStartTimeIntervalError):
+        flows.modify.execute(ModifyFlowCommand(flow.id, **command))  # type: ignore[arg-type]  # each case names its parts
+
+    assert flows.repository.get(flow.id).configuration.version == version

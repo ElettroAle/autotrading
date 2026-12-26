@@ -1,6 +1,6 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -120,11 +120,13 @@ class Flow(TenantOwned):
             raise CapitalNotChangeableError
 
     def planned_schedule(self, anchor: datetime | None) -> CycleSchedule | None:
-        """The cycles of the flow from its last start or resume, one every interval of its configuration; only an active
-        flow stamped with its anchor plans any (R1.2.1, R1.7.3).
+        """The cycles of the flow from its last start or resume, one every interval of its configuration, on the grid of
+        its start time if it has one; only an active flow stamped with its anchor plans any (R1.2.1, R1.7.3, R1.1.9).
         """
-        interval = timedelta(minutes=self.configuration.cycle_interval.minutes)
-        return CycleSchedule.planned(self.status.runs_cycles, anchor, interval)
+        configuration = self.configuration
+        return CycleSchedule.planned(
+            self.status.runs_cycles, anchor, configuration.cycle_interval.duration, configuration.cycle_start_time
+        )
 
     @property
     def model_provider(self) -> str:

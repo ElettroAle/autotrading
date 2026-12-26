@@ -18,9 +18,17 @@ from autotrading.domain.flows.risk_outcome import (
     ApprovedOpening,
     ApprovedUpdate,
     BlockedDecision,
+    DeferredOpening,
     HeldPosition,
 )
-from autotrading.domain.flows.trade_intent import CloseIntent, HoldIntent, OpenIntent, ReverseIntent, UpdateIntent
+from autotrading.domain.flows.trade_intent import (
+    CloseIntent,
+    HoldIntent,
+    OpenIntent,
+    ReverseIntent,
+    TradeIntent,
+    UpdateIntent,
+)
 from autotrading.domain.flows.trade_side import TradeSide
 
 EXCHANGE = AssetLimits(max_leverage=50, min_order_value=Decimal(10), market_price=Decimal(60000))
@@ -855,3 +863,109 @@ def test_an_opening_waiting_on_another_asset_blocks_nothing() -> None:
     outcome = check(waiting_openings=frozenset({"ETH"})).outcome(opening("0.01", 1), EXCHANGE)
 
     assert isinstance(outcome, ApprovedOpening)
+
+
+def test_a_cycle_with_an_approved_close_checks_its_openings_after_the_closes() -> None:
+    # ADR aperture-controllate-dopo-le-chiusure-del-ciclo: the opening is checked on the state read after the close.
+    sol = opening("0.06", 1, "SOL")
+    risk = cycle_check((CloseIntent("BTC"), sol), open_assets=frozenset({"BTC"}), liquidity="50")
+
+    assert risk.outcome(sol, EXCHANGE) == DeferredOpening("SOL", sol)
+
+
+def test_the_openings_wait_for_a_close_decided_after_them() -> None:
+    sol = opening("0.06", 1, "SOL")
+    risk = cycle_check((sol, CloseIntent("BTC")), open_assets=frozenset({"BTC"}))
+
+    assert risk.outcome(sol, EXCHANGE) == DeferredOpening("SOL", sol)
+
+
+def test_the_openings_wait_for_the_close_of_a_reversal() -> None:
+    sol = opening("0.06", 1, "SOL")
+    risk = cycle_check((reversal(), sol), open_assets=frozenset({"BTC"}))
+
+    assert risk.outcome(sol, EXCHANGE) == DeferredOpening("SOL", sol)
+
+
+def test_a_blocked_close_leaves_the_openings_checked_at_once() -> None:
+    sol = opening("0.06", 1, "SOL")
+    risk = cycle_check((CloseIntent("ETH"), reversal("ETH"), sol), liquidity="50")
+
+    assert risk.outcome(sol, EXCHANGE) == BlockedDecision("SOL", "liquidità del flusso insufficiente: 50 USDC")
+
+
+def test_a_cycle_without_closes_checks_its_openings_at_once() -> None:
+    sol = opening("0.03", 2, "SOL")
+    risk = cycle_check((HoldIntent("BTC"), sol), open_assets=frozenset({"BTC"}))
+
+    assert risk.outcome(sol, EXCHANGE) == ApprovedOpening("SOL", TradeSide.LONG, Decimal(60), 2, ())
+
+
+def test_the_available_liquidity_is_what_the_approved_openings_left() -> None:
+    risk = check(liquidity="100")
+    before = risk.available_liquidity
+    risk.outcome(opening("0.03", 2), EXCHANGE)
+
+    assert (before, risk.available_liquidity) == (Decimal(100), Decimal(70))
+
+
+def cycle_check(
+    decisions: tuple[TradeIntent, ...], *, open_assets: frozenset[str] = frozenset(), liquidity: str = "1000"
+) -> RiskCheck:
+    state = RiskState("USDC", Decimal(1000), Decimal(liquidity), dict.fromkeys(open_assets, TradeSide.LONG))
+    return RiskCheck(RiskPolicy(RiskLimits(50, Decimal(100))), state, decisions)
+
+
+def test_the_check_tells_whether_the_openings_wait_for_the_closes() -> None:
+    closing = cycle_check((CloseIntent("BTC"),), open_assets=frozenset({"BTC"}))
+
+    assert (closing.opens_after_closes, check().opens_after_closes) == (True, False)
+
+
+ZERO_QUOTA = BlockedDecision("BTC", "quota 0: nessuna apertura")
+
+
+@pytest.mark.parametrize("bring_to_minimum", [True, False])
+def test_an_opening_with_quota_zero_is_blocked_whether_or_not_it_is_brought_to_the_minimum(
+    *, bring_to_minimum: bool
+) -> None:
+    # Bug 777, ADR apertura-con-quota-zero-senza-ordine: a quota 0 is no size to correct, it is no operation.
+    outcome = check(bring_to_minimum=bring_to_minimum).outcome(opening("0", 10, side=TradeSide.SHORT), EXCHANGE)
+
+    assert outcome == ZERO_QUOTA
+
+
+def test_an_opening_with_quota_zero_is_blocked_before_every_other_check() -> None:
+    risk = check(
+        bring_to_minimum=True,
+        openings_suspended="perdita giornaliera 6% oltre il 5%",
+        minimum_confidence=95,
+        reopening_blocks=(ReopeningBlock(TradeSide.SHORT, None, 2, datetime(2026, 11, 26, 15, 30, tzinfo=UTC)),),
+        total_margin="1",
+        open_margin="50",
+    )
+
+    assert risk.outcome(opening("0", 10, side=TradeSide.SHORT, confidence=90), EXCHANGE) == ZERO_QUOTA
+
+
+def test_an_opening_with_quota_zero_commits_nothing() -> None:
+    risk = check(bring_to_minimum=True, liquidity="10")
+    risk.outcome(opening("0", 1), EXCHANGE)
+
+    assert approved(risk.outcome(opening("0.01", 1, "ETH"), EXCHANGE)).value == Decimal(10)
+
+
+def test_a_quota_above_zero_below_the_minimum_is_still_brought_to_it() -> None:
+    outcome = approved(check(bring_to_minimum=True).outcome(opening("0.0001", 1), EXCHANGE))
+
+    assert outcome.value == Decimal(10)
+
+
+def test_a_reversal_with_quota_zero_still_closes_and_its_opening_is_blocked_after_the_close() -> None:
+    closing = check(open_sides={"BTC": TradeSide.LONG}, bring_to_minimum=True).outcome(
+        ReverseIntent("BTC", Decimal(0), 10, 90), None
+    )
+
+    assert isinstance(closing, ApprovedClose)
+    assert closing.reopening is not None
+    assert check(bring_to_minimum=True).outcome(closing.reopening, EXCHANGE) == ZERO_QUOTA

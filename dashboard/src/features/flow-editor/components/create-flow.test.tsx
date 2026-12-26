@@ -270,6 +270,8 @@ describe('CreateFlow', () => {
       fees_for_agent: false,
       // Left untouched, every order goes at market: the flow behaves as before (R1.5.6).
       execution: { mode: 'market', limit_wait_minutes: null, default_limit_wait_minutes: 30 },
+      // Left untouched, the cycles start from the start of the flow: the flow behaves as before (R1.1.9).
+      cycle_start_time: null,
     });
     const row = within(await screen.findByRole('list', { name: 'Flussi' })).getByRole('listitem');
     expect(row).toHaveTextContent('alfa');

@@ -16,9 +16,9 @@ from autotrading.application.flows.pause_affected_flows import PauseAffectedFlow
 from autotrading.application.flows.pause_flows_on_expired_keys import PauseFlowsOnExpiredKeysCommand
 from autotrading.application.flows.ports import (
     CycleJob,
+    ExecutionsAfterCloses,
     FailedModelCall,
     FlowSnapshot,
-    ReversedExecutions,
     RiskReview,
     ScheduledFlow,
     SourceReading,
@@ -37,6 +37,7 @@ from autotrading.domain.flows.memory_entry import AssetMemory
 from autotrading.domain.flows.recorded_decision import DatedDecision, DecidedCycle, DecisionAction, RecordedDecision
 from autotrading.domain.flows.selections import ActiveSource
 from autotrading.domain.flows.statistics_period import TimeWindow
+from autotrading.domain.flows.trade_intent import OpenIntent
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.flow_repository import FlowStore
@@ -517,40 +518,50 @@ class FakeAgentAdapter:
 
 
 class FakeRiskAdapter:
-    """Approves every decision as an order; reversing, it leaves the opening of a reversal waiting among them."""
+    """Approves every decision as an order; opening after the closes, it leaves an opening on each asset waiting for
+    the closes among them.
+    """
 
     def __init__(self, failures: Failures) -> None:
         self.snapshots: list[FlowSnapshot] = []
-        self.reversing = False
+        self.opens_after_closes = False
         self._failures = failures
 
     def execute(self, flow_id: UUID, snapshot: FlowSnapshot, decisions: object) -> RiskReview:
         self._failures.raise_if_failing(flow_id, CycleStep.RISK_CHECK)
         self.snapshots.append(snapshot)
         assert isinstance(decisions, list)
-        return RiskReview(tuple(decisions), {asset: "approvata" for asset in decisions}, reversing=self.reversing)
+        waiting = tuple(OpenIntent(str(asset), TradeSide.LONG, Decimal("0.1"), 2, 70) for asset in decisions)
+        return RiskReview(
+            tuple(decisions),
+            {asset: "approvata" for asset in decisions},
+            waiting if self.opens_after_closes else (),
+        )
 
 
-class FakeReversalAdapter:
-    """Opens again every order it is given, once the orders of the cycle are sent; or fails, once, with its error."""
+class FakeOpeningsAfterClosesAdapter:
+    """Opens again every order of the review it is given, once the orders of the cycle are sent; or fails, once, with
+    its error.
+    """
 
     def __init__(self) -> None:
         self.calls: list[tuple[UUID, datetime, datetime, tuple[object, ...]]] = []
         self.failing: AutotradingError | None = None
-        # The attempts the reversal tells it retried before its readings went through.
+        # The attempts the second step tells it retried before its readings went through.
         self.failed_attempts: tuple[FailedAttempt, ...] = ()
 
     def execute(
-        self, flow_id: UUID, planned_at: datetime, anchor: datetime, orders: Sequence[object]
-    ) -> ReversedExecutions:
+        self, flow_id: UUID, planned_at: datetime, anchor: datetime, review: RiskReview
+    ) -> ExecutionsAfterCloses:
         failing, self.failing = self.failing, None
         if failing is not None:
             raise failing
+        orders = review.orders
         self.calls.append((flow_id, planned_at, anchor, tuple(orders)))
-        return ReversedExecutions(
+        return ExecutionsAfterCloses(
             tuple({"reopened": order} for order in orders),
             {order: "riaperta" for order in orders},
-            self.failed_attempts,
+            failed_attempts=self.failed_attempts,
         )
 
 

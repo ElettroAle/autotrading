@@ -14,6 +14,8 @@ export const FLOW_FIELD_INFO = {
     "Asset su cui il flusso opera: l'agente decide per ciascuno a ogni ciclo. Gli asset che l'exchange negozia, non già usati da un altro flusso dello stesso conto. Almeno uno.",
   cycleMinutes:
     "Minuti tra un ciclo decisionale e il successivo: a ogni ciclo l'agente legge le fonti e decide. Da 1 a 1440. Predefinito: 15.",
+  cycleStartTime:
+    "Orario in ore e minuti UTC a cui partono i cicli, e i suoi multipli dell'intervallo: per esempio ogni 4 ore dalle 00:00 alle 00:00, 04:00, 08:00. Solo con un intervallo che divide 24 ore o è un multiplo di 24 ore. Vuoto: i cicli partono dall'avvio del flusso.",
   model:
     'Modello IA che decide per il flusso. Uno dei modelli del catalogo di un fornitore di cui hai registrato la chiave. Obbligatorio.',
   instructions:
