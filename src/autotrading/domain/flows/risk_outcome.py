@@ -134,6 +134,11 @@ class BlockedDecision:
         return cls(asset, "nessuna posizione da invertire")
 
     @classmethod
+    def zero_quota(cls, asset: str) -> BlockedDecision:
+        """An opening with quota 0 is how the agent says it opens nothing (Bug 777)."""
+        return cls(asset, "quota 0: nessuna apertura")
+
+    @classmethod
     def closing_not_executed(cls, asset: str) -> BlockedDecision:
         """The opening of a reversal is never sent while the position it follows is still open (R1.4.10)."""
         return cls.opening(asset, "chiusura non eseguita")
@@ -160,7 +165,17 @@ class HeldPosition:
     asset: str
 
 
-type RiskOutcome = ApprovedOpening | ApprovedClose | ApprovedUpdate | BlockedDecision | HeldPosition
+@dataclass(frozen=True, slots=True)
+class DeferredOpening:
+    """An opening of a cycle with an approved close: checked after the closes are executed, on the state of the flow
+    read again (Bug 782, ADR aperture-controllate-dopo-le-chiusure-del-ciclo).
+    """
+
+    asset: str
+    opening: OpenIntent
+
+
+type RiskOutcome = ApprovedOpening | ApprovedClose | ApprovedUpdate | BlockedDecision | HeldPosition | DeferredOpening
 type ApprovedOutcome = ApprovedOpening | ApprovedClose | ApprovedUpdate
 
 
@@ -169,3 +184,18 @@ def approved_of(outcomes: Iterable[RiskOutcome]) -> tuple[ApprovedOutcome, ...]:
     return tuple(
         outcome for outcome in outcomes if isinstance(outcome, (ApprovedOpening, ApprovedClose, ApprovedUpdate))
     )
+
+
+def openings_after_closes(outcomes: Iterable[RiskOutcome]) -> tuple[OpenIntent, ...]:
+    """The openings that wait for the closes of the cycle, in the order of the decisions: those of the reversals
+    (R1.4.10) and those deferred (ADR aperture-controllate-dopo-le-chiusure-del-ciclo).
+    """
+    return tuple(opening for outcome in outcomes if (opening := _waiting_opening(outcome)) is not None)
+
+
+def _waiting_opening(outcome: RiskOutcome) -> OpenIntent | None:
+    if isinstance(outcome, DeferredOpening):
+        return outcome.opening
+    if isinstance(outcome, ApprovedClose):
+        return outcome.reopening
+    return None

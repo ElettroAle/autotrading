@@ -196,6 +196,7 @@ from autotrading.application.flows.notify_unattributable import (
     NotifyUnattributableUseCase,
     UnattributableNotices,
 )
+from autotrading.application.flows.open_after_closes import OpenAfterClosesUseCase
 from autotrading.application.flows.pause_affected_flows import PauseAffectedFlowsUseCase
 from autotrading.application.flows.pause_after_consecutive_failures import PauseAfterConsecutiveFailuresUseCase
 from autotrading.application.flows.pause_flows_on_expired_keys import (
@@ -247,7 +248,6 @@ from autotrading.application.flows.record_manual_closing import RecordManualClos
 from autotrading.application.flows.record_outside_closing import RecordOutsideClosingUseCase
 from autotrading.application.flows.record_protection_closing import RecordProtectionClosingUseCase
 from autotrading.application.flows.remembered_decisions import MemoryReadings
-from autotrading.application.flows.reverse_cycle_positions import ReverseCyclePositionsUseCase
 from autotrading.application.flows.review_cycle_risk import ReviewCycleRiskUseCase
 from autotrading.application.flows.run_cycle import CycleGuards, RunCycleUseCase
 from autotrading.application.flows.run_cycle_on_demand import RunCycleOnDemandUseCase
@@ -775,7 +775,7 @@ def cycle_of(
             ),
             risk=ReviewCycleRiskUseCase(check_risk, loss_guard, reduced_notice, blocked_notice),
             orders=send_orders,
-            reversal=ReverseCyclePositionsUseCase(
+            openings_after_closes=OpenAfterClosesUseCase(
                 record_executions,
                 read_cycle_flow,
                 check_risk,

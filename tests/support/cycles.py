@@ -31,8 +31,8 @@ from tests.fakes.cycles import (
     FakeFlow,
     FakeFlowActivityAdapter,
     FakeFlowsAdapter,
+    FakeOpeningsAfterClosesAdapter,
     FakeOrderAdapter,
-    FakeReversalAdapter,
     FakeRiskAdapter,
     FakeSourcesAdapter,
     InMemoryCycleCheckpointsAdapter,
@@ -69,7 +69,7 @@ class Cycles:
         self.agent = FakeAgentAdapter(self.failures)
         self.risk = FakeRiskAdapter(self.failures)
         self.orders = FakeOrderAdapter(self.failures)
-        self.reversal = FakeReversalAdapter()
+        self.openings_after_closes = FakeOpeningsAfterClosesAdapter()
         self.journal = FakeCycleJournalAdapter()
         self.checkpoints = InMemoryCycleCheckpointsAdapter()
         # The waits before a step is retried, asked and never waited, but passed on the clock of the cycle.
@@ -115,7 +115,7 @@ class Cycles:
             self.agent,
             self.risk,
             self.orders,
-            self.reversal,
+            self.openings_after_closes,
             FakeCycleEndAdapter(self.flows),
             self.journal,
         )
@@ -181,7 +181,11 @@ class Cycles:
         flow.schedule = CycleSchedule(flow.schedule.anchor, timedelta(minutes=minutes))
 
     def tick(self, instant: str) -> None:
-        self.clock.current = at(instant)
+        self.tick_at(at(instant))
+
+    def tick_at(self, instant: datetime) -> None:
+        """The executors plan at the instant, on any day: the scenarios of fixed times cross midnight (R1.1.9)."""
+        self.clock.current = instant
         for executor in self.executors:
             executor.execute()
 
@@ -207,9 +211,12 @@ class Cycles:
         return self.records_of(name)[-1]
 
     def record_at(self, name: str, instant: str) -> CycleRecord:
+        return self.record_planned(name, at(instant))
+
+    def record_planned(self, name: str, instant: datetime) -> CycleRecord:
         deadline = time.monotonic() + WAITING
         while time.monotonic() < deadline:
-            found = [record for record in self.records_of(name) if record.planned_at == at(instant)]
+            found = [record for record in self.records_of(name) if record.planned_at == instant]
             if found:
                 # The record is written before the cycle lets go of its flow: let it finish, as minutes would.
                 self.scheduler.settle(FINISHING)

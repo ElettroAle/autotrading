@@ -16,6 +16,7 @@ from autotrading.application.flows.create_flow import (
 from autotrading.application.flows.import_flow_strategy import ImportFlowStrategyCommand
 from autotrading.application.flows.ports import AdapterRequest
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.flows.cycle_start_time import text_of
 from autotrading.domain.flows.flow_strategy import FlowStrategy
 from autotrading.domain.flows.openings_resume import OpeningsResume
 
@@ -126,6 +127,8 @@ class StrategyBody(BaseModel):
     fees_for_agent: bool = False
     # Missing in the files written before it: at market, without a wait (R1.5.6).
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
+    # HH:MM UTC; missing in the files written before it: none, the cycles start from the start of the flow (R1.1.9).
+    cycle_start_time: str | None = None
 
 
 class StrategyDocument(BaseModel):
@@ -182,6 +185,7 @@ class StrategyDocument(BaseModel):
                 account_exposure_for_agent=strategy.account_exposure_for_agent,
                 fees_for_agent=strategy.fees_for_agent,
                 execution=ExecutionRequest(strategy.execution, strategy.limit_wait_minutes),
+                cycle_start_time=text_of(strategy.cycle_start_time),
             ),
         )
 
@@ -216,6 +220,7 @@ class StrategyDocument(BaseModel):
             account_exposure_for_agent=strategy.account_exposure_for_agent,
             fees_for_agent=strategy.fees_for_agent,
             execution=strategy.execution,
+            cycle_start_time=strategy.cycle_start_time,
         )
 
     def _require_supported(self) -> None:

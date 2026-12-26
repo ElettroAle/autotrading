@@ -1,8 +1,21 @@
-import { formatInstant, formatMinute, formatTimeOfDay } from './format-instant';
+import {
+  formatInstant,
+  formatInstantWithUtc,
+  formatMinute,
+  formatTimeOfDay,
+} from './format-instant';
 
 describe('formatInstant', () => {
   it('writes an instant of the API in Italian, in the time zone of the browser', () => {
     expect(formatInstant('2026-11-14T09:07:00Z')).toBe('14/11/2026, 10:07:00');
+  });
+});
+
+// R1.1.9: the next cycle in the time of the browser, with its hours and minutes UTC between brackets.
+describe('formatInstantWithUtc', () => {
+  it('writes an instant in the time zone of the browser and its hours and minutes UTC', () => {
+    expect(formatInstantWithUtc('2026-12-16T00:00:00Z')).toBe('16/12/2026, 01:00:00 (00:00 UTC)');
+    expect(formatInstantWithUtc('2026-07-16T23:05:00Z')).toBe('17/07/2026, 01:05:00 (23:05 UTC)');
   });
 });
 
