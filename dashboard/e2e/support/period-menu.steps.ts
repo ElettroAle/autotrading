@@ -128,9 +128,11 @@ When(
   },
 );
 
+// With «Dall'inizio» the gain in the period is the current gain, the only one the summary shows (ADR
+// periodo-chiuso-sul-valore-attuale-del-flusso, ADR riepilogo-senza-guadagno-nel-periodo-dall-inizio).
 Then('il guadagno nel periodo vale dal primo ciclo del flusso', async ({ dashboard, memory }) => {
   const cycles = fakePlatform.flowNamed(memory.flow).equity.length;
-  await expect(dashboard.result('Guadagno nel periodo')).toContainText(
+  await expect(dashboard.result('Guadagno attuale')).toContainText(
     `+${(cycles - 1).toLocaleString('it-IT')},00 USDC`,
   );
 });

@@ -14,6 +14,7 @@ from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.trade_side import TradeSide
 from tests.fakes.equity_snapshots import InMemoryEquitySnapshotRepositoryAdapter
+from tests.support.flow_values import worth_now
 from tests.support.flows import a_flow
 from tests.support.identity_provider import IdentityProvider
 from tests.support.platform import Platform
@@ -54,6 +55,8 @@ def flow_of(platform: Platform, user: str, name: str, *values: str, age: timedel
     for index, value in enumerate(values):
         planned_at = platform.now - age + index * CYCLE
         equity.record(EquitySnapshot(flow.id.value, planned_at, Decimal(value), zero, zero, zero, zero))
+    # The flow is worth now what its last cycle recorded (ADR periodo-chiuso-sul-valore-attuale-del-flusso).
+    worth_now(platform, flow, Decimal(values[-1] if values else 0))
     return flow
 
 
