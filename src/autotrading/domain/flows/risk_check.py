@@ -133,6 +133,8 @@ class RiskCheck:
     A reversal on an asset without a position of the flow is incoherent; otherwise it approves the close and leaves its
     opening waiting for the close to be executed (R1.4.10).
 
+    An opening with quota 0 is no opening: it is blocked before every other check, so the opening of a reversal with
+    quota 0 too, once its close is executed (Bug 777, ADR apertura-con-quota-zero-senza-ordine).
     An opening the agent is less convinced of than the minimum confidence of the flow is blocked before any of them
     (R3.1.4). An opening beyond a limit is reduced and executed; a decision incoherent with the state is blocked.
     An opening on a side blocked after consecutive losses is blocked with the reason of the block (R5.5.2).
@@ -164,9 +166,12 @@ class RiskCheck:
         return HeldPosition(intent.asset)
 
     def _opening(self, intent: OpenIntent, limits: AssetLimits | None) -> RiskOutcome:
-        """Suspended openings (R3.2.2, R3.3.1) and a block of the side after consecutive losses (R5.5.2) come before any
+        """A quota 0 opens nothing, before any other check and whether or not the flow brings to the minimum (Bug 777).
+        Suspended openings (R3.2.2, R3.3.1) and a block of the side after consecutive losses (R5.5.2) come before any
         limit; without the limits of the exchange nothing opens.
         """
+        if intent.has_zero_quota:
+            return BlockedDecision.zero_quota(intent.asset)
         if self._state.openings_suspended is not None:
             return BlockedDecision.opening(intent.asset, self._state.openings_suspended)
         block = self._state.reopening_block_of(intent.side, intent.asset)

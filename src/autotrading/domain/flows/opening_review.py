@@ -31,8 +31,16 @@ def reduced_openings(
 
 
 def blocked_openings(intents: Sequence[TradeIntent], outcomes: Sequence[RiskOutcome]) -> tuple[BlockedDecision, ...]:
-    """The openings the risk check blocked; a blocked close or update is no opening (R3.5.1)."""
-    return tuple(outcome for _, outcome in _openings(intents, outcomes) if isinstance(outcome, BlockedDecision))
+    """The openings the risk check blocked; a blocked close or update is no opening (R3.5.1).
+
+    An opening with quota 0 is no opening the agent wanted: told at every cycle it would be noise (ADR
+    apertura-con-quota-zero-senza-ordine).
+    """
+    return tuple(
+        outcome
+        for intent, outcome in _openings(intents, outcomes)
+        if isinstance(outcome, BlockedDecision) and not intent.has_zero_quota
+    )
 
 
 def _openings(
