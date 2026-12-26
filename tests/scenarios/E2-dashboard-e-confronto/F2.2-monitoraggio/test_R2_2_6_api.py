@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from http import HTTPStatus
 
@@ -13,10 +13,12 @@ from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason
 from autotrading.domain.flows.cycle_record import CycleOutcome, CycleRecord
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.flow import Flow
+from autotrading.domain.flows.flow_return import FlowReturn
 from autotrading.domain.flows.flow_statistics import FlowStatistics
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.user_id import UserId
 from tests.support.api_session import ApiSession
+from tests.support.flow_values import worth_now
 from tests.support.flows import a_flow
 from tests.support.platform import Platform
 from tests.support.steps import quoted
@@ -28,6 +30,12 @@ scenarios(
 PERIODS = {"tutta la vita": "all", "7 giorni": "7d", "30 giorni": "30d"}
 RECENT = timedelta(days=2)
 LONG_AGO = timedelta(days=20)
+# An interval that ends yesterday, with two cycles in it and a value of the flow now that would move the return if the
+# interval were closed on it (ADR periodo-chiuso-sul-valore-attuale-del-flusso).
+INTERVAL_START = timedelta(days=4)
+INTERVAL_END = timedelta(days=1)
+CYCLES_OF_THE_INTERVAL = {timedelta(days=3): Decimal(1000), timedelta(days=2): Decimal(1100)}
+VALUE_AFTER_THE_INTERVAL = Decimal(900)
 
 
 def amount(text: str) -> Decimal:
@@ -62,6 +70,7 @@ class FlowHistory:
     model_cost: Decimal = Decimal(0)
     values: dict[timedelta, Decimal] = field(default_factory=dict)
     cash_outs: list[CashOut] = field(default_factory=list)
+    value_now: Decimal | None = None
 
 
 @dataclass
@@ -74,9 +83,11 @@ class Statistics:
     def history_of(self, flow: str) -> FlowHistory:
         return self.histories.setdefault(flow, FlowHistory())
 
-    def open(self, user: str, flow: str, period: str = "all") -> None:
+    def open(
+        self, user: str, flow: str, period: str = "all", since: datetime | None = None, until: datetime | None = None
+    ) -> None:
         created = self.flow_of(user, flow)
-        command = ReadFlowStatisticsCommand(created.id.value, period)
+        command = ReadFlowStatisticsCommand(created.id.value, period, since, until)
         self.seen = self.platform.use_cases_of(user).read_flow_statistics.execute(command)
 
     def statistics(self) -> FlowStatistics:
@@ -120,6 +131,8 @@ class Statistics:
                     cashed_profit=cash_out.amount,
                 )
             )
+        if history.value_now is not None:
+            worth_now(self.platform, flow, history.value_now)
 
     def _position(self, flow: Flow, trade: ClosedTrade) -> ClosedPosition:
         closed_at = self.platform.now - trade.age
@@ -206,7 +219,7 @@ def cashed_out(statistics: Statistics, *, user: str, cashed: str, flow: str, day
 
 @given(quoted('che il flusso "{flow}" vale ora {value} USDC'))
 def value_now(statistics: Statistics, flow: str, value: str) -> None:
-    statistics.history_of(flow).values[timedelta(0)] = amount(value)
+    statistics.history_of(flow).value_now = amount(value)
 
 
 @when(quoted('"{user}" apre le statistiche del flusso "{flow}"'))
@@ -272,6 +285,22 @@ def sees_no_operations(statistics: Statistics, operations: str) -> None:
     seen = statistics.statistics()
     assert seen.operations == int(operations)
     assert seen.win_rate_percent is None
+
+
+@when(quoted('"{user}" sceglie un intervallo che finisce ieri'))
+def choose_an_interval_ending_yesterday(statistics: Statistics, user: str) -> None:
+    (flow,) = statistics.histories
+    history = statistics.history_of(flow)
+    history.values.update(CYCLES_OF_THE_INTERVAL)
+    history.value_now = VALUE_AFTER_THE_INTERVAL
+    now = statistics.platform.now
+    statistics.open(user, flow, "range", now - INTERVAL_START, now - INTERVAL_END)
+
+
+@then("il periodo va dal primo all'ultimo ciclo dell'intervallo")
+def from_the_first_to_the_last_cycle_of_the_interval(statistics: Statistics) -> None:
+    first, *_, last = CYCLES_OF_THE_INTERVAL.values()
+    assert statistics.statistics().return_percent == FlowReturn(first, last).percent
 
 
 @then(parsers.re(r"^vede il rendimento (?P<percent>-?[\d,]+)%$"))

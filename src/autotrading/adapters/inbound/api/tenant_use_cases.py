@@ -123,6 +123,7 @@ from autotrading.application.flows.read_free_capital import ReadFreeCapitalUseCa
 from autotrading.application.flows.read_last_decision import ReadLastDecisionUseCase
 from autotrading.application.flows.read_next_cycle import ReadNextCycleUseCase
 from autotrading.application.flows.read_openings_suspension import ReadOpeningsSuspensionUseCase
+from autotrading.application.flows.read_period_curve import ReadPeriodCurveUseCase
 from autotrading.application.flows.remembered_decisions import MemoryReadings
 from autotrading.application.flows.remove_account_with_flows import RemoveAccountWithFlowsUseCase
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
@@ -410,6 +411,7 @@ class TenantUseCases:
             ),
             ClosingReadings(ports.closed_positions, ports.clock),
         )
+        read_period_curve = ReadPeriodCurveUseCase(ports.equity_snapshots, read_flow_state)
         return cls(
             register_account=RegisterAccountUseCase(
                 tenant_id, RegistrationPorts(accounts, sealer, exchanges, ports.virtual_balances)
@@ -548,7 +550,7 @@ class TenantUseCases:
             list_decisions=ListDecisionsUseCase(ports.flow_directory, ports.decision_history, ports.clock),
             read_flow_cost=ReadFlowCostUseCase(ports.flow_directory, ports.cycle_history),
             read_flow_statistics=ReadFlowStatisticsUseCase(
-                ports.flows, ports.closed_positions, ports.cycle_history, ports.equity_snapshots, ports.clock
+                ports.flows, ports.closed_positions, ports.cycle_history, read_period_curve, ports.clock
             ),
             read_forecast_accuracy=ReadForecastAccuracyUseCase(ports.flows, ports.flow_forecasts, ports.clock),
             list_flow_overviews=ListFlowOverviewsUseCase(
@@ -578,7 +580,7 @@ class TenantUseCases:
                 tenant_id, ports.flows, ports.flow_checks.models, ports.flow_checks.sources
             ),
             rank_flows=RankFlowsUseCase(
-                ports.flows, ports.equity_snapshots, ports.closed_positions, ports.cycle_history, ports.clock
+                ports.flows, read_period_curve, ports.closed_positions, ports.cycle_history, ports.clock
             ),
             resume_flow_openings=ResumeFlowOpeningsUseCase(ports.flows, ports.openings_suspensions, ports.clock),
             set_deviation_threshold=SetDeviationThresholdUseCase(accounts),
