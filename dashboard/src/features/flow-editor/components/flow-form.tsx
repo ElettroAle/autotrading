@@ -168,6 +168,16 @@ export const FlowForm = ({
               />
             )}
           </FormField>
+          <FormField
+            id="flow-cycle-start-time"
+            label="Orario di partenza"
+            info={FLOW_FIELD_INFO.cycleStartTime}
+            error={errors.cycle_start_time?.message}
+          >
+            {(control) => (
+              <input {...control} {...register('cycle_start_time')} className={FORM_CONTROL} />
+            )}
+          </FormField>
           <SourceFields sources={sources} />
           <ModelFields models={models} providers={providers} currentModel={values.model} />
           <MemoryFields />

@@ -42,10 +42,6 @@ Then('vede {string} alle {word}', async ({ dashboard }, term: string, time: stri
   await expect(dashboard.result(term)).toContainText(`${SHOWN_DAY}, ${time}`);
 });
 
-Then('vede {string}', async ({ dashboard }, term: string) => {
-  await expect(dashboard.result(term)).toBeVisible();
-});
-
 Then('non vede {string}', async ({ dashboard }, term: string) => {
   await expect(dashboard.result('Guadagno attuale')).toBeVisible();
   await expect(dashboard.result(term)).toHaveCount(0);

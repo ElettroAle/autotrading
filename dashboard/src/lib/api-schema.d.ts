@@ -2098,6 +2098,8 @@ export interface components {
             /** Fees For Agent */
             fees_for_agent: boolean;
             execution: components["schemas"]["ExecutionResponse"];
+            /** Cycle Start Time */
+            cycle_start_time: string | null;
         };
         /**
          * ConsecutiveLossLimitRequest
@@ -2600,6 +2602,8 @@ export interface components {
              */
             fees_for_agent: boolean;
             execution?: components["schemas"]["ExecutionRequest"];
+            /** Cycle Start Time */
+            cycle_start_time?: string | null;
         };
         /**
          * FlowEmergencyOutcomeResponse
@@ -2764,6 +2768,8 @@ export interface components {
             /** Fees For Agent */
             fees_for_agent?: boolean | null;
             execution?: components["schemas"]["ExecutionRequest"];
+            /** Cycle Start Time */
+            cycle_start_time?: string | null;
         };
         /**
          * FlowOverviewResponse
@@ -2928,6 +2934,8 @@ export interface components {
             /** Fees For Agent */
             fees_for_agent: boolean;
             execution: components["schemas"]["ExecutionResponse"];
+            /** Cycle Start Time */
+            cycle_start_time: string | null;
             /** Missing */
             missing: string[];
         };
@@ -4196,6 +4204,8 @@ export interface components {
              */
             fees_for_agent: boolean;
             execution?: components["schemas"]["ExecutionRequest"];
+            /** Cycle Start Time */
+            cycle_start_time?: string | null;
         };
         /**
          * StrategyBody
@@ -4250,6 +4260,8 @@ export interface components {
              */
             fees_for_agent: boolean;
             execution?: components["schemas"]["ExecutionRequest"];
+            /** Cycle Start Time */
+            cycle_start_time?: string | null;
         };
         /**
          * StrategyDocument

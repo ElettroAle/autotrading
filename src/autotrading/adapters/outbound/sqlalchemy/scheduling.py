@@ -1,15 +1,14 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy import Engine, func, select
 from sqlalchemy.exc import DBAPIError
 
+from autotrading.adapters.outbound.sqlalchemy.flow_repository import schedule_in
 from autotrading.adapters.outbound.sqlalchemy.tables import flow_versions, flows
 from autotrading.application.flows.ports import ScheduledFlow, TenantScheduledFlow
 from autotrading.domain.errors import AutotradingError
-from autotrading.domain.flows.cycle_schedule import CycleSchedule
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 
@@ -56,10 +55,7 @@ class SqlAlchemyScheduledFlowsAdapter:
         return [
             TenantScheduledFlow(
                 TenantId(row["tenant_id"]),
-                ScheduledFlow(
-                    row["id"],
-                    CycleSchedule(row["cycle_anchor"], timedelta(minutes=row["configuration"]["cycle_minutes"])),
-                ),
+                ScheduledFlow(row["id"], schedule_in(row["cycle_anchor"], row["configuration"])),
             )
             for row in rows
         ]

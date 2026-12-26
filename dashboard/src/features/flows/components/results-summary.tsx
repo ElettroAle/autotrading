@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { usePeriod, usePeriodSearch } from '@/components/ui/period-selector/use-period';
 import { paths } from '@/config/paths';
 import { formatGain, formatPercent } from '@/utils/format-amount';
-import { formatInstant } from '@/utils/format-instant';
+import { formatInstantWithUtc } from '@/utils/format-instant';
 import { gainTone } from '@/utils/gain-tone';
 
 import type { ResultsSummary as Summary } from '../api/get-flow-results';
@@ -92,8 +92,9 @@ type ResultsSummaryProps = {
  * How the flow is doing at a glance: the gain read now and the one of the period, open positions and failed cycles, two
  * columns on a phone and four on a wide screen (R6.4.2, ADR riepilogo-dei-risultati-nella-dashboard, ADR
  * nomi-e-istanti-dei-guadagni), then when the next cycle falls, if the flow plans one (R6.4.8, ADR
- * prossima-esecuzione-nel-riepilogo-del-flusso). With the period «Dall'inizio» the gain of the period is the gain read
- * now, so only that one shows (ADR riepilogo-senza-guadagno-nel-periodo-dall-inizio).
+ * prossima-esecuzione-nel-riepilogo-del-flusso), in the time of the browser with its UTC between brackets (R1.1.9).
+ * With the period «Dall'inizio» the gain of the period is the gain read now, so only that one shows (ADR
+ * riepilogo-senza-guadagno-nel-periodo-dall-inizio).
  */
 export const ResultsSummary = ({ flowId, currency, summary, nextCycleAt }: ResultsSummaryProps) => {
   const periodSearch = usePeriodSearch();
@@ -123,7 +124,7 @@ export const ResultsSummary = ({ flowId, currency, summary, nextCycleAt }: Resul
         <FailedCycles flowId={flowId} count={summary.failed_cycles} />
         {nextCycleAt !== undefined && nextCycleAt !== null && (
           <Value term="Prossima esecuzione prevista" className="text-slate-900">
-            {formatInstant(nextCycleAt)}
+            {formatInstantWithUtc(nextCycleAt)}
           </Value>
         )}
       </dl>

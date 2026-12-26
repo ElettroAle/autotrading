@@ -42,7 +42,9 @@ class PlanFlowCyclesUseCase[S = object, D = object, C = object, A = object, O = 
 
     def _job_of(self, entry: TenantScheduledFlow) -> CycleJob:
         schedule = entry.flow.schedule
-        key = f"{entry.tenant_id.value}/{entry.flow.flow_id}/{schedule.anchor.isoformat()}/{schedule.interval}"
+        # A new start time is a new job, so the version that changed it rules from the next cycle (R1.1.9).
+        planned = f"{schedule.anchor.isoformat()}/{schedule.interval}/{schedule.start_time}"
+        key = f"{entry.tenant_id.value}/{entry.flow.flow_id}/{planned}"
         return CycleJob(key, schedule, partial(self._run_due_cycle, entry))
 
     def _run_due_cycle(self, entry: TenantScheduledFlow) -> None:
