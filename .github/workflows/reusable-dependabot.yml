@@ -1,0 +1,30 @@
+# Orchestratore dell'integrazione automatica degli aggiornamenti compatibili di Dependabot (R0.5.5, ADR
+# integrazione-automatica-degli-aggiornamenti-compatibili-di-dependabot). Il job agisce con il token di una GitHub App:
+# le sue azioni avviano release e riavviano quality, quelle del GITHUB_TOKEN no.
+name: reusable-dependabot
+
+on:
+  workflow_call:
+    secrets:
+      DEPENDABOT_APP_ID:
+        required: true
+      DEPENDABOT_APP_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  integrazione:
+    name: integrazione
+    runs-on: ubuntu-24.04
+    # The job token only reads: every write goes through the token of the App.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python-setup
+      - uses: ./.github/actions/dependabot-auto-merge
+        with:
+          app-id: ${{ secrets.DEPENDABOT_APP_ID }}
+          private-key: ${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}

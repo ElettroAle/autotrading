@@ -37,7 +37,7 @@ jobs:
   revisione:
     name: revisione
     # Fork and Dependabot pull requests receive no repository secrets: the job is skipped, which satisfies the
-    # required check, and the owner integrates them by hand.
+    # required check. Compatible Dependabot updates are integrated by the dependabot workflow (R0.5.5), the rest by the owner.
     if: inputs.head-repository == github.repository && inputs.author != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     # resolveReviewThread is refused to the job token without contents: write (ADR 0113).

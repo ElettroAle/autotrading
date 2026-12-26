@@ -5,7 +5,8 @@ from tools.errors import PipelineError
 
 WORK_ITEM_LINK = re.compile(r"(?<![A-Za-z0-9])AB#(\d+)")
 
-# Dependabot opens its pull requests on its own and is never integrated without review: it cannot cite a work item.
+# Dependabot opens its pull requests on its own and cannot cite a work item: the owner integrates them, or the
+# dependabot workflow does when every update is compatible (R0.5.5).
 EXEMPT_AUTHORS = frozenset({"dependabot[bot]"})
 
 

@@ -1,32 +1,49 @@
+# Le patch arrivano in una pull request a settimana per ecosistema, ogni minor e ogni major in una propria; le compatibili
+# entrano da sole (R0.5.5, ADR integrazione-automatica-degli-aggiornamenti-compatibili-di-dependabot).
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
+    groups:
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: build
   - package-ecosystem: pip
     directory: /deploy/provision
     schedule:
       interval: weekly
+    groups:
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: build
   - package-ecosystem: github-actions
     directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
+    groups:
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: ci
   - package-ecosystem: npm
     directory: /dashboard
     schedule:
       interval: weekly
+    groups:
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: build
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    groups:
+      patch:
+        update-types: [patch]
     commit-message:
       prefix: build

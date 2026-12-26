@@ -1,0 +1,23 @@
+name: dependabot
+
+on:
+  # Every integration moves main forward: the next admitted pull request is updated and goes in, one at a time.
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot
+  cancel-in-progress: false
+
+jobs:
+  dependabot:
+    uses: ./.github/workflows/reusable-dependabot.yml
+    secrets:
+      DEPENDABOT_APP_ID: ${{ secrets.DEPENDABOT_APP_ID }}
+      DEPENDABOT_APP_PRIVATE_KEY: ${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}
