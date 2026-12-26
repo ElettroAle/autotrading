@@ -7,7 +7,7 @@
     "@azure/msal-browser": "5.31.2",
     "@azure/msal-react": "5.8.2",
     "@hookform/resolvers": "7.0.6",
-    "@tanstack/react-query": "5.107.1",
+    "@tanstack/react-query": "5.108.9",
     "lucide-react": "1.91.0",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
@@ -19,7 +19,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@eslint/js": "9.39.5",
+    "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",

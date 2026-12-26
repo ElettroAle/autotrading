@@ -36,6 +36,7 @@ from autotrading.domain.orders.waiting_order import WaitingOrder
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter
 from tests.support.activity import a_position, an_activity
 from tests.support.closings import a_closing
+from tests.support.flow_values import worth_now
 from tests.support.flows import a_configuration, a_flow, account_id_of
 from tests.support.identity_provider import IdentityProvider
 from tests.support.platform import Platform
@@ -154,6 +155,7 @@ def test_the_state_of_a_flow_answers_its_results_in_the_period_asked_for(client_
         platform.equity_snapshots.snapshots[platform.tenant_of("anna"), flow.id.value, planned_at] = EquitySnapshot(
             flow.id.value, planned_at, Decimal(500), Decimal(equity) - Decimal(500), Decimal(0), Decimal(0), Decimal(0)
         )
+    worth_now(platform, flow, Decimal(502))
 
     summary = anna.get(f"/flows/{flow.id.value}/state?period=7d").json()["summary"]
 

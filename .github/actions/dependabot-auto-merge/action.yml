@@ -1,0 +1,56 @@
+name: dependabot-auto-merge
+description: >-
+  Con il token di una GitHub App accende l'integrazione automatica per squash delle pull request di Dependabot ammesse
+  (R0.5.5) e aggiorna dal ramo principale quelle rimaste indietro.
+inputs:
+  app-id:
+    description: ID della GitHub App che integra le pull request di Dependabot
+    required: true
+  private-key:
+    description: Chiave privata della GitHub App
+    required: true
+runs:
+  using: composite
+  steps:
+    # The App token, unlike GITHUB_TOKEN, starts workflows: the integration starts release and the updated branch
+    # restarts quality. It lasts one hour and is revoked at the end of the job.
+    - id: token
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.private-key }}
+        permission-contents: write
+        permission-pull-requests: write
+        # Updating or integrating a branch that touches .github/workflows needs it (action updates).
+        permission-workflows: write
+    - name: Integrazione automatica delle pull request ammesse
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+        REPOSITORY: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        failed=0
+        numbers="$(gh api --paginate "repos/${REPOSITORY}/pulls?state=open&base=main&per_page=100" \
+          --jq '.[] | select(.user.login == "dependabot[bot]") | .number')"
+        for number in ${numbers}; do
+          pull="$(gh api "repos/${REPOSITORY}/pulls/${number}")"
+          author="$(jq -r '.user.login' <<<"${pull}")"
+          verdict="$(jq -r '.title + "\n" + (.body // "")' <<<"${pull}" \
+            | uv run python -m tools.dependabot_eligibility "${author}")"
+          echo "#${number}: ${verdict}"
+          if [ "${verdict}" != "ammessa" ]; then
+            continue
+          fi
+          if ! gh pr merge "${number}" --repo "${REPOSITORY}" --auto --squash; then
+            echo "::warning::#${number}: integrazione automatica non accesa"
+            failed=1
+            continue
+          fi
+          if [ "$(jq -r '.mergeable_state' <<<"${pull}")" = "behind" ] \
+            && ! gh api -X PUT "repos/${REPOSITORY}/pulls/${number}/update-branch" --silent; then
+            echo "::warning::#${number}: ramo non aggiornato dal ramo principale"
+            failed=1
+          fi
+        done
+        exit "${failed}"

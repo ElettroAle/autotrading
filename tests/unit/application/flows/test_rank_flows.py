@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 
 from autotrading.application.flows.rank_flows import RankFlowsCommand, RankFlowsUseCase
+from autotrading.application.flows.read_period_curve import ReadPeriodCurveUseCase
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
@@ -16,10 +17,14 @@ from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
+from tests.fakes.account_activity import FakeAccountActivityAdapter
 from tests.fakes.closed_position_repository import ClosedPositionStore, InMemoryClosedPositionRepositoryAdapter
 from tests.fakes.cycles import InMemoryCycleHistoryAdapter, InMemoryCycleRepositoryAdapter
 from tests.fakes.equity_snapshots import EquitySnapshotStore, InMemoryEquitySnapshotRepositoryAdapter
+from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.support.flow_state_reading import a_flow_state_reader
+from tests.support.flow_values import totals_worth
 from tests.support.flows import a_flow
 
 NOW = datetime(2026, 11, 14, 12, tzinfo=UTC)
@@ -35,6 +40,8 @@ class Platform:
         self.equity = EquitySnapshotStore()
         self.positions = ClosedPositionStore()
         self.cycles = InMemoryCycleRepositoryAdapter()
+        self.activity = FakeAccountActivityAdapter()
+        self.ledger = InMemoryFlowLedgerAdapter()
 
     def flow(
         self,
@@ -50,7 +57,12 @@ class Platform:
         zero = Decimal(0)
         for index, value in enumerate(values):
             equity.record(EquitySnapshot(flow.id.value, since + index * CYCLE, Decimal(value), zero, zero, zero, zero))
+        # Unless a test says otherwise, the flow is worth now what its last cycle recorded.
+        self.worth_now(flow, values[-1] if values else "0")
         return flow
+
+    def worth_now(self, flow: Flow, value: str) -> None:
+        self.ledger.totals[flow.id] = totals_worth(flow, Decimal(value))
 
     def close(self, flow: Flow, net_pnl: str, closed_at: datetime, fees: str = "0") -> None:
         self.positions.positions.append(
@@ -74,9 +86,13 @@ class Platform:
         self.cycles.record(CycleRecord(flow.id.value, planned_at, CycleOutcome.COMPLETED, cost=call))
 
     def use_case(self) -> RankFlowsUseCase:
+        flows = InMemoryFlowRepositoryAdapter(self.flows, TENANT)
         return RankFlowsUseCase(
-            InMemoryFlowRepositoryAdapter(self.flows, TENANT),
-            InMemoryEquitySnapshotRepositoryAdapter(self.equity, TENANT),
+            flows,
+            ReadPeriodCurveUseCase(
+                InMemoryEquitySnapshotRepositoryAdapter(self.equity, TENANT),
+                a_flow_state_reader(flows, self.activity, self.ledger, TENANT),
+            ),
             InMemoryClosedPositionRepositoryAdapter(self.positions, TENANT),
             InMemoryCycleHistoryAdapter(self.cycles, self.flows, TENANT),
             lambda: NOW,
@@ -104,7 +120,8 @@ def test_the_ranking_goes_from_the_highest_return_of_the_whole_life(platform: Pl
 
 def test_the_ranking_of_the_whole_life_reads_the_equity_up_to_now_included(platform: Platform) -> None:
     # ADR indice-delle-previsioni-in-attesa-e-patrimonio-con-limite-superiore: the read is bounded by the clock.
-    platform.flow("alfa", "300", "330", "900", since=NOW - CYCLE)
+    alfa = platform.flow("alfa", "300", "330", "900", since=NOW - CYCLE)
+    platform.worth_now(alfa, "330")
 
     rows = platform.use_case().execute(RankFlowsCommand())
 
@@ -167,6 +184,7 @@ def test_the_return_and_the_drawdown_of_a_period_use_only_its_cycles(platform: P
     zero = Decimal(0)
     for index, value in enumerate(("297", "360")):
         equity.record(EquitySnapshot(alfa.id.value, RECENT + index * CYCLE, Decimal(value), zero, zero, zero, zero))
+    platform.worth_now(alfa, "360")
 
     (row,) = platform.use_case().execute(RankFlowsCommand("7d"))
 
@@ -207,3 +225,34 @@ def test_an_invalid_period_is_refused(platform: Platform) -> None:
 
 def test_the_ranking_is_empty_without_flows(platform: Platform) -> None:
     assert platform.use_case().execute(RankFlowsCommand()) == ()
+
+
+# ADR periodo-chiuso-sul-valore-attuale-del-flusso: a period reaching now ends at the value of the flow read now.
+def test_the_return_and_the_drawdown_of_a_period_reaching_now_end_at_the_value_of_the_flow_now(
+    platform: Platform,
+) -> None:
+    alfa = platform.flow("alfa", "1000")
+    platform.worth_now(alfa, "960")
+
+    (row,) = platform.use_case().execute(RankFlowsCommand("7d"))
+
+    assert (row.return_percent, row.max_drawdown_percent) == (Decimal("-4.00"), Decimal(4))
+    assert row.statistics.return_percent == Decimal("-4.00")
+
+
+def test_the_ranking_of_a_range_ended_before_now_does_not_read_the_accounts(platform: Platform) -> None:
+    platform.flow("alfa", "100", "110", since=LONG_AGO)
+    platform.activity.reachable = False
+
+    (row,) = platform.use_case().execute(RankFlowsCommand("range", LONG_AGO, LONG_AGO + CYCLE))
+
+    assert row.return_percent == Decimal(10)
+    assert platform.activity.read == []
+
+
+def test_the_value_now_of_a_flow_without_cycles_in_the_period_does_not_rank_it(platform: Platform) -> None:
+    gamma = platform.flow("gamma", "100", "500", since=LONG_AGO)
+    platform.worth_now(gamma, "900")
+
+    assert platform.use_case().execute(RankFlowsCommand("7d")) == ()
+    assert platform.activity.read == []

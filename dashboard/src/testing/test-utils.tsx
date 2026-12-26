@@ -77,10 +77,16 @@ export const renderApp = async ({
   return { router, authClient };
 };
 
-/** A piece of the dashboard alone, inside the providers of the dashboard, as a user with the account sees it. */
-export const renderInApp = async (ui: ReactNode, { account }: { account?: string } = {}) => {
+/**
+ * A piece of the dashboard alone, inside the providers of the dashboard, as a user with the account sees it at the
+ * address (the root unless given).
+ */
+export const renderInApp = async (
+  ui: ReactNode,
+  { account, url = '/' }: { account?: string; url?: string } = {},
+) => {
   const authClient = await authClientFor(account);
-  const router = createMemoryRouter([{ path: '*', element: ui }]);
+  const router = createMemoryRouter([{ path: '*', element: ui }], { initialEntries: [url] });
   render(<App config={TEST_CONFIG} authClient={authClient} router={router} />);
 };
 

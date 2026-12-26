@@ -64,6 +64,11 @@ class TimeWindow:
             return self
         return TimeWindow(self.since, now + timedelta.resolution)
 
+    def reaches(self, now: datetime) -> bool:
+        """Whether the window arrives at the instant given: it has no end, or it ends after it (ADR
+        periodo-chiuso-sul-valore-attuale-del-flusso)."""
+        return self.until is None or self.until > now
+
     def contains(self, instant: datetime) -> bool:
         return (self.since is None or instant >= self.since) and (self.until is None or instant < self.until)
 

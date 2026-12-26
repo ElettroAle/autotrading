@@ -153,6 +153,25 @@ def test_a_window_with_its_own_end_keeps_it() -> None:
     assert window.ending_by(NOW) == window
 
 
+# ADR periodo-chiuso-sul-valore-attuale-del-flusso: a window reaches now when nothing ends it before now.
+def test_a_window_without_an_end_reaches_now() -> None:
+    assert TimeWindow(since=NOW - timedelta(days=7)).reaches(NOW)
+
+
+def test_a_window_ending_after_now_reaches_now() -> None:
+    assert StatisticsPeriod.named("24h").window(NOW).reaches(NOW)
+
+
+def test_a_window_ending_at_now_does_not_reach_now() -> None:
+    assert not TimeWindow(NOW - timedelta(days=1), NOW).reaches(NOW)
+
+
+def test_a_range_ending_yesterday_does_not_reach_now() -> None:
+    period = StatisticsPeriod.named("range", NOW - timedelta(days=3), NOW - timedelta(days=1))
+
+    assert not period.window(NOW).reaches(NOW)
+
+
 # ADR periodo-al-minuto: truncation to the minute, the minute of the end included, an instant without a zone in UTC.
 def test_the_window_of_minutes_truncates_both_instants_and_holds_the_minute_of_the_end() -> None:
     window = TimeWindow.of_minutes(
