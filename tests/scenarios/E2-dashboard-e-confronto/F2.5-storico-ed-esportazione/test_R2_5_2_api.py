@@ -196,6 +196,8 @@ def file_without_account_capital_assets_or_keys(platform: Platform, lifecycle: L
         # The execution and its wait travel with the strategy (ADR
         # esecuzione-a-limite-nella-configurazione-del-flusso).
         "execution",
+        # The start time of the cycles travels with the strategy (ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca).
+        "cycle_start_time",
     }
 
 

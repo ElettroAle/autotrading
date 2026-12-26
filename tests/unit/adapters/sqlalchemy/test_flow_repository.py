@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -12,9 +13,12 @@ from autotrading.adapters.outbound.sqlalchemy.flow_repository import (
     configuration_of,
     document_of,
     flow_of,
+    schedule_in,
 )
 from autotrading.application.tenancy.errors import CrossTenantAccessError
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
+from autotrading.domain.flows.cycle_schedule import CycleSchedule
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_memory import FlowMemory
@@ -56,6 +60,7 @@ CONFIGURATION = replace(
     account_exposure_for_agent=True,
     fees_for_agent=True,
     partial_close=True,
+    cycle_start_time=CycleStartTime(0, 30),
 )
 
 
@@ -110,6 +115,7 @@ def test_the_configuration_is_saved_as_json_with_numbers_as_text() -> None:
         "account_exposure_for_agent": True,
         "fees_for_agent": True,
         "partial_close": True,
+        "cycle_start_time": "00:30",
     }
 
 
@@ -373,3 +379,23 @@ def test_a_version_saved_before_the_execution_reads_at_market_without_a_wait() -
     read = configuration_of(1, json.loads(json.dumps(document_of(CONFIGURATION))))
 
     assert (read.execution, read.limit_wait_minutes) == (ExecutionMode.MARKET, None)
+
+
+def test_a_version_saved_before_the_start_time_starts_its_cycles_from_the_start_of_the_flow() -> None:
+    # R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca: no column, a document without it has none.
+    document = json.loads(json.dumps(document_of(CONFIGURATION)))
+    del document["cycle_start_time"]
+
+    assert configuration_of(1, document).cycle_start_time is None
+    assert configuration_of(1, json.loads(json.dumps(document_of(CONFIGURATION)))).cycle_start_time == CycleStartTime(
+        0, 30
+    )
+
+
+def test_the_scheduler_plans_a_saved_version_on_the_grid_of_its_start_time_or_from_the_anchor_without_one() -> None:
+    anchor = datetime(2026, 12, 15, 14, 30, tzinfo=UTC)
+    document = json.loads(json.dumps(document_of(CONFIGURATION)))
+
+    assert schedule_in(anchor, document) == CycleSchedule(anchor, timedelta(minutes=15), CycleStartTime(0, 30))
+    del document["cycle_start_time"]
+    assert schedule_in(anchor, document) == CycleSchedule(anchor, timedelta(minutes=15))

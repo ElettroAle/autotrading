@@ -100,6 +100,7 @@ const FLOW: Flow = {
   account_exposure_for_agent: false,
   fees_for_agent: false,
   execution: { mode: 'market', limit_wait_minutes: null, default_limit_wait_minutes: 15 },
+  cycle_start_time: null,
 };
 
 const CUSTOM: Flow = { ...FLOW, system_prompt: '{instructions}', system_prompt_is_default: false };
@@ -176,7 +177,15 @@ describe('creationRequestOf', () => {
       account_exposure_for_agent: false,
       fees_for_agent: false,
       execution: { mode: 'market', limit_wait_minutes: null },
+      cycle_start_time: null,
     });
+  });
+
+  // R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca.
+  it('sends the start time the user typed, HH:MM UTC', () => {
+    expect(creationRequestOf(filled({ cycle_start_time: ' 00:00 ' })).cycle_start_time).toBe(
+      '00:00',
+    );
   });
 
   // R5.5.6, ADR costo-di-andata-e-ritorno-nel-contesto-dell-agente.
@@ -441,7 +450,12 @@ describe('formValuesOf', () => {
       account_exposure_for_agent: false,
       fees_for_agent: false,
       execution: { mode: 'market', limit_wait_minutes: '15' },
+      cycle_start_time: '',
     });
+  });
+
+  it('fills the start time of the flow (R1.1.9)', () => {
+    expect(formValuesOf({ ...FLOW, cycle_start_time: '04:30' }).cycle_start_time).toBe('04:30');
   });
 
   it('fills the stop that follows the price of the flow (R5.5.1)', () => {
@@ -738,6 +752,23 @@ describe('changesOf', () => {
     });
   });
 
+  // R1.1.9: the start time is optional, so an emptied one is taken away with a null.
+  it('sends the start time the user set, and null for one the user emptied', () => {
+    const fixed: Flow = { ...FLOW, cycle_minutes: 1440, cycle_start_time: '00:00' };
+
+    expect(changesOf(FLOW, { ...formValuesOf(FLOW), cycle_start_time: '00:00' })).toEqual({
+      settings: { cycle_start_time: '00:00' },
+    });
+    expect(changesOf(fixed, { ...formValuesOf(fixed), cycle_start_time: '' })).toEqual({
+      settings: { cycle_start_time: null },
+    });
+    expect(changesOf(fixed, formValuesOf(fixed))).toEqual({ settings: {} });
+  });
+
+  it('places a refusal of the start time beside its field', () => {
+    expect(formFieldOf('cycle_start_time')).toBe('cycle_start_time');
+  });
+
   it('changes nothing for the memory off, whose decisions and days the disabled fields do not give', () => {
     const memory = { active: false, decisions: undefined, days: undefined };
 
@@ -1021,6 +1052,16 @@ describe('flowFormSchema', () => {
       ).success,
     ).toBe(true);
     expect(flowFormSchema.safeParse(filled({ max_daily_loss_percent: ' ' })).success).toBe(true);
+  });
+
+  it('admits a blank start time and one in hours and minutes, refusing any other shape beside its field', () => {
+    expect(flowFormSchema.safeParse(filled({ cycle_start_time: '' })).success).toBe(true);
+    expect(flowFormSchema.safeParse(filled({ cycle_start_time: '23:59' })).success).toBe(true);
+    const parsed = flowFormSchema.safeParse(filled({ cycle_start_time: '9.30' }));
+
+    expect(parsed.error?.issues.map((issue) => [issue.path.join('.'), issue.message])).toEqual([
+      ['cycle_start_time', 'Inserisci ore e minuti, per esempio 00:00'],
+    ]);
   });
 
   it('refuses a number that is not one, beside its field', () => {

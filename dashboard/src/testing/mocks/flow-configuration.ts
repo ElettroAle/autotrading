@@ -103,6 +103,7 @@ type ConfigurationRequest = {
   account_exposure_for_agent?: unknown;
   fees_for_agent?: unknown;
   execution?: { mode?: unknown; limit_wait_minutes?: unknown };
+  cycle_start_time?: unknown;
 };
 
 const DEFAULT_CYCLE_MINUTES = 15;
@@ -337,6 +338,34 @@ const executionOf = (
     );
   }
   return { mode, limit_wait_minutes: wait };
+};
+
+const CYCLE_START_TIME = 'cycle_start_time';
+const HOURS_AND_MINUTES = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DAY_MINUTES = 1440;
+
+// The start time with the rules the API checks, the reasons as it gives them (R1.1.9): HH:MM UTC, and only with an
+// interval that divides a day or is a multiple of it.
+const cycleStartTimeOf = (requested: unknown, cycleMinutes: number): string | null => {
+  if (!givenOf(requested)) {
+    return null;
+  }
+  const text = textOf(requested).trim();
+  if (!HOURS_AND_MINUTES.test(text)) {
+    throw new Refusal(
+      422,
+      'orario di partenza nella forma HH:MM, da 00:00 a 23:59',
+      CYCLE_START_TIME,
+    );
+  }
+  if (DAY_MINUTES % cycleMinutes !== 0 && cycleMinutes % DAY_MINUTES !== 0) {
+    throw new Refusal(
+      400,
+      "con un orario di partenza l'intervallo divide 24 ore o ne è un multiplo",
+      CYCLE_START_TIME,
+    );
+  }
+  return text;
 };
 
 const assetsOf = (requested: unknown): string[] => {
@@ -650,6 +679,7 @@ const nextVersionOf = (flow: FakeFlow, changes: Partial<FakeFlow>): FakeFlow => 
       accountExposureForAgent: flow.accountExposureForAgent,
       feesForAgent: flow.feesForAgent,
       execution: flow.execution,
+      cycleStartTime: flow.cycleStartTime,
     },
   });
   return flow;
@@ -718,6 +748,7 @@ export const createFlow = (user: FakeUser, request: ConfigurationRequest): FakeF
     accountExposureForAgent: request.account_exposure_for_agent === true,
     feesForAgent: request.fees_for_agent === true,
     execution: executionOf(request.execution, DEFAULT_EXECUTION, cycleMinutes),
+    cycleStartTime: cycleStartTimeOf(request.cycle_start_time, cycleMinutes),
     currentCapital: capital,
   });
 };
@@ -890,6 +921,11 @@ export const modifyFlow = (
     ),
     feesForAgent: changed(request.fees_for_agent, flow.feesForAgent, (value) => value === true),
     execution: executionOf(request.execution, flow.execution, cycleMinutes),
+    // A null sent on purpose takes the start time away; a missing one keeps it, checked on the new interval (R1.1.9).
+    cycleStartTime: cycleStartTimeOf(
+      request.cycle_start_time === undefined ? flow.cycleStartTime : request.cycle_start_time,
+      cycleMinutes,
+    ),
   };
   // A draft takes nothing on its account until it starts: the conflict on the assets waits for the start (ADR 0124).
   if (flow.status !== DRAFT) {

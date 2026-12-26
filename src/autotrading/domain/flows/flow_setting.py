@@ -8,6 +8,7 @@ class FlowSetting(StrEnum):
     ACCOUNT = "account_id"
     ASSETS = "assets"
     CYCLE_MINUTES = "cycle_minutes"
+    CYCLE_START_TIME = "cycle_start_time"
     MODEL = "model"
     MODEL_PARAMETERS = "model_parameters"
     SOURCES = "sources"

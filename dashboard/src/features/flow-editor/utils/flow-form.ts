@@ -23,6 +23,10 @@ const withinMaxLoss = (text: string): boolean => {
 };
 const maxLossText = numberText.refine(withinMaxLoss, MAX_LOSS_RANGE);
 
+// Hours and minutes as typed, blank for no start time; the API checks the range and the interval (R1.1.9).
+const START_TIME = /^\s*(\d\d:\d\d)?\s*$/;
+const startTimeText = z.string().regex(START_TIME, 'Inserisci ore e minuti, per esempio 00:00');
+
 export const OPENINGS_RESUMES = ['manual', 'next_day'] as const;
 export type OpeningsResume = (typeof OPENINGS_RESUMES)[number];
 
@@ -97,6 +101,7 @@ export const flowFormSchema = z.object({
   account_id: z.string(),
   assets: z.array(z.string()),
   cycle_minutes: numberText,
+  cycle_start_time: startTimeText,
   model: z.string(),
   model_parameters: z.record(z.string(), z.string()),
   sources: z.record(z.string(), sourceValuesSchema),
@@ -151,6 +156,8 @@ type SettingsRequest = {
   account_id: string;
   assets: string[];
   cycle_minutes: number | null;
+  // HH:MM UTC; null: the cycles start from the start of the flow (R1.1.9).
+  cycle_start_time: string | null;
   model: string;
   model_parameters: Record<string, string>;
   sources: SourceRequest[];
@@ -227,6 +234,7 @@ export const emptyFormValues = (): FlowFormValues => ({
   account_id: '',
   assets: [],
   cycle_minutes: '',
+  cycle_start_time: '',
   model: '',
   model_parameters: {},
   sources: {},
@@ -378,6 +386,7 @@ const settingsOf = (values: FlowFormValues): SettingsRequest => ({
   account_id: values.account_id,
   assets: values.assets,
   cycle_minutes: numberOrNull(values.cycle_minutes),
+  cycle_start_time: isBlank(values.cycle_start_time) ? null : values.cycle_start_time.trim(),
   model: values.model,
   model_parameters: filledOf(values.model_parameters),
   sources: sourcesOf(values.sources),
@@ -440,6 +449,7 @@ export const formValuesOf = (flow: Flow): FlowFormValues => ({
   account_id: flow.account_id ?? '',
   assets: [...flow.assets],
   cycle_minutes: String(flow.cycle_minutes),
+  cycle_start_time: flow.cycle_start_time ?? '',
   model: flow.model.name,
   model_parameters: { ...flow.model.parameters },
   sources: Object.fromEntries(
@@ -518,8 +528,9 @@ const MODEL: keyof SettingsRequest = 'model';
 const MODEL_PARAMETERS: keyof SettingsRequest = 'model_parameters';
 // Their null is a value: back to the default of the platform (R1.4.8), an exposure limit removed (R1.1.3, R3.2.1),
 // the maximum of consecutive failed cycles removed (R3.2.4), a maximum loss removed (R3.2.2), the default take profit
-// removed (R3.1.2), the minimum confidence removed (R3.1.4).
+// removed (R3.1.2), the minimum confidence removed (R3.1.4), the start time taken away (R1.1.9).
 const NULL_IS_A_VALUE = new Set<keyof SettingsRequest>([
+  'cycle_start_time',
   'system_prompt',
   'max_margin_exposure_percent',
   'max_value_exposure_percent',

@@ -1,5 +1,6 @@
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from datetime import datetime
 from decimal import Decimal
 from typing import NotRequired, TypedDict, cast
 from uuid import UUID
@@ -22,6 +23,8 @@ from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.cycle_schedule import CycleSchedule
+from autotrading.domain.flows.cycle_start_time import CycleStartTime, text_of
 from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import Flow, holder_of
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
@@ -138,6 +141,8 @@ class _ConfigurationDocument(TypedDict):
     fees_for_agent: NotRequired[bool]
     # Absent in the versions saved before it: the option off, and no new version for them (R5.4.1).
     partial_close: NotRequired[bool]
+    # Absent in the versions saved before the start time: none, the cycles start from the start of the flow (R1.1.9).
+    cycle_start_time: NotRequired[str | None]
 
 
 class SqlAlchemyFlowRepositoryAdapter:
@@ -430,6 +435,7 @@ def document_of(configuration: FlowConfiguration) -> dict[str, object]:
         "account_exposure_for_agent": configuration.account_exposure_for_agent,
         "fees_for_agent": configuration.fees_for_agent,
         "partial_close": configuration.partial_close,
+        "cycle_start_time": text_of(configuration.cycle_start_time),
     }
 
 
@@ -491,7 +497,21 @@ def configuration_of(
         partial_close=document.get("partial_close", False),
         execution=ExecutionMode(execution),
         limit_wait_minutes=limit_wait_minutes,
+        cycle_start_time=_start_time_in(document),
     )
+
+
+def schedule_in(anchor: datetime, saved: Mapping[str, object]) -> CycleSchedule:
+    """The cycles of a saved version from the anchor: every interval, on the grid of its start time if it has one
+    (R1.2.1, R1.1.9)."""
+    document = cast("_ConfigurationDocument", saved)
+    return CycleSchedule(anchor, CycleInterval(document["cycle_minutes"]).duration, _start_time_in(document))
+
+
+def _start_time_in(document: _ConfigurationDocument) -> CycleStartTime | None:
+    """None for a version saved before the start time existed (ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca: in
+    the document, no column of its own)."""
+    return CycleStartTime.optional(document.get("cycle_start_time"))
 
 
 def _configuration_in(row: RowMapping) -> FlowConfiguration:

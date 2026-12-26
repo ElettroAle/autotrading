@@ -26,9 +26,11 @@ from autotrading.application.flows.list_flows import ListFlowsUseCase
 from autotrading.application.flows.read_free_capital import ReadFreeCapitalCommand, ReadFreeCapitalUseCase
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import (
     CapitalAboveFreeCapitalError,
     CycleIntervalOutOfRangeError,
+    CycleStartTimeIntervalError,
     FlowNameRequiredError,
     LimitWaitAboveCycleIntervalError,
     MaxLeverageRequiredError,
@@ -482,5 +484,27 @@ def test_a_new_flow_with_a_wait_longer_than_its_cycle_is_refused_and_not_saved()
 
     with pytest.raises(LimitWaitAboveCycleIntervalError, match=r": 60 minuti$"):
         flows.create.execute(command)
+
+    assert flows.repository.list() == []
+
+
+def test_a_new_flow_starts_its_cycles_at_the_start_time_given_or_from_its_start_without_one() -> None:
+    # R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca.
+    flows = Flows()
+
+    plain = flows.create.execute(flows.command()).configuration
+    fixed = flows.create.execute(
+        flows.command(name="beta", assets=("SOL",), cycle_minutes=240, cycle_start_time="00:00")
+    ).configuration
+
+    assert plain.cycle_start_time is None
+    assert fixed.cycle_start_time == CycleStartTime(0, 0)
+
+
+def test_a_new_flow_with_a_start_time_and_an_interval_that_does_not_divide_a_day_is_refused_and_not_saved() -> None:
+    flows = Flows()
+
+    with pytest.raises(CycleStartTimeIntervalError):
+        flows.create.execute(flows.command(cycle_minutes=50, cycle_start_time="00:00"))
 
     assert flows.repository.list() == []

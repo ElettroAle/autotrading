@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import (
     AllocatedCapitalNotPositiveError,
     AssetsRequiredError,
@@ -93,6 +94,8 @@ class FlowConfiguration:
     # Off unless the user turns it on: the agent closes a position only whole (R5.4.1, ADR
     # chiusura-parziale-in-percentuale).
     partial_close: bool = False
+    # None unless the user sets one: the cycles start from the start or the resume of the flow (R1.1.9).
+    cycle_start_time: CycleStartTime | None = None
 
     def __post_init__(self) -> None:
         names = [source.name for source in self.sources]
@@ -110,6 +113,8 @@ class FlowConfiguration:
         _check_max_loss(self.max_daily_loss_percent, FlowSetting.MAX_DAILY_LOSS)
         _check_max_loss(self.max_drawdown_percent, FlowSetting.MAX_DRAWDOWN)
         self.execution.check_wait(self.limit_wait_minutes, self.cycle_interval)
+        if self.cycle_start_time is not None:
+            self.cycle_start_time.check_interval(self.cycle_interval.duration)
 
     @property
     def assigned_capital(self) -> Decimal:

@@ -73,6 +73,8 @@ const configurationSchema = z.object({
     mode: z.enum(['market', 'limit']),
     limit_wait_minutes: z.number().nullable(),
   }),
+  // HH:MM UTC the cycles start at, null when they start from the start of the flow (R1.1.9).
+  cycle_start_time: z.string().nullable(),
 });
 
 export type Configuration = z.infer<typeof configurationSchema>;

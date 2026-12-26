@@ -7361,6 +7361,17 @@
           },
           "execution": {
             "$ref": "#/components/schemas/ExecutionResponse"
+          },
+          "cycle_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Start Time"
           }
         },
         "type": "object",
@@ -7390,7 +7401,8 @@
           "account_exposure_for_agent",
           "fees_for_agent",
           "partial_close",
-          "execution"
+          "execution",
+          "cycle_start_time"
         ],
         "title": "ConfigurationResponse",
         "description": "One configuration version of a flow."
@@ -8699,6 +8711,17 @@
           },
           "execution": {
             "$ref": "#/components/schemas/ExecutionRequest"
+          },
+          "cycle_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Start Time"
           }
         },
         "type": "object",
@@ -9228,6 +9251,17 @@
           },
           "execution": {
             "$ref": "#/components/schemas/ExecutionRequest"
+          },
+          "cycle_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Start Time"
           }
         },
         "type": "object",
@@ -9765,6 +9799,17 @@
           "execution": {
             "$ref": "#/components/schemas/ExecutionResponse"
           },
+          "cycle_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Start Time"
+          },
           "missing": {
             "items": {
               "type": "string"
@@ -9805,6 +9850,7 @@
           "fees_for_agent",
           "partial_close",
           "execution",
+          "cycle_start_time",
           "missing"
         ],
         "title": "FlowResponse",
@@ -13178,6 +13224,17 @@
           },
           "execution": {
             "$ref": "#/components/schemas/ExecutionRequest"
+          },
+          "cycle_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Start Time"
           }
         },
         "type": "object",
@@ -13341,6 +13398,17 @@
           },
           "execution": {
             "$ref": "#/components/schemas/ExecutionRequest"
+          },
+          "cycle_start_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Start Time"
           }
         },
         "type": "object",

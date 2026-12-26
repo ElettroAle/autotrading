@@ -23,6 +23,7 @@ from autotrading.application.flows.ports import (
 from autotrading.application.flows.tradable_assets import require_tradable
 from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_configuration import FlowConfiguration, assets_of
 from autotrading.domain.flows.flow_id import FlowId
@@ -101,6 +102,9 @@ class ModifyFlowCommand:
     execution: ExecutionRequest = field(default_factory=ExecutionRequest)
     # Nothing sent keeps the option in force (R5.4.1).
     partial_close: bool | None = None
+    # HH:MM UTC; nothing sent keeps the start time in force, the remove flag takes it away (R1.1.9).
+    cycle_start_time: str | None = None
+    remove_cycle_start_time: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,6 +231,7 @@ class ModifyFlowUseCase:
             fees_for_agent=current.fees_for_agent if command.fees_for_agent is None else command.fees_for_agent,
             partial_close=current.partial_close if command.partial_close is None else command.partial_close,
             **command.execution.applied_to(current.execution, current.limit_wait_minutes, cycle_interval),
+            cycle_start_time=_cycle_start_time(current.cycle_start_time, command),
         )
 
     def _model(self, current: ModelSelection, command: ModifyFlowCommand) -> ModelSelection:
@@ -281,6 +286,12 @@ def _system_prompt(current: str | None, command: ModifyFlowCommand) -> str | Non
     if command.default_system_prompt:
         return None
     return current if command.system_prompt is None else command.system_prompt
+
+
+def _cycle_start_time(current: CycleStartTime | None, command: ModifyFlowCommand) -> CycleStartTime | None:
+    if command.remove_cycle_start_time:
+        return None
+    return current if command.cycle_start_time is None else CycleStartTime.parsed(command.cycle_start_time)
 
 
 def _max_consecutive_failures(current: int | None, command: ModifyFlowCommand) -> int | None:

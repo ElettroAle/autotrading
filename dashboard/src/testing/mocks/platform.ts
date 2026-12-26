@@ -153,6 +153,8 @@ export type FakeConfiguration = {
   readonly accountExposureForAgent: boolean;
   readonly feesForAgent: boolean;
   readonly execution: FakeFlowExecution;
+  /** HH:MM UTC the cycles start at, null without one (R1.1.9). */
+  readonly cycleStartTime: string | null;
 };
 
 export type FakeVersion = {
@@ -227,6 +229,8 @@ export type FakeFlow = {
   /** The agent sees the round-trip cost of a position (R5.5.6). */
   feesForAgent: boolean;
   execution: FakeFlowExecution;
+  /** HH:MM UTC the cycles start at, null without one (R1.1.9). */
+  cycleStartTime: string | null;
   /** The blocks of the reopenings in force now, as the API reads them from the closings (R5.5.2). */
   reopeningBlocks: FakeReopeningBlock[];
   /** What the agent would receive of the memory if the cycle started now, for every asset (R5.3.4). */
@@ -331,6 +335,7 @@ export type FakeFlowConfiguration = {
   account_exposure_for_agent: boolean;
   fees_for_agent: boolean;
   execution: FakeFlowExecution & { readonly default_limit_wait_minutes: number };
+  cycle_start_time: string | null;
 };
 
 /** The configuration of the flow in force, in the shape of the answers of the API. */
@@ -374,6 +379,7 @@ export const configurationOf = (flow: FakeFlow): FakeFlowConfiguration => ({
     ...flow.execution,
     default_limit_wait_minutes: defaultLimitWaitOf(flow.cycleMinutes),
   },
+  cycle_start_time: flow.cycleStartTime,
 });
 
 export const emptyHistory = (): FakeFlowHistory => ({ closedPositions: [], modelCalls: [] });
@@ -562,6 +568,7 @@ export const FIRST_CONFIGURATION: FakeConfiguration = {
   accountExposureForAgent: false,
   feesForAgent: false,
   execution: DEFAULT_EXECUTION,
+  cycleStartTime: null,
 };
 
 const FIRST_CREATION = Date.UTC(2026, 10, 1, 9, 30);
@@ -692,6 +699,7 @@ const draftOf = (
   accountExposureForAgent: false,
   feesForAgent: false,
   execution: DEFAULT_EXECUTION,
+  cycleStartTime: null,
   reopeningBlocks: [],
   remembered: [],
   openingsSuspension: null,
@@ -900,6 +908,7 @@ export const fakePlatform = {
       accountExposureForAgent: false,
       feesForAgent: false,
       execution: DEFAULT_EXECUTION,
+      cycleStartTime: null,
       reopeningBlocks: [],
       remembered: [],
       openingsSuspension: null,

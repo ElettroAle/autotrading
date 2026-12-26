@@ -24,6 +24,7 @@ from autotrading.application.flows.ports import AdapterRequest
 from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.flow_strategy import FlowStrategy
@@ -179,6 +180,7 @@ def test_the_document_carries_format_version_and_the_strategy_with_numbers_as_st
             "fees_for_agent": False,
             "partial_close": False,
             "execution": {"mode": "market", "limit_wait_minutes": None},
+            "cycle_start_time": None,
         },
     }
 
@@ -463,3 +465,15 @@ def test_the_execution_goes_through_the_file_and_is_at_market_when_missing() -> 
 
     assert command.execution == ExecutionRequest(ExecutionMode.LIMIT, 45)
     assert before.execution == ExecutionRequest()
+
+
+def test_the_start_time_goes_through_the_file_and_is_absent_when_missing() -> None:
+    # R1.1.9: a file written before the start time imports without one.
+    strategy = replace(a_strategy(), cycle_interval=CycleInterval(1440), cycle_start_time=CycleStartTime(0, 0))
+    document = StrategyDocument.model_validate_json(StrategyDocument.of(strategy).model_dump_json())
+    older = document.model_dump(mode="json")
+    del older["strategy"]["cycle_start_time"]
+
+    assert document.strategy.cycle_start_time == "00:00"
+    assert document.command("copia").cycle_start_time == "00:00"
+    assert StrategyDocument.model_validate(older).command("copia").cycle_start_time is None

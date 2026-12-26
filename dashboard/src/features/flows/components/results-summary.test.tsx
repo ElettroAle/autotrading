@@ -120,8 +120,9 @@ describe('ResultsSummary', () => {
   it('shows when the next cycle falls, when the page gives it', async () => {
     const summary = await show(GAINING, 'USDC', '2026-11-18T09:15:00Z');
 
+    // In the time of the browser, with its UTC between brackets (R1.1.9).
     expect(valueOf(summary, 'Prossima esecuzione prevista')).toHaveTextContent(
-      '18/11/2026, 10:15:00',
+      '18/11/2026, 10:15:00 (09:15 UTC)',
     );
   });
 

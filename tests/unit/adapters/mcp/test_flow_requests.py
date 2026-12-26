@@ -115,6 +115,7 @@ def test_a_part_named_to_remove_goes_back_to_none_or_to_the_default() -> None:
             "max_drawdown_percent",
             "default_take_profit_percent",
             "minimum_confidence",
+            "cycle_start_time",
         ]
     ).command(uuid4())
 
@@ -128,6 +129,7 @@ def test_a_part_named_to_remove_goes_back_to_none_or_to_the_default() -> None:
     assert removed.remove_max_drawdown
     assert removed.remove_default_take_profit
     assert removed.remove_minimum_confidence
+    assert removed.remove_cycle_start_time
 
 
 def test_the_filters_are_those_of_the_readings_of_the_api() -> None:
@@ -207,3 +209,16 @@ def test_a_tool_that_names_no_execution_leaves_it_to_the_use_case() -> None:
 
     assert creation.command().execution == ExecutionRequest()
     assert StrategyImport().command("copia").execution == ExecutionRequest()
+
+
+def test_the_start_time_reaches_every_command_as_given() -> None:
+    # R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca.
+    creation = FlowCreation(
+        account_id=uuid4(), allocated_capital=Decimal(100), name="alfa", assets=["BTC"], cycle_start_time="00:00"
+    )
+
+    assert creation.command().cycle_start_time == "00:00"
+    assert StrategyImport(cycle_start_time="00:00").command("copia").cycle_start_time == "00:00"
+    assert FlowModification(cycle_start_time="00:00").command(uuid4()).cycle_start_time == "00:00"
+    assert FlowModification().command(uuid4()).cycle_start_time is None
+    assert not FlowModification().command(uuid4()).remove_cycle_start_time

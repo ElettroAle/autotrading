@@ -121,6 +121,7 @@ const configurationResponse = (configuration: FakeConfiguration) => ({
   account_exposure_for_agent: configuration.accountExposureForAgent,
   fees_for_agent: configuration.feesForAgent,
   execution: configuration.execution,
+  cycle_start_time: configuration.cycleStartTime,
 });
 
 // A search the API refuses answers 400 with its reason, as the errors of the domain do (ADR 0027).
@@ -436,6 +437,11 @@ const minutesText = (minutes: number | null): string =>
 const PARTS: [string, (configuration: FakeConfiguration) => string][] = [
   ['asset', (configuration) => configuration.assets.join(', ')],
   ['intervallo di ciclo', (configuration) => `${configuration.cycleMinutes} minuti`],
+  [
+    'orario di partenza',
+    (configuration) =>
+      configuration.cycleStartTime === null ? 'nessuno' : `${configuration.cycleStartTime} UTC`,
+  ],
   ['modello', (configuration) => configuration.model],
   ['istruzioni', (configuration) => configuration.instructions],
   ['leva massima', (configuration) => String(configuration.maxLeverage)],

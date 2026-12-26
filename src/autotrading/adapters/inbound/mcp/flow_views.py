@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from autotrading.adapters.inbound.mcp.formats import optional_amount, optional_text
 from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
+from autotrading.domain.flows.cycle_start_time import text_of
 from autotrading.domain.flows.execution_mode import default_limit_wait_minutes
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
@@ -120,6 +121,8 @@ class FlowView:
     fees_for_agent: bool
     partial_close: bool
     execution: ExecutionView
+    # HH:MM UTC, None without a start time (R1.1.9).
+    cycle_start_time: str | None
     missing: list[str]
 
     @classmethod
@@ -157,6 +160,7 @@ class FlowView:
             fees_for_agent=configuration.fees_for_agent,
             partial_close=configuration.partial_close,
             execution=ExecutionView.of(configuration),
+            cycle_start_time=text_of(configuration.cycle_start_time),
             missing=list(flow.missing_before_start),
         )
 

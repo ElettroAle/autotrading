@@ -19,6 +19,7 @@ from autotrading.application.flows.ports import AdapterRequest
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_interval import CycleInterval
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import (
     ExposureLimitRequiredError,
     FlowNameRequiredError,
@@ -215,3 +216,12 @@ def test_a_strategy_at_limit_without_a_wait_takes_the_default_within_its_cycle()
     draft = Strategies().import_.execute(a_command(cycle_minutes=120, execution=ExecutionRequest(ExecutionMode.LIMIT)))
 
     assert draft.configuration.limit_wait_minutes == 120
+
+
+def test_the_draft_of_a_strategy_keeps_its_start_time() -> None:
+    # R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca.
+    plain = Strategies().import_.execute(a_command()).configuration
+    fixed = Strategies().import_.execute(a_command(cycle_minutes=1440, cycle_start_time="00:00")).configuration
+
+    assert plain.cycle_start_time is None
+    assert fixed.cycle_start_time == CycleStartTime(0, 0)

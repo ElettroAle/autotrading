@@ -298,6 +298,30 @@ def test_the_execution_and_its_wait_are_those_of_the_api() -> None:
     assert read["execution"] == at_limit
 
 
+def test_the_start_time_is_that_of_the_api_and_refused_with_the_same_rule() -> None:
+    # R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca.
+    flows = Flows()
+    created = flows.read("get_flow", {"flow_id": flows.flow_id})
+    modified = flows.mcp.call_as(
+        "anna", "modify_flow", {"flow_id": flows.flow_id, "modification": {"cycle_start_time": "00:00"}}
+    )
+    assert not modified.is_error, body_of(modified)
+    refused = flows.mcp.call_as(
+        "anna", "modify_flow", {"flow_id": flows.flow_id, "modification": {"cycle_minutes": 50}}
+    )
+    removed = flows.mcp.call_as(
+        "anna", "modify_flow", {"flow_id": flows.flow_id, "modification": {"remove": ["cycle_start_time"]}}
+    )
+
+    assert created["cycle_start_time"] is None
+    assert body_of(modified)["cycle_start_time"] == "00:00"
+    assert refused.is_error
+    assert body_of(refused)["detail"] == "con un orario di partenza l'intervallo divide 24 ore o ne è un multiplo"
+    assert body_of(refused)["field"] == "cycle_start_time"
+    assert body_of(removed)["cycle_start_time"] is None
+    assert flows.read("get_flow", {"flow_id": flows.flow_id})["cycle_start_time"] is None
+
+
 class Ledger:
     """A flow of anna with rows in its ledger and a simulated account with a long, read by the server and the API."""
 

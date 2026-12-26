@@ -42,6 +42,7 @@ from autotrading.application.flows.stop_flow import StopFlowCommand
 from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
+from autotrading.domain.flows.cycle_start_time import text_of
 from autotrading.domain.flows.execution_mode import ExecutionMode, default_limit_wait_minutes
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_action import FlowAction
@@ -126,6 +127,8 @@ class FlowCreationRequest(BaseModel):
     partial_close: bool = False
     # Missing: at market. At limit, a null or missing wait takes 240 minutes, the cycle interval when shorter (R1.5.6).
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
+    # HH:MM UTC; null or missing: the cycles start from the start of the flow (R1.1.9).
+    cycle_start_time: str | None = None
 
     def command(self) -> CreateFlowCommand:
         return CreateFlowCommand(
@@ -159,6 +162,7 @@ class FlowCreationRequest(BaseModel):
             fees_for_agent=self.fees_for_agent,
             partial_close=self.partial_close,
             execution=self.execution,
+            cycle_start_time=self.cycle_start_time,
         )
 
 
@@ -212,6 +216,8 @@ class FlowModificationRequest(BaseModel):
     partial_close: bool | None = None
     # Only the parts of the execution sent change; the limit chosen without a wait takes the default (R1.5.6).
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
+    # A null sent on purpose takes the start time away; a missing one keeps the version in force (R1.1.9).
+    cycle_start_time: str | None = None
 
     def command(self, flow_id: UUID) -> ModifyFlowCommand:
         return ModifyFlowCommand(
@@ -256,6 +262,8 @@ class FlowModificationRequest(BaseModel):
             fees_for_agent=self.fees_for_agent,
             partial_close=self.partial_close,
             execution=self.execution,
+            cycle_start_time=self.cycle_start_time,
+            remove_cycle_start_time=self._sent_as_null("cycle_start_time"),
         )
 
     def _sent_as_null(self, field: str) -> bool:
@@ -428,6 +436,8 @@ class ConfigurationResponse(BaseModel):
     fees_for_agent: bool
     partial_close: bool
     execution: ExecutionResponse
+    # HH:MM UTC, null without a start time (R1.1.9).
+    cycle_start_time: str | None
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> ConfigurationResponse:
@@ -461,6 +471,7 @@ class ConfigurationResponse(BaseModel):
             fees_for_agent=configuration.fees_for_agent,
             partial_close=configuration.partial_close,
             execution=ExecutionResponse.of(configuration),
+            cycle_start_time=text_of(configuration.cycle_start_time),
         )
 
 
@@ -519,6 +530,8 @@ class FlowResponse(BaseModel):
     fees_for_agent: bool
     partial_close: bool
     execution: ExecutionResponse
+    # HH:MM UTC, null without a start time (R1.1.9).
+    cycle_start_time: str | None
     missing: list[str]
 
     @classmethod
@@ -558,6 +571,7 @@ class FlowResponse(BaseModel):
             fees_for_agent=configuration.fees_for_agent,
             partial_close=configuration.partial_close,
             execution=ExecutionResponse.of(configuration),
+            cycle_start_time=text_of(configuration.cycle_start_time),
             missing=list(flow.missing_before_start),
         )
 

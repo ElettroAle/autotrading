@@ -2100,6 +2100,8 @@ export interface components {
             /** Partial Close */
             partial_close: boolean;
             execution: components["schemas"]["ExecutionResponse"];
+            /** Cycle Start Time */
+            cycle_start_time: string | null;
         };
         /**
          * ConsecutiveLossLimitRequest
@@ -2607,6 +2609,8 @@ export interface components {
              */
             partial_close: boolean;
             execution?: components["schemas"]["ExecutionRequest"];
+            /** Cycle Start Time */
+            cycle_start_time?: string | null;
         };
         /**
          * FlowEmergencyOutcomeResponse
@@ -2773,6 +2777,8 @@ export interface components {
             /** Partial Close */
             partial_close?: boolean | null;
             execution?: components["schemas"]["ExecutionRequest"];
+            /** Cycle Start Time */
+            cycle_start_time?: string | null;
         };
         /**
          * FlowOverviewResponse
@@ -2939,6 +2945,8 @@ export interface components {
             /** Partial Close */
             partial_close: boolean;
             execution: components["schemas"]["ExecutionResponse"];
+            /** Cycle Start Time */
+            cycle_start_time: string | null;
             /** Missing */
             missing: string[];
         };
@@ -4220,6 +4228,8 @@ export interface components {
              */
             partial_close: boolean;
             execution?: components["schemas"]["ExecutionRequest"];
+            /** Cycle Start Time */
+            cycle_start_time?: string | null;
         };
         /**
          * StrategyBody
@@ -4279,6 +4289,8 @@ export interface components {
              */
             partial_close: boolean;
             execution?: components["schemas"]["ExecutionRequest"];
+            /** Cycle Start Time */
+            cycle_start_time?: string | null;
         };
         /**
          * StrategyDocument

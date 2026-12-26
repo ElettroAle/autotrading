@@ -2,6 +2,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
+from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
 from autotrading.domain.flows.risk_limits import (
     LEVERAGE,
@@ -30,6 +31,7 @@ FEES_FOR_AGENT = "commissioni nel contesto dell'agente"
 EXECUTION = "esecuzione"
 LIMIT_WAIT = "tempo di attesa"
 PARTIAL_CLOSE = "chiusura parziale"
+CYCLE_START_TIME = "orario di partenza"
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +82,10 @@ def _minutes(minutes: int | None) -> str:
     return NONE if minutes is None else f"{minutes} minuti"
 
 
+def _start_time(start_time: CycleStartTime | None) -> str:
+    return NONE if start_time is None else f"{start_time} UTC"
+
+
 def _percent(percent: Decimal | None) -> str:
     return NONE if percent is None else f"{number_text(percent)}%"
 
@@ -87,6 +93,7 @@ def _percent(percent: Decimal | None) -> str:
 _PARTS: tuple[tuple[str, Callable[[FlowConfiguration], str]], ...] = (
     ("asset", lambda configuration: ", ".join(configuration.assets)),
     ("intervallo di ciclo", lambda configuration: f"{configuration.cycle_interval.minutes} minuti"),
+    (CYCLE_START_TIME, lambda configuration: _start_time(configuration.cycle_start_time)),
     ("modello", lambda configuration: configuration.model.name),
     ("parametri del modello", lambda configuration: _parameters(configuration.model.parameters)),
     ("fonti", lambda configuration: "; ".join(_source(source) for source in configuration.sources) or NONE),
