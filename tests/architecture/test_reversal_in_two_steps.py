@@ -1,7 +1,8 @@
 """ADR-inversione-in-due-passi-nel-ciclo: the agent reverses an open position with the action «inverti»; the risk
 check approves the closing with the reason of a reversal and keeps the opening pending; the graph of the cycle checks
 and sends that opening in a node of its own, after the orders of the cycle and before the ledger, on the account
-reconciled after the closing.
+reconciled after the closing. ADR aperture-controllate-dopo-le-chiusure-del-ciclo gives that node the name of the
+openings after the closes, which it checks for every cycle with an approved close.
 """
 
 import ast
@@ -14,7 +15,7 @@ from typing import get_type_hints
 from autotrading.application.flows import cycle_graph
 from autotrading.application.flows import ports as flow_ports
 from autotrading.application.flows.check_risk import CheckRiskUseCase
-from autotrading.application.flows.reverse_cycle_positions import ReverseCyclePositionsUseCase
+from autotrading.application.flows.open_after_closes import OpenAfterClosesUseCase
 from autotrading.domain.agent.answer_format import DECISIONS_FORMAT
 from autotrading.domain.agent.decision import Decision, TradeAction
 from autotrading.domain.flows.closed_position import CloseReason
@@ -72,23 +73,24 @@ def test_adr_inversione_in_due_passi_the_opening_is_sent_in_its_own_node_after_t
 ):
     edges = edges_of(GRAPH.read_text("utf-8"))
 
-    assert {target for source, target in edges if source == "execute"} == {"reverse", "update_ledger"}
-    assert {target for source, target in edges if source == "reverse"} == {"update_ledger"}
-    assert {source for source, target in edges if target == "reverse"} == {"execute"}
-    assert get_type_hints(cycle_graph.CycleSteps)["reversal"].__origin__ is flow_ports.ReversalPort
+    assert {target for source, target in edges if source == "execute"} == {"open_after_closes", "update_ledger"}
+    assert {target for source, target in edges if source == "open_after_closes"} == {"update_ledger"}
+    assert {source for source, target in edges if target == "open_after_closes"} == {"execute"}
+    steps = get_type_hints(cycle_graph.CycleSteps)
+    assert steps["openings_after_closes"].__origin__ is flow_ports.OpeningsAfterClosesPort
 
 
 def test_adr_inversione_in_due_passi_a_reversal_outside_its_place_in_the_graph_is_found() -> None:
-    violating = 'graph.add_edge("execute", "update_ledger")\ngraph.add_edge("update_ledger", "reverse")'
+    violating = 'graph.add_edge("execute", "update_ledger")\ngraph.add_edge("update_ledger", "open_after_closes")'
 
     edges = edges_of(violating)
 
     assert {target for source, target in edges if source == "execute"} == {"update_ledger"}
-    assert {source for source, target in edges if target == "reverse"} == {"update_ledger"}
+    assert {source for source, target in edges if target == "open_after_closes"} == {"update_ledger"}
 
 
 def test_adr_inversione_in_due_passi_the_opening_is_checked_on_the_account_reconciled_after_the_closing() -> None:
-    hints = get_type_hints(ReverseCyclePositionsUseCase.__init__)
+    hints = get_type_hints(OpenAfterClosesUseCase.__init__)
 
     assert hints["record_executions"] is flow_ports.AccountExecutionsRecorderPort
     assert hints["read_flow"] is flow_ports.CycleFlowReaderPort

@@ -24,6 +24,7 @@ from autotrading.application.flows.decide_cycle import DecideCycleUseCase
 from autotrading.application.flows.end_cycle_flow import EndCycleFlowUseCase
 from autotrading.application.flows.guard_flow_loss import GuardFlowLossUseCase
 from autotrading.application.flows.notify_cycle_failure import NotifyCycleFailureUseCase
+from autotrading.application.flows.open_after_closes import OpenAfterClosesUseCase
 from autotrading.application.flows.pause_affected_flows import PauseAffectedFlowsUseCase
 from autotrading.application.flows.pause_after_consecutive_failures import PauseAfterConsecutiveFailuresUseCase
 from autotrading.application.flows.pause_flows_on_expired_keys import PauseFlowsOnExpiredKeysUseCase
@@ -55,7 +56,6 @@ from autotrading.application.flows.read_flow_activity import ReadFlowActivityUse
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
 from autotrading.application.flows.record_cycle_equity import RecordCycleEquityUseCase
 from autotrading.application.flows.remembered_decisions import MemoryReadings
-from autotrading.application.flows.reverse_cycle_positions import ReverseCyclePositionsUseCase
 from autotrading.application.flows.review_cycle_risk import ReviewCycleRiskUseCase
 from autotrading.application.flows.run_cycle import CycleGuards, RunCycleUseCase
 from autotrading.application.flows.send_cycle_orders import SendCycleOrdersUseCase
@@ -192,7 +192,7 @@ def run_cycle_for(
         ),
         risk=ReviewCycleRiskUseCase(check_risk, loss_guard, ports.opening_reduced_notice, ports.opening_blocked_notice),
         orders=ports.send_orders,
-        reversal=ReverseCyclePositionsUseCase(
+        openings_after_closes=OpenAfterClosesUseCase(
             ports.record_executions,
             ports.read_cycle_flow,
             check_risk,

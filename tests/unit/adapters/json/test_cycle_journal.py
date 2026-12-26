@@ -15,8 +15,8 @@ from autotrading.application.flows.ports import (
     CycleDecisions,
     DecisionExitPlanPort,
     DecisionPlanChangePort,
+    ExecutionsAfterCloses,
     FailedModelCall,
-    ReversedExecutions,
     RiskReview,
     SourceReading,
 )
@@ -221,16 +221,20 @@ def test_the_risk_review_is_recorded_with_its_outcomes_and_the_approved_orders_c
     assert journal().describe(CycleStep.RISK_CHECK, RiskReview((), ())) == {"esiti": [], "ordini_approvati": 0}
 
 
-def test_the_executions_of_a_cycle_with_reversals_are_recorded_with_the_outcomes_of_their_openings() -> None:
-    executed = ReversedExecutions(
-        ("inviato",), (BlockedDecision("BTC", "apertura BTC non eseguita: chiusura non eseguita"),)
+def test_the_executions_of_a_cycle_with_openings_after_its_closes_are_recorded_with_their_outcomes() -> None:
+    # ADR aperture-controllate-dopo-le-chiusure-del-ciclo: with the liquidity each opening was checked with.
+    executed = ExecutionsAfterCloses(
+        ("inviato",),
+        (BlockedDecision("BTC", "apertura BTC non eseguita: chiusura non eseguita"),),
+        {"SOL": Decimal(2400)},
     )
 
     assert journal().describe(CycleStep.ORDER_EXECUTION, executed) == {
         "risultato": ["inviato"],
-        "inversioni": [
+        "aperture_dopo_le_chiusure": [
             {"tipo": "BlockedDecision", "asset": "BTC", "reason": "apertura BTC non eseguita: chiusura non eseguita"}
         ],
+        "liquidita_controllata": {"SOL": "2400"},
     }
 
 
@@ -396,7 +400,7 @@ def test_an_order_left_on_the_book_is_recorded_waiting_with_its_price_and_its_ex
 
 
 def test_an_order_left_on_the_book_by_a_cycle_with_reversals_is_recorded_waiting_too() -> None:
-    document = journal().describe(CycleStep.ORDER_EXECUTION, ReversedExecutions((WAITING_OPENING,), ()))
+    document = journal().describe(CycleStep.ORDER_EXECUTION, ExecutionsAfterCloses((WAITING_OPENING,), ()))
 
     (recorded,) = cast("list[dict[str, Any]]", document["risultato"])
     assert recorded["stato"] == "in attesa"

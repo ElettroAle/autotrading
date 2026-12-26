@@ -80,7 +80,7 @@ class RiskBench:
         limits = RiskLimits(self.max_leverage, margin_percent, self.value_percent)
         state = RiskState(CURRENCY, self.funds, self.liquidity, dict.fromkeys(self.open_assets, TradeSide.LONG))
         command = CheckRiskCommand(intents, RiskPolicy(limits, self.bring_to_minimum), state, EXCHANGE)
-        return CheckRiskUseCase({EXCHANGE: self.exchange}).execute(command)
+        return CheckRiskUseCase({EXCHANGE: self.exchange}).execute(command).outcomes
 
     def open_with_value(self, asset: str, value: Decimal) -> None:
         self.intents.append(OpenIntent(asset, TradeSide.LONG, value / self.funds, 1, CONFIDENCE))
