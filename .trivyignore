@@ -1,2 +1,13 @@
 # Eccezioni temporanee del controllo vulnerabilità dell'immagine (ADR eccezioni-delle-vulnerabilita-dell-immagine-con-scadenza).
 # Ogni voce: un commento «Aggiunta il AAAA-MM-GG.» col motivo, poi l'id con exp: al più 14 giorni dopo.
+
+# Aggiunta il 2026-12-26. Rinnovo deciso dal proprietario il 2026-12-26: orjson 3.13.0 è ancora l'ultima versione, nessuna correzione pubblicata; arriva da LangGraph e langsmith. Stessa eccezione e scadenza delle voci PYSEC-2026-4403..4406 di .pip-audit-ignore.
+CVE-2026-120506 exp:2027-01-08
+# Aggiunta il 2026-12-26. Rinnovo deciso dal proprietario il 2026-12-26: orjson 3.13.0 è ancora l'ultima versione, nessuna correzione pubblicata; arriva da LangGraph e langsmith. Stessa eccezione e scadenza delle voci PYSEC-2026-4403..4406 di .pip-audit-ignore.
+CVE-2026-111182 exp:2027-01-08
+# Aggiunta il 2026-12-26. Rinnovo deciso dal proprietario il 2026-12-26: orjson 3.13.0 è ancora l'ultima versione, nessuna correzione pubblicata; arriva da LangGraph e langsmith. Stessa eccezione e scadenza delle voci PYSEC-2026-4403..4406 di .pip-audit-ignore.
+CVE-2026-111186 exp:2027-01-08
+# Aggiunta il 2026-12-26. Rinnovo deciso dal proprietario il 2026-12-26: orjson 3.13.0 è ancora l'ultima versione, nessuna correzione pubblicata; arriva da LangGraph e langsmith. Stessa eccezione e scadenza delle voci PYSEC-2026-4403..4406 di .pip-audit-ignore.
+CVE-2026-111189 exp:2027-01-08
+# Aggiunta il 2026-12-23. pillow 13.0.0 è l'ultima versione, nessuna correzione; arriva da prophet attraverso matplotlib, nel servizio forecaster. Stessa eccezione e scadenza della voce CVE-2026-137940 di .pip-audit-ignore.
+CVE-2026-137940 exp:2027-01-06

@@ -35,6 +35,7 @@ from autotrading.domain.flows.memory_entry import AssetMemory, MemoryEntry, Memo
 from autotrading.domain.flows.openings_suspension import OpeningsStatus, OpeningsSuspension
 from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedDecision
 from autotrading.domain.flows.trade_side import TradeSide
+from tests.support.flow_values import worth_now
 from tests.support.flows import a_configuration, a_flow
 from tests.support.identity_provider import IdentityProvider
 from tests.support.platform import Platform
@@ -425,6 +426,7 @@ def test_the_flows_in_use_answer_their_results_in_the_period_asked_for(client_of
     platform.cycles.record(CycleRecord(flow.id.value, PLANNED - timedelta(days=1), CycleOutcome.FAILED))
     record_equity(platform, flow.id.value, PLANNED - timedelta(days=6), "102.1")
     record_equity(platform, flow.id.value, PLANNED - timedelta(days=1), "102.5")
+    worth_now(platform, flow, Decimal("102.5"))
 
     [overview] = anna.get("/flows/overview?period=7d").json()
 

@@ -13,6 +13,7 @@ from autotrading.domain.flows.cycle_record import CycleOutcome, CycleRecord
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.trade_side import TradeSide
+from tests.support.flow_values import worth_now
 from tests.support.flows import a_flow
 from tests.support.identity_provider import IdentityProvider
 from tests.support.platform import Platform
@@ -172,7 +173,7 @@ def test_the_return_of_the_period_answers_in_percent_with_two_decimals(client_of
     flow = flow_of(platform, "anna")
     worth(platform, flow, "800", timedelta(days=20))
     worth(platform, flow, "1000", timedelta(days=6))
-    worth(platform, flow, "1080", timedelta(0))
+    worth_now(platform, flow, Decimal(1080))
 
     body = anna.get(f"/flows/{flow.id.value}/statistics", params={"period": "7d"}).json()
 

@@ -7,9 +7,13 @@ import { anOpenPosition } from '@/testing/mocks/positions';
 import { Given, Then, When } from '../../../support/fixtures';
 import { onFlowPage } from '../../../support/flow-page';
 
-// R6.4.2, ADR riepilogo-dei-risultati-nell-api and riepilogo-dei-risultati-nella-dashboard.
+// R6.4.2, ADR riepilogo-dei-risultati-nell-api, riepilogo-dei-risultati-nella-dashboard and
+// riepilogo-senza-guadagno-nel-periodo-dall-inizio.
 const DAY = 24 * 60 * 60_000;
-const PERIODS: Readonly<Record<string, string>> = { 'ultima settimana': '7d' };
+const PERIODS: Readonly<Record<string, string>> = {
+  'ultima settimana': '7d',
+  "Dall'inizio": 'all',
+};
 
 const daysAgo = (days: number): Date => new Date(Date.now() - days * DAY);
 
@@ -197,7 +201,16 @@ Then(
   },
 );
 
+// The page opens on «Dall'inizio», where the current gain is the only amount of the summary (ADR
+// riepilogo-senza-guadagno-nel-periodo-dall-inizio).
 Then('gli importi del riepilogo sono in {string}', async ({ dashboard }, currency: string) => {
   await expect(dashboard.result('Guadagno attuale')).toContainText(` ${currency}`);
-  await expect(dashboard.result('Guadagno nel periodo')).toContainText(` ${currency}`);
 });
+
+Then(
+  'il riepilogo mostra il guadagno attuale e non il guadagno nel periodo',
+  async ({ dashboard }) => {
+    await expect(dashboard.result('Guadagno attuale')).toHaveText('0,00 USDC · 0,00%');
+    await expect(dashboard.result('Guadagno nel periodo')).toHaveCount(0);
+  },
+);

@@ -131,6 +131,7 @@ def test_the_gain_in_the_period_reads_only_the_equity_recorded_in_the_period(ben
     bench.equity_at(flow, 9, "100.5")
     bench.equity_at(flow, 6, "102.1")
     bench.equity_at(flow, 1, "102.5")
+    bench.ledger.totals[flow.id] = FlowTotals(flow.id, Decimal("2.5"))
 
     results = bench.use_case.execute(ReadFlowResultsCommand(flow.id.value, "7d"))
 
@@ -143,10 +144,64 @@ def test_the_gain_in_all_reads_the_equity_up_to_now_included(bench: Bench) -> No
     bench.equity_at(flow, 1, "100.5")
     bench.equity_at(flow, 0, "101")
     bench.equity_at(flow, -1, "150")
+    bench.ledger.totals[flow.id] = FlowTotals(flow.id, Decimal(1))
 
     results = bench.use_case.execute(ReadFlowResultsCommand(flow.id.value))
 
     assert results.period_gain == Decimal("0.5")
+
+
+# ADR periodo-chiuso-sul-valore-attuale-del-flusso: a period reaching now ends at the value of the flow read now.
+def test_the_gain_in_a_period_reaching_now_ends_at_the_value_of_the_flow_now(bench: Bench) -> None:
+    flow = bench.flow()
+    bench.equity_at(flow, 1, "100")
+    bench.ledger.totals[flow.id] = FlowTotals(flow.id, Decimal(-4))
+
+    results = bench.use_case.execute(ReadFlowResultsCommand(flow.id.value, "7d"))
+
+    assert (results.period_gain, results.period_gain_percent) == (Decimal(-4), Decimal("-4.00"))
+
+
+def test_the_gain_in_the_whole_life_is_the_current_gain(bench: Bench) -> None:
+    flow = bench.flow()
+    bench.equity_at(flow, 20, "100")
+    bench.equity_at(flow, 1, "108.5")
+    bench.ledger.totals[flow.id] = FlowTotals(flow.id, Decimal(-4))
+
+    results = bench.use_case.execute(ReadFlowResultsCommand(flow.id.value))
+
+    assert results.period_gain == results.total_gain == Decimal(-4)
+
+
+def test_the_gain_with_a_single_cycle_in_the_last_24_hours_goes_from_it_to_now(bench: Bench) -> None:
+    flow = bench.flow()
+    bench.equity_at(flow, 3, "120")
+    bench.equity_at(flow, 0, "100")
+    bench.ledger.totals[flow.id] = FlowTotals(flow.id, Decimal(-3))
+
+    results = bench.use_case.execute(ReadFlowResultsCommand(flow.id.value, "24h"))
+
+    assert results.period_gain == Decimal(-3)
+
+
+def test_the_gain_in_a_range_ended_before_now_stays_on_its_cycles(bench: Bench) -> None:
+    flow = bench.flow()
+    bench.equity_at(flow, 3, "100")
+    bench.equity_at(flow, 2, "110")
+    bench.ledger.totals[flow.id] = FlowTotals(flow.id, Decimal(-10))
+
+    command = ReadFlowResultsCommand(flow.id.value, "range", NOW - timedelta(days=4), NOW - timedelta(days=1))
+    results = bench.use_case.execute(command)
+
+    assert results.period_gain == Decimal(10)
+
+
+def test_without_equity_in_the_period_there_is_no_gain_in_it(bench: Bench) -> None:
+    flow = bench.flow()
+    bench.equity_at(flow, 3, "100")
+    bench.ledger.totals[flow.id] = FlowTotals(flow.id, Decimal(-10))
+
+    assert bench.use_case.execute(ReadFlowResultsCommand(flow.id.value, "24h")).period_gain == 0
 
 
 def test_the_failed_cycles_are_counted_only_in_the_period(bench: Bench) -> None:

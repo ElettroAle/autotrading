@@ -16,7 +16,8 @@ PERCENT = Decimal(100)
 class FlowRanking:
     """A row of the ranking of the flows over a period (R2.4.2, ADR 0135).
 
-    The return goes from the first to the last equity of the period, compounded across the changes of the capital
+    The return goes from the first to the last equity of the curve of the period, the value of the flow now when the
+    period reaches now (ADR periodo-chiuso-sul-valore-attuale-del-flusso), compounded across the changes of the capital
     between them (R3.4.3), and is not available when the first is not positive. The maximum drawdown is the largest
     fall, in percent, of the equity from a previous positive peak of the period. The rest are the statistics of the
     same period (R2.2.6).
