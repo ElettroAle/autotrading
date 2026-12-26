@@ -3,9 +3,9 @@ same cycle by one policy in application, five times after 5, 15, 30, 60 and 120 
 ADR-ritentativo-del-ciclo-entro-meta-dell-intervallo.
 
 The graph calls the port of every step through the policy, but the sources, which stay absent instead, the model, which
-keeps its own attempts, and the orders and the reversals, which the orders context sends again one by one so that an
-order executed is never sent twice. The orders context sends an order only through the sending that asks the exchange
-for it by its client order id before sending it again. The retry policy of LangGraph never retries a node.
+keeps its own attempts, and the orders and the openings after the closes, which the orders context sends again one by
+one so that an order executed is never sent twice. The orders context sends an order only through the sending that asks
+the exchange for it by its client order id before sending it again. The retry policy of LangGraph never retries a node.
 """
 
 import ast
@@ -19,7 +19,7 @@ from tests.support.architecture import SOURCE_ROOT, SourceModule, source_modules
 CYCLE_GRAPH = "application/flows/cycle_graph.py"
 FLOW_ORDERS = "application/orders/execute_flow_orders.py"
 RETRIED_PORTS = frozenset({"start", "context", "risk", "end"})
-PORTS_WITH_THEIR_OWN_ATTEMPTS = frozenset({"sources", "agent", "orders", "reversal"})
+PORTS_WITH_THEIR_OWN_ATTEMPTS = frozenset({"sources", "agent", "orders", "openings_after_closes"})
 RETRY_CALL = "_retried"
 SENDING = "OrderSending"
 LANGGRAPH_RETRY = frozenset({"RetryPolicy", "retry_policy"})

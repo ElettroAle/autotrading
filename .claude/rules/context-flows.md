@@ -87,7 +87,8 @@ Il flusso di trading: che cosa opera, con quali regole e con quale capitale.
   che l'exchange non dà più dopo la chiusura (ADR 0067).
 - Ordine del controllo del rischio: leva, poi esposizione, poi coerenza con lo stato, poi importo minimo.
   Le decisioni di un ciclo si controllano nel loro ordine: ogni apertura approvata impegna il suo margine e le
-  successive vedono la liquidità residua; una chiusura non libera liquidità prima dell'esecuzione (ADR 0065).
+  successive vedono la liquidità residua (ADR 0065); in un ciclo con chiusure le aperture si controllano dopo le
+  chiusure, sulla liquidità riletta (ADR aperture-controllate-dopo-le-chiusure-del-ciclo).
 - Gli ordini passano dal contesto `orders` (apertura, chiusura, esito reale); `flows` non parla con
   l'exchange per inviare ordini.
 
