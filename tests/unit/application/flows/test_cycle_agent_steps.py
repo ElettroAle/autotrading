@@ -96,6 +96,7 @@ class Decision:
     confidence: int = 70
     reasoning: str = "ragionamento"
     motive: str | None = "motivo"
+    quota: Decimal = Decimal("0.1")
 
     def intent_with[O, C, H, U, R](
         self,
@@ -106,7 +107,7 @@ class Decision:
         reversing: Callable[[str, Decimal, int, Plan, int], R],
     ) -> O | C | H | U | R:
         if self.action == "open":
-            return opening(self.asset, "long", Decimal("0.1"), 2, self.plan, self.confidence)
+            return opening(self.asset, "long", self.quota, 2, self.plan, self.confidence)
         if self.action == "reverse":
             return reversing(self.asset, Decimal("0.2"), 3, self.plan, self.confidence)
         if self.action == "close":
@@ -495,6 +496,20 @@ def test_a_close_blocked_and_an_opening_approved_as_asked_are_not_told() -> None
     assert isinstance(outcomes, tuple)
     assert [type(outcome) for outcome in outcomes] == [BlockedDecision, ApprovedOpening]
     assert (reduced.told, blocked.told) == ([], [])
+
+
+def test_an_opening_with_quota_zero_blocked_by_the_risk_check_is_not_told() -> None:
+    # Bug 777, ADR apertura-con-quota-zero-senza-ordine: no opening the agent wanted, a notice at every cycle is noise.
+    configuration = replace(FLOW.configuration, bring_to_minimum=True)
+    cycle_flow = replace(CYCLE_FLOW, flow=replace(FLOW, configuration=configuration))
+    decisions = CycleDecisions(cycle_flow, Reply(Response((Decision("open", "BTC", quota=Decimal(0)),))))
+    check = CheckRiskUseCase({"Hyperliquid": FakeExchangeLimitsAdapter(frozenset({"BTC"}))})
+    reduced, blocked = FakeOpeningReducedNoticeAdapter(), FakeOpeningBlockedNoticeAdapter()
+
+    review = review_of(check, reduced=reduced, blocked=blocked).execute(FLOW.id.value, SNAPSHOT, decisions)
+
+    assert review.outcomes == (BlockedDecision("BTC", "quota 0: nessuna apertura"),)
+    assert (review.orders, reduced.told, blocked.told) == ((), [], [])
 
 
 def short_on_btc() -> CycleFlow:

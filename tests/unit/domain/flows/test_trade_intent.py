@@ -41,6 +41,14 @@ def test_the_margin_an_opening_asks_for_is_its_share_of_the_money_of_the_flow() 
     assert OpenIntent.of("BTC", "long", Decimal("0.15"), 3, 70).margin_on(Decimal(1000)) == Decimal(150)
 
 
+def test_an_opening_with_quota_zero_asks_for_nothing() -> None:
+    assert OpenIntent.of("BTC", "short", Decimal(0), 10, 90).has_zero_quota
+
+
+def test_an_opening_with_a_quota_above_zero_asks_for_a_margin() -> None:
+    assert not OpenIntent.of("BTC", "short", Decimal("0.0001"), 10, 90).has_zero_quota
+
+
 def test_a_reversal_intent_opens_the_side_opposite_to_the_position_open() -> None:
     plan = ExitPlan(Decimal(70000), Decimal(64000), None)
     intent = ReverseIntent("BTC", Decimal("0.2"), 3, 75, plan)

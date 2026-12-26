@@ -34,6 +34,11 @@ class OpenIntent:
         """The margin the agent asks for: its share of the money of the flow (R1.5.1, ADR 0078)."""
         return self.margin_fraction * funds
 
+    @property
+    def has_zero_quota(self) -> bool:
+        """A quota 0 is no size too small to bring to the minimum: it is no operation at all (Bug 777)."""
+        return self.margin_fraction == 0
+
 
 @dataclass(frozen=True, slots=True)
 class CloseIntent:

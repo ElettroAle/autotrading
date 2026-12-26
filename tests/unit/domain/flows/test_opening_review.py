@@ -85,3 +85,15 @@ def test_an_opening_blocked_names_the_opening_before_its_cause() -> None:
     assert BlockedDecision.opening("BTC", "esposizione complessiva esaurita").reason == (
         "apertura BTC non eseguita: esposizione complessiva esaurita"
     )
+
+
+def test_an_opening_with_quota_zero_blocked_is_no_opening_to_tell() -> None:
+    # ADR apertura-con-quota-zero-senza-ordine: no opening the agent wanted, a notice at every cycle would be noise.
+    intents = (an_opening("BTC", "0"), an_opening("ETH"))
+    outcomes = (BlockedDecision.zero_quota("BTC"), BlockedDecision.opening("ETH", "esposizione complessiva esaurita"))
+
+    assert blocked_openings(intents, outcomes) == (outcomes[1],)
+
+
+def test_a_decision_with_quota_zero_is_blocked_with_its_own_reason() -> None:
+    assert BlockedDecision.zero_quota("BTC") == BlockedDecision("BTC", "quota 0: nessuna apertura")
