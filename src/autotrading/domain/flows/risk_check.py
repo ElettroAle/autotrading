@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
@@ -14,6 +14,7 @@ from autotrading.domain.flows.risk_outcome import (
     ApprovedOpening,
     ApprovedUpdate,
     BlockedDecision,
+    DeferredOpening,
     HeldPosition,
     RiskOutcome,
 )
@@ -137,20 +138,34 @@ class RiskCheck:
     (R3.1.4). An opening beyond a limit is reduced and executed; a decision incoherent with the state is blocked.
     An opening on a side blocked after consecutive losses is blocked with the reason of the block (R5.5.2).
     The decisions of a cycle are checked in their order on one instance: every approved opening commits its margin,
-    so the next ones see only the liquidity left; a close frees nothing before it is executed (ADR 0065). The overall
-    exposure limits come after the limit per operation and the openings consume their residual in the same order
-    (R3.2.1). The limit of the account on one side comes after every check of the flow, on the value the opening would
-    be sent with, and blocks it without reducing it; the openings approved before in the cycle add up on it (R5.5.5,
-    ADR controllo-dell-esposizione-del-conto-nel-rischio).
+    so the next ones see only the liquidity left (ADR 0065). In a cycle with an approved close, a close or a reversal,
+    wherever it stands among the decisions, every opening waits: it is checked after the closes are executed, on the
+    state read again, since what a close frees is known only then (ADR aperture-controllate-dopo-le-chiusure-del-ciclo).
+    The overall exposure limits come after the limit per operation and the openings consume their residual in the same
+    order (R3.2.1). The limit of the account on one side comes after every check of the flow, on the value the opening
+    would be sent with, and blocks it without reducing it; the openings approved before in the cycle add up on it
+    (R5.5.5, ADR controllo-dell-esposizione-del-conto-nel-rischio).
     """
 
-    def __init__(self, policy: RiskPolicy, state: RiskState) -> None:
+    def __init__(self, policy: RiskPolicy, state: RiskState, decisions: Iterable[TradeIntent] = ()) -> None:
         self._policy = policy
         self._state = state
         self._liquidity = state.available_liquidity
         self._open_margin = state.open_margin
         self._open_value = state.open_value
         self._account_exposure = state.account_exposure
+        self._opens_after_closes = any(self._closes(decision) for decision in decisions)
+
+    @property
+    def opens_after_closes(self) -> bool:
+        """Whether the openings of the cycle wait for its closes (ADR
+        aperture-controllate-dopo-le-chiusure-del-ciclo)."""
+        return self._opens_after_closes
+
+    @property
+    def available_liquidity(self) -> Decimal:
+        """The liquidity of the flow the openings approved so far left (ADR 0065)."""
+        return self._liquidity
 
     def outcome(self, intent: TradeIntent, limits: AssetLimits | None) -> RiskOutcome:
         if isinstance(intent, CloseIntent):
@@ -163,10 +178,21 @@ class RiskCheck:
             return self._update(intent, limits)
         return HeldPosition(intent.asset)
 
+    def _closes(self, decision: TradeIntent) -> bool:
+        """Whether the decision is a close or a reversal the check approves: either frees liquidity once executed."""
+        if isinstance(decision, CloseIntent):
+            return isinstance(self._close(decision), ApprovedClose)
+        if isinstance(decision, ReverseIntent):
+            return isinstance(self._reverse(decision), ApprovedClose)
+        return False
+
     def _opening(self, intent: OpenIntent, limits: AssetLimits | None) -> RiskOutcome:
-        """Suspended openings (R3.2.2, R3.3.1) and a block of the side after consecutive losses (R5.5.2) come before any
-        limit; without the limits of the exchange nothing opens.
+        """The openings of a cycle with an approved close wait for the closes (ADR
+        aperture-controllate-dopo-le-chiusure-del-ciclo). Suspended openings (R3.2.2, R3.3.1) and a block of the side
+        after consecutive losses (R5.5.2) come before any limit; without the limits of the exchange nothing opens.
         """
+        if self._opens_after_closes:
+            return DeferredOpening(intent.asset, intent)
         if self._state.openings_suspended is not None:
             return BlockedDecision.opening(intent.asset, self._state.openings_suspended)
         block = self._state.reopening_block_of(intent.side, intent.asset)

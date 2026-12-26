@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 from autotrading.application.flows.cycle_graph import CompletedCycle, FailedCycle, PlannedCycle, real_seconds
-from autotrading.application.flows.ports import FailedModelCall, ReversedExecutions, SourceReading
+from autotrading.application.flows.ports import ExecutionsAfterCloses, FailedModelCall, SourceReading
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.cycle_record import AbsentSource, CycleOutcome, CycleRecord, FailedAttempt
 from autotrading.domain.flows.cycle_step import CycleStep
@@ -326,13 +326,15 @@ def test_a_cycle_with_a_reversal_sends_its_opening_after_the_orders_and_records_
     cycles.add_flow("alfa")
     flow_id = cycles.id_of("alfa")
     cycles.agent.decisions[flow_id] = ["BTC"]
-    cycles.risk.reversing = True
+    cycles.risk.opens_after_closes = True
 
     record = completed(cycles.graph().run(planned(cycles), at("10:00:00")))
 
-    assert cycles.reversal.calls == [(flow_id, at("10:00:00"), cycles.flow("alfa").schedule.anchor, ("BTC",))]
+    assert cycles.openings_after_closes.calls == [
+        (flow_id, at("10:00:00"), cycles.flow("alfa").schedule.anchor, ("BTC",))
+    ]
     executions = ({"order": "BTC", "filled": True}, {"reopened": "BTC"})
-    assert order_execution_of(record) == repr(ReversedExecutions(executions, {"BTC": "riaperta"}))
+    assert order_execution_of(record) == repr(ExecutionsAfterCloses(executions, {"BTC": "riaperta"}))
     assert cycles.flows.updates == [(flow_id, executions)]
     assert record.steps == tuple(CycleStep)
     assert [document.step for document in record.documents] == list(CycleStep)[:-1]
@@ -344,16 +346,16 @@ def test_a_cycle_without_reversals_has_no_second_execution(cycles: Cycles) -> No
 
     record = completed(cycles.graph().run(planned(cycles), at("10:00:00")))
 
-    assert cycles.reversal.calls == []
+    assert cycles.openings_after_closes.calls == []
     assert order_execution_of(record) == repr([{"order": "BTC", "filled": True}])
 
 
 def test_a_failed_reversal_fails_the_cycle_in_the_execution_of_the_orders(cycles: Cycles) -> None:
     cycles.add_flow("alfa")
     cycles.agent.decisions[cycles.id_of("alfa")] = ["BTC"]
-    cycles.risk.reversing = True
+    cycles.risk.opens_after_closes = True
     error = FakeTransientError("l'exchange non risponde")
-    cycles.reversal.failing = error
+    cycles.openings_after_closes.failing = error
 
     outcome = cycles.graph().run(planned(cycles), at("10:00:00"))
 
@@ -367,15 +369,15 @@ def test_a_failed_reversal_fails_the_cycle_in_the_execution_of_the_orders(cycles
 def test_an_interrupted_reversal_resumes_without_sending_the_orders_again(cycles: Cycles) -> None:
     cycles.add_flow("alfa")
     cycles.agent.decisions[cycles.id_of("alfa")] = ["BTC"]
-    cycles.risk.reversing = True
-    cycles.reversal.failing = FakeTransientError("l'exchange non risponde")
+    cycles.risk.opens_after_closes = True
+    cycles.openings_after_closes.failing = FakeTransientError("l'exchange non risponde")
     graph = cycles.graph()
     graph.run(planned(cycles), at("10:00:00"))
 
     record = completed(graph.run(planned(cycles), at("10:05:00")))
 
     assert len(cycles.orders.sent) == 1
-    assert len(cycles.reversal.calls) == 1
+    assert len(cycles.openings_after_closes.calls) == 1
     assert record.steps == tuple(CycleStep)
 
 
@@ -500,9 +502,9 @@ def test_the_attempts_that_failed_inside_the_orders_go_in_the_record(cycles: Cyc
 def test_the_attempts_that_failed_in_the_reversal_go_in_the_record(cycles: Cycles) -> None:
     cycles.add_flow("alfa")
     cycles.agent.decisions[cycles.id_of("alfa")] = ["BTC"]
-    cycles.risk.reversing = True
+    cycles.risk.opens_after_closes = True
     retried = FailedAttempt(CycleStep.ORDER_EXECUTION, 1, "FlowExchangeUnavailableError", "exchange non raggiungibile")
-    cycles.reversal.failed_attempts = (retried,)
+    cycles.openings_after_closes.failed_attempts = (retried,)
 
     record = completed(cycles.graph().run(planned(cycles), at("10:00:00")))
 

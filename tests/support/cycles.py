@@ -31,8 +31,8 @@ from tests.fakes.cycles import (
     FakeFlow,
     FakeFlowActivityAdapter,
     FakeFlowsAdapter,
+    FakeOpeningsAfterClosesAdapter,
     FakeOrderAdapter,
-    FakeReversalAdapter,
     FakeRiskAdapter,
     FakeSourcesAdapter,
     InMemoryCycleCheckpointsAdapter,
@@ -69,7 +69,7 @@ class Cycles:
         self.agent = FakeAgentAdapter(self.failures)
         self.risk = FakeRiskAdapter(self.failures)
         self.orders = FakeOrderAdapter(self.failures)
-        self.reversal = FakeReversalAdapter()
+        self.openings_after_closes = FakeOpeningsAfterClosesAdapter()
         self.journal = FakeCycleJournalAdapter()
         self.checkpoints = InMemoryCycleCheckpointsAdapter()
         # The waits before a step is retried, asked and never waited, but passed on the clock of the cycle.
@@ -115,7 +115,7 @@ class Cycles:
             self.agent,
             self.risk,
             self.orders,
-            self.reversal,
+            self.openings_after_closes,
             FakeCycleEndAdapter(self.flows),
             self.journal,
         )

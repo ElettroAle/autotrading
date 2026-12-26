@@ -27,7 +27,13 @@ from autotrading.domain.flows.minimum_confidence import MinimumConfidence
 from autotrading.domain.flows.openings_suspension import OpeningsSuspension
 from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedDecision
 from autotrading.domain.flows.risk_limits import RiskLimits
-from autotrading.domain.flows.risk_outcome import ApprovedClose, ApprovedOpening, ApprovedUpdate, BlockedDecision
+from autotrading.domain.flows.risk_outcome import (
+    ApprovedClose,
+    ApprovedOpening,
+    ApprovedUpdate,
+    BlockedDecision,
+    DeferredOpening,
+)
 from autotrading.domain.flows.round_trip_cost import RoundTripCost
 from autotrading.domain.flows.selections import ActiveSource
 from autotrading.domain.flows.source_data import SourceData
@@ -515,7 +521,8 @@ def test_a_reversal_closes_the_position_and_leaves_its_opening_waiting_for_the_s
     [order] = review.orders
     reopening = OpenIntent("BTC", TradeSide.LONG, Decimal("0.2"), 3, 70, ExitPlan(Decimal(110000), Decimal(90000)))
     assert order.outcome == ApprovedClose("BTC", reopening)
-    assert review.reversing
+    assert review.openings_after_closes == (reopening,)
+    assert review.opens_after_closes
 
 
 def test_a_cycle_without_reversals_has_nothing_waiting() -> None:
@@ -525,4 +532,19 @@ def test_a_cycle_without_reversals_has_nothing_waiting() -> None:
     review = review_of(check).execute(FLOW.id.value, SNAPSHOT, decisions)
 
     assert [order.outcome for order in review.orders] == [ApprovedClose("BTC")]
-    assert not review.reversing
+    assert not review.opens_after_closes
+
+
+def test_the_openings_of_a_cycle_with_an_approved_close_wait_for_the_second_execution_untold() -> None:
+    # ADR aperture-controllate-dopo-le-chiusure-del-ciclo: checked, told and sent after the closes.
+    decisions = CycleDecisions(short_on_btc(), Reply(Response((Opening("ETH"), Closing("BTC")))))
+    check = CheckRiskUseCase({"Hyperliquid": FakeExchangeLimitsAdapter(frozenset({"BTC", "ETH"}))})
+    reduced, blocked = FakeOpeningReducedNoticeAdapter(), FakeOpeningBlockedNoticeAdapter()
+
+    review = review_of(check, reduced=reduced, blocked=blocked).execute(FLOW.id.value, SNAPSHOT, decisions)
+
+    opening = OpenIntent("ETH", TradeSide.LONG, Decimal("0.1"), 2, 70, ExitPlan())
+    assert [order.outcome for order in review.orders] == [ApprovedClose("BTC")]
+    assert review.outcomes == (DeferredOpening("ETH", opening), ApprovedClose("BTC"))
+    assert review.openings_after_closes == (opening,)
+    assert (reduced.told, blocked.told) == ([], [])

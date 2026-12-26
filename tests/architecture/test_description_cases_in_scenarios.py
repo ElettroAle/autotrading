@@ -140,7 +140,8 @@ CASES_OF_E1: Cases = {
         "worker": ("La riduzione della leva precede il controllo dell'esposizione",),
     },
     f"{E1}/F1.5-rischio-ed-esecuzione/R1.5.3-decisioni-incoerenti.feature": {
-        "worker": ("Una chiusura non libera liquidità per le aperture dello stesso ciclo",),
+        # Bug 782: the case of the closes that freed liquidity only at the next cycle is superseded by the rotation.
+        "worker": ("Rotazione nello stesso ciclo", "Chiusura rifiutata dall'exchange"),
     },
     f"{E1}/F1.5-rischio-ed-esecuzione/R1.5.4-importo-minimo-dell-exchange.feature": {
         "worker": ("Minimo oltre la liquidità del flusso",),

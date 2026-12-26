@@ -407,7 +407,7 @@ def long_closed(blocks: ReopeningBlocks, flow: str, asset: str) -> None:
 
 @then(quoted('il ciclo di "{flow}" registra "{reason}"'))
 def reversal_blocked(blocks: ReopeningBlocks, flow: str, reason: str) -> None:
-    outcome = blocks.outcome(flow, CycleStep.ORDER_EXECUTION, "inversioni", "NEAR")
+    outcome = blocks.outcome(flow, CycleStep.ORDER_EXECUTION, "aperture_dopo_le_chiusure", "NEAR")
     assert (outcome["tipo"], outcome["reason"]) == ("BlockedDecision", reason)
 
 

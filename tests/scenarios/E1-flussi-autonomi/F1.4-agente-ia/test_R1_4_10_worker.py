@@ -13,22 +13,18 @@ from decimal import Decimal
 import pytest
 from pytest_bdd import given, scenarios, then, when
 
-from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.cycle_step import CycleStep
-from autotrading.domain.flows.ledger import Execution as LedgerExecution
 from autotrading.domain.flows.openings_suspension import MAXIMUM_LOSS_BLOCK, OpeningsSuspension
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.orders.direction import Direction
-from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_kind import ProtectionKind
-from autotrading.domain.orders.trading_access import TradingAccess
 from tests.fakes.openings_suspension import InMemoryOpeningsSuspensionAdapter
-from tests.support.activity import an_activity
-from tests.support.flow_cycles import BALANCE, FlowCycles
+from tests.support.flow_cycles import FlowCycles
+from tests.support.mirrored_account import MirroredAccount
 from tests.support.steps import quoted
 
 scenarios(
@@ -69,18 +65,12 @@ class Reversals:
         self.flow_cycles = flow_cycles
         self.flow = ""
         self.sent_before = 0
-        self.balance = BALANCE
-        platform = flow_cycles.platform
-        platform.order_exchange.fill_at = (PRICE, Decimal(0))
-        platform.order_exchange.observers.append(self.followed)
+        self.account = MirroredAccount(flow_cycles, PRICE)
+        flow_cycles.platform.order_exchange.fill_at = (PRICE, Decimal(0))
 
     @property
     def address(self) -> str:
-        return self.flow_cycles.credentials_of(self.flow).value("account_address")
-
-    @property
-    def access(self) -> TradingAccess:
-        return TradingAccess("hyperliquid", self.flow_cycles.credentials_of(self.flow).values)
+        return self.account.address
 
     def add_flow(self, user: str, flow: str, assets: tuple[str, ...], funds: Decimal) -> None:
         self.flow = flow
@@ -91,9 +81,7 @@ class Reversals:
                 configuration, allocated_capital=funds, risk_limits=RiskLimits(10, Decimal(100))
             ),
         )
-        self.flow_cycles.platform.activity_reader.activities[self.address] = an_activity(
-            balance=self.balance, available_margin=self.balance
-        )
+        self.account.follow(flow)
 
     def answer(self, *decisions: dict[str, object]) -> None:
         self.flow_cycles.model.text = json.dumps({"decisioni": list(decisions)})
@@ -101,37 +89,8 @@ class Reversals:
     def run(self, clock: str) -> None:
         self.flow_cycles.run(self.flow, clock)
 
-    def followed(self, access: TradingAccess, order: MarketOrder, execution: Execution) -> None:
-        """What the exchange shows of the address after the order: its execution, its positions and its balance."""
-        platform = self.flow_cycles.platform
-        flow = self.flow_cycles.flow(self.flow)
-        address = access.value("account_address")
-        platform.platform_orders.add(order.id.value, flow.assigned_account_id, flow.id)
-        signed = execution.filled_size if order.is_buy else -execution.filled_size
-        fill = LedgerExecution(
-            fill_id=str(order.id.value),
-            exchange_order_id=str(order.id.value),
-            order_id=order.id.value,
-            asset=order.coin,
-            size=signed,
-            price=execution.average_price,
-            fee=execution.fee,
-            realized_pnl=execution.realized_pnl,
-            start_position=Decimal(0),
-            liquidation=False,
-            executed_at=execution.executed_at,
-        )
-        platform.activity_reader.executions.setdefault(address, []).append(fill)
-        self.balance += execution.realized_pnl - execution.fee
-        positions = tuple(
-            _shown(held) for (holder, _), held in platform.order_exchange.positions.items() if holder == address
-        )
-        platform.activity_reader.activities[address] = an_activity(
-            balance=self.balance, available_margin=self.balance, positions=positions
-        )
-
     def held(self, asset: str) -> HeldPosition | None:
-        return self.flow_cycles.platform.order_exchange.positions.get((self.address, asset))
+        return self.account.held(asset)
 
     def sent_in_cycle(self) -> list[MarketOrder]:
         return self.flow_cycles.platform.order_exchange.sent[self.sent_before :]
@@ -149,7 +108,7 @@ class Reversals:
         return outcome
 
     def reversal_outcome(self, asset: str) -> dict[str, object]:
-        outcomes = self.document(CycleStep.ORDER_EXECUTION)["inversioni"]
+        outcomes = self.document(CycleStep.ORDER_EXECUTION)["aperture_dopo_le_chiusure"]
         assert isinstance(outcomes, list)
         [outcome] = [outcome for outcome in outcomes if outcome["asset"] == asset]
         assert isinstance(outcome, dict)
@@ -159,12 +118,6 @@ class Reversals:
         orders = self.document(CycleStep.ORDER_EXECUTION)["risultato"]
         assert isinstance(orders, list)
         return [order for order in orders if order.get("tipo") == "Order" and _coin_of(order) == asset]
-
-
-def _shown(held: HeldPosition) -> AccountPosition:
-    side = TradeSide.LONG if held.direction is Direction.LONG else TradeSide.SHORT
-    margin = held.size * held.entry_price / held.leverage
-    return AccountPosition(held.coin, side, held.size, margin, Decimal(0), held.leverage, held.entry_price, PRICE)
 
 
 def _coin_of(order: dict[str, object]) -> object:
