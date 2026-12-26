@@ -366,3 +366,14 @@ def test_an_opening_deferred_on_an_asset_still_open_is_blocked_as_every_opening_
     after = bench.reverse(CycleOrder(START, ApprovedClose("BTC")), deferred("ETH"))
 
     assert after.openings == (BlockedDecision("ETH", "posizione già aperta su ETH"),)
+
+
+def test_the_opening_of_a_reversal_with_quota_zero_is_blocked_untold_and_never_sent() -> None:
+    # Bug 777, ADR apertura-con-quota-zero-senza-ordine: the close goes, no position opens, no notice of a block.
+    minimum = replace(FLOW, configuration=replace(FLOW.configuration, bring_to_minimum=True))
+    bench = Bench(cycle_flow())
+
+    after = bench.reverse(CycleOrder(replace(START, flow=minimum), reversal(fraction="0").outcome))
+
+    assert after.openings == (BlockedDecision("BTC", "quota 0: nessuna apertura"),)
+    assert (bench.blocked.told, bench.sender.sent) == ([], [])

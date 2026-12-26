@@ -134,6 +134,11 @@ class BlockedDecision:
         return cls(asset, "nessuna posizione da invertire")
 
     @classmethod
+    def zero_quota(cls, asset: str) -> BlockedDecision:
+        """An opening with quota 0 is how the agent says it opens nothing (Bug 777)."""
+        return cls(asset, "quota 0: nessuna apertura")
+
+    @classmethod
     def closing_not_executed(cls, asset: str) -> BlockedDecision:
         """The opening of a reversal is never sent while the position it follows is still open (R1.4.10)."""
         return cls.opening(asset, "chiusura non eseguita")

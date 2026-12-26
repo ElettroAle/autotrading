@@ -57,18 +57,30 @@ class RiskBench:
         self.exchange = FakeExchangeLimitsAdapter()
         self.intents: list[TradeIntent] = []
         self.outcomes: tuple[RiskOutcome, ...] = ()
+        self.reopening_outcomes: tuple[RiskOutcome, ...] = ()
 
     @property
     def funds(self) -> Decimal:
         return self.capital + self.realized
 
     def check(self) -> None:
+        self.outcomes = self._checked(tuple(self.intents))
+
+    def check_reopenings(self) -> None:
+        """The openings of the reversals, checked once their closes are executed, as the cycle does (R1.4.10)."""
+        closings = [outcome for outcome in self.outcomes if isinstance(outcome, ApprovedClose)]
+        self.open_assets -= {closing.asset for closing in closings}
+        self.reopening_outcomes = self._checked(
+            tuple(closing.reopening for closing in closings if closing.reopening is not None)
+        )
+
+    def _checked(self, intents: tuple[TradeIntent, ...]) -> tuple[RiskOutcome, ...]:
         exposure_set = self.margin_percent is not None or self.value_percent is not None
         margin_percent = self.margin_percent if exposure_set else Decimal(100)
         limits = RiskLimits(self.max_leverage, margin_percent, self.value_percent)
         state = RiskState(CURRENCY, self.funds, self.liquidity, dict.fromkeys(self.open_assets, TradeSide.LONG))
-        command = CheckRiskCommand(tuple(self.intents), RiskPolicy(limits, self.bring_to_minimum), state, EXCHANGE)
-        self.outcomes = CheckRiskUseCase({EXCHANGE: self.exchange}).execute(command).outcomes
+        command = CheckRiskCommand(intents, RiskPolicy(limits, self.bring_to_minimum), state, EXCHANGE)
+        return CheckRiskUseCase({EXCHANGE: self.exchange}).execute(command).outcomes
 
     def open_with_value(self, asset: str, value: Decimal) -> None:
         self.intents.append(OpenIntent(asset, TradeSide.LONG, value / self.funds, 1, CONFIDENCE))
