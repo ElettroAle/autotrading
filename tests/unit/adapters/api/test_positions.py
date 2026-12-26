@@ -133,3 +133,44 @@ def test_a_user_can_never_open_a_position(platform: Platform, client_of: Client,
 
     assert (response.status_code, response.json()["detail"]) == (403, "apertura manuale non consentita")
     assert platform.order_exchange.sent == []
+
+
+# R5.4.1, ADR chiusura-parziale-in-percentuale: the manual close of a part of the position.
+
+LONG_ETH = HeldPosition("ETH", Direction.LONG, Decimal("0.5"), 2, Decimal(4000))
+
+
+def holding_eth(platform: Platform, credentials: Credentials) -> None:
+    platform.order_exchange.hold(TradingAccess(HYPERLIQUID, credentials.values), LONG_ETH)
+
+
+def test_a_close_closes_the_percentage_of_the_position_asked(
+    platform: Platform, client_of: Client, account_id: str, credentials: Credentials
+) -> None:
+    holding_eth(platform, credentials)
+
+    response = client_of("anna").post(f"/accounts/{account_id}/positions/ETH/close", json={"percent": 40})
+
+    assert response.status_code == 200
+    assert Decimal(response.json()["filled_size"]) == Decimal("0.2")
+
+
+def test_a_close_without_a_percentage_in_the_body_closes_the_whole_position(
+    platform: Platform, client_of: Client, account_id: str, credentials: Credentials
+) -> None:
+    holding_eth(platform, credentials)
+
+    response = client_of("anna").post(f"/accounts/{account_id}/positions/ETH/close", json={})
+
+    assert response.json()["filled_size"] == "0.5"
+
+
+def test_a_percentage_outside_1_to_100_is_refused_and_sends_nothing(
+    platform: Platform, client_of: Client, account_id: str, credentials: Credentials
+) -> None:
+    holding_eth(platform, credentials)
+
+    response = client_of("anna").post(f"/accounts/{account_id}/positions/ETH/close", json={"percent": 150})
+
+    assert (response.status_code, response.json()["detail"]) == (400, "percentuale di chiusura da 1 a 100")
+    assert platform.order_exchange.sent == []

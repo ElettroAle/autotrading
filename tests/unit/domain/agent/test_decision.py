@@ -17,7 +17,7 @@ def built(decision: Decision) -> tuple[object, ...]:
             plan,
             confidence,
         ),
-        lambda asset: ("chiudi", asset),
+        lambda asset, percent: ("chiudi", asset, percent),
         lambda asset: ("mantieni", asset),
         lambda asset, change: ("aggiorna", asset, change),
         lambda asset, fraction, leverage, plan, confidence: ("inverti", asset, fraction, leverage, plan, confidence),
@@ -45,8 +45,14 @@ def test_an_opening_carries_its_exit_plan() -> None:
     assert built(Decision("BTC", TradeAction.OPEN, "rialzo", 70, opening))[-2] == plan
 
 
-def test_a_close_is_built_from_the_asset_alone() -> None:
-    assert built(Decision("BTC", TradeAction.CLOSE, "uscita", 20)) == ("chiudi", "BTC")
+def test_a_close_without_a_percentage_is_built_from_the_asset_alone() -> None:
+    assert built(Decision("BTC", TradeAction.CLOSE, "uscita", 20)) == ("chiudi", "BTC", None)
+
+
+def test_a_close_carries_the_percentage_of_the_position_to_close() -> None:
+    decision = Decision("BTC", TradeAction.CLOSE, "incasso una parte", 60, closing_percent=40)
+
+    assert built(decision) == ("chiudi", "BTC", 40)
 
 
 def test_a_hold_is_built_from_the_asset_alone() -> None:

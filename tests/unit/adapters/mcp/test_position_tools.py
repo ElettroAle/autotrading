@@ -44,11 +44,33 @@ def position_tool(platform: Platform) -> Tool:
     return tool
 
 
-def test_the_tool_takes_an_account_and_a_coin_both_required(platform: Platform) -> None:
+def test_the_tool_takes_an_account_and_a_coin_both_required_and_an_optional_percentage(platform: Platform) -> None:
     tool = position_tool(platform)
 
     assert tool.input_schema["required"] == ["account_id", "coin"]
-    assert set(tool.input_schema["properties"]) == {"account_id", "coin"}
+    assert set(tool.input_schema["properties"]) == {"account_id", "coin", "percent"}
+
+
+def test_the_tool_closes_the_percentage_of_the_position_asked(platform: Platform) -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale: the same manual close of the API, of a part of the position.
+    open_long(platform, "anna")
+
+    result = McpSession(platform).call_as("anna", TOOL, closing_of(platform) | {"percent": 50})
+
+    assert not result.is_error, body_of(result)
+    assert Decimal(body_of(result)["filled_size"]) == Decimal("0.001")
+    position = book_of(platform, "anna").account.position_of("BTC")
+    assert position is not None
+    assert position.size == Decimal("0.001")
+
+
+def test_a_percentage_outside_1_to_100_is_the_error_of_the_api(platform: Platform) -> None:
+    open_long(platform, "anna")
+
+    result = McpSession(platform).call_as("anna", TOOL, closing_of(platform) | {"percent": 150})
+
+    assert result.is_error
+    assert (body_of(result)["status"], body_of(result)["detail"]) == (400, "percentuale di chiusura da 1 a 100")
 
 
 def test_the_tool_changes_something_is_destructive_and_is_not_idempotent(platform: Platform) -> None:

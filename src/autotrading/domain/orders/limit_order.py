@@ -57,9 +57,10 @@ class LimitPlacement:
         return cls(coin, direction, value, reduce_only=False)
 
     @classmethod
-    def closing(cls, position: HeldPosition) -> LimitPlacement:
-        """The whole position, reduce only: the order can never open the opposite side."""
-        return cls(position.coin, position.direction, position.size, reduce_only=True)
+    def closing(cls, position: HeldPosition, size: Decimal | None = None) -> LimitPlacement:
+        """The position, whole unless a smaller size is given, reduce only: the order can never open the opposite side
+        (R5.4.1)."""
+        return cls(position.coin, position.direction, position.size if size is None else size, reduce_only=True)
 
     def order_on(self, market: Market) -> LimitOrder:
         """The order at the best price of its own side of the book; an opening is sized on that price."""

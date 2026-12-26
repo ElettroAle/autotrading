@@ -12,7 +12,7 @@ from autotrading.application.agent.ports import (
 )
 from autotrading.domain.agent.agent_context import AgentContext
 from autotrading.domain.agent.agent_response import AgentResponse
-from autotrading.domain.agent.answer_format import DECISIONS_FORMAT
+from autotrading.domain.agent.answer_format import decisions_format
 from autotrading.domain.agent.model_parameter import ParameterValue
 from autotrading.domain.agent.model_usage import ModelPrices, ModelSpend, ModelUsage
 from autotrading.domain.agent.provider_key import ProviderKey
@@ -29,6 +29,8 @@ class AskAgentCommand:
     model: str
     settings: Mapping[str, ParameterValue]
     context: AgentContext
+    # Off unless the flow has it on: the agent closes a position only whole (R5.4.1).
+    partial_close: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,13 +70,14 @@ class AskAgentUseCase:
         definition, gateway = gateway_of(self._gateways, command.model)
         key = self._key_of(definition.provider)
         call = gateway.model_call()
+        answer_format = decisions_format(partial_close=command.partial_close)
         reply, spend = self._reply_of(
-            lambda: call.call(definition.name, key, command.settings, command.context.messages(), DECISIONS_FORMAT),
+            lambda: call.call(definition.name, key, command.settings, command.context.messages(), answer_format),
             definition.prices,
         )
         answered = spend.with_call(reply.usage, reply.usage.cost_usd(definition.prices))
         return AgentAnswer(
-            AgentResponse.read(reply.text, command.context.assets),
+            AgentResponse.read(reply.text, command.context.assets, partial_close=command.partial_close),
             reply.usage.plus(spend.usage),
             answered.cost_usd,
             answered.attempts,

@@ -55,6 +55,7 @@ CONFIGURATION = replace(
     consecutive_loss_limit=ConsecutiveLossLimit(2, 24, 120, LossCountScope.FLOW),
     account_exposure_for_agent=True,
     fees_for_agent=True,
+    partial_close=True,
 )
 
 
@@ -108,6 +109,7 @@ def test_the_configuration_is_saved_as_json_with_numbers_as_text() -> None:
         },
         "account_exposure_for_agent": True,
         "fees_for_agent": True,
+        "partial_close": True,
     }
 
 
@@ -338,6 +340,14 @@ def test_a_version_saved_before_the_option_of_the_fees_reads_it_off() -> None:
     del document["fees_for_agent"]
 
     assert configuration_of(1, document).fees_for_agent is False
+
+
+def test_a_version_saved_before_the_option_of_the_partial_close_reads_it_off() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale: the existing flows keep their version, with the option off.
+    document = json.loads(json.dumps(document_of(CONFIGURATION)))
+    del document["partial_close"]
+
+    assert configuration_of(1, document).partial_close is False
 
 
 def test_the_execution_and_its_wait_are_saved_in_their_columns_beside_the_document() -> None:

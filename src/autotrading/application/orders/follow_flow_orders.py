@@ -26,6 +26,8 @@ class FollowFlowOrdersCommand:
     reversals: frozenset[str] = frozenset()
     # How each order sent at limit was executed, at limit and at the market price (R1.5.6).
     shares: Mapping[ClientOrderId, ExecutionShares] = field(default_factory=lambda: frozendict({}))
+    # The closings that took only a part of their position, which stays open (R5.4.1).
+    partial: frozenset[ClientOrderId] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +42,9 @@ class FlowOrderFollowers:
 class FollowFlowOrdersUseCase:
     """Tells what each order of a cycle of the flow left behind: a refusal, an opening or a closing (R1.7.2, R1.8.2).
 
-    An order without an outcome tells nothing: the reconciliation finds what the exchange did with it (R1.6.2).
+    An order without an outcome tells nothing: the reconciliation finds what the exchange did with it (R1.6.2). A
+    closing of a part of the position closes no position: the rest stays open with its exit plan, and the PnL of the
+    part reaches the flow through its ledger (R5.4.1, ADR 0063).
     """
 
     def __init__(self, followers: FlowOrderFollowers) -> None:
@@ -58,6 +62,8 @@ class FollowFlowOrdersUseCase:
         if execution is None:
             return
         market_order = order.request.market_order
+        if order.id in command.partial:
+            return
         if market_order.reduce_only:
             self._followers.closings.execute(
                 command.flow_id,

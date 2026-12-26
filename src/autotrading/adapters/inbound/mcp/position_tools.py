@@ -23,16 +23,18 @@ def install_position_tools(
     @server.tool(
         description=(
             "Chiude a mercato la posizione aperta dell'asset su un conto dell'utente, come il comando di chiusura "
-            "della dashboard. Risponde con l'esito dell'ordine: ciò che l'exchange ha eseguito, o il motivo del "
-            "rifiuto. Ciò che è eseguito entra nella storia del flusso che tratta l'asset."
+            "dell'API: tutta, o la percentuale indicata da 1 a 100. Risponde con l'esito dell'ordine: ciò che "
+            "l'exchange ha eseguito, o il motivo del rifiuto. La chiusura di tutta la posizione entra nella storia del "
+            "flusso che tratta l'asset."
         ),
         annotations=CLOSING,
         output_schema=output_of(OrderOutcomeView),
     )
-    def close_position(account_id: UUID, coin: str) -> CallToolResult:
+    def close_position(account_id: UUID, coin: str, percent: int | None = None) -> CallToolResult:
         def close() -> OrderOutcomeView:
-            # The outcome is the answer, even when the exchange refuses the order (R0.3.3, ADR 0023).
-            command = ClosePositionCommand(account_id, coin, user_of_request())
+            # The outcome is the answer, even when the exchange refuses the order (R0.3.3, ADR 0023); a percentage
+            # closes that part of the position, none the whole of it (R5.4.1).
+            command = ClosePositionCommand(account_id, coin, user_of_request(), percent)
             return OrderOutcomeView.of(use_cases().close_position.execute(command))
 
         return answer_of(close)

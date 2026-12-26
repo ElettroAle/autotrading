@@ -929,6 +929,17 @@ def test_the_option_of_the_fees_changes_in_a_new_version_and_is_kept_otherwise(f
     assert kept.fees_for_agent is True
 
 
+def test_the_option_of_the_partial_close_changes_in_a_new_version_and_is_kept_otherwise(flows: Flows) -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale.
+    flow = flows.saved()
+
+    turned_on = flows.modify.execute(ModifyFlowCommand(flow.id, partial_close=True)).configuration
+    kept = flows.modify.execute(ModifyFlowCommand(flow.id, instructions="audace")).configuration
+
+    assert (turned_on.version, turned_on.partial_close) == (2, True)
+    assert kept.partial_close is True
+
+
 def test_the_execution_at_limit_changes_in_a_new_version_with_the_default_wait(flows: Flows) -> None:
     # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
     flow = flows.saved()

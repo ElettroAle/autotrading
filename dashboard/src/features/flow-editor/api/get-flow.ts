@@ -42,6 +42,7 @@ export const flowSchema = z.object({
   minimum_confidence: z.number().nullable(),
   allocated_capital: z.string().nullable(),
   bring_to_minimum: z.boolean(),
+  partial_close: z.boolean(),
   system_prompt: z.string(),
   system_prompt_is_default: z.boolean(),
   system_prompt_placeholders: z.array(promptPlaceholderSchema),

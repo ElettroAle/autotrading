@@ -233,6 +233,8 @@ class CreateFlowCommand:
     fees_for_agent: bool = False
     # Nothing given: at market (R1.5.6).
     execution: ExecutionRequest = field(default_factory=ExecutionRequest)
+    # Nothing given: the agent closes a position only whole (R5.4.1).
+    partial_close: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,6 +305,7 @@ class CreateFlowUseCase:
             consecutive_loss_limit=command.consecutive_loss_limit.applied_to(None),
             account_exposure_for_agent=command.account_exposure_for_agent,
             fees_for_agent=command.fees_for_agent,
+            partial_close=command.partial_close,
             **command.execution.applied_to(ExecutionMode.MARKET, None, cycle_interval),
         )
 

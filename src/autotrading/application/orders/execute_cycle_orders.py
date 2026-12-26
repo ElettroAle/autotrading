@@ -52,7 +52,13 @@ class ExecuteCycleOrdersUseCase:
         reversals = frozenset(order.asset for order in orders if isinstance(order, FlowClosing) and order.reversing)
         self._follow.execute(
             FollowFlowOrdersCommand(
-                cycle.flow_id, cycle.flow_name, cycle.planned_at, sent.orders, sent.unprotected, reversals
+                cycle.flow_id,
+                cycle.flow_name,
+                cycle.planned_at,
+                sent.orders,
+                sent.unprotected,
+                reversals,
+                partial=sent.partial,
             )
         )
         return (*sent.orders, *sent.waiting, *protected, *sent.notes, *sent.failed_attempts)

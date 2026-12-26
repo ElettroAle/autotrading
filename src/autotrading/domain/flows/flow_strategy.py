@@ -58,6 +58,8 @@ class FlowStrategy:
     # (R1.5.6).
     execution: ExecutionMode = ExecutionMode.MARKET
     limit_wait_minutes: int | None = None
+    # Whether the agent may close a position in part, off unless the strategy has it on (R5.4.1).
+    partial_close: bool = False
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> FlowStrategy:
@@ -82,6 +84,7 @@ class FlowStrategy:
             configuration.fees_for_agent,
             configuration.execution,
             configuration.limit_wait_minutes,
+            configuration.partial_close,
         )
 
     def draft_configuration(self, version: int) -> FlowConfiguration:
@@ -110,6 +113,7 @@ class FlowStrategy:
             fees_for_agent=self.fees_for_agent,
             execution=self.execution,
             limit_wait_minutes=self.limit_wait_minutes,
+            partial_close=self.partial_close,
         )
 
 

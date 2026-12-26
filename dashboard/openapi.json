@@ -1185,6 +1185,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PositionCloseRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -7338,6 +7355,10 @@
             "type": "boolean",
             "title": "Fees For Agent"
           },
+          "partial_close": {
+            "type": "boolean",
+            "title": "Partial Close"
+          },
           "execution": {
             "$ref": "#/components/schemas/ExecutionResponse"
           }
@@ -7368,6 +7389,7 @@
           "consecutive_loss_limit",
           "account_exposure_for_agent",
           "fees_for_agent",
+          "partial_close",
           "execution"
         ],
         "title": "ConfigurationResponse",
@@ -8670,6 +8692,11 @@
             "title": "Fees For Agent",
             "default": false
           },
+          "partial_close": {
+            "type": "boolean",
+            "title": "Partial Close",
+            "default": false
+          },
           "execution": {
             "$ref": "#/components/schemas/ExecutionRequest"
           }
@@ -9187,6 +9214,17 @@
               }
             ],
             "title": "Fees For Agent"
+          },
+          "partial_close": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partial Close"
           },
           "execution": {
             "$ref": "#/components/schemas/ExecutionRequest"
@@ -9720,6 +9758,10 @@
             "type": "boolean",
             "title": "Fees For Agent"
           },
+          "partial_close": {
+            "type": "boolean",
+            "title": "Partial Close"
+          },
           "execution": {
             "$ref": "#/components/schemas/ExecutionResponse"
           },
@@ -9761,6 +9803,7 @@
           "consecutive_loss_limit",
           "account_exposure_for_agent",
           "fees_for_agent",
+          "partial_close",
           "execution",
           "missing"
         ],
@@ -11888,6 +11931,24 @@
           }
         ]
       },
+      "PositionCloseRequest": {
+        "properties": {
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "title": "PositionCloseRequest",
+        "description": "The percentage of the position to close, from 1 to 100; none, or no body, is the whole position (R5.4.1)."
+      },
       "PositionLeftOpenResponse": {
         "properties": {
           "asset": {
@@ -13110,6 +13171,11 @@
             "title": "Fees For Agent",
             "default": false
           },
+          "partial_close": {
+            "type": "boolean",
+            "title": "Partial Close",
+            "default": false
+          },
           "execution": {
             "$ref": "#/components/schemas/ExecutionRequest"
           }
@@ -13266,6 +13332,11 @@
           "fees_for_agent": {
             "type": "boolean",
             "title": "Fees For Agent",
+            "default": false
+          },
+          "partial_close": {
+            "type": "boolean",
+            "title": "Partial Close",
             "default": false
           },
           "execution": {

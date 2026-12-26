@@ -64,6 +64,8 @@ export const FLOW_FIELD_INFO = {
     'Parte del saldo del conto assegnata al flusso: base delle quote e dei limiti in percentuale. Maggiore di 0, entro il capitale libero del conto. Obbligatorio.',
   bringToMinimum:
     "Un'apertura sotto l'importo minimo dell'exchange sale al minimo, se il minimo rispetta i limiti di esposizione e la liquidità del flusso; spenta, si blocca. Accesa o spenta. Predefinita: spenta.",
+  partialClose:
+    "L'agente può chiudere una parte di una posizione, da 1 a 100 per cento; spenta, la chiude solo tutta. La chiusura manuale accetta sempre la percentuale. Accesa o spenta. Predefinita: spenta.",
   memoryActive:
     "L'agente riceve a ogni ciclo le decisioni precedenti del flusso su ogni asset, con il loro esito. Accesa o spenta. Predefinita: spenta.",
   memoryDecisions:

@@ -11,7 +11,7 @@ from autotrading.domain.flows.flow_state import FlowState
 from autotrading.domain.flows.flow_state_view import FlowStateView, PositionView
 from autotrading.domain.flows.openings_suspension import OpeningsSuspension
 from autotrading.domain.flows.reconciliation_alarm import ReconciliationAlarm
-from autotrading.domain.flows.risk_check import RiskState
+from autotrading.domain.flows.risk_check import PositionSize, RiskState
 from autotrading.domain.flows.round_trip_cost import RoundTripCost
 from autotrading.domain.flows.selections import ActiveSource
 from autotrading.domain.flows.trailing_stop import TrailingStop
@@ -74,7 +74,8 @@ class CycleFlow:
         waiting counts with the open positions (R1.5.6). The positions on the assets named as closing are left out,
         with their margin back in the liquidity: the state as it is once the closing waiting at limit on each is
         executed, which the opening of a reversal is checked on (ADR
-        ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+        ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti). The size and the mark price of each position left
+        measure a close of a part of it (R5.4.1).
         """
         attributed = self.attributed
         suspension = self.openings_suspension(loss_suspension)
@@ -95,6 +96,13 @@ class CycleFlow:
             account_exposure=self.account_exposure.of_account,
             account_exposure_limit=self.account_exposure.limit,
             waiting_openings=attributed.waiting_openings,
+            open_sizes=frozendict(
+                {
+                    position.asset: PositionSize(position.size, position.mark_price)
+                    for position in self.positions
+                    if position.asset not in closing
+                }
+            ),
         )
 
     def _trailing_stops(self) -> dict[str, Decimal]:

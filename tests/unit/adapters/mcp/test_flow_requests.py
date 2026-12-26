@@ -174,6 +174,18 @@ def test_the_option_of_the_fees_reaches_every_command_as_given() -> None:
     assert FlowModification().command(uuid4()).fees_for_agent is None
 
 
+def test_the_option_of_the_partial_close_reaches_every_command_as_given() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale.
+    creation = FlowCreation(
+        account_id=uuid4(), allocated_capital=Decimal(100), name="alfa", assets=["BTC"], partial_close=True
+    )
+
+    assert creation.command().partial_close is True
+    assert StrategyImport(partial_close=True).command("copia").partial_close is True
+    assert FlowModification(partial_close=True).command(uuid4()).partial_close is True
+    assert FlowModification().command(uuid4()).partial_close is None
+
+
 def test_the_execution_and_its_wait_reach_every_command_as_given() -> None:
     # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
     creation = FlowCreation(

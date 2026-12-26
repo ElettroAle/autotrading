@@ -195,6 +195,13 @@ def test_the_draft_of_a_strategy_keeps_the_option_of_the_fees() -> None:
     assert draft.configuration.fees_for_agent is True
 
 
+def test_the_draft_of_a_strategy_keeps_the_option_of_the_partial_close() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale.
+    draft = Strategies().import_.execute(a_command(partial_close=True))
+
+    assert draft.configuration.partial_close is True
+
+
 def test_the_draft_of_a_strategy_goes_at_market_unless_the_strategy_says_the_limit() -> None:
     # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
     plain = Strategies().import_.execute(a_command()).configuration

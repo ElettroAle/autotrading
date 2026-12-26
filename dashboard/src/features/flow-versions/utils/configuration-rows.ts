@@ -157,6 +157,7 @@ export const configurationRows = (configuration: Configuration): ConfigurationRo
       part: "commissioni nel contesto dell'agente",
       value: configuration.fees_for_agent ? 'sì' : 'no',
     },
+    { part: 'chiusura parziale', value: configuration.partial_close ? 'sì' : 'no' },
     { part: 'esecuzione', value: EXECUTION_LABELS[configuration.execution.mode] },
     { part: 'tempo di attesa', value: minutesText(configuration.execution.limit_wait_minutes) },
   ];

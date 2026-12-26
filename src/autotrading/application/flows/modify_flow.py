@@ -99,6 +99,8 @@ class ModifyFlowCommand:
     fees_for_agent: bool | None = None
     # Nothing sent keeps the execution and its wait (R1.5.6).
     execution: ExecutionRequest = field(default_factory=ExecutionRequest)
+    # Nothing sent keeps the option in force (R5.4.1).
+    partial_close: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,6 +225,7 @@ class ModifyFlowUseCase:
                 else command.account_exposure_for_agent
             ),
             fees_for_agent=current.fees_for_agent if command.fees_for_agent is None else command.fees_for_agent,
+            partial_close=current.partial_close if command.partial_close is None else command.partial_close,
             **command.execution.applied_to(current.execution, current.limit_wait_minutes, cycle_interval),
         )
 

@@ -41,3 +41,5 @@ class FlowSetting(StrEnum):
     FEES_FOR_AGENT = "fees_for_agent"
     EXECUTION = "execution.mode"
     LIMIT_WAIT = "execution.limit_wait_minutes"
+    # A switch, never refused, like the options of the agent context (R5.4.1).
+    PARTIAL_CLOSE = "partial_close"

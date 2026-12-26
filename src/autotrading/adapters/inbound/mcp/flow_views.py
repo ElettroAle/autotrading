@@ -118,6 +118,7 @@ class FlowView:
     consecutive_loss_limit: ConsecutiveLossLimit | None
     account_exposure_for_agent: bool
     fees_for_agent: bool
+    partial_close: bool
     execution: ExecutionView
     missing: list[str]
 
@@ -154,6 +155,7 @@ class FlowView:
             consecutive_loss_limit=configuration.consecutive_loss_limit,
             account_exposure_for_agent=configuration.account_exposure_for_agent,
             fees_for_agent=configuration.fees_for_agent,
+            partial_close=configuration.partial_close,
             execution=ExecutionView.of(configuration),
             missing=list(flow.missing_before_start),
         )

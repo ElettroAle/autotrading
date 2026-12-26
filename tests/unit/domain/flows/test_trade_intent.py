@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from autotrading.domain.flows.exit_plan import ExitPlan, ExitPlanChange
-from autotrading.domain.flows.trade_intent import OpenIntent, ReverseIntent, UpdateIntent
+from autotrading.domain.flows.trade_intent import CloseIntent, OpenIntent, ReverseIntent, UpdateIntent
 from autotrading.domain.flows.trade_side import TradeSide
 
 
@@ -63,3 +63,15 @@ def test_a_reversal_intent_without_a_plan_has_the_empty_one() -> None:
 
 def test_the_opposite_of_a_side() -> None:
     assert (TradeSide.LONG.opposite, TradeSide.SHORT.opposite) == (TradeSide.SHORT, TradeSide.LONG)
+
+
+def test_a_close_without_a_percentage_takes_the_whole_position() -> None:
+    intent = CloseIntent.of("BTC", None)
+
+    assert (intent, intent.fraction, intent.is_partial) == (CloseIntent("BTC", 100), Decimal(1), False)
+
+
+def test_a_close_of_a_percentage_takes_that_part_of_the_position() -> None:
+    intent = CloseIntent.of("BTC", 40)
+
+    assert (intent.percent, intent.fraction, intent.is_partial) == (40, Decimal("0.4"), True)

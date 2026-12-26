@@ -7,7 +7,7 @@ from pytest_bdd import given, parsers, then, when
 from autotrading.application.flows.modify_flow import ModifyFlowCommand
 from autotrading.domain.agent.answer_format import DECISIONS_FORMAT
 from autotrading.domain.errors import AutotradingError
-from autotrading.domain.flows import flow_configuration
+from autotrading.domain.flows import system_prompt
 from autotrading.domain.flows.errors import UnknownPromptPlaceholderError
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.risk_limits import RiskLimits
@@ -162,7 +162,7 @@ def follows_default(flow_cycles: FlowCycles, flow: str) -> None:
 @given(quoted('che la piattaforma aggiorna il system prompt predefinito in "{prompt}"'))
 def default_updated(monkeypatch: pytest.MonkeyPatch, prompt: str) -> None:
     # A new release of the platform brings another default: the configuration reads the one of the release running.
-    monkeypatch.setattr(flow_configuration, "DEFAULT_SYSTEM_PROMPT", prompt)
+    monkeypatch.setattr(system_prompt, "DEFAULT_SYSTEM_PROMPT", prompt)
 
 
 @then(quoted('il flusso "{flow}" resta alla versione di configurazione {version}'))

@@ -136,6 +136,8 @@ class _ConfigurationDocument(TypedDict):
     account_exposure_for_agent: NotRequired[bool]
     # Absent in the versions saved before it: the option off, and no new version for them (R5.5.6).
     fees_for_agent: NotRequired[bool]
+    # Absent in the versions saved before it: the option off, and no new version for them (R5.4.1).
+    partial_close: NotRequired[bool]
 
 
 class SqlAlchemyFlowRepositoryAdapter:
@@ -427,6 +429,7 @@ def document_of(configuration: FlowConfiguration) -> dict[str, object]:
         "consecutive_loss_limit": _consecutive_loss_limit_document(configuration.consecutive_loss_limit),
         "account_exposure_for_agent": configuration.account_exposure_for_agent,
         "fees_for_agent": configuration.fees_for_agent,
+        "partial_close": configuration.partial_close,
     }
 
 
@@ -485,6 +488,7 @@ def configuration_of(
         consecutive_loss_limit=_consecutive_loss_limit_of(document.get("consecutive_loss_limit")),
         account_exposure_for_agent=document.get("account_exposure_for_agent", False),
         fees_for_agent=document.get("fees_for_agent", False),
+        partial_close=document.get("partial_close", False),
         execution=ExecutionMode(execution),
         limit_wait_minutes=limit_wait_minutes,
     )

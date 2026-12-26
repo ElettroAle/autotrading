@@ -440,6 +440,17 @@ def test_a_new_flow_gives_its_agent_no_fees_unless_asked() -> None:
     assert shown.configuration.fees_for_agent is True
 
 
+def test_a_new_flow_has_the_partial_close_off_unless_asked() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale.
+    flows = Flows()
+
+    plain = flows.create.execute(flows.command()).configuration
+    partial = flows.create.execute(flows.command(name="beta", assets=("SOL",), partial_close=True))
+
+    assert plain.partial_close is False
+    assert partial.configuration.partial_close is True
+
+
 def test_a_new_flow_goes_at_market_without_a_wait_unless_asked() -> None:
     # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
     flows = Flows()

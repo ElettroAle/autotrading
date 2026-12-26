@@ -209,6 +209,8 @@ export type FakeFlow = {
   /** The confidence an opening needs at least, from 0 to 100; null for none (R3.1.4). */
   minimumConfidence: number | null;
   bringToMinimum: boolean;
+  /** Whether the agent may close a part of a position (R5.4.1). */
+  partialClose: boolean;
   /** The system prompt the user wrote; null follows the default of the platform (R1.4.8). */
   systemPrompt: string | null;
   /** The failed cycles in a row after which the flow pauses; null keeps it trying (R3.2.4). */
@@ -315,6 +317,7 @@ export type FakeFlowConfiguration = {
   minimum_confidence: number | null;
   allocated_capital: string | null;
   bring_to_minimum: boolean;
+  partial_close: boolean;
   system_prompt: string;
   system_prompt_is_default: boolean;
   system_prompt_placeholders: { name: string; description: string }[];
@@ -354,6 +357,7 @@ export const configurationOf = (flow: FakeFlow): FakeFlowConfiguration => ({
   minimum_confidence: flow.minimumConfidence,
   allocated_capital: flow.allocatedCapital === null ? null : String(flow.allocatedCapital),
   bring_to_minimum: flow.bringToMinimum,
+  partial_close: flow.partialClose,
   system_prompt: flow.systemPrompt ?? FAKE_SYSTEM_PROMPT.system_prompt,
   system_prompt_is_default: flow.systemPrompt === null,
   system_prompt_placeholders: FAKE_SYSTEM_PROMPT.system_prompt_placeholders,
@@ -676,6 +680,7 @@ const draftOf = (
   defaultTakeProfitPercent: null,
   minimumConfidence: null,
   bringToMinimum: strategy.bringToMinimum ?? false,
+  partialClose: false,
   systemPrompt: null,
   maxConsecutiveFailures: null,
   maxDailyLossPercent: null,
@@ -883,6 +888,7 @@ export const fakePlatform = {
       defaultTakeProfitPercent: null,
       minimumConfidence: null,
       bringToMinimum: false,
+      partialClose: false,
       systemPrompt: null,
       maxConsecutiveFailures: null,
       maxDailyLossPercent: null,

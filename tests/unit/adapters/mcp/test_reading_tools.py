@@ -267,6 +267,18 @@ def test_the_option_of_the_fees_is_that_of_the_api() -> None:
     assert flows.read("get_flow", {"flow_id": flows.flow_id})["fees_for_agent"] is True
 
 
+def test_the_option_of_the_partial_close_is_that_of_the_api() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale.
+    flows = Flows()
+    modified = flows.mcp.call_as(
+        "anna", "modify_flow", {"flow_id": flows.flow_id, "modification": {"partial_close": True}}
+    )
+    assert not modified.is_error, body_of(modified)
+
+    assert body_of(modified)["partial_close"] is True
+    assert flows.read("get_flow", {"flow_id": flows.flow_id})["partial_close"] is True
+
+
 def test_the_execution_and_its_wait_are_those_of_the_api() -> None:
     # R1.5.6, ADR esecuzione-a-limite-nella-configurazione-del-flusso.
     flows = Flows()
