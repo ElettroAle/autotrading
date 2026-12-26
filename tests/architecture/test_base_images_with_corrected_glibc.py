@@ -1,9 +1,10 @@
-"""ADR-immagini-di-base-aggiornate-alla-glibc-corretta: the Chainguard base images carry the corrected glibc.
+"""ADR-immagini-di-base-aggiornate-alla-glibc-corretta: the Chainguard base images carry the corrected packages.
 
-CVE-2026-136270 (glibc 2.44-r32) is fixed from 2.44-r34 and CVE-2026-143945 (Node.js 26.15.0) from 26.15.1, and the
-rebuilt Chainguard images carry both: the fix is a new digest, never an exception in .trivyignore. Build and final
-stages move together, so every stage of the same image and tag is pinned to the same digest and what is built in one
-runs on the same version of the other.
+CVE-2026-136270 (glibc 2.44-r32) is fixed from 2.44-r34, CVE-2026-143945 (Node.js 26.15.0) from 26.15.1 and
+CVE-2026-144684 (npm 12.2.3-r5) from 12.2.3-r6 (Bug 856), and the rebuilt Chainguard images carry them: the fix is a
+new digest, never an exception in .trivyignore (ADR-eccezioni-delle-vulnerabilita-dell-immagine-con-scadenza). Build
+and final stages move together, so every stage of the same image and tag is pinned to the same digest and what is built
+in one runs on the same version of the other.
 """
 
 import re
@@ -15,14 +16,27 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 DOCKERFILE = REPOSITORY / "Dockerfile"
 EXCEPTIONS = REPOSITORY / ".trivyignore"
 GLIBC_VULNERABILITY = "CVE-2026-136270"
-FIXED_VULNERABILITIES = (GLIBC_VULNERABILITY, "CVE-2026-143945")
+NPM_VULNERABILITY = "CVE-2026-144684"
+FIXED_VULNERABILITIES = (GLIBC_VULNERABILITY, "CVE-2026-143945", NPM_VULNERABILITY)
 # The digests of python and node, latest and latest-dev, with glibc 2.44-r32, read from the registry on 19 December
 # 2026.
 VULNERABLE_PYTHON = "sha256:132d5a4bcae283946e429b5f727acd8e13188c56d8cc0dc86a9c4e4c7be50797"
 VULNERABLE_PYTHON_DEV = "sha256:4ce2a816a359b0fd231a23361edaa15284143d2209bfc3e85ea4fca8a4dfc8d5"
 VULNERABLE_NODE = "sha256:9dc5ff4dd05c4b3ad436b0a921b13d957207bfd2aa23df1d6d601061e2ff738c"
 VULNERABLE_NODE_DEV = "sha256:65428e284b17f48a339a47c966284b8be0cb905bda9e4fd10e39df62047510e9"
-VULNERABLE_DIGESTS = frozenset({VULNERABLE_PYTHON, VULNERABLE_PYTHON_DEV, VULNERABLE_NODE, VULNERABLE_NODE_DEV})
+# The digests of node, latest and latest-dev, with npm 12.2.3-r5, read from the registry on 26 December 2026.
+VULNERABLE_NPM_NODE = "sha256:cea8f53ea13b69521f845cf988e06b21c7b29ec7873e4d130706b6541c18b094"
+VULNERABLE_NPM_NODE_DEV = "sha256:793839bf7868141518e05e3db1471683eb40e10df1f6c026253bffb5a75253e1"
+VULNERABLE_GLIBC = f"la glibc 2.44-r32 vulnerabile a {GLIBC_VULNERABILITY}"
+VULNERABLE_NPM = f"npm 12.2.3-r5 vulnerabile a {NPM_VULNERABILITY}"
+VULNERABLE_DIGESTS = {
+    VULNERABLE_PYTHON: VULNERABLE_GLIBC,
+    VULNERABLE_PYTHON_DEV: VULNERABLE_GLIBC,
+    VULNERABLE_NODE: VULNERABLE_GLIBC,
+    VULNERABLE_NODE_DEV: VULNERABLE_GLIBC,
+    VULNERABLE_NPM_NODE: VULNERABLE_NPM,
+    VULNERABLE_NPM_NODE_DEV: VULNERABLE_NPM,
+}
 CHAINGUARD_STAGE = re.compile(
     r"^FROM cgr\.dev/chainguard/(?P<image>[^:@\s]+):(?P<tag>[^@\s]+)(?:@(?P<digest>\S+))?", re.MULTILINE
 )
@@ -39,7 +53,7 @@ def dockerfile_violations(dockerfile: str) -> list[str]:
             found.append(f"{image}: ogni immagine Chainguard di base è fissata per digest (ADR 0006)")
             continue
         if digest in VULNERABLE_DIGESTS:
-            found.append(f"{image}@{digest}: digest con la glibc 2.44-r32 vulnerabile a {GLIBC_VULNERABILITY}")
+            found.append(f"{image}@{digest}: digest con {VULNERABLE_DIGESTS[digest]}")
         digests_by_image.setdefault(image, set()).add(digest)
     found.extend(
         f"{image}: tutte le fasi della stessa immagine e dello stesso tag hanno lo stesso digest"
@@ -79,6 +93,8 @@ VIOLATING_DOCKERFILES = [
     ),
     CONFORMING_DOCKERFILE.replace(CORRECTED_NODE, VULNERABLE_NODE),
     CONFORMING_DOCKERFILE.replace(CORRECTED_NODE_DEV, VULNERABLE_NODE_DEV),
+    CONFORMING_DOCKERFILE.replace(CORRECTED_NODE, VULNERABLE_NPM_NODE),
+    CONFORMING_DOCKERFILE.replace(CORRECTED_NODE_DEV, VULNERABLE_NPM_NODE_DEV),
     CONFORMING_DOCKERFILE.replace(f"latest@{CORRECTED}\n", f"latest@sha256:{'4' * 64}\n"),
     CONFORMING_DOCKERFILE + f"FROM cgr.dev/chainguard/node:latest@sha256:{'6' * 64} AS other\n",
 ]
