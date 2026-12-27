@@ -832,6 +832,22 @@ simulated_fills = Table(
 
 # The funding payments of the simulated positions, one per account, asset and hour (R6.3.5, ADR
 # funding-orario-del-conto-simulato-dai-tassi-reali).
+# One row per update of the automatic universe of a flow; the latest is the universe in force (R7.2.4, ADR
+# universo-automatico-degli-asset-per-volume).
+flow_universes = Table(
+    "flow_universes",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("tenant_id", Uuid, ForeignKey("tenants.id"), nullable=False),
+    Column("flow_id", Uuid, ForeignKey("flows.id"), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("assets", JSON, nullable=False),
+    Column("entered", JSON, nullable=False),
+    Column("exited", JSON, nullable=False),
+    UniqueConstraint("flow_id", "updated_at", name="flow_universes_once"),
+    Index("flow_universes_of_flow", "tenant_id", "flow_id", "updated_at"),
+)
+
 simulated_funding = Table(
     "simulated_funding",
     metadata,

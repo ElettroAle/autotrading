@@ -130,6 +130,7 @@ def test_a_created_flow_answers_stopped_with_its_whole_configuration(client_of: 
         "partial_close": False,
         "execution": {"mode": "market", "limit_wait_minutes": None, "default_limit_wait_minutes": 15},
         "cycle_start_time": None,
+        "asset_universe": None,
         "missing": [],
     }
     assert [(source["name"], source["adapters"][0]["weight"]) for source in sources] == [("notizie", 7)]

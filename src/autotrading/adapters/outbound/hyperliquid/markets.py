@@ -1,5 +1,7 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from typing import TypedDict
 
 import requests
 from hyperliquid.utils.constants import MAINNET_API_URL, TESTNET_API_URL
@@ -10,11 +12,22 @@ from autotrading.adapters.outbound.hyperliquid.exchange import (
     TIMEOUT_SECONDS,
     HyperliquidSdkAdapter,
 )
-from autotrading.application.flows.errors import FlowExchangeUnavailableError
+from autotrading.application.flows.errors import FlowExchangeUnavailableError, UniverseVolumesUnavailableError
+from autotrading.domain.flows.asset_universe import AssetHistory, DailyVolume
 from autotrading.domain.flows.risk_check import AssetLimits
 
 SHAPE_ERRORS = (KeyError, TypeError, AttributeError)
 UNAVAILABLE = (ClientError, ServerError, requests.RequestException, *SHAPE_ERRORS, ValueError, InvalidOperation)
+DAILY = "1d"
+MILLISECONDS = 1000
+
+
+class _DailyCandle(TypedDict):
+    """A daily candle as Hyperliquid answers it: open instant, closing price and volume in units of the asset."""
+
+    t: int
+    c: str
+    v: str
 
 
 class HyperliquidMarketsAdapter:
@@ -51,6 +64,21 @@ class HyperliquidMarketsAdapter:
         except UNAVAILABLE as error:
             raise FlowExchangeUnavailableError from error
 
+    def histories(self, days: int, today: date) -> tuple[AssetHistory, ...]:
+        """The daily candles closed before today of every asset traded now, one request each, for the automatic
+        universe (R7.2.4, ADR universo-automatico-degli-asset-per-volume): the first candle is the first day quoted
+        within the days asked."""
+        start = _milliseconds(_midnight(today - timedelta(days=days)))
+        end = _milliseconds(_midnight(today))
+        try:
+            info = self._sdk.info(self._base_url, self._timeout)
+            listed = _listed_in(info.meta())
+            return tuple(
+                _history_of(asset, info.candles_snapshot(asset, DAILY, start, end), end, today) for asset in listed
+            )
+        except UNAVAILABLE as error:
+            raise UniverseVolumesUnavailableError from error
+
     def _listed(self) -> dict[str, Mapping[str, object]]:
         try:
             return _listed_in(self._sdk.info(self._base_url, self._timeout).meta())
@@ -72,3 +100,22 @@ def _market_price(mids: Mapping[str, object], asset: str) -> Decimal:
 
 def _name(asset: Mapping[str, object]) -> str:
     return str(asset["name"])
+
+
+def _history_of(asset: str, candles: Sequence[_DailyCandle], end: int, today: date) -> AssetHistory:
+    """The closed days of the asset; one quoted from today, without any, is as young as it can be."""
+    days = tuple(_day_of(candle) for candle in candles if int(candle["t"]) < end)
+    return AssetHistory(asset, days, days[0].day if days else today)
+
+
+def _day_of(candle: _DailyCandle) -> DailyVolume:
+    day = datetime.fromtimestamp(int(candle["t"]) / MILLISECONDS, UTC).date()
+    return DailyVolume(day, Decimal(str(candle["c"])), Decimal(str(candle["v"])))
+
+
+def _midnight(day: date) -> datetime:
+    return datetime.combine(day, time(), UTC)
+
+
+def _milliseconds(moment: datetime) -> int:
+    return int(moment.timestamp() * MILLISECONDS)

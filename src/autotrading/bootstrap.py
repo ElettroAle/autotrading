@@ -113,6 +113,7 @@ from autotrading.adapters.outbound.sqlalchemy.flow_protection_levels import SqlA
 from autotrading.adapters.outbound.sqlalchemy.flow_repository import SqlAlchemyFlowRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.flow_status import SqlAlchemyFlowStatusAdapter
 from autotrading.adapters.outbound.sqlalchemy.flow_timing import SqlAlchemyFlowTimingAdapter
+from autotrading.adapters.outbound.sqlalchemy.flow_universes import SqlAlchemyFlowUniverseRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.flow_waiting_orders import SqlAlchemyFlowWaitingOrdersAdapter
 from autotrading.adapters.outbound.sqlalchemy.forecast_repository import SqlAlchemyForecastRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.key_expiries import (
@@ -247,6 +248,7 @@ from autotrading.application.flows.record_flow_closing import RecordFlowClosingU
 from autotrading.application.flows.record_manual_closing import RecordManualClosingUseCase
 from autotrading.application.flows.record_outside_closing import RecordOutsideClosingUseCase
 from autotrading.application.flows.record_protection_closing import RecordProtectionClosingUseCase
+from autotrading.application.flows.refresh_flow_universe import RefreshFlowUniverseUseCase, UniversePorts
 from autotrading.application.flows.remembered_decisions import MemoryReadings
 from autotrading.application.flows.review_cycle_risk import ReviewCycleRiskUseCase
 from autotrading.application.flows.run_cycle import CycleGuards, RunCycleUseCase
@@ -260,6 +262,7 @@ from autotrading.application.flows.select_source import SelectSourceUseCase
 from autotrading.application.flows.send_cycle_orders import SendCycleOrdersUseCase
 from autotrading.application.flows.start_cycle_flow import StartCycleFlowUseCase
 from autotrading.application.flows.transient_retry import TransientRetry
+from autotrading.application.flows.universe_choice import UniverseMarkets
 from autotrading.application.notifications.answer_bot_messages import AnswerBotMessagesUseCase
 from autotrading.application.notifications.check_key_expiries import CheckKeyExpiriesUseCase
 from autotrading.application.notifications.deliver_outbox_message import DeliverOutboxMessageUseCase
@@ -303,6 +306,7 @@ from autotrading.application.orders.close_exchange_position import (
     CloseExchangePositionUseCase,
 )
 from autotrading.application.orders.close_flow_position import CloseFlowPositionUseCase
+from autotrading.application.orders.close_universe_exits import CloseUniverseExitsUseCase
 from autotrading.application.orders.close_verification_position import CloseVerificationPositionUseCase
 from autotrading.application.orders.conclude_flow_waiting_orders import ConcludeFlowWaitingOrdersUseCase
 from autotrading.application.orders.execute_cycle_orders import ExecuteCycleOrdersUseCase
@@ -502,6 +506,8 @@ def tenant_use_cases(
             agent_message_limit=agent_message_limit,
             environment=environment,
             settlement_currency=HYPERLIQUID_SETTLEMENT_CURRENCY,
+            flow_universes=SqlAlchemyFlowUniverseRepositoryAdapter(engine, tenant_id),
+            universe_markets=markets,
         )
         return TenantUseCases.on(tenant_id, ports)
 
@@ -705,27 +711,28 @@ def cycle_of(
         )
         blocked_notice = ProcessMemoryOpeningBlockedNoticeAdapter(NotifyOpeningBlockedUseCase(notify_flow), notices)
         retry = TransientRetry(system_clock_pause_adapters(), clock)
+        execute_flow_orders = ExecuteFlowOrdersUseCase(
+            access,
+            order_exchanges,
+            orders,
+            slippage,
+            FlowOrderProtection(
+                ProtectFlowPositionUseCase(order_exchanges, protections, orders, slippage),
+                cancel_protections,
+                UpdateFlowProtectionUseCase(order_exchanges, protections),
+            ),
+            retry,
+            PlaceWaitingOrderUseCase(
+                order_exchanges,
+                SqlAlchemyWaitingOrderRepositoryAdapter(engine, tenant_id),
+                orders,
+                slippage,
+                clock,
+            ),
+        )
         send_orders = SendCycleOrdersUseCase(
             ExecuteCycleOrdersUseCase(
-                ExecuteFlowOrdersUseCase(
-                    access,
-                    order_exchanges,
-                    orders,
-                    slippage,
-                    FlowOrderProtection(
-                        ProtectFlowPositionUseCase(order_exchanges, protections, orders, slippage),
-                        cancel_protections,
-                        UpdateFlowProtectionUseCase(order_exchanges, protections),
-                    ),
-                    retry,
-                    PlaceWaitingOrderUseCase(
-                        order_exchanges,
-                        SqlAlchemyWaitingOrderRepositoryAdapter(engine, tenant_id),
-                        orders,
-                        slippage,
-                        clock,
-                    ),
-                ),
+                execute_flow_orders,
                 follow_flow_orders,
                 ProtectOpenPositionsUseCase(access, order_exchanges, protections, retry),
             ),
@@ -739,6 +746,14 @@ def cycle_of(
                 reconcile_for_cycle,
                 read_cycle_flow,
                 ReadRoundTripCostUseCase(accounts, opener, activity_readers),
+                RefreshFlowUniverseUseCase(
+                    flows,
+                    UniversePorts(
+                        SqlAlchemyFlowUniverseRepositoryAdapter(engine, tenant_id),
+                        UniverseMarkets(accounts, markets),
+                        CloseUniverseExitsUseCase(execute_flow_orders, follow_flow_orders),
+                    ),
+                ),
             ),
             sources=ReadCycleSourceUseCase(
                 CollectCycleSourceUseCase(
@@ -1207,6 +1222,8 @@ def mcp_use_cases(for_tenant: Callable[[TenantId], TenantUseCases]) -> Callable[
             list_flow_operations=use_cases.list_flow_operations,
             list_source_offers=use_cases.list_source_offers,
             close_position=use_cases.close_position,
+            preview_asset_universe=use_cases.preview_asset_universe,
+            read_flow_universe=use_cases.read_flow_universe,
         )
 
     return mcp_for_tenant

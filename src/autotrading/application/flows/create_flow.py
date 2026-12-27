@@ -17,6 +17,7 @@ from autotrading.application.flows.ports import (
 )
 from autotrading.application.flows.tradable_assets import require_tradable
 from autotrading.domain.flows.asset_conflict import require_assets_free
+from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
@@ -158,6 +159,37 @@ class ConsecutiveLossLimitRequest:
         return limit if given is None else given
 
 
+@dataclass(frozen=True, slots=True)
+class AssetUniverseRequest:
+    """The choice of the assets the user gives: nothing given keeps the choice in force, the list for a new flow
+    (R7.2.4, ADR universo-automatico-degli-asset-per-volume).
+
+    `active` turns the universe on or back to the list; a parameter given turns it on too. A parameter not given keeps
+    the value of the universe in force, the default for a new one.
+    """
+
+    active: bool | None = None
+    size: int | None = None
+    volume_days: int | None = None
+    minimum_age_days: int | None = None
+
+    def applied_to(self, universe: AssetUniverse | None) -> AssetUniverse | None:
+        if self.active is False:
+            return None
+        if self.active is None and self._no_parameter:
+            return universe
+        current = universe or AssetUniverse()
+        return AssetUniverse(
+            _given(self.size, current.size),
+            _given(self.volume_days, current.volume_days),
+            _given(self.minimum_age_days, current.minimum_age_days),
+        )
+
+    @property
+    def _no_parameter(self) -> bool:
+        return self.size is None and self.volume_days is None and self.minimum_age_days is None
+
+
 class ExecutionParts(TypedDict):
     """The execution of a configuration and its wait, as the configuration names them."""
 
@@ -238,6 +270,8 @@ class CreateFlowCommand:
     partial_close: bool = False
     # HH:MM UTC; nothing given: the cycles start from the start of the flow (R1.1.9).
     cycle_start_time: str | None = None
+    # Nothing given: the assets are the list given; with the universe they are chosen at the first cycle (R7.2.4).
+    asset_universe: AssetUniverseRequest = field(default_factory=AssetUniverseRequest)
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,9 +312,11 @@ class CreateFlowUseCase:
 
     def _configuration(self, command: CreateFlowCommand) -> FlowConfiguration:
         cycle_interval = CycleInterval.of(command.cycle_minutes)
+        universe = command.asset_universe.applied_to(None)
         return FlowConfiguration(
             version=FIRST_VERSION,
-            assets=assets_of(command.assets),
+            # The universe chooses its assets at the first cycle: a list given with it is not taken (R7.2.4).
+            assets=assets_of(command.assets) if universe is None else (),
             cycle_interval=cycle_interval,
             model=self._checks.models.execute(command.model, command.model_parameters),
             sources=tuple(self._source(request) for request in command.sources),
@@ -311,6 +347,7 @@ class CreateFlowUseCase:
             partial_close=command.partial_close,
             **command.execution.applied_to(ExecutionMode.MARKET, None, cycle_interval),
             cycle_start_time=CycleStartTime.optional(command.cycle_start_time),
+            asset_universe=universe,
         )
 
     def _source(self, request: SourceRequest) -> SourceSelection:

@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.flows.create_flow import (
+    AssetUniverseRequest,
     ConsecutiveLossLimitRequest,
     ExecutionRequest,
     FlowChecks,
@@ -105,6 +106,9 @@ class ModifyFlowCommand:
     # HH:MM UTC; nothing sent keeps the start time in force, the remove flag takes it away (R1.1.9).
     cycle_start_time: str | None = None
     remove_cycle_start_time: bool = False
+    # Nothing sent keeps the choice of the assets in force; the assets in force stay until the universe chooses its own
+    # at the next cycle, and the list in force is the universe of now when going back to it (R7.2.4).
+    asset_universe: AssetUniverseRequest = field(default_factory=AssetUniverseRequest)
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +236,7 @@ class ModifyFlowUseCase:
             partial_close=current.partial_close if command.partial_close is None else command.partial_close,
             **command.execution.applied_to(current.execution, current.limit_wait_minutes, cycle_interval),
             cycle_start_time=_cycle_start_time(current.cycle_start_time, command),
+            asset_universe=command.asset_universe.applied_to(current.asset_universe),
         )
 
     def _model(self, current: ModelSelection, command: ModifyFlowCommand) -> ModelSelection:

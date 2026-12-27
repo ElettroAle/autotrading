@@ -49,6 +49,29 @@ class CycleStartTimeIntervalError(FlowSettingError):
         )
 
 
+class UniverseSizeOutOfRangeError(FlowSettingError):
+    # A value out of the range of a field of the form, as the start time (ADR
+    # universo-automatico-degli-asset-per-volume).
+    status_code = 400
+
+    def __init__(self) -> None:
+        super().__init__("numero di asset da 1 a 100", FlowSetting.UNIVERSE_SIZE)
+
+
+class UniverseVolumeDaysOutOfRangeError(FlowSettingError):
+    status_code = 400
+
+    def __init__(self) -> None:
+        super().__init__("giorni di volume da 7 a 90", FlowSetting.UNIVERSE_VOLUME_DAYS)
+
+
+class UniverseMinimumAgeOutOfRangeError(FlowSettingError):
+    status_code = 400
+
+    def __init__(self) -> None:
+        super().__init__("età minima da 0 a 365 giorni", FlowSetting.UNIVERSE_MINIMUM_AGE)
+
+
 class AssetsRequiredError(FlowSettingError):
     def __init__(self) -> None:
         super().__init__("almeno un asset è obbligatorio", FlowSetting.ASSETS)

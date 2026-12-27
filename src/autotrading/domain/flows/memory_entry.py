@@ -26,6 +26,7 @@ CLOSED_BY: Mapping[CloseReason, str] = {
     CloseReason.CASH_OUT: "chiusa dall'incasso",
     CloseReason.EMERGENCY: "chiusa dalla chiusura di emergenza",
     CloseReason.LIQUIDATION: "chiusa dalla liquidazione",
+    CloseReason.UNIVERSE_EXIT: "chiusa perché uscita dall'universo",
 }
 # The largest unit first: an elapsed time reads in the largest unit it holds at least once.
 UNITS = (

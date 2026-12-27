@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from autotrading.adapters.inbound.api.accounts import accounts_router
 from autotrading.adapters.inbound.api.alerts import alerts_router
+from autotrading.adapters.inbound.api.asset_universes import asset_universes_router
 from autotrading.adapters.inbound.api.assets import assets_router
 from autotrading.adapters.inbound.api.capital_changes import capital_changes_router
 from autotrading.adapters.inbound.api.closed_positions import closed_positions_router
@@ -136,6 +137,7 @@ def create_api(
     protected.include_router(flows_router(use_cases_of_request, current_user))
     protected.include_router(capital_changes_router(use_cases_of_request))
     protected.include_router(assets_router(use_cases_of_request))
+    protected.include_router(asset_universes_router(use_cases_of_request))
     protected.include_router(flow_state_router(use_cases_of_request))
     protected.include_router(closed_positions_router(use_cases_of_request))
     protected.include_router(flow_statistics_router(use_cases_of_request))

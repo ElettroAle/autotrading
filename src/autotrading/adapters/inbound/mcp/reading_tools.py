@@ -10,7 +10,12 @@ from mcp.types import CallToolResult, ToolAnnotations
 from autotrading.adapters.inbound.mcp.account_state_views import AccountStateView
 from autotrading.adapters.inbound.mcp.flow_views import FlowView
 from autotrading.adapters.inbound.mcp.operations_page_views import OperationsPageView
-from autotrading.adapters.inbound.mcp.reading_filters import ClosedPositionFilters, CycleFilters, OperationFilters
+from autotrading.adapters.inbound.mcp.reading_filters import (
+    ClosedPositionFilters,
+    CycleFilters,
+    OperationFilters,
+    UniverseParameters,
+)
 from autotrading.adapters.inbound.mcp.reading_views import (
     AccountListView,
     AccountView,
@@ -26,6 +31,7 @@ from autotrading.adapters.inbound.mcp.reading_views import (
 )
 from autotrading.adapters.inbound.mcp.source_views import SourceListView, SourceView
 from autotrading.adapters.inbound.mcp.tool_results import answer_of, output_of
+from autotrading.adapters.inbound.mcp.universe_views import FlowUniverseView, UniverseEntryView, UniverseListView
 from autotrading.adapters.inbound.mcp.use_cases import McpUseCases
 from autotrading.application.accounts.read_account_state import ReadAccountStateCommand
 from autotrading.application.flows.get_flow import GetFlowCommand
@@ -39,6 +45,7 @@ from autotrading.application.flows.read_cycle import ReadCycleCommand
 from autotrading.application.flows.read_flow_memory import FlowMemoryReading, ReadFlowMemoryCommand
 from autotrading.application.flows.read_flow_results import ReadFlowResultsCommand
 from autotrading.application.flows.read_flow_statistics import ReadFlowStatisticsCommand
+from autotrading.application.flows.read_flow_universe import ReadFlowUniverseCommand
 from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.flows.flow_id import FlowId
 
@@ -50,8 +57,41 @@ PERIOD = (
 
 def install_reading_tools(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:
     _install_flow_readings(server, use_cases)
+    _install_universe_readings(server, use_cases)
     _install_account_readings(server, use_cases)
     _install_source_readings(server, use_cases)
+
+
+def _install_universe_readings(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:
+    @server.tool(
+        description="Universo automatico di un flusso: lista corrente, ultimo e prossimo aggiornamento "
+        "(lunedì 00:00 UTC), asset entrati e usciti; parametri nulli per un flusso con la lista degli asset.",
+        annotations=READING,
+        output_schema=output_of(FlowUniverseView),
+    )
+    def read_flow_universe(flow_id: UUID) -> CallToolResult:
+        return answer_of(
+            lambda: FlowUniverseView.of(
+                use_cases().read_flow_universe.execute(ReadFlowUniverseCommand(FlowId(flow_id)))
+            )
+        )
+
+    @server.tool(
+        description="Lista di oggi dell'universo automatico su un conto: posto, asset, volume ed età in giorni. Numero "
+        "di asset da 1 a 100 (34), giorni di volume da 7 a 90 (30), età minima da 0 a 365 giorni (90); il flusso in "
+        "modifica, se dato, tiene i suoi asset.",
+        annotations=READING,
+        output_schema=output_of(UniverseListView),
+    )
+    def preview_asset_universe(
+        account_id: UUID, parameters: UniverseParameters | None = None, flow_id: UUID | None = None
+    ) -> CallToolResult:
+        def read() -> UniverseListView:
+            command = (parameters or UniverseParameters()).command(account_id, flow_id)
+            entries = use_cases().preview_asset_universe.execute(command)
+            return UniverseListView([UniverseEntryView.of(entry) for entry in entries])
+
+        return answer_of(read)
 
 
 def _install_source_readings(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:
