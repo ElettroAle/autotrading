@@ -23,6 +23,22 @@ class OrderSizeBelowStepError(DomainError):
         self.step = step
 
 
+class ClosingBelowMinimumError(DomainError):
+    """The part of a position a close takes is an order like any other: never sent below the exchange minimum
+    (R1.5.4, R5.4.1)."""
+
+    def __init__(self, coin: str, minimum: Decimal) -> None:
+        super().__init__(f"parte da chiudere sotto il minimo dell'exchange per {coin}: {minimum}")
+        self.coin = coin
+        self.minimum = minimum
+
+
+class ClosingPercentOutOfRangeError(DomainError):
+    def __init__(self, percent: int) -> None:
+        super().__init__("percentuale di chiusura da 1 a 100")
+        self.percent = percent
+
+
 class InvalidSlippageError(DomainError):
     def __init__(self, fraction: Decimal) -> None:
         super().__init__("scostamento massimo di prezzo non valido")

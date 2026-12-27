@@ -92,7 +92,7 @@ class Decision:
     def intent_with[O, C, H, U, R](
         self,
         opening: Callable[[str, str, Decimal, int, DecisionExitPlanPort, int], O],
-        closing: Callable[[str], C],
+        closing: Callable[[str, int | None], C],
         holding: Callable[[str], H],
         updating: Callable[[str, DecisionPlanChangePort], U],  # noqa: ARG002 - the decisions of the journal never update
         reversing: Callable[[str, Decimal, int, DecisionExitPlanPort, int], R],  # noqa: ARG002 - nor reverse
@@ -100,7 +100,7 @@ class Decision:
         if self.action == "open":
             return opening(self.asset, "long", Decimal("0.1"), 2, ExitPlan(), 70)
         if self.action == "close":
-            return closing(self.asset)
+            return closing(self.asset, None)
         return holding(self.asset)
 
 

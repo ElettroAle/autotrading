@@ -285,3 +285,8 @@ class AgentQuestionPort(Protocol):
 
     @property
     def missing(self) -> Sequence[str]: ...
+
+    @property
+    def partial_close(self) -> bool:
+        """Whether the flow lets the agent close a part of a position (R5.4.1)."""
+        ...

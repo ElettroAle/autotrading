@@ -58,8 +58,8 @@ from autotrading.domain.notifications.flow_status import FlowStatusLine
 from autotrading.domain.notifications.notification import Notification, NotificationLine
 from autotrading.domain.notifications.notification_event import NotificationEvent
 from autotrading.domain.notifications.notification_target import NotificationTarget, TargetKind
+from autotrading.domain.orders.closing_share import WHOLE_PERCENT, ClosingShare
 from autotrading.domain.orders.order import OrderOrigin, OrderSource
-from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
 
@@ -112,6 +112,8 @@ class PositionClosingRequest(UserRequest):
     # The flow whose position closes (stop, cash-out, emergency): its executions are of that flow whatever flow holds
     # the asset later. None is a manual command (ADR chiusure-dei-flussi-con-il-flusso-nell-ordine).
     flow_id: UUID | None = None
+    # The percentage of the position to close: the whole of it unless a manual command asks for a part (R5.4.1).
+    percent: int = WHOLE_PERCENT
 
 
 class WaitingOrdersEndRequest(BaseModel):
@@ -367,9 +369,9 @@ def create_worker_api(
         tenant_id: UUID, account_id: UUID, coin: str, request: PositionClosingRequest
     ) -> OrderOutcomeResponse:
         source = OrderSource(OrderOrigin.MANUAL, request.user_id, closing_flow_id=request.flow_id)
-        command = CloseExchangePositionCommand(account_id, coin, source)
-        order = for_tenant(TenantId(tenant_id)).close_exchange_position.execute(command)
-        return OrderOutcomeResponse.of(OrderOutcome.of(order))
+        command = CloseExchangePositionCommand(account_id, coin, source, ClosingShare(request.percent))
+        closing = for_tenant(TenantId(tenant_id)).close_exchange_position.execute(command)
+        return OrderOutcomeResponse.of(closing.outcome)
 
     @api.post("/tenants/{tenant_id}/waiting-orders/end", dependencies=[Depends(require_api)], status_code=204)
     def end_waiting_orders(tenant_id: UUID, request: WaitingOrdersEndRequest) -> None:

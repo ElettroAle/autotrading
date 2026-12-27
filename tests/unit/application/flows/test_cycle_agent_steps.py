@@ -103,11 +103,12 @@ class Decision:
     reasoning: str = "ragionamento"
     motive: str | None = "motivo"
     quota: Decimal = Decimal("0.1")
+    closing_percent: int | None = None
 
     def intent_with[O, C, H, U, R](
         self,
         opening: Callable[[str, str, Decimal, int, Plan, int], O],
-        closing: Callable[[str], C],
+        closing: Callable[[str, int | None], C],
         holding: Callable[[str], H],
         updating: Callable[[str, Change], U],
         reversing: Callable[[str, Decimal, int, Plan, int], R],
@@ -117,7 +118,7 @@ class Decision:
         if self.action == "reverse":
             return reversing(self.asset, Decimal("0.2"), 3, self.plan, self.confidence)
         if self.action == "close":
-            return closing(self.asset)
+            return closing(self.asset, self.closing_percent)
         if self.action == "update":
             return updating(self.asset, self.change)
         return holding(self.asset)
@@ -324,6 +325,15 @@ def test_the_question_of_the_cycle_carries_the_flow_alone_its_sources_and_the_mi
         missing=("pivots: fonte non disponibile",),
         memory=None,
     )
+
+
+def test_the_question_of_the_cycle_carries_the_option_of_the_partial_close_of_the_flow() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale: the agent may close a part of a position only with the option on.
+    flow = replace(FLOW, configuration=replace(FLOW.configuration, partial_close=True))
+    snapshot = FlowSnapshot(SNAPSHOT.sources, replace(CYCLE_FLOW, flow=flow))
+
+    assert a_context().question.partial_close is False
+    assert a_context(snapshot=snapshot).question.partial_close is True
 
 
 def test_a_round_trip_cost_not_read_is_declared_missing_after_the_sources() -> None:
@@ -563,3 +573,13 @@ def test_the_openings_of_a_cycle_with_an_approved_close_wait_for_the_second_exec
     assert review.outcomes == (DeferredOpening("ETH", opening), ApprovedClose("BTC"))
     assert review.openings_after_closes == (opening,)
     assert (reduced.told, blocked.told) == ([], [])
+
+
+def test_a_close_of_a_part_of_the_position_reaches_the_risk_check_with_its_percentage() -> None:
+    # R5.4.1: the part is measured on the size and the mark price of the position the account shows.
+    decisions = CycleDecisions(short_on_btc(), Reply(Response((Decision("close", "BTC", closing_percent=40),))))
+    check = CheckRiskUseCase({"Hyperliquid": FakeExchangeLimitsAdapter(frozenset({"BTC"}))})
+
+    review = review_of(check).execute(FLOW.id.value, SNAPSHOT, decisions)
+
+    assert [order.outcome for order in review.orders] == [ApprovedClose("BTC", fraction=Decimal("0.4"))]

@@ -178,6 +178,7 @@ def test_the_document_carries_format_version_and_the_strategy_with_numbers_as_st
             },
             "account_exposure_for_agent": False,
             "fees_for_agent": False,
+            "partial_close": False,
             "execution": {"mode": "market", "limit_wait_minutes": None},
             "cycle_start_time": None,
         },
@@ -440,6 +441,17 @@ def test_the_option_of_the_fees_goes_through_the_file_and_is_off_when_missing() 
 
     assert document.command("copia").fees_for_agent is True
     assert StrategyDocument.model_validate(older).command("copia").fees_for_agent is False
+
+
+def test_the_option_of_the_partial_close_goes_through_the_file_and_is_off_when_missing() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale: a file written before the option imports it off.
+    strategy = replace(a_strategy(), partial_close=True)
+    document = StrategyDocument.model_validate_json(StrategyDocument.of(strategy).model_dump_json())
+    older = document.model_dump(mode="json")
+    del older["strategy"]["partial_close"]
+
+    assert document.command("copia").partial_close is True
+    assert StrategyDocument.model_validate(older).command("copia").partial_close is False
 
 
 def test_the_execution_goes_through_the_file_and_is_at_market_when_missing() -> None:

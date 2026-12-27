@@ -4,7 +4,7 @@ import json
 from decimal import Decimal
 
 from autotrading.domain.agent.agent_response import AgentResponse
-from autotrading.domain.agent.answer_format import DECISIONS_FORMAT
+from autotrading.domain.agent.answer_format import DECISIONS_FORMAT, PARTIAL_CLOSE_DECISIONS_FORMAT, decisions_format
 from autotrading.domain.agent.decision import TradeAction
 from autotrading.domain.agent.exit_plan import ExitPlanChange
 
@@ -121,3 +121,20 @@ def test_an_update_in_the_format_reads_as_a_change_of_the_plan() -> None:
 
     assert decision.action is TradeAction.UPDATE
     assert decision.plan_change == ExitPlanChange(None, Decimal(62000), None, remove_target=True)
+
+
+def test_the_format_of_a_flow_with_the_partial_close_adds_only_the_percentage() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale: only a close takes a part of the position, null is the whole of it,
+    # the range is read with the answer.
+    whole = json.loads(json.dumps(decision_schema()))
+    partial = json.loads(json.dumps(PARTIAL_CLOSE_DECISIONS_FORMAT.schema))["properties"]["decisioni"]["items"]
+
+    assert "percentuale" not in whole["properties"]
+    assert partial["properties"] == {**whole["properties"], "percentuale": {"type": ["integer", "null"]}}
+    assert partial["required"] == [*whole["required"][:-3], "percentuale", *whole["required"][-3:]]
+    assert PARTIAL_CLOSE_DECISIONS_FORMAT.name == DECISIONS_FORMAT.name
+
+
+def test_the_format_follows_the_option_of_the_partial_close() -> None:
+    assert decisions_format(partial_close=False) is DECISIONS_FORMAT
+    assert decisions_format(partial_close=True) is PARTIAL_CLOSE_DECISIONS_FORMAT

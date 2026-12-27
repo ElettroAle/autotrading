@@ -1481,7 +1481,7 @@ class AgentDecisionPort(Protocol):
     def intent_with[O, C, H, U, R](
         self,
         opening: Callable[[str, str, Decimal, int, DecisionExitPlanPort, int], O],
-        closing: Callable[[str], C],
+        closing: Callable[[str, int | None], C],
         holding: Callable[[str], H],
         updating: Callable[[str, DecisionPlanChangePort], U],
         reversing: Callable[[str, Decimal, int, DecisionExitPlanPort, int], R],

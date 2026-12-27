@@ -55,6 +55,14 @@ class NoOpenPositionError(ApplicationError):
         self.coin = coin
 
 
+class ClosingRefusedError(ApplicationError):
+    """The worker refused the part of the position a close asked for, with its reason: worth less than the exchange
+    minimum (R5.4.1)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+
+
 class OrderWorkerUnavailableError(ApplicationError):
     status_code = 503
 

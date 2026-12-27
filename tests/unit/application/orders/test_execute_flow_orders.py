@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -972,3 +973,66 @@ def test_an_order_at_limit_that_follows_another_waits_until_the_instant_it_is_gi
     (waiting_order,) = use_case.execute(command).waiting
 
     assert waiting_order.expires_at == expires_at
+
+
+# R5.4.1, ADR chiusura-parziale-in-percentuale: a closing of a part of the position.
+
+
+def test_a_closing_of_a_part_sends_that_part_of_the_position_and_tells_it_partial(
+    use_case: ExecuteFlowOrdersUseCase,
+    exchange: FakeOrderExchangeAdapter,
+    accesses: FakeTradingAccessAdapter,
+    account_id: UUID,
+) -> None:
+    hold_eth(exchange, accesses, account_id)
+
+    outcome = use_case.execute(command(account_id, FlowClosing("ETH", fraction=Decimal("0.2"))))
+
+    (sent,) = exchange.sent
+    assert (sent.size, sent.reduce_only) == (Decimal("0.1"), True)
+    assert outcome.partial == frozenset({sent.id})
+    assert exchange.positions[address(accesses, account_id), "ETH"].size == Decimal("0.4")
+
+
+def test_a_closing_of_a_part_that_would_leave_less_than_the_minimum_closes_the_whole_position(
+    use_case: ExecuteFlowOrdersUseCase,
+    exchange: FakeOrderExchangeAdapter,
+    accesses: FakeTradingAccessAdapter,
+    account_id: UUID,
+) -> None:
+    hold_eth(exchange, accesses, account_id)
+
+    outcome = use_case.execute(command(account_id, FlowClosing("ETH", fraction=Decimal("0.999"))))
+
+    (sent,) = exchange.sent
+    assert sent.size == Decimal("0.5")
+    assert outcome.partial == frozenset()
+
+
+def test_an_executed_closing_of_a_part_leaves_the_protections_on_the_position(
+    use_case: ExecuteFlowOrdersUseCase,
+    protection_exchange: FakeProtectionExchangeAdapter,
+    protections: InMemoryProtectionRepositoryAdapter,
+    account_id: UUID,
+) -> None:
+    use_case.execute(command(account_id, replace(ETH, value=Decimal(1000))))
+
+    use_case.execute(command(account_id, FlowClosing("ETH", fraction=Decimal("0.5"))))
+
+    assert protection_exchange.cancelled == []
+    assert len(protections.placed(account_id, "ETH")) == 1
+
+
+def test_a_closing_of_a_part_at_limit_waits_for_that_part_of_the_position(
+    use_case: ExecuteFlowOrdersUseCase,
+    exchange: FakeOrderExchangeAdapter,
+    accesses: FakeTradingAccessAdapter,
+    account_id: UUID,
+) -> None:
+    exchange.depths["ETH"] = ORDER_BOOK
+    hold_eth(exchange, accesses, account_id)
+
+    outcome = use_case.execute(at_limit(account_id, FlowClosing("ETH", fraction=Decimal("0.4"))))
+
+    (waiting_order,) = outcome.waiting
+    assert (waiting_order.order.reduce_only, waiting_order.order.size) == (True, Decimal("0.2"))

@@ -60,6 +60,7 @@ class ImportFlowStrategyCommand:
     account_exposure_for_agent: bool = False
     fees_for_agent: bool = False
     execution: ExecutionRequest = field(default_factory=ExecutionRequest)
+    partial_close: bool = False
     cycle_start_time: str | None = None
 
 
@@ -123,6 +124,7 @@ class ImportFlowStrategyUseCase:
             consecutive_loss_limit=command.consecutive_loss_limit.applied_to(None),
             account_exposure_for_agent=command.account_exposure_for_agent,
             fees_for_agent=command.fees_for_agent,
+            partial_close=command.partial_close,
             **command.execution.applied_to(ExecutionMode.MARKET, None, cycle_interval),
             cycle_start_time=CycleStartTime.optional(command.cycle_start_time),
         )

@@ -169,6 +169,7 @@ def test_every_part_that_changes_is_reported_in_the_order_of_the_configuration()
         consecutive_loss_limit=ConsecutiveLossLimit(2, 24, 120),
         account_exposure_for_agent=True,
         fees_for_agent=True,
+        partial_close=True,
     )
 
     assert differences(before, after) == (
@@ -205,6 +206,7 @@ def test_every_part_that_changes_is_reported_in_the_order_of_the_configuration()
         ),
         ConfigurationDifference("esposizione del conto nel contesto dell'agente", "no", "sì"),
         ConfigurationDifference("commissioni nel contesto dell'agente", "no", "sì"),
+        ConfigurationDifference("chiusura parziale", "no", "sì"),
     )
 
 

@@ -5,7 +5,7 @@ import pytest
 from autotrading.application.flows.check_risk import CheckedDecisions, CheckRiskCommand, CheckRiskUseCase
 from autotrading.application.flows.errors import FlowExchangeUnavailableError
 from autotrading.domain.flows.exit_plan import ExitPlanChange
-from autotrading.domain.flows.risk_check import RiskPolicy, RiskState
+from autotrading.domain.flows.risk_check import PositionSize, RiskPolicy, RiskState
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.risk_outcome import (
     ApprovedClose,
@@ -142,3 +142,37 @@ def test_every_opening_checked_keeps_the_liquidity_it_was_checked_with() -> None
 
     assert decisions.liquidity == {"BTC": Decimal(1000), "SOL": Decimal(700)}
     assert isinstance(decisions.outcomes[2], BlockedDecision)
+
+
+def test_a_close_of_a_part_is_checked_on_the_minimum_of_the_exchange() -> None:
+    # R5.4.1: the part of the position a close takes is an order like any other, never below the minimum.
+    exchange = FakeExchangeLimitsAdapter()
+    exchange.set("ETH", min_order_value=Decimal(300))
+    state = RiskState(
+        "USDC",
+        Decimal(1000),
+        Decimal(1000),
+        {"ETH": TradeSide.LONG},
+        open_sizes={"ETH": PositionSize(Decimal(1), Decimal(1000))},
+    )
+
+    outcomes = check(exchange, (CloseIntent("ETH", 20), CloseIntent("ETH", 40)), state)
+
+    assert outcomes == (
+        BlockedDecision("ETH", "valore sotto il minimo dell'exchange per ETH: 300 USDC"),
+        ApprovedClose("ETH", fraction=Decimal("0.4")),
+    )
+
+
+def test_a_close_of_a_part_on_an_asset_the_exchange_does_not_trade_is_blocked() -> None:
+    state = RiskState(
+        "USDC",
+        Decimal(1000),
+        Decimal(1000),
+        {"ETH": TradeSide.LONG},
+        open_sizes={"ETH": PositionSize(Decimal(1), Decimal(1000))},
+    )
+
+    assert check(FakeExchangeLimitsAdapter(frozenset()), (CloseIntent("ETH", 40),), state) == (
+        BlockedDecision.untradable("ETH"),
+    )

@@ -25,9 +25,9 @@ from autotrading.domain.flows.risk_check import RiskPolicy
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.selections import ActiveSource, ModelSelection, SourceSelection
 from autotrading.domain.flows.system_prompt import (
-    DEFAULT_SYSTEM_PROMPT,
     PromptSubject,
     checked_system_prompt,
+    default_system_prompt,
     rendered_system_prompt,
 )
 from autotrading.domain.flows.trailing_stop import TrailingStop
@@ -91,6 +91,9 @@ class FlowConfiguration:
     # At market unless the user chooses the limit; the wait exists only at limit, in whole minutes (R1.5.6).
     execution: ExecutionMode = ExecutionMode.MARKET
     limit_wait_minutes: int | None = None
+    # Off unless the user turns it on: the agent closes a position only whole (R5.4.1, ADR
+    # chiusura-parziale-in-percentuale).
+    partial_close: bool = False
     # None unless the user sets one: the cycles start from the start or the resume of the flow (R1.1.9).
     cycle_start_time: CycleStartTime | None = None
 
@@ -144,8 +147,12 @@ class FlowConfiguration:
 
     @property
     def system_prompt_template(self) -> str:
-        """The template in force: the user's own, or the default of the platform (R1.4.8)."""
-        return DEFAULT_SYSTEM_PROMPT if self.system_prompt is None else self.system_prompt
+        """The template in force: the user's own, or the default of the platform for the option of the partial close
+        (R1.4.8, R5.4.1).
+        """
+        if self.system_prompt is None:
+            return default_system_prompt(partial_close=self.partial_close)
+        return self.system_prompt
 
     def rendered_system_prompt(self, actions: tuple[str, ...], memory: tuple[AssetMemory, ...] | None = None) -> str:
         """The system prompt the agent receives, with the values of this configuration and the memory of the flow,

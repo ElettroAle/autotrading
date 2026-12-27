@@ -36,6 +36,19 @@ class RiskPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class PositionSize:
+    """How much of an asset a position holds and the price it is worth now: what a close of a part of it is measured on
+    (R5.4.1)."""
+
+    quantity: Decimal
+    price: Decimal
+
+    @property
+    def value(self) -> Decimal:
+        return self.quantity * self.price
+
+
+@dataclass(frozen=True, slots=True)
 class RiskState:
     """The state of the flow read at the start of the cycle (R1.5.3).
 
@@ -48,7 +61,8 @@ class RiskState:
     losses stops the openings on its side, on its asset or on every asset of the flow (R5.5.2). With a limit on the
     account, the exposure of every flow of the account on each side is what an opening adds its value to (R5.5.5).
     An opening at limit still waiting counts as an open position: its margin and its value are in those of the open
-    positions, and its asset takes no other opening (R1.5.6).
+    positions, and its asset takes no other opening (R1.5.6). The size and the price of each open position measure a
+    close of a part of it against the exchange minimum (R5.4.1).
     """
 
     currency: str
@@ -63,6 +77,7 @@ class RiskState:
     account_exposure: AccountExposure = field(default_factory=AccountExposure)
     account_exposure_limit: AccountExposureLimit | None = None
     waiting_openings: frozenset[str] = frozenset()
+    open_sizes: Mapping[str, PositionSize] = field(default_factory=lambda: frozendict({}))
 
     @property
     def open_assets(self) -> frozenset[str]:
@@ -134,6 +149,10 @@ class RiskCheck:
     A reversal on an asset without a position of the flow is incoherent; otherwise it approves the close and leaves its
     opening waiting for the close to be executed (R1.4.10).
 
+    A close of a part of a position is measured on the size and the price of the position: a part worth less than the
+    exchange minimum is blocked, a part that would leave less than it takes the whole position; a close of the whole
+    position reads no limit of the exchange (R5.4.1, ADR chiusura-parziale-in-percentuale).
+
     An opening with quota 0 is no opening: it is blocked before every other check, so the opening of a reversal with
     quota 0 too, once its close is executed (Bug 777, ADR apertura-con-quota-zero-senza-ordine).
     An opening the agent is less convinced of than the minimum confidence of the flow is blocked before any of them
@@ -171,7 +190,7 @@ class RiskCheck:
 
     def outcome(self, intent: TradeIntent, limits: AssetLimits | None) -> RiskOutcome:
         if isinstance(intent, CloseIntent):
-            return self._close(intent)
+            return self._close(intent, limits)
         if isinstance(intent, ReverseIntent):
             return self._reverse(intent)
         if isinstance(intent, OpenIntent):
@@ -181,9 +200,11 @@ class RiskCheck:
         return HeldPosition(intent.asset)
 
     def _closes(self, decision: TradeIntent) -> bool:
-        """Whether the decision is a close or a reversal the check approves: either frees liquidity once executed."""
+        """Whether the decision is a close or a reversal the check approves: either frees liquidity once executed. A
+        close counts once its position is open, before a part of it meets the exchange minimum, which only the limits of
+        the exchange read with the decision tell (R5.4.1)."""
         if isinstance(decision, CloseIntent):
-            return isinstance(self._close(decision), ApprovedClose)
+            return decision.asset in self._state.open_assets
         if isinstance(decision, ReverseIntent):
             return isinstance(self._reverse(decision), ApprovedClose)
         return False
@@ -226,10 +247,26 @@ class RiskCheck:
             self._account_exposure = self._account_exposure.adding(outcome.side, outcome.value)
         return outcome
 
-    def _close(self, intent: CloseIntent) -> RiskOutcome:
+    def _close(self, intent: CloseIntent, limits: AssetLimits | None) -> RiskOutcome:
         if intent.asset not in self._state.open_assets:
             return BlockedDecision.without_position(intent.asset)
-        return ApprovedClose(intent.asset)
+        if not intent.is_partial:
+            return ApprovedClose(intent.asset)
+        size = self._state.open_sizes.get(intent.asset)
+        if limits is None or size is None:
+            return BlockedDecision.untradable(intent.asset)
+        return self._partial_close(intent, size, limits.min_order_value)
+
+    def _partial_close(self, intent: CloseIntent, size: PositionSize, minimum: Decimal) -> RiskOutcome:
+        """The part below the exchange minimum is no order; a residual below it is left to no one (R5.4.1)."""
+        closed = size.value * intent.fraction
+        if closed < minimum:
+            return BlockedDecision.below_minimum(intent.asset, self._money(minimum))
+        if size.value - closed < minimum:
+            reason = "residuo sotto il minimo dell'exchange: chiusa tutta"
+            whole = Adjustment(AdjustmentKind.CLOSING, Decimal(intent.percent), HUNDRED, reason)
+            return ApprovedClose(intent.asset, adjustments=(whole,))
+        return ApprovedClose(intent.asset, fraction=intent.fraction)
 
     def _reverse(self, intent: ReverseIntent) -> RiskOutcome:
         """The first step of a reversal is the close of the position: the opening on the opposite side is checked after
@@ -353,8 +390,7 @@ class RiskCheck:
     def _at_minimum(self, intent: OpenIntent, sizing: _Sizing, limits: AssetLimits) -> RiskOutcome:
         minimum = limits.min_order_value
         if not self._policy.bring_to_minimum:
-            reason = f"valore sotto il minimo dell'exchange per {intent.asset}: {self._money(minimum)}"
-            return BlockedDecision(intent.asset, reason)
+            return BlockedDecision.below_minimum(intent.asset, self._money(minimum))
         if minimum > self._exposure_cap(sizing.leverage):
             return BlockedDecision(intent.asset, "minimo dell'exchange oltre il limite di esposizione")
         raised = sizing.adjusted(

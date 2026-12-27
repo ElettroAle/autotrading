@@ -42,7 +42,7 @@ FLOW_ID = uuid4()
 PLANNED_AT = datetime(2026, 11, 12, 10, 15, tzinfo=UTC)
 type Opened[T] = Callable[[str, str, Decimal, int, Decimal | None, Decimal | None], T]
 type Updated[T] = Callable[[str, Decimal | None, Decimal | None, bool], T]
-type Closed[T] = Callable[[str, bool], T]
+type Closed[T] = Callable[[str, bool, Decimal], T]
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,9 +62,10 @@ class Opening:
 class Closing:
     asset: str
     reversing: bool = False
+    fraction: Decimal = Decimal(1)
 
     def order_with[T](self, opening: Opened[T], closing: Closed[T], updating: Updated[T]) -> T:  # noqa: ARG002
-        return closing(self.asset, self.reversing)
+        return closing(self.asset, self.reversing, self.fraction)
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,6 +257,16 @@ def test_the_closing_of_a_reversal_is_followed_as_reversing(bench: Bench) -> Non
     [closed] = bench.told.events
     assert closed[:3] == (FLOW_ID, PLANNED_AT, "ETH")
     assert closed[-3:] == (False, True, None)
+
+
+def test_the_closing_of_a_part_takes_that_part_and_leaves_the_position_out_of_the_history(bench: Bench) -> None:
+    # R5.4.1: the position stays open; its PnL reaches the flow through its ledger.
+    bench.hold("ETH")
+
+    [closing] = sent_orders(bench.use_case().execute(bench.cycle(Closing("ETH", fraction=Decimal("0.4")))))
+
+    assert (closing.request.market_order.size, closing.request.market_order.reduce_only) == (Decimal("0.2"), True)
+    assert bench.told.events == []
 
 
 def test_an_update_replaces_the_stop_loss_within_the_default_stop_of_the_flow(bench: Bench) -> None:

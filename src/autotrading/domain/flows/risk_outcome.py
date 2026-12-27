@@ -17,14 +17,16 @@ class AdjustmentKind(StrEnum):
     TOTAL_MARGIN = "margine complessivo"
     TOTAL_VALUE = "valore complessivo"
     EXIT_PLAN = "piano di uscita"
+    CLOSING = "chiusura"
 
 
 @dataclass(frozen=True, slots=True)
 class Adjustment:
-    """A change the risk check made to an opening, recorded with what the agent asked and why.
+    """A change the risk check made to a decision, recorded with what the agent asked and why.
 
     Per operation (R1.5.1-R1.5.4) or on the sum of the open positions of the flow (R3.2.1). A level of the exit plan
-    incoherent with the side is removed: nothing comes after it (R3.1.1).
+    incoherent with the side is removed: nothing comes after it (R3.1.1). A close of a part that would leave less than
+    the exchange minimum takes the whole position, from the percentage asked to 100 (R5.4.1).
     """
 
     kind: AdjustmentKind
@@ -53,7 +55,7 @@ class ApprovedOpening:
     def order_with[T](
         self,
         opening: Callable[[str, str, Decimal, int, Decimal | None, Decimal | None], T],
-        closing: Callable[[str, bool], T],  # noqa: ARG002 - each outcome builds one of the orders
+        closing: Callable[[str, bool, Decimal], T],  # noqa: ARG002 - each outcome builds one of the orders
         updating: Callable[[str, Decimal | None, Decimal | None, bool], T],  # noqa: ARG002 - each outcome builds one of the orders
     ) -> T:
         """The order that executes the opening, built by whoever sends it: asset, side, value, leverage, and the stop
@@ -65,12 +67,16 @@ class ApprovedOpening:
 
 @dataclass(frozen=True, slots=True)
 class ApprovedClose:
-    """A close the risk check lets through, always total (R1.4.4). The close of a reversal carries the opening on the
-    opposite side, which waits for the close to be executed and is checked on the state after it (R1.4.10).
+    """A close the risk check lets through, of the fraction of the position it takes: the whole of it unless the agent
+    asked for a part (R1.4.4, R5.4.1), with the change the check made to that part. The close of a reversal carries the
+    opening on the opposite side, which waits for the close to be executed and is checked on the state after it
+    (R1.4.10).
     """
 
     asset: str
     reopening: OpenIntent | None = None
+    fraction: Decimal = Decimal(1)
+    adjustments: tuple[Adjustment, ...] = ()
 
     @property
     def reason(self) -> CloseReason:
@@ -80,13 +86,13 @@ class ApprovedClose:
     def order_with[T](
         self,
         opening: Callable[[str, str, Decimal, int, Decimal | None, Decimal | None], T],  # noqa: ARG002 - one of the orders
-        closing: Callable[[str, bool], T],
+        closing: Callable[[str, bool, Decimal], T],
         updating: Callable[[str, Decimal | None, Decimal | None, bool], T],  # noqa: ARG002 - one of the orders
     ) -> T:
-        """The order that executes the close, built by whoever sends it: the asset, and whether it reverses the
-        position.
+        """The order that executes the close, built by whoever sends it: the asset, whether it reverses the position
+        and the fraction of the position it takes.
         """
-        return closing(self.asset, self.reopening is not None)
+        return closing(self.asset, self.reopening is not None, self.fraction)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,7 +108,7 @@ class ApprovedUpdate:
     def order_with[T](
         self,
         opening: Callable[[str, str, Decimal, int, Decimal | None, Decimal | None], T],  # noqa: ARG002 - one of the orders
-        closing: Callable[[str, bool], T],  # noqa: ARG002 - one of the orders
+        closing: Callable[[str, bool, Decimal], T],  # noqa: ARG002 - one of the orders
         updating: Callable[[str, Decimal | None, Decimal | None, bool], T],
     ) -> T:
         """The order that replaces the protection of the position, built by whoever sends it: asset, new stop, new
@@ -132,6 +138,12 @@ class BlockedDecision:
     def without_reversible_position(cls, asset: str) -> BlockedDecision:
         """A reversal needs the position of the flow it turns (R1.4.10, R1.5.3)."""
         return cls(asset, "nessuna posizione da invertire")
+
+    @classmethod
+    def below_minimum(cls, asset: str, minimum: str) -> BlockedDecision:
+        """An order worth less than the exchange minimum is not sent: an opening, or the part of a position a close
+        takes (R1.5.4, R5.4.1)."""
+        return cls(asset, f"valore sotto il minimo dell'exchange per {asset}: {minimum}")
 
     @classmethod
     def zero_quota(cls, asset: str) -> BlockedDecision:
