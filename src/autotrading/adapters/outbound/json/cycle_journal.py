@@ -15,6 +15,7 @@ from autotrading.application.flows.ports import (
     StrategyDecisions,
 )
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.flows.asset_universe import UniverseRefresh
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.cycle_record import FailedAttempt
@@ -120,7 +121,25 @@ class JsonCycleJournalAdapter:
                 for adapter in source.adapters
             },
             "stato": _state_document(cycle_flow),
+            **_universe_document(cycle_flow.universe),
         }
+
+
+def _universe_document(universe: UniverseRefresh | None) -> dict[str, object]:
+    """What the cycle did with the automatic universe of the flow, only when it did something (R7.2.4)."""
+    if universe is None:
+        return {}
+    update = universe.update
+    if update is None:
+        return {"universo": {"nota": universe.note}}
+    return {
+        "universo": {
+            "nota": universe.note,
+            "asset": list(update.assets),
+            "entrati": list(update.entered),
+            "usciti": list(update.exited),
+        }
+    }
 
 
 def _context_document(context: CycleContext | StrategyContext) -> dict[str, object]:

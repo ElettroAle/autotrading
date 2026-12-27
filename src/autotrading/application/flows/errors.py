@@ -3,6 +3,7 @@ from uuid import UUID
 
 from autotrading.application.errors import ApplicationError
 from autotrading.domain.errors import ErrorScope
+from autotrading.domain.flows.asset_universe import UniverseRefresh
 from autotrading.domain.flows.flow_setting import FlowSetting
 from autotrading.domain.flows.flow_state import PositionMismatch
 from autotrading.domain.italian_text import number_text
@@ -316,3 +317,23 @@ class CycleWorkerUnavailableError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("servizio di esecuzione non raggiungibile, riprovare")
+
+
+class UniverseVolumesUnavailableError(ApplicationError):
+    """The market data of the universe could not be read from the exchange of the account (R7.2.4): temporary unless
+    the exchange says otherwise."""
+
+    status_code = 503
+
+    def __init__(self) -> None:
+        super().__init__("volumi non disponibili")
+
+
+class UniverseNotUpdatedError(ApplicationError):
+    """The first universe of a flow could not be chosen: without a list before it the cycle does not decide (R7.2.4,
+    ADR universo-automatico-degli-asset-per-volume)."""
+
+    status_code = 503
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(UniverseRefresh.failed(reason).note)

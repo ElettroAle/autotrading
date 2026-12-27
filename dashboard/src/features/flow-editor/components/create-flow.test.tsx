@@ -282,10 +282,65 @@ describe('CreateFlow', () => {
       execution: { mode: 'market', limit_wait_minutes: null, default_limit_wait_minutes: 30 },
       // Left untouched, the cycles start from the start of the flow: the flow behaves as before (R1.1.9).
       cycle_start_time: null,
+      // Left untouched, the flow trades the list chosen: the flow behaves as before (R7.2.4).
+      asset_universe: null,
     });
     const row = within(await screen.findByRole('list', { name: 'Flussi' })).getByRole('listitem');
     expect(row).toHaveTextContent('alfa');
     expect(row).toHaveTextContent('fermo');
+  });
+
+  // R7.2.4, ADR universo-automatico-degli-asset-per-volume.
+  it('creates a flow on the automatic universe after showing its list of today with place, volume and age', async () => {
+    await openNewFlow();
+
+    await fillValidFlow();
+    await userEvent.selectOptions(field('Scelta degli asset'), 'Universo automatico');
+    expect(screen.queryByLabelText('Asset', { exact: true })).not.toBeInTheDocument();
+    await userEvent.type(field('Numero di asset'), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Mostra la lista di oggi' }));
+
+    const list = await screen.findByRole('table', { name: 'Lista di oggi' });
+    const rows = within(list).getAllByRole('row');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'PostoAssetVolumeEtà (giorni)',
+      'Posto1AssetA01Volume30.000.000Età (giorni)366',
+      'Posto2AssetA02Volume29.700.000Età (giorni)366',
+      'Posto3AssetA03Volume29.400.000Età (giorni)366',
+    ]);
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await screen.findByRole('list', { name: 'Flussi' });
+    const created = configurationOf(fakePlatform.flowNamed('alfa'));
+    expect(created.asset_universe).toEqual({ size: 3, volume_days: 30, minimum_age_days: 90 });
+    expect(created.assets).toEqual([]);
+  });
+
+  it('refuses beside its field a number of assets out of range', async () => {
+    await openNewFlow();
+
+    await fillValidFlow();
+    await userEvent.selectOptions(field('Scelta degli asset'), 'Universo automatico');
+    await userEvent.type(field('Numero di asset'), '150');
+    await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+    await waitFor(() =>
+      expect(field('Numero di asset')).toHaveAccessibleDescription('numero di asset da 1 a 100'),
+    );
+    expect(fakePlatform.flowsOf('anna')).toEqual([]);
+  });
+
+  it('shows why the list of today could not be read', async () => {
+    await openNewFlow();
+
+    await fillValidFlow();
+    await userEvent.selectOptions(field('Scelta degli asset'), 'Universo automatico');
+    await userEvent.type(field('Giorni di volume'), '5');
+    await userEvent.click(screen.getByRole('button', { name: 'Mostra la lista di oggi' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Impossibile leggere i dati: giorni di volume da 7 a 90',
+    );
   });
 
   it('shows the reason of a refusal beside the field it concerns and creates nothing', async () => {

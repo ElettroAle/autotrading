@@ -92,6 +92,14 @@ export const FLOW_FIELD_INFO = {
     "Come vanno all'exchange le aperture e le chiusure decise dall'agente: subito al prezzo di mercato, oppure a limite al miglior prezzo del loro lato del libro, in attesa di essere eseguite. A mercato o a limite. Predefinito: a mercato.",
   limitWait:
     "Minuti in cui un ordine a limite aspetta di essere eseguito: scaduti, ciò che resta va a mercato. Intero da 1 all'intervallo del ciclo. Vuoto: 240, l'intervallo del ciclo quando è più breve.",
+  assetChoice:
+    "Come il flusso sceglie i suoi asset: la lista che scegli tu, oppure l'universo automatico, i primi asset negoziabili sul conto per volume, aggiornato al primo ciclo e poi ogni lunedì alle 00:00 UTC; un asset che esce con una posizione aperta si chiude. Lista o universo automatico. Predefinita: lista.",
+  universeSize:
+    "Quanti asset ha l'universo: i primi per volume, esclusi quelli non negoziabili sul conto e quelli di un altro flusso dello stesso conto. Intero da 1 a 100. Vuoto: 34.",
+  universeVolumeDays:
+    'Giorni chiusi su cui si somma il volume di ogni asset, prezzo di chiusura per volume di ciascun giorno. Intero da 7 a 90. Vuoto: 30.',
+  universeMinimumAge:
+    "Giorni di quotazione che un asset deve avere almeno per entrare nell'universo. Intero da 0 a 365. Vuoto: 90.",
   feesForAgent:
     "Lo stato inviato all'agente riporta il costo di andata e ritorno di una posizione: la commissione del conto per un ordine a mercato, contata per l'apertura e per la chiusura. Accesa o spenta. Predefinita: spenta.",
 } as const;

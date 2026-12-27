@@ -66,7 +66,7 @@ class Flow(TenantOwned):
         parts = (
             (ACCOUNT, self.account_id is None),
             (ALLOCATED_CAPITAL, self.configuration.allocated_capital is None),
-            (ASSETS, not self.configuration.assets),
+            (ASSETS, self.configuration.assets_required and not self.configuration.assets),
         )
         return tuple(part for part, missing in parts if missing)
 

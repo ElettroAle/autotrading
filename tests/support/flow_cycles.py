@@ -69,9 +69,11 @@ from autotrading.application.flows.record_cycle_equity import RecordCycleEquityU
 from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
 from autotrading.application.flows.record_outside_closing import RecordOutsideClosingUseCase
 from autotrading.application.flows.record_protection_closing import RecordProtectionClosingUseCase
+from autotrading.application.flows.refresh_flow_universe import RefreshFlowUniverseUseCase, UniversePorts
 from autotrading.application.flows.send_cycle_orders import SendCycleOrdersUseCase
 from autotrading.application.flows.start_cycle_flow import StartCycleFlowUseCase
 from autotrading.application.flows.transient_retry import TransientRetry
+from autotrading.application.flows.universe_choice import UniverseMarkets
 from autotrading.application.notifications.notify_cycle_failed import NotifyCycleFailedUseCase
 from autotrading.application.notifications.notify_flow_event import NotifyFlowEventUseCase
 from autotrading.application.notifications.notify_flow_paused import NotifyFlowPausedUseCase
@@ -91,6 +93,7 @@ from autotrading.application.notifications.notify_unattributable_position import
 )
 from autotrading.application.notifications.ports import FlowStatusPort
 from autotrading.application.orders.cancel_flow_waiting_orders import CancelFlowWaitingOrdersUseCase
+from autotrading.application.orders.close_universe_exits import CloseUniverseExitsUseCase
 from autotrading.application.orders.conclude_flow_waiting_orders import ConcludeFlowWaitingOrdersUseCase
 from autotrading.application.orders.execute_cycle_orders import ExecuteCycleOrdersUseCase
 from autotrading.application.orders.execute_flow_orders import ExecuteFlowOrdersUseCase, FlowOrderProtection
@@ -140,6 +143,7 @@ from tests.fakes.flow_repository import (
     InMemoryFlowRepositoryAdapter,
     InMemoryFlowTimingAdapter,
 )
+from tests.fakes.flow_universe_repository import InMemoryFlowUniverseRepositoryAdapter
 from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
 from tests.fakes.key_expiries import InMemoryKeyExpiriesAdapter
@@ -268,6 +272,8 @@ class FlowCycles:
         self.forecasts: dict[TenantId, InMemoryForecastRepositoryAdapter] = {}
         self.samples: dict[TenantId, InMemorySampleRepositoryAdapter] = {}
         self.limits = FakeExchangeLimitsAdapter()
+        # The market data the automatic universes are chosen on, those the API reads too (R7.2.4).
+        self.universe_markets = self.platform.universe_markets
         self.scheduler = ImmediateCycleScheduler()
         self.credentials: dict[tuple[TenantId, str], Credentials] = {}
         self.users: dict[str, str] = {}
@@ -364,6 +370,14 @@ class FlowCycles:
                 reconcile_for_cycle,
                 read_cycle_flow,
                 ReadRoundTripCostUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
+                RefreshFlowUniverseUseCase(
+                    flows,
+                    UniversePorts(
+                        InMemoryFlowUniverseRepositoryAdapter(platform.flows, tenant_id),
+                        UniverseMarkets(accounts, {HYPERLIQUID: self.universe_markets}),
+                        CloseUniverseExitsUseCase(execute_flow_orders, follow_flow_orders),
+                    ),
+                ),
             ),
             end_cycle=EndCycleFlowUseCase(reconcile_for_cycle, read_cycle_flow),
             record_executions=record_executions,

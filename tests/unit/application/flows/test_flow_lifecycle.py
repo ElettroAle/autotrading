@@ -9,6 +9,7 @@ from autotrading.application.flows.archive_flow import ArchiveFlowCommand, Archi
 from autotrading.application.flows.change_flow_status import ChangeFlowStatusCommand, ChangeFlowStatusUseCase
 from autotrading.application.flows.compare_flow_versions import CompareFlowVersionsCommand, CompareFlowVersionsUseCase
 from autotrading.application.flows.create_flow import (
+    AssetUniverseRequest,
     ConsecutiveLossLimitRequest,
     ExecutionRequest,
     FlowChecks,
@@ -30,6 +31,7 @@ from autotrading.application.flows.get_flow_version import GetFlowVersionCommand
 from autotrading.application.flows.list_flows import ListFlowsUseCase
 from autotrading.application.flows.modify_flow import ModifyFlowCommand, ModifyFlowUseCase
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_interval import CycleInterval
@@ -56,6 +58,7 @@ from autotrading.domain.flows.errors import (
     MemoryTextLengthNotPositiveError,
     ModelRequiredError,
     TotalExposureOutOfRangeError,
+    UniverseSizeOutOfRangeError,
     UnknownPromptPlaceholderError,
 )
 from autotrading.domain.flows.execution_mode import ExecutionMode
@@ -1092,6 +1095,38 @@ def test_an_interval_incompatible_with_the_start_time_is_refused_and_the_version
         flows.modify.execute(ModifyFlowCommand(flow.id, **command))  # type: ignore[arg-type]  # each case names its parts
 
     assert flows.repository.get(flow.id).configuration.version == version
+
+
+def test_the_universe_turns_on_in_a_new_version_keeping_the_assets_until_the_next_cycle(flows: Flows) -> None:
+    # R7.2.4: the list in force stays until the first update of the universe chooses its own.
+    flow = flows.saved()
+
+    universe = flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(size=5)))
+    kept = flows.modify.execute(ModifyFlowCommand(flow.id, instructions="audace")).configuration
+    listed = flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(active=False)))
+
+    assert (universe.configuration.version, universe.configuration.asset_universe) == (2, AssetUniverse(5, 30, 90))
+    assert universe.configuration.assets == flow.configuration.assets
+    assert kept.asset_universe == AssetUniverse(5, 30, 90)
+    assert listed.configuration.asset_universe is None
+
+
+def test_a_parameter_of_the_universe_changes_alone_keeping_the_others(flows: Flows) -> None:
+    flow = flows.saved()
+    flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(active=True, size=5)))
+
+    modified = flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(volume_days=7)))
+
+    assert modified.configuration.asset_universe == AssetUniverse(5, 7, 90)
+
+
+def test_a_universe_out_of_range_is_refused_and_the_version_in_force_stays(flows: Flows) -> None:
+    flow = flows.saved()
+
+    with pytest.raises(UniverseSizeOutOfRangeError):
+        flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(size=150)))
+
+    assert flows.repository.get(flow.id).configuration.version == flow.configuration.version
 
 
 # R7.1.1: a change of how the flow decides is a new version, in force from the next cycle.

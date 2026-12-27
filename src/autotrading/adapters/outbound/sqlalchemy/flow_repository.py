@@ -1,5 +1,6 @@
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 from typing import NotRequired, TypedDict, cast
@@ -9,7 +10,7 @@ from sqlalchemy import ColumnElement, Connection, Engine, RowMapping, Select, an
 from sqlalchemy.exc import IntegrityError
 
 from autotrading.adapters.outbound.sqlalchemy.source_correspondence import document_in_adapters
-from autotrading.adapters.outbound.sqlalchemy.tables import flow_capital_changes, flow_versions, flows
+from autotrading.adapters.outbound.sqlalchemy.tables import flow_capital_changes, flow_universes, flow_versions, flows
 from autotrading.application.agent.ports import ModelUse
 from autotrading.application.flows.errors import (
     FlowAccountNotFoundError,
@@ -20,6 +21,7 @@ from autotrading.application.flows.errors import (
 from autotrading.application.flows.ports import FlowVersion
 from autotrading.application.tenancy.errors import CrossTenantAccessError
 from autotrading.domain.accounts.account_id import AccountId
+from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
 from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
@@ -109,6 +111,12 @@ class _ConsecutiveLossLimitDocument(TypedDict):
     count_scope: str
 
 
+class _AssetUniverseDocument(TypedDict):
+    size: int
+    volume_days: int
+    minimum_age_days: int
+
+
 class _ClassicStrategyDocument(TypedDict):
     strategy: str
     # The values as text, so no number is rounded; null for an optional parameter left empty.
@@ -154,6 +162,8 @@ class _ConfigurationDocument(TypedDict):
     partial_close: NotRequired[bool]
     # Absent in the versions saved before the start time: none, the cycles start from the start of the flow (R1.1.9).
     cycle_start_time: NotRequired[str | None]
+    # Absent in the versions saved before the universe, null with the list: the assets are the list (R7.2.4).
+    asset_universe: NotRequired[_AssetUniverseDocument | None]
     # Absent in the versions saved before the kinds of strategy: discretionary, and no new version for them (R7.1.1).
     strategy_kind: NotRequired[str]
     classic_strategy: NotRequired[_ClassicStrategyDocument | None]
@@ -346,6 +356,9 @@ class SqlAlchemyFlowRepositoryAdapter:
             yield connection
 
 
+# The assets of the latest update of the automatic universe of a flow, read beside its version in force.
+UNIVERSE_ASSETS = "universe_assets"
+
 # What a configuration version is read from: its number, its document and the execution in its own columns.
 VERSION_COLUMNS = (
     flow_versions.c.version,
@@ -356,14 +369,24 @@ VERSION_COLUMNS = (
 
 
 def flows_in_force() -> Select[tuple[object, ...]]:
-    """Every flow with its configuration version in force: the highest number it has."""
+    """Every flow with its configuration version in force: the highest number it has, and the assets of the latest
+    update of its automatic universe, if any (R7.2.4)."""
     current = (
         select(flow_versions.c.flow_id, func.max(flow_versions.c.version).label("version"))
         .group_by(flow_versions.c.flow_id)
         .subquery()
     )
+    universe_assets = (
+        select(flow_universes.c.assets)
+        .where(flow_universes.c.flow_id == flows.c.id)
+        .order_by(flow_universes.c.updated_at.desc())
+        .limit(1)
+        .correlate(flows)
+        .scalar_subquery()
+        .label(UNIVERSE_ASSETS)
+    )
     return (
-        select(flows, *VERSION_COLUMNS)
+        select(flows, *VERSION_COLUMNS, universe_assets)
         .join(current, current.c.flow_id == flows.c.id)
         .join(
             flow_versions,
@@ -454,6 +477,7 @@ def document_of(configuration: FlowConfiguration) -> dict[str, object]:
         "fees_for_agent": configuration.fees_for_agent,
         "partial_close": configuration.partial_close,
         "cycle_start_time": text_of(configuration.cycle_start_time),
+        "asset_universe": _universe_document(configuration.asset_universe),
         "strategy_kind": configuration.strategy_kind.value,
         "classic_strategy": _classic_strategy_document(configuration.assigned_classic_strategy),
     }
@@ -545,6 +569,7 @@ def configuration_of(
         execution=ExecutionMode(execution),
         limit_wait_minutes=limit_wait_minutes,
         cycle_start_time=_start_time_in(document),
+        asset_universe=_universe_of(document.get("asset_universe")),
         strategy_kind=StrategyKind.named(document.get("strategy_kind")),
         classic_strategy=_classic_strategy_of(document.get("classic_strategy")),
     )
@@ -574,8 +599,28 @@ def flow_of(row: RowMapping) -> Flow:
         row["account_id"],
         FlowName(row["name"]),
         FlowStatus[row["status"].upper()],
-        _configuration_in(row),
+        _with_universe_assets(_configuration_in(row), row.get(UNIVERSE_ASSETS)),
     )
+
+
+def _with_universe_assets(configuration: FlowConfiguration, universe_assets: list[str] | None) -> FlowConfiguration:
+    """A flow with the universe trades the assets of its latest update; before the first one, the list it had (ADR
+    universo-automatico-degli-asset-per-volume)."""
+    if configuration.asset_universe is None or universe_assets is None:
+        return configuration
+    return replace(configuration, assets=tuple(universe_assets))
+
+
+def _universe_document(universe: AssetUniverse | None) -> _AssetUniverseDocument | None:
+    if universe is None:
+        return None
+    return {"size": universe.size, "volume_days": universe.volume_days, "minimum_age_days": universe.minimum_age_days}
+
+
+def _universe_of(document: _AssetUniverseDocument | None) -> AssetUniverse | None:
+    if document is None:
+        return None
+    return AssetUniverse(document["size"], document["volume_days"], document["minimum_age_days"])
 
 
 def _trailing_stop_document(trailing: TrailingStop) -> _TrailingStopDocument:

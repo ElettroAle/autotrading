@@ -102,6 +102,16 @@ export const CLASSIC = 'classica';
 export const RULE_BASED = 'a_regole';
 const STRATEGY_KINDS = ['', DISCRETIONARY, CLASSIC] as const;
 export type StrategyKindChoice = (typeof STRATEGY_KINDS)[number];
+export const ASSET_CHOICES = ['list', 'universe'] as const;
+
+// The list of assets, as today, or the automatic universe with its three whole numbers as typed, blank for the value in
+// force or the default of the API (R7.2.4).
+const assetUniverseValuesSchema = z.object({
+  mode: z.enum(ASSET_CHOICES),
+  size: numberText,
+  volume_days: numberText,
+  minimum_age_days: numberText,
+});
 
 export const flowFormSchema = z.object({
   strategy_kind: z.enum(STRATEGY_KINDS),
@@ -142,6 +152,7 @@ export const flowFormSchema = z.object({
   account_exposure_for_agent: z.boolean(),
   fees_for_agent: z.boolean(),
   execution: executionValuesSchema,
+  asset_universe: assetUniverseValuesSchema,
 });
 
 export type FlowFormValues = z.infer<typeof flowFormSchema>;
@@ -151,6 +162,7 @@ type MemoryValues = z.infer<typeof memoryValuesSchema>;
 type TrailingStopValues = z.infer<typeof trailingStopValuesSchema>;
 type ConsecutiveLossLimitValues = z.infer<typeof consecutiveLossLimitValuesSchema>;
 type ExecutionValues = z.infer<typeof executionValuesSchema>;
+export type AssetUniverseValues = z.infer<typeof assetUniverseValuesSchema>;
 
 type AdapterRequest = {
   readonly name: string;
@@ -231,6 +243,13 @@ type SettingsRequest = {
   fees_for_agent: boolean;
   // At market the wait is left out; at limit a null wait takes the default of the API (R1.5.7).
   execution: { mode: ExecutionValues['mode']; limit_wait_minutes: number | null };
+  // Off: the list of assets, as today; on, the parameters, null for the value in force or the default (R7.2.4).
+  asset_universe: {
+    active: boolean;
+    size: number | null;
+    volume_days: number | null;
+    minimum_age_days: number | null;
+  };
 };
 
 /** How a classic flow decides, as the API takes it; a discretionary flow sends none of it at creation (R7.1.1). */
@@ -309,6 +328,7 @@ export const emptyFormValues = (): FlowFormValues => ({
   account_exposure_for_agent: false,
   fees_for_agent: false,
   execution: { mode: 'market', limit_wait_minutes: '' },
+  asset_universe: { mode: 'list', size: '', volume_days: '', minimum_age_days: '' },
 });
 
 const decimalOf = (text: string): string => text.trim().replace(',', '.');
@@ -410,9 +430,20 @@ const executionOf = (execution: ExecutionValues): SettingsRequest['execution'] =
     execution.mode === 'limit' ? numberOrNull(execution.limit_wait_minutes) : null,
 });
 
+const assetUniverseOf = (universe: AssetUniverseValues): SettingsRequest['asset_universe'] =>
+  universe.mode === 'universe'
+    ? {
+        active: true,
+        size: numberOrNull(universe.size),
+        volume_days: numberOrNull(universe.volume_days),
+        minimum_age_days: numberOrNull(universe.minimum_age_days),
+      }
+    : { active: false, size: null, volume_days: null, minimum_age_days: null };
+
+// A flow on the universe sends no list: the universe chooses its assets (R7.2.4).
 const settingsOf = (values: FlowFormValues): SettingsRequest => ({
   account_id: values.account_id,
-  assets: values.assets,
+  assets: values.asset_universe.mode === 'universe' ? [] : values.assets,
   cycle_minutes: numberOrNull(values.cycle_minutes),
   cycle_start_time: isBlank(values.cycle_start_time) ? null : values.cycle_start_time.trim(),
   model: values.model,
@@ -440,6 +471,7 @@ const settingsOf = (values: FlowFormValues): SettingsRequest => ({
   account_exposure_for_agent: values.account_exposure_for_agent,
   fees_for_agent: values.fees_for_agent,
   execution: executionOf(values.execution),
+  asset_universe: assetUniverseOf(values.asset_universe),
 });
 
 // A parameter left blank goes as null: an optional one stays empty, any other the API names as refused.
@@ -611,6 +643,15 @@ export const formValuesOf = (flow: Flow): FlowFormValues => ({
       flow.execution.limit_wait_minutes ?? flow.execution.default_limit_wait_minutes,
     ),
   },
+  asset_universe:
+    flow.asset_universe === null
+      ? { mode: 'list', size: '', volume_days: '', minimum_age_days: '' }
+      : {
+          mode: 'universe',
+          size: String(flow.asset_universe.size),
+          volume_days: String(flow.asset_universe.volume_days),
+          minimum_age_days: String(flow.asset_universe.minimum_age_days),
+        },
 });
 
 const sameValue = (one: unknown, other: unknown): boolean =>
@@ -692,12 +733,18 @@ const EXECUTION_FIELDS: readonly Path<FlowFormValues>[] = [
   'execution.mode',
   'execution.limit_wait_minutes',
 ];
+const ASSET_UNIVERSE_FIELDS: readonly Path<FlowFormValues>[] = [
+  'asset_universe.size',
+  'asset_universe.volume_days',
+  'asset_universe.minimum_age_days',
+];
 const FORM_FIELDS = new Set<string>([
   ...Object.keys(flowFormSchema.shape),
   ...MEMORY_FIELDS,
   ...TRAILING_STOP_FIELDS,
   ...CONSECUTIVE_LOSS_LIMIT_FIELDS,
   ...EXECUTION_FIELDS,
+  ...ASSET_UNIVERSE_FIELDS,
 ]);
 
 // A parameter of the strategy the API names by its key under the parameters (R7.1.1).

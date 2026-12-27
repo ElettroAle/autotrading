@@ -1,3 +1,11 @@
+import {
+  assetUniverseOf,
+  UniverseRefusal,
+  universeEntriesOf,
+  universeParametersOf,
+  type AssetUniverseRequest,
+  type FakeUniverseEntry,
+} from './asset-universe';
 import { FAKE_MODELS, FAKE_SYSTEM_PROMPT, type FakeSource as FakeCatalogSource } from './catalogs';
 import {
   FAKE_CLASSIC_STRATEGIES,
@@ -16,6 +24,7 @@ import {
   defaultLimitWaitOf,
   type FakeAccount,
   type FakeAdapterChoice,
+  type FakeAssetUniverse,
   type FakeClassicStrategy,
   type FakeConsecutiveLossLimit,
   type FakeFlow,
@@ -118,6 +127,7 @@ type ConfigurationRequest = {
   fees_for_agent?: unknown;
   execution?: { mode?: unknown; limit_wait_minutes?: unknown };
   cycle_start_time?: unknown;
+  asset_universe?: AssetUniverseRequest;
 };
 
 const DEFAULT_CYCLE_MINUTES = 15;
@@ -634,6 +644,52 @@ const requireAssetsFree = (
   }
 };
 
+// A parameter of the universe out of its values is refused with the reason and the setting, as the API does (R7.2.4).
+const refusedAsTheApi = <T>(read: () => T): T => {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof UniverseRefusal) {
+      throw new Refusal(400, error.message, error.setting);
+    }
+    throw error;
+  }
+};
+
+const checkedUniverseOf = (
+  requested: AssetUniverseRequest | undefined,
+  current: FakeAssetUniverse | null,
+): FakeAssetUniverse | null => refusedAsTheApi(() => assetUniverseOf(requested, current));
+
+// A flow on the universe keeps the assets it has until a list is sent; with the list they are required (R7.2.4).
+const assetsWith = (
+  universe: FakeAssetUniverse | null,
+  requested: unknown,
+  current: string[],
+): string[] => {
+  if (universe === null) {
+    return requested === undefined || requested === null ? current : assetsOf(requested);
+  }
+  return Array.isArray(requested) && requested.length > 0 ? assetsOf(requested) : current;
+};
+
+/** GET /accounts/{id}/asset-universe: the list of today of the parameters, a flow being modified keeping its own. */
+export const assetUniversePreview = (
+  user: FakeUser,
+  accountId: string,
+  search: URLSearchParams,
+): FakeUniverseEntry[] => {
+  const universe = refusedAsTheApi(() =>
+    universeParametersOf({
+      size: search.get('size'),
+      volume_days: search.get('volume_days'),
+      minimum_age_days: search.get('minimum_age_days'),
+    }),
+  );
+  const excluding = user.flows.find((flow) => flow.id === search.get('flow_id'));
+  return universeEntriesOf(universe, othersOnAccount(user, accountId, excluding));
+};
+
 const freeCapitalOf = (user: FakeUser, account: FakeAccount): number =>
   fakePlatform.freeCapitalOfAccount(user, account);
 
@@ -760,7 +816,8 @@ export const createFlow = (user: FakeUser, request: ConfigurationRequest): FakeF
   if (user.flows.some((flow) => flow.name === name)) {
     throw new Refusal(409, 'nome già usato da un altro flusso', 'name');
   }
-  const assets = assetsOf(request.assets);
+  const assetUniverse = checkedUniverseOf(request.asset_universe, null);
+  const assets = assetsWith(assetUniverse, request.assets ?? [], []);
   const cycleMinutes = cycleMinutesOf(request.cycle_minutes);
   const riskLimits = riskLimitsOf(request.max_leverage, {
     margin: request.max_margin_exposure_percent,
@@ -821,6 +878,7 @@ export const createFlow = (user: FakeUser, request: ConfigurationRequest): FakeF
     feesForAgent: request.fees_for_agent === true,
     execution: executionOf(request.execution, DEFAULT_EXECUTION, cycleMinutes),
     cycleStartTime: cycleStartTimeOf(request.cycle_start_time, cycleMinutes),
+    assetUniverse,
     currentCapital: capital,
     ...strategy,
   });
@@ -912,7 +970,8 @@ export const modifyFlow = (
     return flow;
   }
   const assignment = assignmentOf(user, flow, request);
-  const assets = changed(request.assets, flow.assets, assetsOf);
+  const assetUniverse = checkedUniverseOf(request.asset_universe, flow.assetUniverse);
+  const assets = assetsWith(assetUniverse, request.assets, flow.assets);
   const cycleMinutes = changed(request.cycle_minutes, flow.cycleMinutes, cycleMinutesOf);
   const strategy = strategySent(request)
     ? strategyChoiceOf(
@@ -929,6 +988,7 @@ export const modifyFlow = (
       : modelOf(user, request.model ?? flow.model, request.model_parameters);
   const changes: Partial<FakeFlow> = {
     assets,
+    assetUniverse,
     cycleMinutes,
     model: model.name,
     modelParameters: model.parameters,

@@ -351,7 +351,7 @@ class FakeCycleStartAdapter:
     def __init__(self, flows: FakeFlowsAdapter) -> None:
         self._flows = flows
 
-    def execute(self, flow_id: UUID, anchor: datetime) -> FlowSnapshot:
+    def execute(self, flow_id: UUID, anchor: datetime, planned_at: datetime) -> FlowSnapshot:  # noqa: ARG002 - the signature of the port
         return self._flows.read(flow_id, anchor)
 
 

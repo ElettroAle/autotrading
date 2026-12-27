@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from autotrading.adapters.inbound.mcp.formats import optional_amount, optional_text
+from autotrading.adapters.inbound.mcp.universe_views import AssetUniverseView
 from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.classic_strategy_setup import ExposureCaps
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
@@ -163,6 +164,8 @@ class FlowView:
     execution: ExecutionView
     # HH:MM UTC, None without a start time (R1.1.9).
     cycle_start_time: str | None
+    # None for a flow with the list of assets (R7.2.4).
+    asset_universe: AssetUniverseView | None
     # How the flow decides, with its classic strategy, None for another kind (R7.1.1).
     strategy_kind: str
     classic_strategy: ClassicStrategyView | None
@@ -203,6 +206,7 @@ class FlowView:
             partial_close=configuration.partial_close,
             execution=ExecutionView.of(configuration),
             cycle_start_time=text_of(configuration.cycle_start_time),
+            asset_universe=AssetUniverseView.optional(configuration.asset_universe),
             strategy_kind=configuration.strategy_kind.value,
             classic_strategy=ClassicStrategyView.of(configuration),
             missing=list(flow.missing_before_start),

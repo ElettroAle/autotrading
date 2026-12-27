@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from autotrading.adapters.inbound.api.amounts import amount_text
+from autotrading.adapters.inbound.api.asset_universes import AssetUniverseResponse
 from autotrading.adapters.inbound.api.cycles import CycleSummaryResponse
 from autotrading.adapters.inbound.api.source_parameters import ParameterBody, parameters_body, parameters_of
 from autotrading.adapters.inbound.api.strategy_document import StrategyDocument, attachment_of
@@ -19,6 +20,7 @@ from autotrading.application.flows.change_allocated_capital import ChangeAllocat
 from autotrading.application.flows.change_flow_status import ChangeFlowStatusCommand
 from autotrading.application.flows.compare_flow_versions import CompareFlowVersionsCommand
 from autotrading.application.flows.create_flow import (
+    AssetUniverseRequest,
     ConsecutiveLossLimitRequest,
     CreateFlowCommand,
     ExecutionRequest,
@@ -144,6 +146,9 @@ class FlowCreationRequest(BaseModel):
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
     # HH:MM UTC; null or missing: the cycles start from the start of the flow (R1.1.9).
     cycle_start_time: str | None = None
+    # Missing: the list of assets; `active` true or a parameter given: the automatic universe, defaults where not given
+    # (R7.2.4).
+    asset_universe: AssetUniverseRequest = Field(default_factory=AssetUniverseRequest)
     # Missing: discretionary, the agent decides. «classica» names the strategy of the catalog, its parameters and the
     # preset it starts from; a classic flow has no model and activates the sources of its strategy (R7.1.1).
     strategy_kind: str | None = None
@@ -184,6 +189,7 @@ class FlowCreationRequest(BaseModel):
             partial_close=self.partial_close,
             execution=self.execution,
             cycle_start_time=self.cycle_start_time,
+            asset_universe=self.asset_universe,
             strategy=StrategyRequest(
                 self.strategy_kind,
                 self.classic_strategy,
@@ -245,6 +251,9 @@ class FlowModificationRequest(BaseModel):
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
     # A null sent on purpose takes the start time away; a missing one keeps the version in force (R1.1.9).
     cycle_start_time: str | None = None
+    # Missing keeps the choice of the assets; `active` false goes back to the list, a parameter sent changes it
+    # (R7.2.4).
+    asset_universe: AssetUniverseRequest = Field(default_factory=AssetUniverseRequest)
     # Missing keeps how the flow decides; sent, the kind or the strategy changes from the next cycle. Parameters sent
     # alone go over those in force of the same strategy, a preset sent starts from it again (R7.1.1).
     strategy_kind: str | None = None
@@ -297,6 +306,7 @@ class FlowModificationRequest(BaseModel):
             execution=self.execution,
             cycle_start_time=self.cycle_start_time,
             remove_cycle_start_time=self._sent_as_null("cycle_start_time"),
+            asset_universe=self.asset_universe,
             strategy=self._strategy(),
         )
 
@@ -521,6 +531,8 @@ class ConfigurationResponse(BaseModel):
     execution: ExecutionResponse
     # HH:MM UTC, null without a start time (R1.1.9).
     cycle_start_time: str | None
+    # Null for a version with the list of assets (R7.2.4).
+    asset_universe: AssetUniverseResponse | None
     # How the flow decides, with its classic strategy, null for another kind (R7.1.1).
     strategy_kind: StrategyKind
     classic_strategy: ClassicStrategyResponse | None
@@ -555,6 +567,7 @@ class ConfigurationResponse(BaseModel):
             partial_close=configuration.partial_close,
             execution=ExecutionResponse.of(configuration),
             cycle_start_time=text_of(configuration.cycle_start_time),
+            asset_universe=AssetUniverseResponse.of(configuration.asset_universe),
             strategy_kind=configuration.strategy_kind,
             classic_strategy=ClassicStrategyResponse.of(configuration),
         )
@@ -618,6 +631,8 @@ class FlowResponse(BaseModel):
     execution: ExecutionResponse
     # HH:MM UTC, null without a start time (R1.1.9).
     cycle_start_time: str | None
+    # Null for a version with the list of assets (R7.2.4).
+    asset_universe: AssetUniverseResponse | None
     # How the flow decides, with its classic strategy, null for another kind (R7.1.1).
     strategy_kind: StrategyKind
     classic_strategy: ClassicStrategyResponse | None
@@ -658,6 +673,7 @@ class FlowResponse(BaseModel):
             partial_close=configuration.partial_close,
             execution=ExecutionResponse.of(configuration),
             cycle_start_time=text_of(configuration.cycle_start_time),
+            asset_universe=AssetUniverseResponse.of(configuration.asset_universe),
             strategy_kind=configuration.strategy_kind,
             classic_strategy=ClassicStrategyResponse.of(configuration),
             missing=list(flow.missing_before_start),

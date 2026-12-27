@@ -2,6 +2,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
@@ -101,6 +102,10 @@ class FlowConfiguration:
     partial_close: bool = False
     # None unless the user sets one: the cycles start from the start or the resume of the flow (R1.1.9).
     cycle_start_time: CycleStartTime | None = None
+    # None unless the user chooses it: the assets are the list the user gives. With it, the assets in force are those of
+    # the latest update of the universe, the list given before until the first one (R7.2.4, ADR
+    # universo-automatico-degli-asset-per-volume).
+    asset_universe: AssetUniverse | None = None
     # Discretionary unless the user chooses another kind: the flows saved before the kinds decide with the agent
     # (R7.1.1, ADR tipo-di-strategia-e-forza-relativa-deterministica).
     strategy_kind: StrategyKind = StrategyKind.DISCRETIONARY
@@ -173,6 +178,11 @@ class FlowConfiguration:
     def take_profit_percent(self) -> Decimal | None:
         strategy = self.assigned_classic_strategy
         return self.protection_defaults.take_profit_percent if strategy is None else strategy.take_profit_percent
+
+    @property
+    def assets_required(self) -> bool:
+        """Only the list needs its assets from the user: the universe chooses its own at the first cycle (R7.2.4)."""
+        return self.asset_universe is None
 
     @property
     def assigned_capital(self) -> Decimal:

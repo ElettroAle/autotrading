@@ -118,6 +118,7 @@ from tests.fakes.flow_repository import (
     InMemoryFlowTimingAdapter,
 )
 from tests.fakes.flow_status import FakeFlowStatusAdapter
+from tests.fakes.flow_universe_repository import InMemoryFlowUniverseRepositoryAdapter
 from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
 from tests.fakes.funding_rate import FakeFundingRateAdapter
@@ -183,6 +184,7 @@ from tests.fakes.source_credentials import (
 from tests.fakes.source_trials import FakeSourceTrialAdapter
 from tests.fakes.tenant_repository import InMemoryTenantRepositoryAdapter
 from tests.fakes.traded_range import FakeTradedRangeAdapter
+from tests.fakes.universe_markets import FakeUniverseMarketsAdapter
 from tests.fakes.verification import FakeVerificationAdapter
 from tests.fakes.verification_run_repository import InMemoryVerificationRunRepositoryAdapter
 from tests.fakes.waiting_order_runs import FakeWorkerWaitingOrdersAdapter
@@ -250,8 +252,13 @@ class Platform:
         # The verifications in progress, by account and asset: what the database locks while one runs (ADR 0079).
         self.running_verifications: set[tuple[UUID, str]] = set()
         # The markets of the exchanges, and the adapters of the sources, the same in the API and in the worker
-        # (R4.1.1): FlowCycles puts its own.
-        self.markets, self.source_systems = {HYPERLIQUID: FakeMarketsAdapter()}, platform_systems()
+        # (R4.1.1): FlowCycles puts its own. The market data of the automatic universes, the same exchange for the
+        # simulated one (R7.2.4).
+        self.markets, self.source_systems, self.universe_markets = (
+            {HYPERLIQUID: FakeMarketsAdapter()},
+            platform_systems(),
+            FakeUniverseMarketsAdapter(),
+        )
         self.model_catalog: ModelCatalog = PLATFORM_MODELS
         self.link_codes: LinkCodeStore = {}
         self.chats: LinkedChatStore = {}
@@ -496,6 +503,11 @@ class Platform:
             agent_message_limit=self.agent_message_limit,
             environment="dev",
             settlement_currency=HYPERLIQUID_SETTLEMENT_CURRENCY,
+            flow_universes=InMemoryFlowUniverseRepositoryAdapter(self.flows, tenant_id),
+            universe_markets={
+                **dict.fromkeys(self.markets, self.universe_markets),
+                **dict.fromkeys(simulated, self.universe_markets),
+            },
         )
         return TenantUseCases.on(tenant_id, ports)
 

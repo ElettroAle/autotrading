@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import create_engine
 
 from autotrading.adapters.outbound.sqlalchemy.flow_repository import (
+    UNIVERSE_ASSETS,
     SqlAlchemyFlowRepositoryAdapter,
     _row_of,
     _version_row_of,
@@ -16,6 +17,7 @@ from autotrading.adapters.outbound.sqlalchemy.flow_repository import (
     schedule_in,
 )
 from autotrading.application.tenancy.errors import CrossTenantAccessError
+from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_schedule import CycleSchedule
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
@@ -116,6 +118,7 @@ def test_the_configuration_is_saved_as_json_with_numbers_as_text() -> None:
         "fees_for_agent": True,
         "partial_close": True,
         "cycle_start_time": "00:30",
+        "asset_universe": None,
         "strategy_kind": "discrezionale",
         "classic_strategy": None,
     }
@@ -401,3 +404,40 @@ def test_the_scheduler_plans_a_saved_version_on_the_grid_of_its_start_time_or_fr
     assert schedule_in(anchor, document) == CycleSchedule(anchor, timedelta(minutes=15), CycleStartTime(0, 30))
     del document["cycle_start_time"]
     assert schedule_in(anchor, document) == CycleSchedule(anchor, timedelta(minutes=15))
+
+
+def test_the_universe_is_saved_in_the_document_and_read_back() -> None:
+    # R7.2.4, ADR universo-automatico-degli-asset-per-volume: in the document, no column of its own.
+    with_universe = replace(CONFIGURATION, asset_universe=AssetUniverse(20, 14, 30))
+    document = json.loads(json.dumps(document_of(with_universe)))
+
+    assert document["asset_universe"] == {"size": 20, "volume_days": 14, "minimum_age_days": 30}
+    assert configuration_of(1, document).asset_universe == AssetUniverse(20, 14, 30)
+
+
+def test_a_version_saved_before_the_universe_has_the_list() -> None:
+    document = json.loads(json.dumps(document_of(CONFIGURATION)))
+    del document["asset_universe"]
+
+    assert configuration_of(1, document).asset_universe is None
+
+
+def test_a_flow_with_the_universe_trades_the_assets_of_its_latest_update() -> None:
+    flow = a_flow(TenantId.new(), configuration=replace(CONFIGURATION, asset_universe=AssetUniverse()))
+    row = {**_row_of(flow), **_version_row_of(flow), UNIVERSE_ASSETS: ["SOL", "SUI"]}
+
+    assert flow_of(row).configuration.assets == ("SOL", "SUI")  # type: ignore[arg-type]  # a dict stands for the row
+
+
+def test_a_flow_with_the_universe_keeps_its_list_before_the_first_update() -> None:
+    flow = a_flow(TenantId.new(), configuration=replace(CONFIGURATION, asset_universe=AssetUniverse()))
+    row = {**_row_of(flow), **_version_row_of(flow), UNIVERSE_ASSETS: None}
+
+    assert flow_of(row).configuration.assets == ("BTC", "ETH")  # type: ignore[arg-type]  # a dict stands for the row
+
+
+def test_a_flow_with_the_list_ignores_an_update_left_by_a_universe_turned_off() -> None:
+    flow = a_flow(TenantId.new(), configuration=CONFIGURATION)
+    row = {**_row_of(flow), **_version_row_of(flow), UNIVERSE_ASSETS: ["SOL"]}
+
+    assert flow_of(row).configuration.assets == ("BTC", "ETH")  # type: ignore[arg-type]  # a dict stands for the row

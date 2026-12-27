@@ -33,6 +33,8 @@ class CloseReason(StrEnum):
     # The exchange closed the position for lack of margin, as its execution says: told as such (R3.5.1), while the
     # history keeps it as a closing outside the platform (R1.7.2).
     LIQUIDATION = "liquidazione"
+    # The asset left the automatic universe of the flow while the position was open (R7.2.4).
+    UNIVERSE_EXIT = "uscito dall'universo"
 
     @property
     def told_on_its_own(self) -> bool:

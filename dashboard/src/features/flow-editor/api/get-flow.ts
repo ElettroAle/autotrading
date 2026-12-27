@@ -17,6 +17,10 @@ export const flowSchema = z.object({
   cycle_minutes: z.number(),
   // HH:MM UTC the cycles start at, null when they start from the start of the flow (R1.1.9).
   cycle_start_time: z.string().nullable(),
+  // The automatic universe of the assets, null for a flow with the list (R7.2.4).
+  asset_universe: z
+    .object({ size: z.number(), volume_days: z.number(), minimum_age_days: z.number() })
+    .nullable(),
   // None for a flow that decides with a classic strategy (R7.1.1).
   model: z.object({ name: z.string(), parameters: z.record(z.string(), z.string()) }).nullable(),
   // Every active source with the adapters chosen, each with its weight and its parameters (R4.1.1).

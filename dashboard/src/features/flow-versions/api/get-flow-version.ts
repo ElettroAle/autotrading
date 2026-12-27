@@ -80,6 +80,10 @@ const configurationSchema = z.object({
   // How the version decides; the parameters of a classic strategy the API reports changed by their own name (R7.1.1).
   strategy_kind: strategyKindSchema,
   classic_strategy: z.object({ name: z.string(), preset: z.string().nullable() }).nullable(),
+  // The automatic universe of the assets, null for a version with the list (R7.2.4).
+  asset_universe: z
+    .object({ size: z.number(), volume_days: z.number(), minimum_age_days: z.number() })
+    .nullable(),
 });
 
 export type Configuration = z.infer<typeof configurationSchema>;

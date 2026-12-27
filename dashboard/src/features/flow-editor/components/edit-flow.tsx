@@ -120,6 +120,7 @@ const FlowEditor = ({ flow }: { flow: Flow }) => {
             {...catalogs}
             values={values}
             accountChosen={isDraft(flow)}
+            flowId={flow.id}
             submitLabel="Salva le modifiche"
             onSave={save}
           />

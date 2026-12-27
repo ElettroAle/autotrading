@@ -1341,6 +1341,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account_id}/asset-universe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Asset Universe
+         * @description The universe the parameters choose today on the account, also before the flow exists; the flow being
+         *     modified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume).
+         */
+        get: operations["preview_asset_universe_accounts__account_id__asset_universe_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flow_id}/asset-universe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Flow Universe
+         * @description The automatic universe of the flow; null for a flow with the list of assets (R7.2.4).
+         */
+        get: operations["read_flow_universe_flows__flow_id__asset_universe_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows/{flow_id}/state": {
         parameters: {
             query?: never;
@@ -1904,6 +1945,37 @@ export interface components {
             other_assets: string[];
         };
         /**
+         * AssetUniverseRequest
+         * @description The choice of the assets the user gives: nothing given keeps the choice in force, the list for a new flow
+         *     (R7.2.4, ADR universo-automatico-degli-asset-per-volume).
+         *
+         *     `active` turns the universe on or back to the list; a parameter given turns it on too. A parameter not given keeps
+         *     the value of the universe in force, the default for a new one.
+         */
+        AssetUniverseRequest: {
+            /** Active */
+            active?: boolean | null;
+            /** Size */
+            size?: number | null;
+            /** Volume Days */
+            volume_days?: number | null;
+            /** Minimum Age Days */
+            minimum_age_days?: number | null;
+        };
+        /**
+         * AssetUniverseResponse
+         * @description The parameters of the automatic universe of a version: how many assets, over how many days of volume, quoted for
+         *     how many days at least (R7.2.4).
+         */
+        AssetUniverseResponse: {
+            /** Size */
+            size: number;
+            /** Volume Days */
+            volume_days: number;
+            /** Minimum Age Days */
+            minimum_age_days: number;
+        };
+        /**
          * BalanceComparisonResponse
          * @description The last comparison of the balance of the account; amounts as strings (ADR 0018).
          */
@@ -2187,6 +2259,7 @@ export interface components {
             execution: components["schemas"]["ExecutionResponse"];
             /** Cycle Start Time */
             cycle_start_time: string | null;
+            asset_universe: components["schemas"]["AssetUniverseResponse"] | null;
             strategy_kind: components["schemas"]["StrategyKind"];
             classic_strategy: components["schemas"]["ClassicStrategyResponse"] | null;
         };
@@ -2698,6 +2771,7 @@ export interface components {
             execution?: components["schemas"]["ExecutionRequest"];
             /** Cycle Start Time */
             cycle_start_time?: string | null;
+            asset_universe?: components["schemas"]["AssetUniverseRequest"];
             /** Strategy Kind */
             strategy_kind?: string | null;
             /** Classic Strategy */
@@ -2876,6 +2950,7 @@ export interface components {
             execution?: components["schemas"]["ExecutionRequest"];
             /** Cycle Start Time */
             cycle_start_time?: string | null;
+            asset_universe?: components["schemas"]["AssetUniverseRequest"];
             /** Strategy Kind */
             strategy_kind?: string | null;
             /** Classic Strategy */
@@ -3064,6 +3139,7 @@ export interface components {
             execution: components["schemas"]["ExecutionResponse"];
             /** Cycle Start Time */
             cycle_start_time: string | null;
+            asset_universe: components["schemas"]["AssetUniverseResponse"] | null;
             strategy_kind: components["schemas"]["StrategyKind"];
             classic_strategy: components["schemas"]["ClassicStrategyResponse"] | null;
             /** Missing */
@@ -3158,6 +3234,24 @@ export interface components {
             model_calls_without_cost: number;
             /** Return Percent */
             return_percent: string | null;
+        };
+        /**
+         * FlowUniverseResponse
+         * @description The automatic universe of a flow: the latest update and the next, null before the first cycle, with the assets in
+         *     force and those that entered and left at the latest (R7.2.4).
+         */
+        FlowUniverseResponse: {
+            parameters: components["schemas"]["AssetUniverseResponse"];
+            /** Updated At */
+            updated_at: string | null;
+            /** Next Update */
+            next_update: string | null;
+            /** Assets */
+            assets: string[];
+            /** Entered */
+            entered: string[];
+            /** Exited */
+            exited: string[];
         };
         /**
          * FlowWaitingOrderResponse
@@ -4758,6 +4852,20 @@ export interface components {
             asset: string | null;
             /** Amount */
             amount: string;
+        };
+        /**
+         * UniverseEntryResponse
+         * @description An asset of the universe: its place, its volume in the settlement currency and its age in days.
+         */
+        UniverseEntryResponse: {
+            /** Rank */
+            rank: number;
+            /** Asset */
+            asset: string;
+            /** Volume */
+            volume: string;
+            /** Age Days */
+            age_days: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -7462,6 +7570,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    preview_asset_universe_accounts__account_id__asset_universe_get: {
+        parameters: {
+            query?: {
+                size?: number | null;
+                volume_days?: number | null;
+                minimum_age_days?: number | null;
+                flow_id?: string | null;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UniverseEntryResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description volumi non disponibili */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_flow_universe_flows__flow_id__asset_universe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowUniverseResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -26,6 +26,7 @@ from autotrading.domain.agent.decision import TradeAction, TradeDirection, Trade
 from autotrading.domain.agent.exit_plan import ExitPlan, ExitPlanChange
 from autotrading.domain.agent.model_usage import ModelUsage
 from autotrading.domain.agent.provider_name import ProviderName
+from autotrading.domain.flows.asset_universe import UniverseRefresh, UniverseUpdate
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.cycle_account import CycleAccount
 from autotrading.domain.flows.cycle_flow import CycleFlow
@@ -152,6 +153,32 @@ def test_the_flow_read_at_the_start_is_recorded_with_its_configuration_and_its_s
             for adapter in source.adapters
         },
         "stato": STATE,
+    }
+
+
+def test_the_flow_read_without_an_automatic_universe_records_no_universe() -> None:
+    assert "universo" not in journal().describe(CycleStep.READ_FLOW_STATE, CYCLE_FLOW)
+
+
+def test_a_universe_not_updated_is_recorded_by_its_note_alone() -> None:
+    cycle_flow = replace(CYCLE_FLOW, universe=UniverseRefresh.failed("volumi non disponibili"))
+
+    described = journal().describe(CycleStep.READ_FLOW_STATE, cycle_flow)
+
+    assert described["universo"] == {"nota": "universo non aggiornato: volumi non disponibili"}
+
+
+def test_an_updated_universe_is_recorded_with_its_assets_and_those_that_entered_and_left() -> None:
+    update = UniverseUpdate.following(("BTC", "DOGE"), ("BTC", "ETH"), datetime(2026, 12, 28, tzinfo=UTC))
+    cycle_flow = replace(CYCLE_FLOW, universe=UniverseRefresh(update))
+
+    described = journal().describe(CycleStep.READ_FLOW_STATE, cycle_flow)
+
+    assert described["universo"] == {
+        "nota": "universo aggiornato: 2 asset",
+        "asset": ["BTC", "ETH"],
+        "entrati": ["ETH"],
+        "usciti": ["DOGE"],
     }
 
 

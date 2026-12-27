@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
 
@@ -10,7 +11,8 @@ from hyperliquid.utils.error import ClientError, ServerError
 
 from autotrading.adapters.outbound.hyperliquid.exchange import HyperliquidSdkAdapter
 from autotrading.adapters.outbound.hyperliquid.markets import HyperliquidMarketsAdapter
-from autotrading.application.flows.errors import FlowExchangeUnavailableError
+from autotrading.application.flows.errors import FlowExchangeUnavailableError, UniverseVolumesUnavailableError
+from autotrading.domain.flows.asset_universe import AssetHistory, DailyVolume
 from autotrading.domain.flows.risk_check import AssetLimits
 
 META = {
@@ -33,6 +35,8 @@ class FakeSdk(HyperliquidSdkAdapter):
     failure: Exception | None = None
     mids_failure: Exception | None = None
     calls: list[tuple[str, Any]] = field(default_factory=list)
+    candles: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    candles_failure: Exception | None = None
 
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
         self.calls.append(("exchange", (wallet.address, base_url, account_address, timeout)))
@@ -46,6 +50,12 @@ class FakeSdk(HyperliquidSdkAdapter):
         if self.failure is not None:
             raise self.failure
         return self.meta_answer
+
+    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> Any:
+        self.calls.append(("candles_snapshot", (name, interval, start, end)))
+        if self.candles_failure is not None:
+            raise self.candles_failure
+        return self.candles.get(name, [])
 
     def all_mids(self) -> Any:
         self.calls.append(("all_mids", ()))
@@ -136,3 +146,67 @@ def test_limits_of_an_exchange_that_does_not_answer_are_unavailable() -> None:
 
     with pytest.raises(FlowExchangeUnavailableError):
         adapter.limits("BTC")
+
+
+TODAY = date(2025, 12, 22)
+
+
+def daily(day: date, close: str, volume: str) -> dict[str, Any]:
+    opened = int(datetime.combine(day, time(), UTC).timestamp() * 1000)
+    return {
+        "t": opened,
+        "T": opened + 86_399_999,
+        "s": "X",
+        "i": "1d",
+        "o": close,
+        "c": close,
+        "h": close,
+        "l": close,
+        "v": volume,
+        "n": 1,
+    }
+
+
+def test_the_histories_of_the_universe_are_the_closed_daily_candles_of_every_asset_traded() -> None:
+    # R7.2.4: one request of daily candles per asset not delisted, from so many days before today to today.
+    sdk = FakeSdk(
+        candles={
+            "BTC": [
+                daily(date(2025, 12, 20), "100", "2"),
+                daily(date(2025, 12, 21), "110", "3"),
+                daily(TODAY, "1", "9"),
+            ],
+            "ETH": [],
+        }
+    )
+
+    histories = HyperliquidMarketsAdapter("https://exchange.invalid", sdk).histories(7, TODAY)
+
+    assert histories == (
+        AssetHistory(
+            "BTC",
+            (
+                DailyVolume(date(2025, 12, 20), Decimal(100), Decimal(2)),
+                DailyVolume(date(2025, 12, 21), Decimal(110), Decimal(3)),
+            ),
+            date(2025, 12, 20),
+        ),
+        AssetHistory("ETH", (), TODAY),
+    )
+    start = int(datetime(2025, 12, 15, tzinfo=UTC).timestamp() * 1000)
+    end = int(datetime(2025, 12, 22, tzinfo=UTC).timestamp() * 1000)
+    assert ("candles_snapshot", ("BTC", "1d", start, end)) in sdk.calls
+    assert not any(call[0] == "candles_snapshot" and call[1][0] == "MATIC" for call in sdk.calls)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ClientError(429, "rate limited", "too many requests", None), ServerError(502, "bad gateway"), KeyError("c")],
+)
+def test_candles_that_cannot_be_read_are_volumes_not_available(failure: Exception) -> None:
+    sdk = FakeSdk(candles_failure=failure)
+
+    with pytest.raises(UniverseVolumesUnavailableError, match="volumi non disponibili") as refusal:
+        HyperliquidMarketsAdapter(TESTNET_API_URL, sdk).histories(7, TODAY)
+
+    assert refusal.value.__cause__ is failure

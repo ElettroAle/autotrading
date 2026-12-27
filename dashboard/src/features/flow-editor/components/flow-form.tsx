@@ -24,6 +24,7 @@ import {
 } from '../utils/flow-form';
 
 import { AccountExposureField } from './account-exposure-field';
+import { AssetUniverseFields } from './asset-universe-fields';
 import { ClassicStrategyFields } from './classic-strategy-fields';
 import { ConsecutiveLossFields } from './consecutive-loss-fields';
 import { ExecutionFields } from './execution-fields';
@@ -53,6 +54,8 @@ type FlowFormProps = {
   /** Whether the account is chosen: at creation and on a draft; any other flow keeps its own (ADR
    * assegnazione-della-bozza-nel-form-di-configurazione). */
   readonly accountChosen?: boolean;
+  /** The flow being modified, which keeps its own assets in the list of today of its universe (R7.2.4). */
+  readonly flowId?: string;
   readonly onSave: (values: FlowFormValues) => Promise<unknown>;
 };
 
@@ -131,6 +134,7 @@ export const FlowForm = ({
   classicStrategies,
   submitLabel,
   accountChosen = true,
+  flowId,
   onSave,
 }: FlowFormProps) => {
   const form = useForm<FlowFormValues>({ resolver: zodResolver(flowFormSchema), values });
@@ -147,6 +151,7 @@ export const FlowForm = ({
   const strategy = decidesWithStrategy({ strategy_kind: kind })
     ? classicStrategies.find((candidate) => candidate.key === strategyKey)
     : undefined;
+  const assetChoice = useWatch({ control, name: 'asset_universe.mode' });
 
   const save = handleSubmit(async (submitted) => {
     try {
@@ -203,21 +208,24 @@ export const FlowForm = ({
               ) : (
                 <FixedAccount accountId={values.account_id} accounts={accounts} />
               )}
-              <Controller
-                control={control}
-                name="assets"
-                render={({ field }) => (
-                  <AssetPicker
-                    id="flow-assets"
-                    info={FLOW_FIELD_INFO.assets}
-                    chosen={field.value}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    inputRef={field.ref}
-                    error={errors.assets?.message}
-                  />
-                )}
-              />
+              <AssetUniverseFields flowId={flowId} />
+              {assetChoice === 'list' && (
+                <Controller
+                  control={control}
+                  name="assets"
+                  render={({ field }) => (
+                    <AssetPicker
+                      id="flow-assets"
+                      info={FLOW_FIELD_INFO.assets}
+                      chosen={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      inputRef={field.ref}
+                      error={errors.assets?.message}
+                    />
+                  )}
+                />
+              )}
               <FormField
                 id="flow-cycle-minutes"
                 label="Intervallo del ciclo in minuti"

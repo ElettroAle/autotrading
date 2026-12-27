@@ -9,6 +9,7 @@ from typing import Literal, TypedDict
 from uuid import UUID
 
 from autotrading.application.flows.create_flow import (
+    AssetUniverseRequest,
     ConsecutiveLossLimitRequest,
     CreateFlowCommand,
     ExecutionRequest,
@@ -185,6 +186,9 @@ class FlowCreation(FlowStrategy):
     name: str = ""
     assets: list[str] = field(default_factory=list)
     model: str = ""
+    # Not given: the list of assets; `active` true or a parameter given: the automatic universe, defaults where not
+    # given (R7.2.4). The universe is no part of the strategy, as the assets.
+    asset_universe: AssetUniverseRequest = field(default_factory=AssetUniverseRequest)
 
     def command(self) -> CreateFlowCommand:
         return CreateFlowCommand(
@@ -193,6 +197,7 @@ class FlowCreation(FlowStrategy):
             assets=tuple(self.assets),
             model=self.model,
             allocated_capital=self.allocated_capital,
+            asset_universe=self.asset_universe,
             **self._strategy_arguments(),
         )
 
@@ -249,6 +254,9 @@ class FlowModification:
     execution: ExecutionRequest = field(default_factory=ExecutionRequest)
     # HH:MM UTC; not given keeps the start time in force, named in `remove` takes it away (R1.1.9).
     cycle_start_time: str | None = None
+    # Not given keeps the choice of the assets; `active` false goes back to the list, a parameter given changes it
+    # (R7.2.4).
+    asset_universe: AssetUniverseRequest = field(default_factory=AssetUniverseRequest)
     # Not given keeps how the flow decides; given, the kind or the strategy changes from the next cycle. Parameters
     # given alone go over those in force of the same strategy, a preset given starts from it again (R7.1.1).
     strategy_kind: str | None = None
@@ -303,6 +311,7 @@ class FlowModification:
             execution=self.execution,
             cycle_start_time=self.cycle_start_time,
             remove_cycle_start_time="cycle_start_time" in removed,
+            asset_universe=self.asset_universe,
             strategy=self._strategy(),
         )
 
