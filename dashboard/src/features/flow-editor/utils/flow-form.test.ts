@@ -101,6 +101,7 @@ const FLOW: Flow = {
   fees_for_agent: false,
   execution: { mode: 'market', limit_wait_minutes: null, default_limit_wait_minutes: 15 },
   cycle_start_time: null,
+  asset_universe: null,
 };
 
 const CUSTOM: Flow = { ...FLOW, system_prompt: '{instructions}', system_prompt_is_default: false };
@@ -178,6 +179,7 @@ describe('creationRequestOf', () => {
       fees_for_agent: false,
       execution: { mode: 'market', limit_wait_minutes: null },
       cycle_start_time: null,
+      asset_universe: { active: false, size: null, volume_days: null, minimum_age_days: null },
     });
   });
 
@@ -451,7 +453,30 @@ describe('formValuesOf', () => {
       fees_for_agent: false,
       execution: { mode: 'market', limit_wait_minutes: '15' },
       cycle_start_time: '',
+      asset_universe: { mode: 'list', size: '', volume_days: '', minimum_age_days: '' },
     });
+  });
+
+  // R7.2.4: a flow on the universe opens on it with its parameters, and sends no list while it stays on it.
+  it('fills the automatic universe of the flow and sends it without a list', () => {
+    const universe = { size: 20, volume_days: 14, minimum_age_days: 0 };
+    const values = formValuesOf({ ...FLOW, asset_universe: universe });
+
+    expect(values.asset_universe).toEqual({
+      mode: 'universe',
+      size: '20',
+      volume_days: '14',
+      minimum_age_days: '0',
+    });
+    expect(changesOf({ ...FLOW, asset_universe: universe }, values)).toEqual({ settings: {} });
+    expect(creationRequestOf(values)).toMatchObject({
+      assets: [],
+      asset_universe: { active: true, size: 20, volume_days: 14, minimum_age_days: 0 },
+    });
+  });
+
+  it('names the field of a refused parameter of the universe', () => {
+    expect(formFieldOf('asset_universe.size')).toBe('asset_universe.size');
   });
 
   it('fills the start time of the flow (R1.1.9)', () => {
