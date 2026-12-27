@@ -63,7 +63,12 @@ from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.selections import ModelSelection, SourceSelection
 from autotrading.domain.flows.stop_outcome import PositionLeftOpen, StopOutcome
 from autotrading.domain.flows.strategy_kind import StrategyKind
-from autotrading.domain.flows.strategy_parameter import StrategyParameter, value_text
+from autotrading.domain.flows.strategy_parameter import (
+    StrategyParameter,
+    WrittenParameter,
+    value_text,
+    written_parameters,
+)
 from autotrading.domain.flows.system_prompt import PromptPlaceholder
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.tenancy.user_id import UserId
@@ -86,15 +91,6 @@ class SourceSelectionRequest(BaseModel):
 
     def request(self) -> SourceRequest:
         return SourceRequest(self.name, tuple(adapter.request() for adapter in self.adapters))
-
-
-# A parameter of a classic strategy as the request writes it: a number, a word, or null for an optional one left empty.
-type StrategyParameterBody = Decimal | str | None
-
-
-def strategy_parameters_of(parameters: dict[str, StrategyParameterBody]) -> dict[str, str | None]:
-    """The parameters as text, as the rules of the strategy read them (ADR 0018)."""
-    return {key: None if value is None else str(value) for key, value in parameters.items()}
 
 
 class FlowCreationRequest(BaseModel):
@@ -154,7 +150,7 @@ class FlowCreationRequest(BaseModel):
     # preset it starts from; a classic flow has no model and activates the sources of its strategy (R7.1.1).
     strategy_kind: str | None = None
     classic_strategy: str | None = None
-    strategy_parameters: dict[str, StrategyParameterBody] = Field(default_factory=dict)
+    strategy_parameters: dict[str, WrittenParameter] = Field(default_factory=dict)
     strategy_preset: str | None = None
 
     def command(self) -> CreateFlowCommand:
@@ -194,7 +190,7 @@ class FlowCreationRequest(BaseModel):
             strategy=StrategyRequest(
                 self.strategy_kind,
                 self.classic_strategy,
-                strategy_parameters_of(self.strategy_parameters),
+                written_parameters(self.strategy_parameters),
                 self.strategy_preset,
             ),
         )
@@ -259,7 +255,7 @@ class FlowModificationRequest(BaseModel):
     # alone go over those in force of the same strategy, a preset sent starts from it again (R7.1.1).
     strategy_kind: str | None = None
     classic_strategy: str | None = None
-    strategy_parameters: dict[str, StrategyParameterBody] | None = None
+    strategy_parameters: dict[str, WrittenParameter] | None = None
     strategy_preset: str | None = None
 
     def command(self, flow_id: UUID) -> ModifyFlowCommand:
@@ -318,7 +314,7 @@ class FlowModificationRequest(BaseModel):
         return StrategyRequest(
             self.strategy_kind,
             self.classic_strategy,
-            strategy_parameters_of(self.strategy_parameters or {}),
+            written_parameters(self.strategy_parameters or {}),
             self.strategy_preset,
         )
 
@@ -821,7 +817,7 @@ class StrategyPreviewRequest(BaseModel):
     """
 
     classic_strategy: str
-    strategy_parameters: dict[str, StrategyParameterBody] = Field(default_factory=dict)
+    strategy_parameters: dict[str, WrittenParameter] = Field(default_factory=dict)
     strategy_preset: str | None = None
     max_leverage: int | None = None
     max_margin_exposure_percent: Decimal | None = None
@@ -834,7 +830,7 @@ class StrategyPreviewRequest(BaseModel):
     def command(self) -> PreviewClassicStrategyCommand:
         return PreviewClassicStrategyCommand(
             strategy=self.classic_strategy,
-            parameters=strategy_parameters_of(self.strategy_parameters),
+            parameters=written_parameters(self.strategy_parameters),
             preset=self.strategy_preset,
             max_leverage=self.max_leverage,
             caps=ExposureCaps(

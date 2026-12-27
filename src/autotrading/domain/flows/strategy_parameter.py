@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
@@ -85,6 +86,15 @@ class StrategyParameter:
         if self.kind is ParameterKind.WHOLE and value != value.to_integral_value():
             return False
         return (self.minimum is None or self.minimum <= value) and value <= self.maximum_with(max_leverage)
+
+
+# A parameter of a classic strategy as a request writes it: a number, a word, or None for an optional one left empty.
+type WrittenParameter = Decimal | str | None
+
+
+def written_parameters(parameters: Mapping[str, WrittenParameter]) -> dict[str, str | None]:
+    """The parameters a request writes, as text, as the rules of the strategy read them (ADR 0018)."""
+    return {key: None if value is None else str(value) for key, value in parameters.items()}
 
 
 def value_text(value: StrategyValue) -> str | None:

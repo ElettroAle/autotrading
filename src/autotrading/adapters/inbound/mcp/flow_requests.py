@@ -23,10 +23,9 @@ from autotrading.application.flows.modify_flow import ModifyFlowCommand
 from autotrading.application.flows.ports import AdapterRequest
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.openings_resume import OpeningsResume
+from autotrading.domain.flows.strategy_parameter import WrittenParameter, written_parameters
 
 type ParameterValue = int | list[int]
-# A parameter of a classic strategy: a number, a word, or None for an optional one left empty (R7.1.1).
-type StrategyParameterValue = Decimal | str | None
 type RemovablePart = Literal[
     "system_prompt",
     "max_margin_exposure_percent",
@@ -96,10 +95,6 @@ class _StrategyArguments(TypedDict):
     strategy: StrategyRequest
 
 
-def _strategy_parameters(parameters: dict[str, StrategyParameterValue]) -> dict[str, str | None]:
-    return {key: None if value is None else str(value) for key, value in parameters.items()}
-
-
 @dataclass(frozen=True, kw_only=True)
 class FlowStrategy:
     """What a flow does, shared by a new flow and an imported strategy (R1.1.1, R2.5.2)."""
@@ -137,7 +132,7 @@ class FlowStrategy:
     # preset it starts from; a classic flow has no model and activates the sources of its strategy (R7.1.1).
     strategy_kind: str | None = None
     classic_strategy: str | None = None
-    strategy_parameters: dict[str, StrategyParameterValue] = field(default_factory=dict)
+    strategy_parameters: dict[str, WrittenParameter] = field(default_factory=dict)
     strategy_preset: str | None = None
 
     def _strategy_arguments(self) -> _StrategyArguments:
@@ -171,7 +166,7 @@ class FlowStrategy:
             strategy=StrategyRequest(
                 self.strategy_kind,
                 self.classic_strategy,
-                _strategy_parameters(self.strategy_parameters),
+                written_parameters(self.strategy_parameters),
                 self.strategy_preset,
             ),
         )
@@ -261,7 +256,7 @@ class FlowModification:
     # given alone go over those in force of the same strategy, a preset given starts from it again (R7.1.1).
     strategy_kind: str | None = None
     classic_strategy: str | None = None
-    strategy_parameters: dict[str, StrategyParameterValue] | None = None
+    strategy_parameters: dict[str, WrittenParameter] | None = None
     strategy_preset: str | None = None
     remove: list[RemovablePart] = field(default_factory=list)
 
@@ -322,6 +317,6 @@ class FlowModification:
         return StrategyRequest(
             self.strategy_kind,
             self.classic_strategy,
-            _strategy_parameters(self.strategy_parameters or {}),
+            written_parameters(self.strategy_parameters or {}),
             self.strategy_preset,
         )
