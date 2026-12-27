@@ -52,7 +52,8 @@ class Decision:
     to 100 (R1.4.4, R3.1.4).
 
     Only an opening and a reversal carry operational fields and only an update the change of the plan (R3.1.3); a
-    close is always total. The motive in one sentence is None when the model gave none (R5.3.5).
+    close may carry the percentage of the position it takes, None for the whole of it (R5.4.1). The motive in one
+    sentence is None when the model gave none (R5.3.5).
     """
 
     asset: str
@@ -63,21 +64,22 @@ class Decision:
     plan_change: ExitPlanChange | None = None
     reversal: TradeReversal | None = None
     motive: str | None = None
+    closing_percent: int | None = None
 
     def intent_with[O, C, H, U, R](
         self,
         opening: Callable[[str, str, Decimal, int, ExitPlan, int], O],
-        closing: Callable[[str], C],
+        closing: Callable[[str, int | None], C],
         holding: Callable[[str], H],
         updating: Callable[[str, ExitPlanChange], U],
         reversing: Callable[[str, Decimal, int, ExitPlan, int], R],
     ) -> O | C | H | U | R:
         """What the decision asks, built by whoever checks it: an opening, an update or a reversal without its fields
         holds the asset; an opening and a reversal carry the confidence, which a minimum confidence may stop (R3.1.4,
-        R1.4.10).
+        R1.4.10); a close carries the percentage of the position it takes, if any (R5.4.1).
         """
         if self.action is TradeAction.CLOSE:
-            return closing(self.asset)
+            return closing(self.asset, self.closing_percent)
         if self.action is TradeAction.UPDATE and self.plan_change is not None:
             return updating(self.asset, self.plan_change)
         if self.action is TradeAction.REVERSE and self.reversal is not None:

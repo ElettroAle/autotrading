@@ -16,7 +16,7 @@ from autotrading.domain.flows.flow_state_view import FlowStateView, PositionView
 from autotrading.domain.flows.openings_suspension import MAXIMUM_LOSS_BLOCK, OpeningsSuspension
 from autotrading.domain.flows.reconciliation_alarm import ReconciliationAlarm
 from autotrading.domain.flows.reopening_block import ReopeningBlock
-from autotrading.domain.flows.risk_check import RiskState
+from autotrading.domain.flows.risk_check import PositionSize, RiskState
 from autotrading.domain.flows.round_trip_cost import RoundTripCost
 from autotrading.domain.flows.selections import ActiveSource, AdapterSelection, SourceSelection
 from autotrading.domain.flows.trade_side import TradeSide
@@ -86,7 +86,13 @@ def test_the_risk_measures_quotas_and_limits_on_the_money_of_the_flow() -> None:
     flow = cycle_flow(attributed(realized_pnl=Decimal(-100), fees=Decimal(2), margin=Decimal(50)), Decimal(300))
 
     assert flow.risk_state() == RiskState(
-        "USDC", Decimal(398), Decimal(300), {"BTC": TradeSide.LONG}, Decimal(50), Decimal(112)
+        "USDC",
+        Decimal(398),
+        Decimal(300),
+        {"BTC": TradeSide.LONG},
+        Decimal(50),
+        Decimal(112),
+        open_sizes={"BTC": PositionSize(Decimal(1), Decimal(105))},
     )
     assert flow.risk_state().open_assets == frozenset({"BTC"})
 
@@ -103,6 +109,14 @@ def test_the_overall_exposure_of_the_risk_sums_the_margin_the_exchange_declares_
     risk = cycle_flow(state).risk_state()
 
     assert (risk.open_margin, risk.open_value) == (Decimal(110), Decimal(400))
+
+
+def test_the_risk_carries_the_size_and_the_mark_price_of_each_open_position() -> None:
+    # R5.4.1: a close of a part of a position is measured on them; a position closing at limit is left out.
+    flow = cycle_flow(attributed())
+
+    assert flow.risk_state().open_sizes == {"BTC": PositionSize(Decimal(1), Decimal(105))}
+    assert flow.risk_state(closing=frozenset({"BTC"})).open_sizes == {}
 
 
 def test_the_risk_carries_the_suspension_of_the_openings_the_guard_found() -> None:

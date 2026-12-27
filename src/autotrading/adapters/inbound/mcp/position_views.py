@@ -21,6 +21,8 @@ class OrderOutcomeView:
     executed_at: str | None
     reason: str | None
     exchange_message: str | None
+    # Only for a close: whether it takes the whole position (R5.4.1, ADR chiusura-parziale-in-percentuale).
+    whole_position: bool | None = None
 
     @classmethod
     def of(cls, outcome: OrderOutcome) -> OrderOutcomeView:
@@ -35,4 +37,5 @@ class OrderOutcomeView:
             executed_at=optional_instant(outcome.executed_at),
             reason=None if outcome.reason is None else outcome.reason.value,
             exchange_message=outcome.exchange_message,
+            whole_position=outcome.whole_position,
         )

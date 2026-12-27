@@ -67,10 +67,11 @@ def _checked(
 
 
 def _outcome(check: RiskCheck, exchange_limits: ExchangeLimitsPort, intent: TradeIntent) -> RiskOutcome:
-    """An opening and an update read the limits of the exchange; an update without a position is blocked by the check
-    before its limits matter (R3.1.3), an opening waiting for the closes before they are read.
+    """An opening, an update and a close of a part of a position read the limits of the exchange; an update without a
+    position is blocked by the check before its limits matter (R3.1.3), an opening waiting for the closes before they
+    are read. A close of the whole position reads none (R5.4.1).
     """
-    if isinstance(intent, (CloseIntent, HoldIntent)):
+    if isinstance(intent, HoldIntent) or (isinstance(intent, CloseIntent) and not intent.is_partial):
         return check.outcome(intent, None)
     if isinstance(intent, OpenIntent) and check.opens_after_closes:
         return check.outcome(intent, None)

@@ -21,9 +21,12 @@ class OrderOutcome:
     executed_at: datetime | None = None
     reason: RejectionReason | None = None
     exchange_message: str | None = None
+    # Only for a close: whether it takes the whole position, also when a part becomes the whole of it because the rest
+    # would be worth less than the exchange minimum (R5.4.1, ADR chiusura-parziale-in-percentuale).
+    whole_position: bool | None = None
 
     @classmethod
-    def of(cls, order: Order) -> OrderOutcome:
+    def of(cls, order: Order, *, whole_position: bool | None = None) -> OrderOutcome:
         execution, rejection = order.execution, order.rejection
         return cls(
             order.id.value,
@@ -36,4 +39,5 @@ class OrderOutcome:
             executed_at=None if execution is None else execution.executed_at,
             reason=None if rejection is None else rejection.reason,
             exchange_message=None if rejection is None else rejection.exchange_message,
+            whole_position=whole_position,
         )

@@ -30,6 +30,7 @@ ACCOUNT_EXPOSURE_FOR_AGENT = "esposizione del conto nel contesto dell'agente"
 FEES_FOR_AGENT = "commissioni nel contesto dell'agente"
 EXECUTION = "esecuzione"
 LIMIT_WAIT = "tempo di attesa"
+PARTIAL_CLOSE = "chiusura parziale"
 CYCLE_START_TIME = "orario di partenza"
 
 
@@ -135,6 +136,7 @@ _PARTS: tuple[tuple[str, Callable[[FlowConfiguration], str]], ...] = (
     (CONSECUTIVE_LOSS_LIMIT, lambda configuration: str(configuration.consecutive_loss_limit or NONE)),
     (ACCOUNT_EXPOSURE_FOR_AGENT, lambda configuration: "sì" if configuration.account_exposure_for_agent else "no"),
     (FEES_FOR_AGENT, lambda configuration: "sì" if configuration.fees_for_agent else "no"),
+    (PARTIAL_CLOSE, lambda configuration: "sì" if configuration.partial_close else "no"),
     (EXECUTION, lambda configuration: configuration.execution.label),
     (LIMIT_WAIT, lambda configuration: _minutes(configuration.limit_wait_minutes)),
 )

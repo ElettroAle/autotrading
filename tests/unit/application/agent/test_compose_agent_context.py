@@ -68,6 +68,7 @@ class Question:
     state: State = State()
     sources: tuple[Source, ...] = (Source(),)
     missing: tuple[str, ...] = ("notizie: timeout",)
+    partial_close: bool = False
 
 
 def test_the_question_becomes_the_context_of_the_agent() -> None:

@@ -104,6 +104,18 @@ class DecisionNotConformingError(DomainError):
         return cls(f"valore fuori dall'intervallo: {field}")
 
     @classmethod
+    def closing_percent(cls) -> DecisionNotConformingError:
+        """The part of the position a close takes is a percentage of it, from 1 to 100 (R5.4.1)."""
+        return cls("percentuale di chiusura da 1 a 100")
+
+    @classmethod
+    def partial_close_off(cls) -> DecisionNotConformingError:
+        """Only a flow with the partial close on lets the agent close a part of a position (ADR
+        chiusura-parziale-in-percentuale).
+        """
+        return cls("chiusura parziale non attiva nel flusso")
+
+    @classmethod
     def not_allowed(cls, field: str) -> DecisionNotConformingError:
         return cls(f"valore non ammesso: {field}")
 

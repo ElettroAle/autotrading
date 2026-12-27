@@ -127,6 +127,18 @@ def test_a_reversal_on_another_asset_leaves_the_closing_as_it_is() -> None:
     assert follow(a_closing(), reversals=frozenset({"BTC"})) == [("chiuso", FLOW, CYCLE, "ETH", EXECUTION)]
 
 
+def test_a_closing_of_a_part_of_the_position_leaves_the_position_out_of_the_history() -> None:
+    # R5.4.1: the position stays open with its plan; the PnL of the part reaches the flow through its ledger.
+    closing = a_closing()
+    recorded = RecordedEvents()
+    followers = FlowOrderFollowers(Rejections(recorded), Openings(recorded), Closings(recorded))
+    command = FollowFlowOrdersCommand(FLOW, "Trend BTC", CYCLE, (closing,), partial=frozenset({closing.id}))
+
+    FollowFlowOrdersUseCase(followers).execute(command)
+
+    assert recorded.events == []
+
+
 def test_every_order_is_followed_in_the_order_sent() -> None:
     events = follow(a_closing(), a_rejected_order(ACCOUNT))
 

@@ -59,6 +59,8 @@ class FlowStrategy:
     # (R1.5.6).
     execution: ExecutionMode = ExecutionMode.MARKET
     limit_wait_minutes: int | None = None
+    # Whether the agent may close a position in part, off unless the strategy has it on (R5.4.1).
+    partial_close: bool = False
     # When the cycles start, with the interval; none unless the strategy has one (R1.1.9).
     cycle_start_time: CycleStartTime | None = None
 
@@ -85,6 +87,7 @@ class FlowStrategy:
             configuration.fees_for_agent,
             configuration.execution,
             configuration.limit_wait_minutes,
+            configuration.partial_close,
             configuration.cycle_start_time,
         )
 
@@ -114,6 +117,7 @@ class FlowStrategy:
             fees_for_agent=self.fees_for_agent,
             execution=self.execution,
             limit_wait_minutes=self.limit_wait_minutes,
+            partial_close=self.partial_close,
             cycle_start_time=self.cycle_start_time,
         )
 

@@ -125,6 +125,8 @@ class StrategyBody(BaseModel):
     account_exposure_for_agent: bool = False
     # Missing in the files written before it: the option off (R5.5.6).
     fees_for_agent: bool = False
+    # Missing in the files written before it: the option off (R5.4.1).
+    partial_close: bool = False
     # Missing in the files written before it: at market, without a wait (R1.5.6).
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
     # HH:MM UTC; missing in the files written before it: none, the cycles start from the start of the flow (R1.1.9).
@@ -184,6 +186,7 @@ class StrategyDocument(BaseModel):
                 consecutive_loss_limit=ConsecutiveLossLimitRequest.of(strategy.consecutive_loss_limit),
                 account_exposure_for_agent=strategy.account_exposure_for_agent,
                 fees_for_agent=strategy.fees_for_agent,
+                partial_close=strategy.partial_close,
                 execution=ExecutionRequest(strategy.execution, strategy.limit_wait_minutes),
                 cycle_start_time=text_of(strategy.cycle_start_time),
             ),
@@ -219,6 +222,7 @@ class StrategyDocument(BaseModel):
             consecutive_loss_limit=strategy.consecutive_loss_limit,
             account_exposure_for_agent=strategy.account_exposure_for_agent,
             fees_for_agent=strategy.fees_for_agent,
+            partial_close=strategy.partial_close,
             execution=strategy.execution,
             cycle_start_time=strategy.cycle_start_time,
         )

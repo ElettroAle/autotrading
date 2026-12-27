@@ -385,6 +385,11 @@ export const FlowForm = ({
             info={FLOW_FIELD_INFO.bringToMinimum}
             {...register('bring_to_minimum')}
           />
+          <CheckboxField
+            label="Chiusura parziale"
+            info={FLOW_FIELD_INFO.partialClose}
+            {...register('partial_close')}
+          />
           <button
             type="submit"
             disabled={isSubmitting || !tradable.isSuccess}

@@ -37,6 +37,12 @@ class MirroredAccount:
             balance=self.balance, available_margin=self.balance
         )
 
+    def mark_at(self, price: Decimal) -> None:
+        """The account as the exchange shows it once the mark price of its positions is the one given."""
+        self.mark_price = price
+        if self.flow:
+            self._show(self.address)
+
     def held(self, asset: str) -> HeldPosition | None:
         return self.flow_cycles.platform.order_exchange.positions.get((self.address, asset))
 
@@ -62,6 +68,10 @@ class MirroredAccount:
         )
         platform.activity_reader.executions.setdefault(address, []).append(fill)
         self.balance += execution.realized_pnl - execution.fee
+        self._show(address)
+
+    def _show(self, address: str) -> None:
+        platform = self.flow_cycles.platform
         positions = tuple(
             self._shown(held) for (holder, _), held in platform.order_exchange.positions.items() if holder == address
         )

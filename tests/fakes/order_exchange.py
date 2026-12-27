@@ -9,6 +9,7 @@ from autotrading.application.orders.errors import (
     OrderNotAcknowledgedError,
 )
 from autotrading.domain.orders.client_order_id import ClientOrderId
+from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
@@ -76,8 +77,10 @@ class FakeOrderExchangeAdapter:
         self.unreached_readings = 0
         self.unreached_sendings = 0
         self.lost_answers = 0
-        # The PnL every closing realizes, when a scenario fixes it.
-        self.realized_on_close = REALIZED_ON_CLOSE
+        # The PnL every closing realizes, when a scenario fixes it; None realizes what the price moved since opening.
+        self.realized_on_close: Decimal | None = REALIZED_ON_CLOSE
+        # How far an execution at the market price goes from the mid price.
+        self.price_impact = PRICE_IMPACT
         # The orders at limit every sending asked to put on the book, those still on it, and those taken off it.
         self.limit_sent: list[LimitOrder] = []
         # The market each order at limit was put on the book with, as the use case read it to price the order.
@@ -187,7 +190,7 @@ class FakeOrderExchangeAdapter:
         """
         before = self.executions.get(order.id)
         taken = size if before is None else size - before.filled_size
-        pnl = self.realized_on_close if order.reduce_only else Decimal(0)
+        pnl = self._realized(access, order, size, order.price) if order.reduce_only else Decimal(0)
         self.executions[order.id] = Execution(size, order.price, LIMIT_FEE, pnl, EXECUTED_AT)
         if size >= order.size:
             del self.resting[order.id]
@@ -195,19 +198,30 @@ class FakeOrderExchangeAdapter:
             self._move_position(access, order, Execution(taken, order.price, LIMIT_FEE, pnl, EXECUTED_AT))
 
     def _execute(self, access: TradingAccess, order: MarketOrder) -> Execution:
-        price = self.markets[order.coin].mid_price * PRICE_IMPACT
+        price = self.markets[order.coin].mid_price * self.price_impact
         size = order.size * self.fill_ratio
         fee = (size * price * FEE_RATE).quantize(Decimal("0.000001"))
         if self.fill_at is not None:
             price, fee = self.fill_at
-        execution = Execution(
-            size, price, fee, self.realized_on_close if order.reduce_only else Decimal(0), EXECUTED_AT
-        )
+        realized = self._realized(access, order, size, price) if order.reduce_only else Decimal(0)
+        execution = Execution(size, price, fee, realized, EXECUTED_AT)
         self.executions[order.id] = execution
         self._move_position(access, order, execution)
         for observer in self.observers:
             observer(access, order, execution)
         return execution
+
+    def _realized(
+        self, access: TradingAccess | None, order: MarketOrder | LimitOrder, size: Decimal, price: Decimal
+    ) -> Decimal:
+        """The PnL a closing realizes: the one fixed, or what the price moved since the opening on the size closed."""
+        if self.realized_on_close is not None:
+            return self.realized_on_close
+        held = None if access is None else self.positions.get((access.value("account_address"), order.coin))
+        if held is None:
+            return Decimal(0)
+        moved = price - held.entry_price
+        return size * (moved if held.direction is Direction.LONG else -moved)
 
     def _move_position(self, access: TradingAccess, order: MarketOrder | LimitOrder, execution: Execution) -> None:
         size, price = execution.filled_size, execution.average_price

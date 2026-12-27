@@ -127,6 +127,7 @@ def test_a_created_flow_answers_stopped_with_its_whole_configuration(client_of: 
         "consecutive_loss_limit": None,
         "account_exposure_for_agent": False,
         "fees_for_agent": False,
+        "partial_close": False,
         "execution": {"mode": "market", "limit_wait_minutes": None, "default_limit_wait_minutes": 15},
         "cycle_start_time": None,
         "missing": [],
@@ -1030,6 +1031,24 @@ def test_the_option_of_the_fees_is_created_off_turned_on_and_kept(client_of: Cli
     assert kept["fees_for_agent"] is True
     assert anna.get(f"/flows/{flow_id}/versions/1/differences/2").json() == [
         {"part": "commissioni nel contesto dell'agente", "before": "no", "after": "sì"},
+    ]
+
+
+def test_the_option_of_the_partial_close_is_created_off_turned_on_and_kept(
+    client_of: Client, platform: Platform
+) -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale.
+    anna = client_of("anna")
+    flow_id = anna.post("/flows", json=a_request(platform, "anna")).json()["id"]
+
+    turned_on = anna.patch(f"/flows/{flow_id}", json={"partial_close": True}).json()
+    kept = anna.patch(f"/flows/{flow_id}", json={"instructions": "aggressivo"}).json()
+
+    assert anna.get(f"/flows/{flow_id}/versions/1").json()["partial_close"] is False
+    assert (turned_on["version"], turned_on["partial_close"]) == (2, True)
+    assert kept["partial_close"] is True
+    assert anna.get(f"/flows/{flow_id}/versions/1/differences/2").json() == [
+        {"part": "chiusura parziale", "before": "no", "after": "sì"},
     ]
 
 

@@ -9,7 +9,7 @@ from autotrading.domain.flows.exit_plan import ExitPlan, ExitPlanChange
 from autotrading.domain.flows.minimum_confidence import MinimumConfidence
 from autotrading.domain.flows.openings_suspension import MAXIMUM_LOSS_BLOCK
 from autotrading.domain.flows.reopening_block import ReopeningBlock
-from autotrading.domain.flows.risk_check import AssetLimits, RiskCheck, RiskPolicy, RiskState
+from autotrading.domain.flows.risk_check import AssetLimits, PositionSize, RiskCheck, RiskPolicy, RiskState
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.risk_outcome import (
     Adjustment,
@@ -54,6 +54,7 @@ def check(
     account_exposure: AccountExposure | None = None,
     account_limit: AccountExposureLimit | None = None,
     waiting_openings: frozenset[str] = frozenset(),
+    open_sizes: dict[str, PositionSize] | None = None,
 ) -> RiskCheck:
     open_sides = open_sides or {}
     limits = RiskLimits(
@@ -75,6 +76,7 @@ def check(
         account_exposure=account_exposure or AccountExposure(),
         account_exposure_limit=account_limit,
         waiting_openings=waiting_openings,
+        open_sizes=open_sizes or {},
     )
     return RiskCheck(RiskPolicy(limits, bring_to_minimum, MinimumConfidence.optional(minimum_confidence)), state)
 
@@ -969,3 +971,81 @@ def test_a_reversal_with_quota_zero_still_closes_and_its_opening_is_blocked_afte
     assert isinstance(closing, ApprovedClose)
     assert closing.reopening is not None
     assert check(bring_to_minimum=True).outcome(closing.reopening, EXCHANGE) == ZERO_QUOTA
+
+
+# R5.4.1, ADR chiusura-parziale-in-percentuale: a close of a part of the position, checked on its size and price.
+
+BTC_HELD = {"BTC": PositionSize(Decimal("0.1"), Decimal(62000))}
+
+
+def partial_check(minimum: str = "10") -> tuple[RiskCheck, AssetLimits]:
+    limits = AssetLimits(max_leverage=50, min_order_value=Decimal(minimum), market_price=Decimal(62000))
+    return check(open_assets=frozenset({"BTC"}), open_sizes=BTC_HELD), limits
+
+
+def test_the_value_of_a_position_is_its_size_at_its_price() -> None:
+    assert BTC_HELD["BTC"].value == Decimal(6200)
+
+
+def test_a_close_of_a_part_of_the_position_is_approved_with_its_fraction() -> None:
+    risk, limits = partial_check()
+
+    assert risk.outcome(CloseIntent("BTC", 40), limits) == ApprovedClose("BTC", fraction=Decimal("0.4"))
+
+
+def test_a_close_of_a_part_worth_less_than_the_exchange_minimum_is_blocked() -> None:
+    risk, limits = partial_check(minimum="1000")
+
+    outcome = risk.outcome(CloseIntent("BTC", 10), limits)
+
+    assert outcome == BlockedDecision("BTC", "valore sotto il minimo dell'exchange per BTC: 1000 USDC")
+
+
+def test_a_close_that_would_leave_less_than_the_exchange_minimum_closes_the_whole_position() -> None:
+    risk, limits = partial_check(minimum="500")
+
+    outcome = risk.outcome(CloseIntent("BTC", 95), limits)
+
+    reason = "residuo sotto il minimo dell'exchange: chiusa tutta"
+    assert outcome == ApprovedClose(
+        "BTC", adjustments=(Adjustment(AdjustmentKind.CLOSING, Decimal(95), Decimal(100), reason),)
+    )
+
+
+def test_a_close_that_leaves_exactly_the_exchange_minimum_stays_partial() -> None:
+    risk, limits = partial_check(minimum="620")
+
+    assert risk.outcome(CloseIntent("BTC", 90), limits) == ApprovedClose("BTC", fraction=Decimal("0.9"))
+
+
+def test_a_close_of_a_part_without_the_limits_of_the_exchange_is_blocked() -> None:
+    risk, _ = partial_check()
+
+    assert risk.outcome(CloseIntent("BTC", 40), None) == BlockedDecision.untradable("BTC")
+
+
+def test_a_close_of_a_part_without_the_size_of_the_position_is_blocked() -> None:
+    _, limits = partial_check()
+
+    outcome = check(open_assets=frozenset({"BTC"})).outcome(CloseIntent("BTC", 40), limits)
+
+    assert outcome == BlockedDecision.untradable("BTC")
+
+
+def test_a_close_of_a_part_without_an_open_position_is_blocked() -> None:
+    _, limits = partial_check()
+
+    assert check().outcome(CloseIntent("BTC", 40), limits) == BlockedDecision("BTC", "nessuna posizione aperta su BTC")
+
+
+def test_a_close_of_the_whole_position_reads_no_limits_of_the_exchange() -> None:
+    risk, _ = partial_check()
+
+    assert risk.outcome(CloseIntent("BTC", 100), None) == ApprovedClose("BTC")
+
+
+def test_the_openings_wait_for_a_close_of_a_part_of_a_position() -> None:
+    sol = opening("0.06", 1, "SOL")
+    risk = cycle_check((CloseIntent("BTC", 40), sol), open_assets=frozenset({"BTC"}))
+
+    assert risk.outcome(sol, EXCHANGE) == DeferredOpening("SOL", sol)

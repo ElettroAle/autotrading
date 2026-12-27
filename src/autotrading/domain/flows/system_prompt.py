@@ -126,46 +126,73 @@ class PromptPlaceholder(StrEnum):
         return f"{{{self.value}}}"
 
 
-DEFAULT_SYSTEM_PROMPT = "\n".join(
-    (
-        PromptPlaceholder.INSTRUCTIONS.slot,
-        "",
-        "Regole operative:",
-        "- al massimo una posizione per asset;",
-        f"- azioni ammesse: {PromptPlaceholder.ACTIONS.slot};",
-        f"- leva da {LOWEST_LEVERAGE} a {PromptPlaceholder.MAX_LEVERAGE.slot};",
-        f"- una decisione per ciascun asset del flusso: {PromptPlaceholder.ASSETS.slot};",
-        "- la chiusura è sempre totale;",
-        "- obiettivo, stop e invalidazione di un'apertura sono facoltativi: per un long lo stop sta sotto il prezzo di"
-        " mercato e l'obiettivo sopra, per uno short il contrario; il piano in vigore di ogni posizione aperta è nello"
-        " stato del flusso;",
-        "- aggiorna cambia il piano di una posizione aperta: obiettivo, stop e invalidazione nuovi, null lascia quelli"
-        " in vigore; togli_obiettivo vero toglie l'obiettivo; lo stop non si toglie e non va oltre lo stop predefinito"
-        " del flusso;",
-        "- inverti chiude per intero la posizione aperta dell'asset e nello stesso ciclo apre il lato opposto, con"
-        " quota, leva, obiettivo, stop e invalidazione come apri: la direzione è quella opposta alla posizione aperta;",
-        PromptPlaceholder.SOURCE_WEIGHTS.slot,
-        "- le posizioni aperte si valutano e si gestiscono solo con prezzo di mercato e PnL non realizzato dello stato"
-        " del flusso, letti dall'exchange del conto: i prezzi delle fonti possono venire da un'altra rete o piazza e"
-        " servono solo a stimare la direzione del mercato.",
-        "",
-        PromptPlaceholder.MEMORY.slot,
-        "",
-        "Rispondi solo con un oggetto JSON in questo formato:",
-        '{{"decisioni": [{{"asset": "<asset>", "azione": "<una delle azioni ammesse>", "direzione": "long|short",'
-        ' "quota": <frazione dei soldi del flusso da impegnare come margine, da 0 a 1>,'
-        ' "leva": <intero>, "obiettivo": <prezzo obiettivo o null>, "stop": <prezzo di stop o null>,'
-        """ "invalidazione": "<condizione che invalida l'apertura>" o null,"""
-        """ "togli_obiettivo": <true per togliere l'obiettivo, altrimenti false>,"""
-        ' "confidenza": <intero da 0 a 100, quanto sei convinto della decisione>,'
-        ' "motivo": "<una frase: per apri e inverti la tesi, per chiudi il fatto o il livello che ha causato la'
-        ' chiusura, per aggiorna cosa cambia e perché, per mantieni cosa aspetti>",'
-        ' "ragionamento": "<perché>"}}]}}',
-        "direzione serve solo per apri, quota e leva solo per apri e inverti; obiettivo, stop e invalidazione servono"
-        " solo per apri, inverti e aggiorna, togli_obiettivo solo per aggiorna; il motivo, il ragionamento e la"
-        " confidenza servono sempre.",
-    )
+WHOLE_CLOSE_RULE = "- la chiusura è sempre totale;"
+PARTIAL_CLOSE_RULE = (
+    "- chiudi chiude tutta la posizione aperta dell'asset, o la percentuale indicata da 1 a 100: la posizione che resta"
+    " conserva prezzo di apertura, stop e obiettivo;"
 )
+PARTIAL_CLOSE_FIELD = ' "percentuale": <intero da 1 a 100 della posizione da chiudere, o null per chiuderla tutta>,'
+PARTIAL_CLOSE_USE = ", percentuale solo per chiudi"
+
+
+def _default_system_prompt(*, partial_close: bool) -> str:
+    """The default of the platform; the close of a part of a position only for a flow with the partial close on (ADR
+    chiusura-parziale-in-percentuale).
+    """
+    closing_rule, closing_percent_field, closing_percent_use = (
+        (PARTIAL_CLOSE_RULE, PARTIAL_CLOSE_FIELD, PARTIAL_CLOSE_USE) if partial_close else (WHOLE_CLOSE_RULE, "", "")
+    )
+    return "\n".join(
+        (
+            PromptPlaceholder.INSTRUCTIONS.slot,
+            "",
+            "Regole operative:",
+            "- al massimo una posizione per asset;",
+            f"- azioni ammesse: {PromptPlaceholder.ACTIONS.slot};",
+            f"- leva da {LOWEST_LEVERAGE} a {PromptPlaceholder.MAX_LEVERAGE.slot};",
+            f"- una decisione per ciascun asset del flusso: {PromptPlaceholder.ASSETS.slot};",
+            closing_rule,
+            "- obiettivo, stop e invalidazione di un'apertura sono facoltativi: per un long lo stop sta sotto il"
+            " prezzo di mercato e l'obiettivo sopra, per uno short il contrario; il piano in vigore di ogni posizione"
+            " aperta è nello stato del flusso;",
+            "- aggiorna cambia il piano di una posizione aperta: obiettivo, stop e invalidazione nuovi, null lascia"
+            " quelli in vigore; togli_obiettivo vero toglie l'obiettivo; lo stop non si toglie e non va oltre lo stop"
+            " predefinito del flusso;",
+            "- inverti chiude per intero la posizione aperta dell'asset e nello stesso ciclo apre il lato opposto, con"
+            " quota, leva, obiettivo, stop e invalidazione come apri: la direzione è quella opposta alla posizione"
+            " aperta;",
+            PromptPlaceholder.SOURCE_WEIGHTS.slot,
+            "- le posizioni aperte si valutano e si gestiscono solo con prezzo di mercato e PnL non realizzato dello"
+            " stato del flusso, letti dall'exchange del conto: i prezzi delle fonti possono venire da un'altra rete o"
+            " piazza e servono solo a stimare la direzione del mercato.",
+            "",
+            PromptPlaceholder.MEMORY.slot,
+            "",
+            "Rispondi solo con un oggetto JSON in questo formato:",
+            '{{"decisioni": [{{"asset": "<asset>", "azione": "<una delle azioni ammesse>", "direzione": "long|short",'
+            ' "quota": <frazione dei soldi del flusso da impegnare come margine, da 0 a 1>,'
+            ' "leva": <intero>, "obiettivo": <prezzo obiettivo o null>, "stop": <prezzo di stop o null>,'
+            """ "invalidazione": "<condizione che invalida l'apertura>" o null,"""
+            """ "togli_obiettivo": <true per togliere l'obiettivo, altrimenti false>,"""
+            f"{closing_percent_field}"
+            ' "confidenza": <intero da 0 a 100, quanto sei convinto della decisione>,'
+            ' "motivo": "<una frase: per apri e inverti la tesi, per chiudi il fatto o il livello che ha causato la'
+            ' chiusura, per aggiorna cosa cambia e perché, per mantieni cosa aspetti>",'
+            ' "ragionamento": "<perché>"}}]}}',
+            "direzione serve solo per apri, quota e leva solo per apri e inverti; obiettivo, stop e invalidazione"
+            f" servono solo per apri, inverti e aggiorna, togli_obiettivo solo per aggiorna{closing_percent_use}; il"
+            " motivo, il ragionamento e la confidenza servono sempre.",
+        )
+    )
+
+
+DEFAULT_SYSTEM_PROMPT = _default_system_prompt(partial_close=False)
+PARTIAL_CLOSE_SYSTEM_PROMPT = _default_system_prompt(partial_close=True)
+
+
+def default_system_prompt(*, partial_close: bool) -> str:
+    """The default of the platform for a flow with the partial close on or off (R1.4.8, R5.4.1)."""
+    return PARTIAL_CLOSE_SYSTEM_PROMPT if partial_close else DEFAULT_SYSTEM_PROMPT
 
 
 def checked_system_prompt(template: str) -> str:
