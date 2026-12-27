@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from autotrading.adapters.inbound.mcp.formats import optional_amount, optional_text
 from autotrading.adapters.inbound.mcp.universe_views import AssetUniverseView
 from autotrading.domain.flows.cash_out import CashOutOutcome
-from autotrading.domain.flows.classic_strategy_setup import ExposureCaps
+from autotrading.domain.flows.classic_strategy_overview import ClassicStrategyOverview
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_start_time import text_of
 from autotrading.domain.flows.execution_mode import default_limit_wait_minutes
@@ -16,7 +16,6 @@ from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.selections import ModelSelection, SourceSelection
 from autotrading.domain.flows.stop_outcome import PositionLeftOpen, StopOutcome
-from autotrading.domain.flows.strategy_parameter import value_text
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.sources.source_parameter import SourceParameterValue
 
@@ -52,17 +51,17 @@ class ClassicStrategyView:
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> ClassicStrategyView | None:
-        strategy = configuration.assigned_classic_strategy
-        if strategy is None:
+        overview = ClassicStrategyOverview.of(configuration)
+        if overview is None:
             return None
         return cls(
-            strategy=strategy.strategy_key,
-            name=strategy.name,
-            parameters={key: value_text(value) for key, value in strategy.values.items()},
-            preset=strategy.preset,
-            modified=strategy.modified,
-            summary=strategy.summary(len(configuration.assets), configuration.cycle_interval.minutes),
-            warnings=list(strategy.warnings(ExposureCaps.of(configuration.risk_limits))),
+            strategy=overview.strategy,
+            name=overview.name,
+            parameters=dict(overview.parameters),
+            preset=overview.preset,
+            modified=overview.modified,
+            summary=overview.summary,
+            warnings=list(overview.warnings),
         )
 
 

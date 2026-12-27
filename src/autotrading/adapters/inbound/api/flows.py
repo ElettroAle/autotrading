@@ -45,7 +45,8 @@ from autotrading.application.flows.resume_flow_openings import ResumeFlowOpening
 from autotrading.application.flows.stop_flow import StopFlowCommand
 from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.classic_strategy import ClassicStrategy
-from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup, ExposureCaps
+from autotrading.domain.flows.classic_strategy_overview import ClassicStrategyOverview
+from autotrading.domain.flows.classic_strategy_setup import ExposureCaps
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_start_time import text_of
@@ -354,17 +355,17 @@ class ClassicStrategyResponse(BaseModel):
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> ClassicStrategyResponse | None:
-        strategy: ClassicStrategySetup | None = configuration.assigned_classic_strategy
-        if strategy is None:
+        overview = ClassicStrategyOverview.of(configuration)
+        if overview is None:
             return None
         return cls(
-            strategy=strategy.strategy_key,
-            name=strategy.name,
-            parameters={key: value_text(value) for key, value in strategy.values.items()},
-            preset=strategy.preset,
-            modified=strategy.modified,
-            summary=strategy.summary(len(configuration.assets), configuration.cycle_interval.minutes),
-            warnings=list(strategy.warnings(ExposureCaps.of(configuration.risk_limits))),
+            strategy=overview.strategy,
+            name=overview.name,
+            parameters=dict(overview.parameters),
+            preset=overview.preset,
+            modified=overview.modified,
+            summary=overview.summary,
+            warnings=list(overview.warnings),
         )
 
 
