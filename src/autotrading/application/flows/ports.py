@@ -1,7 +1,7 @@
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
@@ -12,6 +12,7 @@ from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.account_reconciliation import AccountReading, OutsideClosing, ProtectionClosing
 from autotrading.domain.flows.account_reference import AccountReference
+from autotrading.domain.flows.asset_universe import AssetHistory, UniverseUpdate
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.capital_change import CapitalChange
 from autotrading.domain.flows.capital_history import AccountTransfer
@@ -442,6 +443,51 @@ class RunningCyclePort(Protocol):
 class MarketsPort(Protocol):
     def tradable_assets(self) -> frozenset[str]:
         """The assets the exchange trades now. Raises FlowExchangeUnavailableError."""
+        ...
+
+
+class UniverseMarketsPort(Protocol):
+    """The public market data of one exchange the automatic universe is chosen on, without credentials (R7.2.4, ADR
+    universo-automatico-degli-asset-per-volume)."""
+
+    def histories(self, days: int, today: date) -> tuple[AssetHistory, ...]:
+        """Every asset the exchange trades now, with its closed days from so many days before today and the first day
+        it was quoted on within them. Raises UniverseVolumesUnavailableError."""
+        ...
+
+
+class FlowUniverseRepositoryPort(Protocol):
+    """Bound to the tenant of the request: the updates of the automatic universes of its flows, written once (R7.2.4).
+
+    The flows read with the repository of the flows have the assets of their latest update.
+    """
+
+    def latest(self, flow_id: FlowId) -> UniverseUpdate | None:
+        """The universe in force of the flow, None before its first update."""
+        ...
+
+    def add(self, flow: Flow, update: UniverseUpdate) -> None:
+        """Saves the update as the universe in force of the flow. Raises CrossTenantAccessError."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class UniverseExits:
+    """The assets that left the universe of a flow in a cycle: their positions close in the same cycle, at the market
+    price, with the reason of the universe (R7.2.4)."""
+
+    account_id: UUID
+    flow_id: UUID
+    flow_name: str
+    cycle: datetime
+    assets: tuple[str, ...]
+
+
+class UniverseExitClosingPort(Protocol):
+    """It is CloseUniverseExitsUseCase of the orders context, in the worker that runs the cycle (R7.2.4)."""
+
+    def execute(self, exits: UniverseExits) -> object:
+        """Closes the open positions of the flow on the assets, as orders of its cycle."""
         ...
 
 
@@ -1221,8 +1267,9 @@ class CycleSchedulerPort(Protocol):
 
 
 class CycleStartPort[S = object](Protocol):
-    def execute(self, flow_id: UUID, anchor: datetime) -> FlowSnapshot[S]:
-        """The state of the flow at the start of the cycle; the anchor is the start of its schedule."""
+    def execute(self, flow_id: UUID, anchor: datetime, planned_at: datetime) -> FlowSnapshot[S]:
+        """The state of the flow at the start of the cycle planned at that instant; the anchor is the start of its
+        schedule."""
         ...
 
 

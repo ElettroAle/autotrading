@@ -2,12 +2,14 @@ import { http, HttpResponse } from 'msw';
 
 import { accountHandlers } from './account-handlers';
 import { alertHandlers } from './alert-handlers';
+import { flowUniverseOf } from './asset-universe';
 import { capitalChangeHandlers } from './capital-changes';
 import { FAKE_MODELS, FAKE_SYSTEM_PROMPT, FAKE_TRADABLE_ASSETS } from './catalogs';
 import { apiInstant, STEPS, summaryOf, type FakeCycle } from './cycles';
 import { decisionPageOf, InvalidDecisionFilter } from './decisions';
 import { emergencyClosingHandlers } from './emergency-closings';
 import {
+  assetUniversePreview,
   changeAllocatedCapital,
   createFlow,
   InvalidRequest,
@@ -122,6 +124,8 @@ const configurationResponse = (configuration: FakeConfiguration) => ({
   fees_for_agent: configuration.feesForAgent,
   execution: configuration.execution,
   cycle_start_time: configuration.cycleStartTime,
+  // The fake versions keep the list of assets (R7.2.4).
+  asset_universe: null,
 });
 
 // A search the API refuses answers 400 with its reason, as the errors of the domain do (ADR 0027).
@@ -555,6 +559,23 @@ export const handlers = [
   ),
   http.get('*/assets', ({ request }) =>
     withUser(request, () => HttpResponse.json(FAKE_TRADABLE_ASSETS)),
+  ),
+  // The list of today of the automatic universe on an account, and the universe of a flow (R7.2.4).
+  http.get('*/accounts/:accountId/asset-universe', ({ request, params }) =>
+    withUser(request, (user) => {
+      try {
+        const search = new URL(request.url).searchParams;
+        return HttpResponse.json(assetUniversePreview(user, String(params.accountId), search));
+      } catch (error) {
+        if (error instanceof Refusal) {
+          return problem(error.status, 'Bad Request', error.message, { field: error.field });
+        }
+        throw error;
+      }
+    }),
+  ),
+  http.get('*/flows/:flowId/asset-universe', ({ request, params }) =>
+    withFlow(request, params.flowId, (flow) => HttpResponse.json(flowUniverseOf(flow))),
   ),
   http.get('*/sources', ({ request }) =>
     withUser(request, (user) => HttpResponse.json(fakeSourceCredentials.offeredTo(user.account))),

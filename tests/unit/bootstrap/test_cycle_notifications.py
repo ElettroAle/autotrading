@@ -391,7 +391,7 @@ def test_an_incomplete_ledger_pauses_every_flow_of_the_account_and_no_other(worl
 
 
 def started_at(world: World) -> datetime:
-    snapshot = world.ports.start_cycle.execute(world.flow.id.value, ANCHOR)
+    snapshot = world.ports.start_cycle.execute(world.flow.id.value, ANCHOR, ANCHOR)
     assert isinstance(snapshot.state, CycleFlow)
     return snapshot.state.started_at
 
@@ -412,7 +412,7 @@ def test_a_flow_not_stamped_yet_began_at_the_anchor_of_its_cycles(world: World) 
 
 
 def started_flow(world: World) -> CycleFlow:
-    snapshot = world.ports.start_cycle.execute(world.flow.id.value, ANCHOR)
+    snapshot = world.ports.start_cycle.execute(world.flow.id.value, ANCHOR, ANCHOR)
     assert isinstance(snapshot.state, CycleFlow)
     return snapshot.state
 
@@ -441,7 +441,7 @@ def test_a_position_the_flow_does_not_expect_stops_the_cycle_at_its_start(world:
     world.cycles.platform.ledger.expect(world.flow.id, "BTC", Decimal("0.1"))
 
     with pytest.raises(FlowPositionMismatchError) as raised:
-        world.ports.start_cycle.execute(world.flow.id.value, ANCHOR)
+        world.ports.start_cycle.execute(world.flow.id.value, ANCHOR, ANCHOR)
 
     assert str(raised.value) == "posizione BTC diversa da quella del flusso: attesa 0,1, sul conto 0,2"
     assert raised.value.permanent
@@ -459,7 +459,7 @@ def test_without_the_new_executions_the_positions_are_compared_at_the_next_cycle
     world.cycles.platform.activity_reader.activities[world.address] = an_activity(positions=(a_position("BTC"),))
     world.cycles.platform.activity_reader.executions_reachable = False
 
-    snapshot = world.ports.start_cycle.execute(world.flow.id.value, ANCHOR)
+    snapshot = world.ports.start_cycle.execute(world.flow.id.value, ANCHOR, ANCHOR)
 
     assert isinstance(snapshot.state, CycleFlow)
 
@@ -474,7 +474,7 @@ def test_an_execution_published_after_the_first_reading_does_not_stop_the_cycle(
         a_fill("BTC", order, size=Decimal("0.1"), start_position=Decimal("0.1"), executed_at=CLOSED_AT)
     ]
 
-    snapshot = world.ports.start_cycle.execute(world.flow.id.value, ANCHOR)
+    snapshot = world.ports.start_cycle.execute(world.flow.id.value, ANCHOR, ANCHOR)
 
     assert isinstance(snapshot.state, CycleFlow)
 
@@ -490,7 +490,7 @@ def test_a_difference_the_new_executions_do_not_explain_still_stops_the_cycle(wo
     ]
 
     with pytest.raises(FlowPositionMismatchError, match="attesa 0,2, sul conto 0,3"):
-        world.ports.start_cycle.execute(world.flow.id.value, ANCHOR)
+        world.ports.start_cycle.execute(world.flow.id.value, ANCHOR, ANCHOR)
 
 
 def test_a_difference_is_not_a_pause_when_the_new_executions_cannot_be_read_again(world: World) -> None:
@@ -500,7 +500,7 @@ def test_a_difference_is_not_a_pause_when_the_new_executions_cannot_be_read_agai
     reader.unreachable_after_first_reading = True
 
     with pytest.raises(FlowExchangeUnavailableError):
-        world.ports.start_cycle.execute(world.flow.id.value, ANCHOR)
+        world.ports.start_cycle.execute(world.flow.id.value, ANCHOR, ANCHOR)
 
 
 # EndCycleFlowUseCase: the reconciliation of the account
@@ -580,7 +580,7 @@ def test_the_state_at_the_end_of_the_cycle_is_read_again_from_the_exchange(world
 
     assert (
         ports.end_cycle.execute(world.flow.id.value, ANCHOR, ())
-        == ports.start_cycle.execute(world.flow.id.value, ANCHOR).state
+        == ports.start_cycle.execute(world.flow.id.value, ANCHOR, ANCHOR).state
     )
 
 

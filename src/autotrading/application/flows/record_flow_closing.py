@@ -47,10 +47,11 @@ class RecordFlowClosingUseCase:
         unprotected: bool = False,
         reversing: bool = False,
         shares: tuple[Decimal, Decimal, Decimal] | None = None,
+        universe_exit: bool = False,
     ) -> None:
         flow = self._flows.get(FlowId(flow_id))
         self._exit_plans.remove(flow.id, asset)
-        reason = _reason_of(unprotected=unprotected, reversing=reversing)
+        reason = _reason_of(unprotected=unprotected, reversing=reversing, universe_exit=universe_exit)
         opening = self._openings.last_opening(flow.id, asset)
         if opening is None:
             self._notice.execute(
@@ -65,10 +66,13 @@ class RecordFlowClosingUseCase:
         )
 
 
-def _reason_of(*, unprotected: bool, reversing: bool) -> CloseReason:
-    """A position the exchange would not protect is closed by the platform at once, not by the agent (R3.1.2); the agent
-    closes one either to leave it or to turn it (R1.4.10).
+def _reason_of(*, unprotected: bool, reversing: bool, universe_exit: bool) -> CloseReason:
+    """A position the exchange would not protect is closed by the platform at once, not by the agent (R3.1.2), and so
+    is one whose asset left the automatic universe of the flow (R7.2.4); the agent closes one either to leave it or to
+    turn it (R1.4.10).
     """
+    if universe_exit:
+        return CloseReason.UNIVERSE_EXIT
     if unprotected:
         return CloseReason.PROTECTION_MISSING
     if reversing:

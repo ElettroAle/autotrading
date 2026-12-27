@@ -16,11 +16,13 @@ from autotrading.application.flows.list_cycles import ListCyclesUseCase
 from autotrading.application.flows.list_flow_operations import ListFlowOperationsUseCase
 from autotrading.application.flows.list_flow_overviews import ListFlowOverviewsUseCase
 from autotrading.application.flows.modify_flow import ModifyFlowUseCase
+from autotrading.application.flows.preview_asset_universe import PreviewAssetUniverseUseCase
 from autotrading.application.flows.rank_flows import RankFlowsUseCase
 from autotrading.application.flows.read_cycle import ReadCycleUseCase
 from autotrading.application.flows.read_flow_memory import ReadFlowMemoryUseCase
 from autotrading.application.flows.read_flow_results import ReadFlowResultsUseCase
 from autotrading.application.flows.read_flow_statistics import ReadFlowStatisticsUseCase
+from autotrading.application.flows.read_flow_universe import ReadFlowUniverseUseCase
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
 from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsUseCase
 from autotrading.application.flows.stop_flow import StopFlowUseCase
@@ -68,3 +70,6 @@ class McpUseCases:
     list_flow_operations: ListFlowOperationsUseCase
     list_source_offers: ListSourceOffersUseCase
     close_position: ClosePositionUseCase
+    # The universe a flow would have today and the one a flow has, as the API reads them (R7.2.4).
+    preview_asset_universe: PreviewAssetUniverseUseCase
+    read_flow_universe: ReadFlowUniverseUseCase

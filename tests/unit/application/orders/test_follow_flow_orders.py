@@ -68,8 +68,10 @@ class Closings:
         unprotected: bool,
         reversing: bool,
         shares: tuple[Decimal, Decimal, Decimal] | None = None,
+        universe_exit: bool = False,
     ) -> None:
         event = ("chiuso senza stop loss",) if unprotected else ("chiuso per invertire",) if reversing else ("chiuso",)
+        event = ("uscito dall'universo",) if universe_exit else event
         told = () if shares is None else (shares,)
         self._recorded.events.append((*event, flow_id, cycle, asset, fill, *told))
 
@@ -160,3 +162,14 @@ def test_an_order_sent_at_limit_is_told_with_how_it_was_executed() -> None:
     FollowFlowOrdersUseCase(followers).execute(command)
 
     assert [event[-1] for event in recorded.events] == [SHARES.parts(), SHARES.parts()]
+
+
+def test_a_closing_of_an_asset_that_left_the_universe_is_recorded_as_such() -> None:
+    # R7.2.4: the closing of an asset out of the automatic universe of the flow has its own reason.
+    recorded = RecordedEvents()
+    followers = FlowOrderFollowers(Rejections(recorded), Openings(recorded), Closings(recorded))
+    command = FollowFlowOrdersCommand(FLOW, "Trend BTC", CYCLE, (a_closing(),), universe_exits=frozenset({"ETH"}))
+
+    FollowFlowOrdersUseCase(followers).execute(command)
+
+    assert recorded.events == [("uscito dall'universo", FLOW, CYCLE, "ETH", EXECUTION)]

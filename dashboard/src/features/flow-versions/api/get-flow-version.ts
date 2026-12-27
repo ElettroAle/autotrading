@@ -75,6 +75,10 @@ const configurationSchema = z.object({
   }),
   // HH:MM UTC the cycles start at, null when they start from the start of the flow (R1.1.9).
   cycle_start_time: z.string().nullable(),
+  // The automatic universe of the assets, null for a version with the list (R7.2.4).
+  asset_universe: z
+    .object({ size: z.number(), volume_days: z.number(), minimum_age_days: z.number() })
+    .nullable(),
 });
 
 export type Configuration = z.infer<typeof configurationSchema>;

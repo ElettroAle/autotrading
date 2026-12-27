@@ -32,6 +32,7 @@ EXECUTION = "esecuzione"
 LIMIT_WAIT = "tempo di attesa"
 PARTIAL_CLOSE = "chiusura parziale"
 CYCLE_START_TIME = "orario di partenza"
+ASSET_UNIVERSE = "universo automatico"
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +93,7 @@ def _percent(percent: Decimal | None) -> str:
 
 _PARTS: tuple[tuple[str, Callable[[FlowConfiguration], str]], ...] = (
     ("asset", lambda configuration: ", ".join(configuration.assets)),
+    (ASSET_UNIVERSE, lambda configuration: str(configuration.asset_universe or NONE)),
     ("intervallo di ciclo", lambda configuration: f"{configuration.cycle_interval.minutes} minuti"),
     (CYCLE_START_TIME, lambda configuration: _start_time(configuration.cycle_start_time)),
     ("modello", lambda configuration: configuration.model.name),

@@ -2,6 +2,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
@@ -96,6 +97,10 @@ class FlowConfiguration:
     partial_close: bool = False
     # None unless the user sets one: the cycles start from the start or the resume of the flow (R1.1.9).
     cycle_start_time: CycleStartTime | None = None
+    # None unless the user chooses it: the assets are the list the user gives. With it, the assets in force are those of
+    # the latest update of the universe, the list given before until the first one (R7.2.4, ADR
+    # universo-automatico-degli-asset-per-volume).
+    asset_universe: AssetUniverse | None = None
 
     def __post_init__(self) -> None:
         names = [source.name for source in self.sources]
@@ -115,6 +120,11 @@ class FlowConfiguration:
         self.execution.check_wait(self.limit_wait_minutes, self.cycle_interval)
         if self.cycle_start_time is not None:
             self.cycle_start_time.check_interval(self.cycle_interval.duration)
+
+    @property
+    def assets_required(self) -> bool:
+        """Only the list needs its assets from the user: the universe chooses its own at the first cycle (R7.2.4)."""
+        return self.asset_universe is None
 
     @property
     def assigned_capital(self) -> Decimal:

@@ -137,6 +137,43 @@ describe('EditFlow', () => {
     server.events.removeAllListeners();
   });
 
+  // R7.2.4, ADR universo-automatico-degli-asset-per-volume.
+  it('opens a flow on the universe with its parameters, changes them and turns it back into the list', async () => {
+    giveAlfa();
+    fakePlatform.changeFlow('alfa', {
+      assets: ['BTC', 'ETH'],
+      assetUniverse: { size: 34, volume_days: 30, minimum_age_days: 90 },
+    });
+    await renderApp({ account: 'anna', url: EDIT_ALFA });
+
+    expect(await screen.findByLabelText('Scelta degli asset')).toHaveDisplayValue(
+      'Universo automatico',
+    );
+    expect(field('Numero di asset')).toHaveValue('34');
+    await userEvent.clear(field('Età minima (giorni)'));
+    await userEvent.type(field('Età minima (giorni)'), '30');
+    await userEvent.click(screen.getByRole('button', { name: SAVE }));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Modifiche salvate: versione 2'),
+    );
+    expect(configurationOf(fakePlatform.flowNamed('alfa')).asset_universe).toEqual({
+      size: 34,
+      volume_days: 30,
+      minimum_age_days: 30,
+    });
+
+    await userEvent.selectOptions(field('Scelta degli asset'), 'Lista');
+    await userEvent.click(screen.getByRole('button', { name: SAVE }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Modifiche salvate: versione 3'),
+    );
+    expect(configurationOf(fakePlatform.flowNamed('alfa'))).toMatchObject({
+      asset_universe: null,
+      assets: ['BTC', 'ETH'],
+    });
+  });
+
   // ADR pannello-del-system-prompt-chiuso: the system prompt waits in a closed panel, opened to change it.
   it('keeps the system prompt in a closed panel that says the flow follows the default', async () => {
     giveAlfa();

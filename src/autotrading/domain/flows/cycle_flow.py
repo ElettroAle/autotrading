@@ -3,6 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from autotrading.domain.flows.account_exposure_reading import AccountExposureReading
+from autotrading.domain.flows.asset_universe import UniverseRefresh
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
 from autotrading.domain.flows.cycle_funds import CycleFunds
 from autotrading.domain.flows.flow import Flow
@@ -39,6 +40,8 @@ class CycleFlow:
     alarm: ReconciliationAlarm | None = None
     account_exposure: AccountExposureReading = field(default_factory=AccountExposureReading)
     round_trip_cost: RoundTripCost = field(default_factory=RoundTripCost)
+    # What the cycle did with the automatic universe of the flow at its start; None when it had nothing to do (R7.2.4).
+    universe: UniverseRefresh | None = None
 
     @property
     def configuration(self) -> FlowConfiguration:

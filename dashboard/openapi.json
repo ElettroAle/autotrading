@@ -4261,6 +4261,184 @@
         ]
       }
     },
+    "/accounts/{account_id}/asset-universe": {
+      "get": {
+        "tags": [
+          "flussi"
+        ],
+        "summary": "Preview Asset Universe",
+        "description": "The universe the parameters choose today on the account, also before the flow exists; the flow being\nmodified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume).",
+        "operationId": "preview_asset_universe_accounts__account_id__asset_universe_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            }
+          },
+          {
+            "name": "volume_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Volume Days"
+            }
+          },
+          {
+            "name": "minimum_age_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Minimum Age Days"
+            }
+          },
+          {
+            "name": "flow_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Flow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UniverseEntryResponse"
+                  },
+                  "title": "Response Preview Asset Universe Accounts  Account Id  Asset Universe Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "volumi non disponibili"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flows/{flow_id}/asset-universe": {
+      "get": {
+        "tags": [
+          "flussi"
+        ],
+        "summary": "Read Flow Universe",
+        "description": "The automatic universe of the flow; null for a flow with the list of assets (R7.2.4).",
+        "operationId": "read_flow_universe_flows__flow_id__asset_universe_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "flow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Flow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FlowUniverseResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Read Flow Universe Flows  Flow Id  Asset Universe Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/flows/{flow_id}/state": {
       "get": {
         "tags": [
@@ -6723,6 +6901,81 @@
         "title": "AssetMemory",
         "description": "The previous decisions of the flow on one of its assets, from the most recent (R5.3.4); before them, with the\noptions of the memory on, the summary lines of the asset and those of the other assets of the flow (R5.3.7)."
       },
+      "AssetUniverseRequest": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "volume_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Days"
+          },
+          "minimum_age_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Age Days"
+          }
+        },
+        "type": "object",
+        "title": "AssetUniverseRequest",
+        "description": "The choice of the assets the user gives: nothing given keeps the choice in force, the list for a new flow\n(R7.2.4, ADR universo-automatico-degli-asset-per-volume).\n\n`active` turns the universe on or back to the list; a parameter given turns it on too. A parameter not given keeps\nthe value of the universe in force, the default for a new one."
+      },
+      "AssetUniverseResponse": {
+        "properties": {
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "volume_days": {
+            "type": "integer",
+            "title": "Volume Days"
+          },
+          "minimum_age_days": {
+            "type": "integer",
+            "title": "Minimum Age Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "size",
+          "volume_days",
+          "minimum_age_days"
+        ],
+        "title": "AssetUniverseResponse",
+        "description": "The parameters of the automatic universe of a version: how many assets, over how many days of volume, quoted for\nhow many days at least (R7.2.4)."
+      },
       "BalanceComparisonResponse": {
         "properties": {
           "compared_at": {
@@ -7372,6 +7625,16 @@
               }
             ],
             "title": "Cycle Start Time"
+          },
+          "asset_universe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetUniverseResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7402,7 +7665,8 @@
           "fees_for_agent",
           "partial_close",
           "execution",
-          "cycle_start_time"
+          "cycle_start_time",
+          "asset_universe"
         ],
         "title": "ConfigurationResponse",
         "description": "One configuration version of a flow."
@@ -8722,6 +8986,9 @@
               }
             ],
             "title": "Cycle Start Time"
+          },
+          "asset_universe": {
+            "$ref": "#/components/schemas/AssetUniverseRequest"
           }
         },
         "type": "object",
@@ -9262,6 +9529,9 @@
               }
             ],
             "title": "Cycle Start Time"
+          },
+          "asset_universe": {
+            "$ref": "#/components/schemas/AssetUniverseRequest"
           }
         },
         "type": "object",
@@ -9810,6 +10080,16 @@
             ],
             "title": "Cycle Start Time"
           },
+          "asset_universe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetUniverseResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "missing": {
             "items": {
               "type": "string"
@@ -9851,6 +10131,7 @@
           "partial_close",
           "execution",
           "cycle_start_time",
+          "asset_universe",
           "missing"
         ],
         "title": "FlowResponse",
@@ -10114,6 +10395,69 @@
         ],
         "title": "FlowStatisticsResponse",
         "description": "The statistics of a flow over a period (R2.2.6): amounts as text (ADR 0018), win rate and return of the period\nin percent with two decimals, null when nothing is available (ADR 0122, ADR\nrendimento-del-periodo-nelle-statistiche)."
+      },
+      "FlowUniverseResponse": {
+        "properties": {
+          "parameters": {
+            "$ref": "#/components/schemas/AssetUniverseResponse"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "next_update": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Update"
+          },
+          "assets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assets"
+          },
+          "entered": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Entered"
+          },
+          "exited": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parameters",
+          "updated_at",
+          "next_update",
+          "assets",
+          "entered",
+          "exited"
+        ],
+        "title": "FlowUniverseResponse",
+        "description": "The automatic universe of a flow: the latest update and the next, null before the first cycle, with the assets in\nforce and those that entered and left at the latest (R7.2.4)."
       },
       "FlowWaitingOrderResponse": {
         "properties": {
@@ -14004,6 +14348,35 @@
         ],
         "title": "UnattributableResponse",
         "description": "A case no flow explains (R1.6.2): the change of the balance, or the size of a position or an execution, as text\nwithout trailing zeros (ADR 0047)."
+      },
+      "UniverseEntryResponse": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "volume": {
+            "type": "string",
+            "title": "Volume"
+          },
+          "age_days": {
+            "type": "integer",
+            "title": "Age Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rank",
+          "asset",
+          "volume",
+          "age_days"
+        ],
+        "title": "UniverseEntryResponse",
+        "description": "An asset of the universe: its place, its volume in the settlement currency and its age in days."
       },
       "ValidationError": {
         "properties": {

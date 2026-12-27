@@ -67,6 +67,7 @@ const CONFIGURATION: Configuration = {
   fees_for_agent: false,
   execution: { mode: 'limit', limit_wait_minutes: 20 },
   cycle_start_time: '00:00',
+  asset_universe: null,
 };
 
 // Every field of a configuration the API returns, with the names of the parts its differences give it; no part for the
@@ -74,6 +75,7 @@ const CONFIGURATION: Configuration = {
 const PARTS_OF_FIELD = {
   version: [],
   assets: ['asset'],
+  asset_universe: ['universo automatico'],
   cycle_minutes: ['intervallo di ciclo'],
   cycle_start_time: ['orario di partenza'],
   model: ['modello', 'parametri del modello'],
@@ -119,6 +121,7 @@ describe('configurationRows', () => {
   it('names every part of the configuration as the API compares it, with its value as text', () => {
     expect(configurationRows(CONFIGURATION)).toEqual([
       { part: 'asset', value: 'BTC, ETH' },
+      { part: 'universo automatico', value: 'nessuno' },
       { part: 'intervallo di ciclo', value: '30 minuti' },
       { part: 'orario di partenza', value: '00:00 UTC' },
       { part: 'modello', value: 'openrouter/deepseek-chat' },

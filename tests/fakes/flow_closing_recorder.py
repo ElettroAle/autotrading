@@ -17,6 +17,7 @@ class RecordedFlowClosing:
     unprotected: bool
     reversing: bool
     shares: tuple[Decimal, Decimal, Decimal] | None
+    universe_exit: bool = False
 
 
 class FakeFlowClosingRecorderAdapter:
@@ -35,5 +36,8 @@ class FakeFlowClosingRecorderAdapter:
         unprotected: bool,
         reversing: bool,
         shares: tuple[Decimal, Decimal, Decimal] | None = None,
+        universe_exit: bool = False,
     ) -> None:
-        self.closings.append(RecordedFlowClosing(flow_id, cycle, asset, fill, unprotected, reversing, shares))
+        self.closings.append(
+            RecordedFlowClosing(flow_id, cycle, asset, fill, unprotected, reversing, shares, universe_exit)
+        )

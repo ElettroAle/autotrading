@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from autotrading.application.flows.create_flow import (
+    AssetUniverseRequest,
     ConsecutiveLossLimitRequest,
     CreateFlowCommand,
     CreateFlowUseCase,
@@ -25,6 +26,7 @@ from autotrading.application.flows.errors import (
 from autotrading.application.flows.list_flows import ListFlowsUseCase
 from autotrading.application.flows.read_free_capital import ReadFreeCapitalCommand, ReadFreeCapitalUseCase
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import (
@@ -34,6 +36,7 @@ from autotrading.domain.flows.errors import (
     FlowNameRequiredError,
     LimitWaitAboveCycleIntervalError,
     MaxLeverageRequiredError,
+    UniverseSizeOutOfRangeError,
 )
 from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_memory import FlowMemory
@@ -506,5 +509,32 @@ def test_a_new_flow_with_a_start_time_and_an_interval_that_does_not_divide_a_day
 
     with pytest.raises(CycleStartTimeIntervalError):
         flows.create.execute(flows.command(cycle_minutes=50, cycle_start_time="00:00"))
+
+    assert flows.repository.list() == []
+
+
+def test_a_new_flow_with_the_universe_chooses_its_assets_at_the_first_cycle() -> None:
+    # R7.2.4, ADR universo-automatico-degli-asset-per-volume: a list given with the universe is not taken.
+    flows = Flows()
+
+    created = flows.create.execute(
+        flows.command(name="beta", asset_universe=AssetUniverseRequest(active=True, size=10))
+    ).configuration
+
+    assert created.asset_universe == AssetUniverse(10, 30, 90)
+    assert created.assets == ()
+
+
+def test_a_new_flow_with_the_list_has_no_universe() -> None:
+    flows = Flows()
+
+    assert flows.create.execute(flows.command()).configuration.asset_universe is None
+
+
+def test_a_new_flow_with_a_universe_out_of_range_is_refused_and_not_saved() -> None:
+    flows = Flows()
+
+    with pytest.raises(UniverseSizeOutOfRangeError, match="numero di asset da 1 a 100"):
+        flows.create.execute(flows.command(asset_universe=AssetUniverseRequest(size=150)))
 
     assert flows.repository.list() == []

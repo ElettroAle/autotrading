@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from autotrading.adapters.inbound.mcp.formats import optional_amount, optional_text
+from autotrading.adapters.inbound.mcp.universe_views import AssetUniverseView
 from autotrading.domain.flows.cash_out import CashOutOutcome
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_start_time import text_of
@@ -123,6 +124,8 @@ class FlowView:
     execution: ExecutionView
     # HH:MM UTC, None without a start time (R1.1.9).
     cycle_start_time: str | None
+    # None for a flow with the list of assets (R7.2.4).
+    asset_universe: AssetUniverseView | None
     missing: list[str]
 
     @classmethod
@@ -161,6 +164,7 @@ class FlowView:
             partial_close=configuration.partial_close,
             execution=ExecutionView.of(configuration),
             cycle_start_time=text_of(configuration.cycle_start_time),
+            asset_universe=AssetUniverseView.optional(configuration.asset_universe),
             missing=list(flow.missing_before_start),
         )
 

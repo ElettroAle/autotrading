@@ -11,6 +11,7 @@ from autotrading.application.flows.errors import FlowNameInUseError, FlowNotFoun
 from autotrading.application.flows.ports import FlowVersion
 from autotrading.application.tenancy.errors import CrossTenantAccessError
 from autotrading.domain.accounts.account_id import AccountId
+from autotrading.domain.flows.asset_universe import UniverseUpdate
 from autotrading.domain.flows.capital_change import CapitalChange
 from autotrading.domain.flows.flow import Flow, holder_of
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
@@ -40,6 +41,8 @@ class FlowStore:
         # As the default of the database: a version is stamped with the time it is saved, here the one the test sets.
         self.now = datetime(2026, 1, 1, tzinfo=UTC)
         self.created_at: dict[tuple[FlowId, int], datetime] = {}
+        # The updates of the automatic universes, oldest first: the latest gives its assets to the flow (R7.2.4).
+        self.universes: dict[FlowId, list[UniverseUpdate]] = {}
 
     def save_version(self, flow: Flow) -> None:
         self.versions.setdefault(flow.id, []).append(flow.configuration)
