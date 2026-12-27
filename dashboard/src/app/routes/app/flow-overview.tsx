@@ -6,18 +6,21 @@ import { FlowStatistics } from '@/features/flow-statistics/components/flow-stati
 import { ForecastAccuracy } from '@/features/flow-statistics/components/forecast-accuracy';
 import { EquityCurve } from '@/features/flows/components/equity-curve';
 import { FlowOpening } from '@/features/flows/components/flow-opening';
+import { StrategyOverview } from '@/features/flows/components/strategy-overview';
 import { LastDecision } from '@/features/last-decision/components/last-decision';
 
 /**
  * The tab Panoramica: results, the last decision of the agent whatever the period, equity curve, statistics and error
  * of the forecasts of the period, then the positions held now and the orders at limit still waiting (R6.4.3, R3.6.1,
- * R6.5.4, R1.5.7).
+ * R6.5.4, R1.5.7); for a classic flow its strategy, and the ranking of its last cycle with the last decision (R7.1.1,
+ * R7.2.5).
  */
 export const FlowOverviewRoute = () => {
   const { flowId = '' } = useParams();
   return (
     <>
       <FlowOpening flowId={flowId} />
+      <StrategyOverview flowId={flowId} />
       <LastDecision flowId={flowId} />
       <EquityCurve flowId={flowId} />
       <FlowStatistics flowId={flowId} />

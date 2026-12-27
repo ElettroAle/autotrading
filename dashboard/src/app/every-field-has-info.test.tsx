@@ -72,6 +72,7 @@ describe('ADR informazioni-sui-campi-di-configurazione: every field has its info
   it('finds the info of every field of the form that creates a flow, sources and model chosen', async () => {
     await renderApp({ account: 'anna', url: '/flows/new' });
     const creation = await form();
+    await userEvent.click(within(creation).getByRole('radio', { name: 'Discrezionale' }));
     await userEvent.click(within(creation).getByRole('checkbox', { name: 'indicatori' }));
     await userEvent.selectOptions(
       within(creation).getByLabelText('Modello'),
@@ -79,6 +80,15 @@ describe('ADR informazioni-sui-campi-di-configurazione: every field has its info
     );
 
     expect(within(creation).getByLabelText('temperatura')).toBeInTheDocument();
+    expect(withoutInfo(creation)).toEqual([]);
+  });
+
+  it('finds the info of every field of the panel of a classic strategy', async () => {
+    await renderApp({ account: 'anna', url: '/flows/new' });
+    const creation = await form();
+    await userEvent.click(within(creation).getByRole('radio', { name: 'Forza relativa' }));
+
+    expect(await within(creation).findByLabelText('Forti')).toBeInTheDocument();
     expect(withoutInfo(creation)).toEqual([]);
   });
 

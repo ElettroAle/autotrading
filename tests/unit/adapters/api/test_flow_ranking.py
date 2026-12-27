@@ -102,6 +102,9 @@ def test_the_ranking_answers_a_row_per_flow_with_numbers_as_text(client_of: Clie
             "operations": 2,
             "model_cost_usd": "1.2",
             "model_calls_without_cost": 0,
+            "strategy_kind": "discrezionale",
+            "decider": "openrouter/deepseek-chat",
+            "strategy_preset": None,
         }
     ]
 

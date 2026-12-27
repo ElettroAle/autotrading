@@ -1,5 +1,7 @@
 import { CollapsibleSection } from '@/components/ui/collapsible-section';
 import { DETAIL_VALUE, DETAILS_GRID } from '@/components/ui/details-list';
+import { StrategyRankingTable } from '@/components/ui/strategy-ranking-table';
+import { strategyDecisionOf } from '@/types/strategy-decision';
 import { formatPrice } from '@/utils/format-amount';
 
 import type { StepDocument } from '../api/get-cycle';
@@ -25,6 +27,7 @@ const AGENT_DECISION = "decisione dell'agente";
 const SOURCES_TITLE = 'Dati delle fonti';
 const CONTEXT_TITLE = 'Contesto inviato';
 const DECISIONS_TITLE = 'Decisioni e ragionamento';
+const STRATEGY_DECISION_TITLE = 'Decisione della strategia';
 
 const TITLE_OF_STEP: Readonly<Record<string, string>> = {
   'lettura dello stato del flusso': "Flusso all'avvio",
@@ -144,6 +147,16 @@ export const StepDocumentView = ({ document }: { document: StepDocument }) => {
     );
   }
   if (step === AGENT_DECISION) {
+    // A classic strategy decided the cycle, without a model: its ranking stands where the reasoning of the model would
+    // (R7.1.1, R7.2.5).
+    const strategyDecision = strategyDecisionOf(content);
+    if (strategyDecision !== undefined) {
+      return (
+        <CollapsibleSection title={STRATEGY_DECISION_TITLE}>
+          <StrategyRankingTable decision={strategyDecision} />
+        </CollapsibleSection>
+      );
+    }
     const decision = decisionsOf(content);
     return decision === undefined ? (
       <RecordedSection title={DECISIONS_TITLE} value={content} />

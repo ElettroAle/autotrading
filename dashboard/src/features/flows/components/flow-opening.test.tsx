@@ -67,6 +67,8 @@ describe('FlowOpening', () => {
           assets: ['ETH'],
           allocated_capital: '100',
           model: { name: 'openrouter/deepseek-chat' },
+          strategy_kind: 'discrezionale',
+          classic_strategy: null,
           sources: [],
           missing: ['capitale allocato'],
         }),

@@ -72,6 +72,10 @@ export type ScenarioMemory = {
   sourceParameter: FakeSourceParameter | undefined;
   /** The last trial of a source the API answered, whose outcome the page should show (R6.3.1). */
   sourceTrial: FakeSourceTrial | undefined;
+  /** The warnings of coherence the form showed when the user saved the flow (R7.1.1). */
+  strategyWarnings: string[];
+  /** The change of the price of every asset over the period of the strategy, in percent (R7.2.5). */
+  priceChanges: Map<string, number>;
 };
 
 type Fixtures = {
@@ -134,6 +138,8 @@ export const test = base.extend<Fixtures>({
       sourceCatalog: [],
       sourceParameter: undefined,
       sourceTrial: undefined,
+      strategyWarnings: [],
+      priceChanges: new Map(),
     });
   },
 });

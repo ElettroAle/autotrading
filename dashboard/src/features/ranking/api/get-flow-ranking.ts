@@ -16,6 +16,10 @@ const rowSchema = z.object({
   operations: z.number(),
   model_cost_usd: z.string(),
   model_calls_without_cost: z.number(),
+  // How the flow decides: the kind, the model or the strategy, the preset of the strategy (R7.1.1).
+  strategy_kind: z.string().nullish(),
+  decider: z.string().nullish(),
+  strategy_preset: z.string().nullish(),
 });
 
 export type FlowRankingRow = z.infer<typeof rowSchema>;

@@ -3,12 +3,14 @@ import { z } from 'zod';
 
 import { readData, useApiClient } from '@/lib/api-client';
 import { pageDataQuery } from '@/lib/react-query';
+import { strategyKindSchema } from '@/types/classic-strategy';
 
 const configurationSchema = z.object({
   version: z.number(),
   assets: z.array(z.string()),
   cycle_minutes: z.number(),
-  model: z.object({ name: z.string(), parameters: z.record(z.string(), z.string()) }),
+  // None for a flow that decides with a classic strategy (R7.1.1).
+  model: z.object({ name: z.string(), parameters: z.record(z.string(), z.string()) }).nullable(),
   // Every active source with the adapters chosen, each with its weight and its parameters (R4.1.1).
   sources: z.array(
     z.object({
@@ -75,6 +77,9 @@ const configurationSchema = z.object({
   }),
   // HH:MM UTC the cycles start at, null when they start from the start of the flow (R1.1.9).
   cycle_start_time: z.string().nullable(),
+  // How the version decides; the parameters of a classic strategy the API reports changed by their own name (R7.1.1).
+  strategy_kind: strategyKindSchema,
+  classic_strategy: z.object({ name: z.string(), preset: z.string().nullable() }).nullable(),
 });
 
 export type Configuration = z.infer<typeof configurationSchema>;

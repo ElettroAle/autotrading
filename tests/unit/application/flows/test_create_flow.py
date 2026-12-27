@@ -13,6 +13,7 @@ from autotrading.application.flows.create_flow import (
     FlowChecks,
     MemoryRequest,
     SourceRequest,
+    StrategyRequest,
     TrailingStopRequest,
 )
 from autotrading.application.flows.errors import (
@@ -29,11 +30,15 @@ from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import (
     CapitalAboveFreeCapitalError,
+    ClassicStrategyRequiredError,
     CycleIntervalOutOfRangeError,
     CycleStartTimeIntervalError,
     FlowNameRequiredError,
     LimitWaitAboveCycleIntervalError,
     MaxLeverageRequiredError,
+    ModelRequiredError,
+    RuleBasedStrategyUnavailableError,
+    StrongAndWeakBeyondAssetsError,
 )
 from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow_memory import FlowMemory
@@ -42,6 +47,7 @@ from autotrading.domain.flows.free_capital import FreeCapital
 from autotrading.domain.flows.minimum_confidence import MinimumConfidence
 from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.protection_defaults import ProtectionDefaults
+from autotrading.domain.flows.strategy_kind import StrategyKind
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.flow_account import FakeFlowAccountAdapter
@@ -49,6 +55,7 @@ from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.markets import FakeMarketsAdapter
 from tests.fakes.model_settings import FakeModelSettingsAdapter
 from tests.fakes.source_settings import FakeSourceSettingsAdapter
+from tests.fakes.strategy_sources import FakeStrategySourcesAdapter
 from tests.support.flows import a_configuration, a_flow
 from tests.support.source_selections import a_source_request
 
@@ -68,7 +75,11 @@ class Flows:
         self.markets = FakeMarketsAdapter()
         self.models = FakeModelSettingsAdapter(MODEL)
         checks = FlowChecks(
-            self.accounts.ports(), {"Hyperliquid": self.markets}, self.models, FakeSourceSettingsAdapter("notizie")
+            self.accounts.ports(),
+            {"Hyperliquid": self.markets},
+            self.models,
+            FakeSourceSettingsAdapter("notizie"),
+            FakeStrategySourcesAdapter(),
         )
         self.create = CreateFlowUseCase(self.tenant_id, self.repository, checks)
 
@@ -110,7 +121,7 @@ def test_a_valid_flow_is_saved_stopped_with_its_whole_configuration(flows: Flows
         ("BTC", "ETH"),
         30,
     )
-    assert configuration.model.name == MODEL
+    assert configuration.assigned_model.name == MODEL
     assert [
         (source.name, adapter.name, adapter.weight, dict(adapter.parameters))
         for source in configuration.sources
@@ -229,7 +240,7 @@ def test_the_creation_is_logged_with_the_flow_and_nothing_of_its_configuration(
 def test_the_model_parameters_reach_the_model_settings(flows: Flows) -> None:
     flow = flows.create.execute(flows.command(model_parameters={"temperature": "0.5"}))
 
-    assert flow.configuration.model.parameters == {"temperature": "0.5"}
+    assert flow.configuration.assigned_model.parameters == {"temperature": "0.5"}
     assert flows.models.asked == [MODEL]
 
 
@@ -508,3 +519,64 @@ def test_a_new_flow_with_a_start_time_and_an_interval_that_does_not_divide_a_day
         flows.create.execute(flows.command(cycle_minutes=50, cycle_start_time="00:00"))
 
     assert flows.repository.list() == []
+
+
+# R7.1.1: how the flow decides.
+CLASSIC = StrategyRequest("classica", "forza_relativa", {"forti": "1", "deboli": "1"})
+
+
+def test_a_creation_without_a_kind_is_discretionary(flows: Flows) -> None:
+    configuration = flows.create.execute(flows.command()).configuration
+
+    assert configuration.strategy_kind is StrategyKind.DISCRETIONARY
+    assert configuration.assigned_classic_strategy is None
+
+
+def test_a_classic_flow_has_no_model_and_the_sources_of_its_strategy(flows: Flows) -> None:
+    configuration = flows.create.execute(flows.command(model=None, strategy=CLASSIC)).configuration
+
+    assert configuration.strategy_kind is StrategyKind.CLASSIC
+    assert configuration.model is None
+    strategy = configuration.assigned_classic_strategy
+    assert strategy is not None
+    assert (strategy.strategy_key, strategy.value_of("forti")) == ("forza_relativa", Decimal(1))
+    assert [source.name for source in configuration.sources] == ["indicatori"]
+    assert configuration.decider == "Forza relativa"
+
+
+def test_a_classic_flow_without_its_strategy_is_refused(flows: Flows) -> None:
+    with pytest.raises(ClassicStrategyRequiredError):
+        flows.create.execute(flows.command(strategy=StrategyRequest("classica")))
+
+
+def test_a_discretionary_flow_without_a_model_is_refused(flows: Flows) -> None:
+    with pytest.raises(ModelRequiredError):
+        flows.create.execute(flows.command(model=" "))
+
+
+def test_a_strategy_beyond_the_assets_of_the_flow_is_refused(flows: Flows) -> None:
+    with pytest.raises(StrongAndWeakBeyondAssetsError):
+        flows.create.execute(flows.command(strategy=StrategyRequest("classica", "forza_relativa")))
+
+
+def test_the_rules_of_the_user_are_not_available_yet(flows: Flows) -> None:
+    with pytest.raises(RuleBasedStrategyUnavailableError):
+        flows.create.execute(flows.command(strategy=StrategyRequest("a_regole")))
+
+
+def test_a_change_of_the_same_strategy_writes_the_values_over_those_in_force() -> None:
+    current = CLASSIC.setup()
+
+    changed = StrategyRequest("classica", parameters={"deboli": "0"}).setup(current)
+
+    assert changed is not None
+    assert (changed.value_of("forti"), changed.value_of("deboli")) == (Decimal(1), Decimal(0))
+
+
+def test_a_preset_chosen_again_starts_the_values_from_it() -> None:
+    current = CLASSIC.setup()
+
+    changed = StrategyRequest("classica", "forza_relativa", preset="14 giorni, 34 asset, 5 contro 5").setup(current)
+
+    assert changed is not None
+    assert changed.value_of("forti") == Decimal(5)

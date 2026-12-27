@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from autotrading.adapters.inbound.mcp.formats import optional_amount, optional_text
 from autotrading.domain.flows.cash_out import CashOutOutcome
+from autotrading.domain.flows.classic_strategy_setup import ExposureCaps
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_start_time import text_of
 from autotrading.domain.flows.execution_mode import default_limit_wait_minutes
@@ -12,8 +13,9 @@ from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.risk_limits import RiskLimits
-from autotrading.domain.flows.selections import SourceSelection
+from autotrading.domain.flows.selections import ModelSelection, SourceSelection
 from autotrading.domain.flows.stop_outcome import PositionLeftOpen, StopOutcome
+from autotrading.domain.flows.strategy_parameter import value_text
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.sources.source_parameter import SourceParameterValue
 
@@ -24,6 +26,43 @@ type ParameterValue = int | list[int]
 class ModelView:
     name: str
     parameters: dict[str, str]
+
+    @classmethod
+    def of(cls, model: ModelSelection | None) -> ModelView | None:
+        """None for a flow that decides without a model (R7.1.1)."""
+        if model is None:
+            return None
+        return cls(name=model.name, parameters={key: str(value) for key, value in model.parameters.items()})
+
+
+@dataclass(frozen=True)
+class ClassicStrategyView:
+    """The classic strategy of a flow, as the API gives it: the strategy, its parameters, the preset it started from
+    and whether its values differ from it, the sentence that sums it up and the warnings of coherence (R7.1.1).
+    """
+
+    strategy: str
+    name: str
+    parameters: dict[str, str | None]
+    preset: str | None
+    modified: bool
+    summary: str
+    warnings: list[str]
+
+    @classmethod
+    def of(cls, configuration: FlowConfiguration) -> ClassicStrategyView | None:
+        strategy = configuration.assigned_classic_strategy
+        if strategy is None:
+            return None
+        return cls(
+            strategy=strategy.strategy_key,
+            name=strategy.name,
+            parameters={key: value_text(value) for key, value in strategy.values.items()},
+            preset=strategy.preset,
+            modified=strategy.modified,
+            summary=strategy.summary(len(configuration.assets), configuration.cycle_interval.minutes),
+            warnings=list(strategy.warnings(ExposureCaps.of(configuration.risk_limits))),
+        )
 
 
 @dataclass(frozen=True)
@@ -98,7 +137,8 @@ class FlowView:
     version: int
     assets: list[str]
     cycle_minutes: int
-    model: ModelView
+    # None for a flow that decides without a model (R7.1.1).
+    model: ModelView | None
     sources: list[SourceView]
     instructions: str
     risk_limits: RiskLimitsView
@@ -123,12 +163,14 @@ class FlowView:
     execution: ExecutionView
     # HH:MM UTC, None without a start time (R1.1.9).
     cycle_start_time: str | None
+    # How the flow decides, with its classic strategy, None for another kind (R7.1.1).
+    strategy_kind: str
+    classic_strategy: ClassicStrategyView | None
     missing: list[str]
 
     @classmethod
     def of(cls, flow: Flow) -> FlowView:
         configuration = flow.configuration
-        model = configuration.model
         confidence = configuration.minimum_confidence
         return cls(
             id=str(flow.id.value),
@@ -138,7 +180,7 @@ class FlowView:
             version=configuration.version,
             assets=list(configuration.assets),
             cycle_minutes=configuration.cycle_interval.minutes,
-            model=ModelView(name=model.name, parameters={key: str(value) for key, value in model.parameters.items()}),
+            model=ModelView.of(configuration.model),
             sources=[SourceView.of(source) for source in configuration.sources],
             instructions=configuration.instructions,
             risk_limits=RiskLimitsView.of(configuration.risk_limits),
@@ -161,6 +203,8 @@ class FlowView:
             partial_close=configuration.partial_close,
             execution=ExecutionView.of(configuration),
             cycle_start_time=text_of(configuration.cycle_start_time),
+            strategy_kind=configuration.strategy_kind.value,
+            classic_strategy=ClassicStrategyView.of(configuration),
             missing=list(flow.missing_before_start),
         )
 

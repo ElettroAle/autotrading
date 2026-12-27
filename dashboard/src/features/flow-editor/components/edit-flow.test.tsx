@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 
 import { FAKE_SYSTEM_PROMPT } from '@/testing/mocks/catalogs';
 import { configurationOf, fakePlatform } from '@/testing/mocks/platform';
+import { anOpenPosition } from '@/testing/mocks/positions';
 import { server } from '@/testing/mocks/server';
 import { renderApp } from '@/testing/test-utils';
 
@@ -1013,5 +1014,98 @@ describe('EditFlow', () => {
     await renderApp({ account: 'anna', url: EDIT_ALFA });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('errore interno');
+  });
+
+  // R7.1.1: changing how the flow decides asks a confirmation with the positions the new strategy will manage.
+  describe('the change of strategy', () => {
+    const confirmation = () =>
+      screen.findByRole('alertdialog', { name: 'Cambiare come decide il flusso?' });
+
+    const chooseRelativeStrength = async () => {
+      await renderApp({ account: 'anna', url: EDIT_ALFA });
+      await userEvent.click(await screen.findByRole('radio', { name: 'Forza relativa' }));
+      await screen.findByLabelText('Forti');
+      await userEvent.click(screen.getByRole('button', { name: SAVE }));
+    };
+
+    // Strong and weak of the strategy within the assets of the flow.
+    beforeEach(() => {
+      giveAlfa();
+      fakePlatform.changeFlow('alfa', {
+        assets: ['BTC', 'ETH', 'SOL', 'DOGE', 'XRP', 'ADA', 'AVAX', 'LINK', 'DOT', 'LTC'],
+      });
+    });
+
+    it('lists the open positions and saves the new version once confirmed', async () => {
+      fakePlatform.holdPositions('alfa', [anOpenPosition({ asset: 'BTC', stop: '97' })]);
+      await chooseRelativeStrength();
+
+      const dialog = await confirmation();
+      expect(
+        await within(dialog).findByRole('list', { name: 'Posizioni aperte' }),
+      ).toHaveTextContent('long su BTC, stop loss a 97');
+      expect(configurationOf(fakePlatform.flowNamed('alfa')).version).toBe(1);
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Conferma il cambio' }));
+
+      expect(await screen.findByText('Modifiche salvate: versione 2')).toBeInTheDocument();
+      expect(configurationOf(fakePlatform.flowNamed('alfa'))).toMatchObject({
+        strategy_kind: 'classica',
+        classic_strategy: { strategy: 'forza_relativa' },
+      });
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    it('says the flow holds no position, and changes nothing when cancelled', async () => {
+      await chooseRelativeStrength();
+
+      const dialog = await confirmation();
+      expect(await within(dialog).findByText('Il flusso non ha posizioni aperte.')).toBeVisible();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Annulla' }));
+
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(configurationOf(fakePlatform.flowNamed('alfa')).strategy_kind).toBe('discrezionale');
+    });
+
+    it('shows in the confirmation why the API refused the change', async () => {
+      server.use(
+        http.patch('*/flows/:flowId', () =>
+          HttpResponse.json({ detail: 'modifica rifiutata' }, { status: 422 }),
+        ),
+      );
+      await chooseRelativeStrength();
+
+      const dialog = await confirmation();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Conferma il cambio' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('modifica rifiutata');
+    });
+
+    it('asks nothing when only a parameter of the strategy changes', async () => {
+      fakePlatform.changeFlow('alfa', {
+        strategyKind: 'classica',
+        classicStrategy: {
+          strategy: 'forza_relativa',
+          name: 'Forza relativa',
+          parameters: { forti: '5', deboli: '5', quota: '6', leva: '2' },
+          preset: null,
+          modified: false,
+          summary: '',
+          warnings: [],
+        },
+      });
+      await renderApp({ account: 'anna', url: EDIT_ALFA });
+      await userEvent.clear(await screen.findByLabelText('Forti'));
+      await userEvent.type(screen.getByLabelText('Forti'), '4');
+      await userEvent.click(screen.getByRole('button', { name: SAVE }));
+
+      expect(await screen.findByText('Modifiche salvate: versione 2')).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(
+        configurationOf(fakePlatform.flowNamed('alfa')).classic_strategy?.parameters,
+      ).toMatchObject({
+        forti: '4',
+      });
+    });
   });
 });

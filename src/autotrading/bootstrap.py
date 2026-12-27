@@ -213,6 +213,8 @@ from autotrading.application.flows.ports import (
     OpenPositionRecords,
     PositionClosedNoticePort,
     ReconciliationAlarmPorts,
+    StrategyContext,
+    StrategyDecisions,
 )
 from autotrading.application.flows.read_account_activity import ReadAccountActivityUseCase
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
@@ -257,6 +259,7 @@ from autotrading.application.flows.schedule_open_account_reconciliations import 
 from autotrading.application.flows.schedule_trailing_stop_checks import ScheduleTrailingStopChecksUseCase
 from autotrading.application.flows.select_model import SelectModelUseCase
 from autotrading.application.flows.select_source import SelectSourceUseCase
+from autotrading.application.flows.select_strategy_sources import SelectStrategySourcesUseCase
 from autotrading.application.flows.send_cycle_orders import SendCycleOrdersUseCase
 from autotrading.application.flows.start_cycle_flow import StartCycleFlowUseCase
 from autotrading.application.flows.transient_retry import TransientRetry
@@ -452,6 +455,9 @@ def tenant_use_cases(
                 markets=markets,
                 models=SelectModelUseCase(flow_models, provider_keys),
                 sources=SelectSourceUseCase(sources, source_credentials),
+                strategy_sources=SelectStrategySourcesUseCase(
+                    sources, SelectSourceUseCase(sources, source_credentials)
+                ),
             ),
             flow_positions=flow_positions,
             closing_ports=closing_ports,
@@ -1298,7 +1304,9 @@ def telegram_bot(
 type SourcesData = tuple[SourceData, ...]
 
 
-type WorkerCycle = RunCycleUseCase[CycleFlow, SourcesData, CycleContext, CycleDecisions, CycleOrder, object]
+type WorkerCycle = RunCycleUseCase[
+    CycleFlow, SourcesData, CycleContext | StrategyContext, CycleDecisions | StrategyDecisions, CycleOrder, object
+]
 
 
 def worker_cycles(

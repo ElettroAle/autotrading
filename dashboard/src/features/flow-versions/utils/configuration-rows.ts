@@ -69,6 +69,13 @@ const EXECUTION_LABELS: Readonly<Record<Configuration['execution']['mode'], stri
   limit: 'a limite',
 };
 
+// The kind as the API writes it in its differences (R7.1.1).
+const STRATEGY_KIND_LABELS: Readonly<Record<Configuration['strategy_kind'], string>> = {
+  discrezionale: 'Discrezionale',
+  classica: 'Classica',
+  a_regole: 'A regole',
+};
+
 // The start time as the API writes it in its differences (R1.1.9).
 const startTimeText = (startTime: string | null): string =>
   startTime === null ? NONE : `${startTime} UTC`;
@@ -86,10 +93,13 @@ export const configurationRows = (configuration: Configuration): ConfigurationRo
     { part: 'asset', value: configuration.assets.join(', ') },
     { part: 'intervallo di ciclo', value: `${configuration.cycle_minutes} minuti` },
     { part: 'orario di partenza', value: startTimeText(configuration.cycle_start_time) },
-    { part: 'modello', value: configuration.model.name },
+    { part: 'tipo di strategia', value: STRATEGY_KIND_LABELS[configuration.strategy_kind] },
+    { part: 'strategia', value: configuration.classic_strategy?.name ?? NONE },
+    { part: 'configurazione di partenza', value: configuration.classic_strategy?.preset ?? NONE },
+    { part: 'modello', value: configuration.model?.name ?? NONE },
     {
       part: 'parametri del modello',
-      value: sortedEntries(configuration.model.parameters).join(', ') || NONE,
+      value: sortedEntries(configuration.model?.parameters ?? {}).join(', ') || NONE,
     },
     { part: 'fonti', value: configuration.sources.map(sourceText).join('; ') || NONE },
     { part: 'istruzioni', value: configuration.instructions },

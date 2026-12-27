@@ -215,7 +215,7 @@ def flow_interval(platform: Platform, creation: Creation, name: str, minutes: st
 
 @then(quoted('il flusso "{name}" usa la temperatura {value}'))
 def flow_temperature(platform: Platform, creation: Creation, name: str, value: str) -> None:
-    assert flow_of(creation, platform, name).configuration.model.parameters["temperature"] == Decimal(value)
+    assert flow_of(creation, platform, name).configuration.assigned_model.parameters["temperature"] == Decimal(value)
 
 
 @then(quoted('il capitale libero del conto "{account}" è {amount} USDC'))

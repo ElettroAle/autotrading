@@ -571,3 +571,81 @@ class EmergencyScopeAmbiguousError(DomainError):
 
     def __init__(self) -> None:
         super().__init__("indicare un flusso o un conto, non entrambi")
+
+
+class UnknownStrategyKindError(FlowSettingError):
+    """A kind of strategy the flows do not know (R7.1.1)."""
+
+    def __init__(self, kind: str, kinds: tuple[str, ...]) -> None:
+        super().__init__(
+            f'tipo di strategia "{kind}" non valido: scegliere tra ' + ", ".join(kinds), FlowSetting.STRATEGY_KIND
+        )
+        self.kind = kind
+
+
+class RuleBasedStrategyUnavailableError(FlowSettingError):
+    """The strategy on the rules of the user is declared but not developed yet (R7.1.2, ADR
+    tipo-di-strategia-e-forza-relativa-deterministica).
+    """
+
+    def __init__(self) -> None:
+        super().__init__("strategia a regole non ancora disponibile", FlowSetting.STRATEGY_KIND)
+
+
+class ClassicStrategyRequiredError(FlowSettingError):
+    """A classic flow decides with a strategy of the catalog: without it nothing decides (R7.1.1)."""
+
+    def __init__(self) -> None:
+        super().__init__("un flusso classico indica la strategia del catalogo", FlowSetting.CLASSIC_STRATEGY)
+
+
+class UnknownClassicStrategyError(FlowSettingError):
+    """A strategy the catalog does not have (R7.1.1)."""
+
+    def __init__(self, strategy: str) -> None:
+        super().__init__(f'la strategia "{strategy}" non è nel catalogo', FlowSetting.CLASSIC_STRATEGY)
+        self.strategy = strategy
+
+
+class UnknownStrategyPresetError(FlowSettingError):
+    """A preset configuration the strategy does not have (R7.1.1)."""
+
+    def __init__(self, preset: str) -> None:
+        super().__init__(f'la configurazione predefinita "{preset}" non esiste', FlowSetting.CLASSIC_STRATEGY)
+        self.preset = preset
+
+
+class StrategyParameterError(FlowSettingError):
+    """A parameter of the strategy refused: the answer names the parameter, so the reason shows under its field."""
+
+    def __init__(self, reason: str, parameter: str) -> None:
+        super().__init__(reason, FlowSetting.STRATEGY_PARAMETERS)
+        self.parameter = parameter
+
+    @property
+    def details(self) -> Mapping[str, object]:
+        return {"field": f"{FlowSetting.STRATEGY_PARAMETERS.value}.{self.parameter}"}
+
+
+class UnknownStrategyParameterError(StrategyParameterError):
+    def __init__(self, parameter: str) -> None:
+        super().__init__(f'il parametro "{parameter}" non è della strategia', parameter)
+
+
+class StrategyParameterOutOfRangeError(StrategyParameterError):
+    """A value outside the values the parameter admits: the reason is the values admitted, as the panel shows them
+    (R7.1.1).
+    """
+
+    def __init__(self, parameter: str, allowed: str) -> None:
+        super().__init__(allowed, parameter)
+        self.allowed = allowed
+
+
+class StrongAndWeakBeyondAssetsError(StrategyParameterError):
+    """The strong and the weak of the relative strength are assets of the flow: together never more than them
+    (R7.2.5).
+    """
+
+    def __init__(self, parameter: str) -> None:
+        super().__init__("forti più deboli non superano gli asset del flusso", parameter)

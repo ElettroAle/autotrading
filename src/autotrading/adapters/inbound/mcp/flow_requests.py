@@ -14,6 +14,7 @@ from autotrading.application.flows.create_flow import (
     ExecutionRequest,
     MemoryRequest,
     SourceRequest,
+    StrategyRequest,
     TrailingStopRequest,
 )
 from autotrading.application.flows.import_flow_strategy import ImportFlowStrategyCommand
@@ -23,6 +24,8 @@ from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.openings_resume import OpeningsResume
 
 type ParameterValue = int | list[int]
+# A parameter of a classic strategy: a number, a word, or None for an optional one left empty (R7.1.1).
+type StrategyParameterValue = Decimal | str | None
 type RemovablePart = Literal[
     "system_prompt",
     "max_margin_exposure_percent",
@@ -89,6 +92,11 @@ class _StrategyArguments(TypedDict):
     partial_close: bool
     execution: ExecutionRequest
     cycle_start_time: str | None
+    strategy: StrategyRequest
+
+
+def _strategy_parameters(parameters: dict[str, StrategyParameterValue]) -> dict[str, str | None]:
+    return {key: None if value is None else str(value) for key, value in parameters.items()}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -124,6 +132,12 @@ class FlowStrategy:
     execution: ExecutionRequest = field(default_factory=ExecutionRequest)
     # HH:MM UTC; not given: the cycles start from the start of the flow (R1.1.9).
     cycle_start_time: str | None = None
+    # Not given: discretionary, the agent decides. «classica» names the strategy of the catalog, its parameters and the
+    # preset it starts from; a classic flow has no model and activates the sources of its strategy (R7.1.1).
+    strategy_kind: str | None = None
+    classic_strategy: str | None = None
+    strategy_parameters: dict[str, StrategyParameterValue] = field(default_factory=dict)
+    strategy_preset: str | None = None
 
     def _strategy_arguments(self) -> _StrategyArguments:
         return _StrategyArguments(
@@ -153,6 +167,12 @@ class FlowStrategy:
             partial_close=self.partial_close,
             execution=self.execution,
             cycle_start_time=self.cycle_start_time,
+            strategy=StrategyRequest(
+                self.strategy_kind,
+                self.classic_strategy,
+                _strategy_parameters(self.strategy_parameters),
+                self.strategy_preset,
+            ),
         )
 
 
@@ -229,6 +249,12 @@ class FlowModification:
     execution: ExecutionRequest = field(default_factory=ExecutionRequest)
     # HH:MM UTC; not given keeps the start time in force, named in `remove` takes it away (R1.1.9).
     cycle_start_time: str | None = None
+    # Not given keeps how the flow decides; given, the kind or the strategy changes from the next cycle. Parameters
+    # given alone go over those in force of the same strategy, a preset given starts from it again (R7.1.1).
+    strategy_kind: str | None = None
+    classic_strategy: str | None = None
+    strategy_parameters: dict[str, StrategyParameterValue] | None = None
+    strategy_preset: str | None = None
     remove: list[RemovablePart] = field(default_factory=list)
 
     def command(self, flow_id: UUID) -> ModifyFlowCommand:
@@ -277,4 +303,16 @@ class FlowModification:
             execution=self.execution,
             cycle_start_time=self.cycle_start_time,
             remove_cycle_start_time="cycle_start_time" in removed,
+            strategy=self._strategy(),
+        )
+
+    def _strategy(self) -> StrategyRequest | None:
+        given = (self.strategy_kind, self.classic_strategy, self.strategy_parameters, self.strategy_preset)
+        if all(part is None for part in given):
+            return None
+        return StrategyRequest(
+            self.strategy_kind,
+            self.classic_strategy,
+            _strategy_parameters(self.strategy_parameters or {}),
+            self.strategy_preset,
         )

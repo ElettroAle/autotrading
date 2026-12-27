@@ -15,6 +15,8 @@ from autotrading.domain.flows.account_reference import AccountReference
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.capital_change import CapitalChange
 from autotrading.domain.flows.capital_history import AccountTransfer
+from autotrading.domain.flows.classic_strategy import StrategySource
+from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.closed_position_filter import ClosedPositionFilter
 from autotrading.domain.flows.cycle_access import CycleAccess
@@ -65,6 +67,7 @@ from autotrading.domain.flows.selections import ActiveSource, AdapterParameterVa
 from autotrading.domain.flows.source_data import SourceData
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.stop_outcome import PositionOpening
+from autotrading.domain.flows.strategy_decision import StrategyDecision
 from autotrading.domain.flows.trade_intent import OpenIntent
 from autotrading.domain.flows.unattributable import UnattributableItem
 from autotrading.domain.flows.unattributable_page import UnattributableCursor, UnattributableFilter, UnattributablePage
@@ -482,6 +485,14 @@ class SourceSettingsPort(Protocol):
     def execute(self, source: str, adapters: Sequence[AdapterRequest]) -> SourceSelection:
         """The source with the adapters chosen and their parameters resolved. Raises InvalidFlowSettingError with the
         reason."""
+        ...
+
+
+class StrategySourcesPort(Protocol):
+    def execute(self, sources: Sequence[StrategySource]) -> tuple[SourceSelection, ...]:
+        """The sources a classic strategy activates, each with the adapter the catalog offers and the parameters of the
+        strategy, checked as the sources the user chooses (R7.1.1).
+        """
         ...
 
 
@@ -1555,6 +1566,25 @@ class CycleDecisions:
     reply: AgentReplyPort
 
 
+@dataclass(frozen=True, slots=True)
+class StrategyContext:
+    """What the classic strategy of a flow decides on in a cycle: the flow, its strategy and the data of its sources;
+    no model, no prompt (R7.1.1, ADR tipo-di-strategia-e-forza-relativa-deterministica).
+    """
+
+    flow: CycleFlow
+    strategy: ClassicStrategySetup
+    data: tuple[SourceData, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class StrategyDecisions:
+    """The decision of the classic strategy of the flow for the cycle (R7.1.1)."""
+
+    flow: CycleFlow
+    decision: StrategyDecision
+
+
 class CycleOrderExecutionPort(Protocol):
     def execute(self, cycle: CycleOrders) -> Sequence[object]:
         """Sends the approved orders, closings first, and gives back the orders as recorded with their outcomes; they
@@ -1809,6 +1839,9 @@ class FlowSummary:
     schedule: CycleSchedule | None
     version: int
     assets: tuple[str, ...]
+    # How the flow decides; the model names the strategy of a classic flow, with the preset it started from (R7.1.1).
+    strategy_kind: str = "discrezionale"
+    strategy_preset: str | None = None
 
 
 class FlowSummaryPort(Protocol):

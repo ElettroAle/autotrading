@@ -116,6 +116,8 @@ def test_the_configuration_is_saved_as_json_with_numbers_as_text() -> None:
         "fees_for_agent": True,
         "partial_close": True,
         "cycle_start_time": "00:30",
+        "strategy_kind": "discrezionale",
+        "classic_strategy": None,
     }
 
 

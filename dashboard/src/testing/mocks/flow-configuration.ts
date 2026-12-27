@@ -1,5 +1,14 @@
 import { FAKE_MODELS, FAKE_SYSTEM_PROMPT, type FakeSource as FakeCatalogSource } from './catalogs';
 import {
+  FAKE_CLASSIC_STRATEGIES,
+  modifiedFromPreset,
+  parameterRefusalOf,
+  RELATIVE_STRENGTH_SOURCES,
+  strategySummaryOf,
+  strategyValuesOf,
+  strategyWarningsOf,
+} from './classic-strategies';
+import {
   fakePlatform,
   DEFAULT_EXECUTION,
   DEFAULT_MEMORY,
@@ -7,6 +16,7 @@ import {
   defaultLimitWaitOf,
   type FakeAccount,
   type FakeAdapterChoice,
+  type FakeClassicStrategy,
   type FakeConsecutiveLossLimit,
   type FakeFlow,
   type FakeFlowExecution,
@@ -50,6 +60,10 @@ type AdapterRequest = { name?: unknown; weight?: unknown; parameters?: unknown }
 type SourceRequest = { name?: unknown; adapters?: unknown };
 
 type ConfigurationRequest = {
+  strategy_kind?: unknown;
+  classic_strategy?: unknown;
+  strategy_parameters?: unknown;
+  strategy_preset?: unknown;
   name?: unknown;
   account_id?: unknown;
   assets?: unknown;
@@ -652,6 +666,52 @@ const maxLossOf = (value: unknown, field: string): string | null => {
 const openingsResumeOf = (value: unknown): FakeOpeningsResume =>
   value === 'next_day' ? 'next_day' : 'manual';
 
+type StrategyChoice = Pick<FakeFlow, 'strategyKind' | 'classicStrategy'>;
+
+const DISCRETIONARY: StrategyChoice = { strategyKind: 'discrezionale', classicStrategy: null };
+
+/**
+ * How the flow decides, checked as the API checks it: a classic strategy of the catalog, its values within what they
+ * admit, its sentence and its warnings computed on the flow (R7.1.1).
+ */
+const strategyChoiceOf = (
+  request: ConfigurationRequest,
+  assets: number,
+  cycleMinutes: number,
+  totalMarginPercent: string | null,
+): StrategyChoice => {
+  if (request.strategy_kind !== 'classica') {
+    return DISCRETIONARY;
+  }
+  const strategy = FAKE_CLASSIC_STRATEGIES.find(({ key }) => key === request.classic_strategy);
+  if (strategy === undefined) {
+    throw new Refusal(
+      422,
+      `strategia classica sconosciuta: ${textOf(request.classic_strategy)}`,
+      'classic_strategy',
+    );
+  }
+  const values = strategyValuesOf(request.strategy_parameters);
+  const refusal = parameterRefusalOf(values, assets);
+  if (refusal !== undefined) {
+    throw new Refusal(422, refusal.reason, `strategy_parameters.${refusal.parameter}`);
+  }
+  const preset = optionalTextOf(request.strategy_preset);
+  const classicStrategy: FakeClassicStrategy = {
+    strategy: strategy.key,
+    name: strategy.name,
+    parameters: values,
+    preset,
+    modified: modifiedFromPreset(values, preset),
+    summary: strategySummaryOf(values, assets, cycleMinutes),
+    warnings: strategyWarningsOf(values, totalMarginPercent),
+  };
+  return { strategyKind: 'classica', classicStrategy };
+};
+
+const strategySent = (request: ConfigurationRequest): boolean =>
+  request.strategy_kind !== undefined;
+
 /** The flow as its new configuration version, kept among its versions as the API keeps them (R2.3.5). */
 const nextVersionOf = (flow: FakeFlow, changes: Partial<FakeFlow>): FakeFlow => {
   Object.assign(flow, changes, { version: flow.version + 1 });
@@ -659,6 +719,8 @@ const nextVersionOf = (flow: FakeFlow, changes: Partial<FakeFlow>): FakeFlow => 
     number: flow.version,
     createdAt: new Date().toISOString(),
     configuration: {
+      strategyKind: flow.strategyKind,
+      classicStrategy: flow.classicStrategy,
       assets: flow.assets,
       cycleMinutes: flow.cycleMinutes,
       model: flow.model,
@@ -700,14 +762,24 @@ export const createFlow = (user: FakeUser, request: ConfigurationRequest): FakeF
   }
   const assets = assetsOf(request.assets);
   const cycleMinutes = cycleMinutesOf(request.cycle_minutes);
-  const model = modelOf(user, request.model, request.model_parameters);
-  const sources = sourcesOf(request.sources, user.account);
   const riskLimits = riskLimitsOf(request.max_leverage, {
     margin: request.max_margin_exposure_percent,
     value: request.max_value_exposure_percent,
     totalMargin: request.max_total_margin_exposure_percent,
     totalValue: request.max_total_value_exposure_percent,
   });
+  const strategy = strategyChoiceOf(
+    request,
+    assets.length,
+    cycleMinutes,
+    riskLimits.maxTotalMarginExposurePercent,
+  );
+  // A classic flow has no model and activates the sources of its strategy (R7.1.1).
+  const classic = strategy.strategyKind === 'classica';
+  const model = classic
+    ? { name: '', parameters: {} }
+    : modelOf(user, request.model, request.model_parameters);
+  const sources = classic ? RELATIVE_STRENGTH_SOURCES : sourcesOf(request.sources, user.account);
   const account = accountOf(user, textOf(request.account_id));
   requireAssetsFree(user, account.id, assets);
   const free = freeCapitalOf(user, account);
@@ -750,6 +822,7 @@ export const createFlow = (user: FakeUser, request: ConfigurationRequest): FakeF
     execution: executionOf(request.execution, DEFAULT_EXECUTION, cycleMinutes),
     cycleStartTime: cycleStartTimeOf(request.cycle_start_time, cycleMinutes),
     currentCapital: capital,
+    ...strategy,
   });
 };
 
@@ -840,19 +913,29 @@ export const modifyFlow = (
   }
   const assignment = assignmentOf(user, flow, request);
   const assets = changed(request.assets, flow.assets, assetsOf);
+  const cycleMinutes = changed(request.cycle_minutes, flow.cycleMinutes, cycleMinutesOf);
+  const strategy = strategySent(request)
+    ? strategyChoiceOf(
+        request,
+        assets.length,
+        cycleMinutes,
+        flow.riskLimits.maxTotalMarginExposurePercent,
+      )
+    : { strategyKind: flow.strategyKind, classicStrategy: flow.classicStrategy };
+  const classic = strategy.strategyKind === 'classica';
   const model =
-    request.model === undefined && request.model_parameters === undefined
+    classic || (request.model === undefined && request.model_parameters === undefined)
       ? { name: flow.model, parameters: flow.modelParameters }
       : modelOf(user, request.model ?? flow.model, request.model_parameters);
-  const cycleMinutes = changed(request.cycle_minutes, flow.cycleMinutes, cycleMinutesOf);
   const changes: Partial<FakeFlow> = {
     assets,
     cycleMinutes,
     model: model.name,
     modelParameters: model.parameters,
-    sources: changed(request.sources, flow.sources, (requested) =>
-      sourcesOf(requested, user.account),
-    ),
+    sources: classic
+      ? RELATIVE_STRENGTH_SOURCES
+      : changed(request.sources, flow.sources, (requested) => sourcesOf(requested, user.account)),
+    ...strategy,
     instructions: changed(request.instructions, flow.instructions, (value) => textOf(value).trim()),
     // A null limit of exposure sent on purpose removes it; a missing one keeps the limit in force (R1.1.3).
     riskLimits: riskLimitsOf(request.max_leverage ?? flow.riskLimits.maxLeverage, {

@@ -77,7 +77,11 @@ class InMemoryFlowRepositoryAdapter:
         return any(flow.id.value == flow_id for flow in self.list())
 
     def model_uses(self) -> tuple[ModelUse, ...]:
-        return tuple(ModelUse(flow.name.value, flow.model_provider, flow.status.not_stopped) for flow in self.list())
+        return tuple(
+            ModelUse(flow.name.value, provider, flow.status.not_stopped)
+            for flow in self.list()
+            if (provider := flow.model_provider) is not None
+        )
 
     def allocated_capital(self, account_id: AccountId) -> Decimal:
         return allocated_capital_of_account(account_id.value, self.list())
