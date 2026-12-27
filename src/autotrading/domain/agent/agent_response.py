@@ -28,7 +28,9 @@ TARGET, STOP, INVALIDATION = "obiettivo", "stop", "invalidazione"
 REMOVE_TARGET = "togli_obiettivo"
 CONFIDENCE = "confidenza"
 MOTIVE = "motivo"
+CLOSING_PERCENT = "percentuale"
 LOWEST_CONFIDENCE, HIGHEST_CONFIDENCE = 0, 100
+LOWEST_CLOSING_PERCENT, HIGHEST_CLOSING_PERCENT = 1, 100
 UNREADABLE = "risposta non leggibile"
 FENCE = "```"
 LOWEST_LEVERAGE = 1
@@ -47,12 +49,13 @@ class AgentResponse:
     missing: tuple[str, ...]
 
     @classmethod
-    def read(cls, raw: str, assets: Iterable[str]) -> AgentResponse:
+    def read(cls, raw: str, assets: Iterable[str], *, partial_close: bool = False) -> AgentResponse:
+        """The answer of a flow; a close takes a part of the position only with the partial close on (R5.4.1)."""
         flow_assets = tuple(assets)
         entries = _entries_of(raw)
         if entries is None:
             return cls(raw, (), tuple(DiscardedDecision(asset, UNREADABLE) for asset in flow_assets), ())
-        outcomes = [_outcome_of(entry, flow_assets) for entry in entries]
+        outcomes = [_outcome_of(entry, flow_assets, partial_close=partial_close) for entry in entries]
         outcomes = _without_repeated(outcomes)
         decided = {outcome.asset for outcome in outcomes}
         return cls(
@@ -82,10 +85,10 @@ def _unfenced(raw: str) -> str:
     return text.removeprefix(FENCE).removesuffix(FENCE).partition("\n")[2]
 
 
-def _outcome_of(entry: object, flow_assets: tuple[str, ...]) -> Decision | DiscardedDecision:
+def _outcome_of(entry: object, flow_assets: tuple[str, ...], *, partial_close: bool) -> Decision | DiscardedDecision:
     asset = _asset_named_in(entry)
     try:
-        return _decision_of(entry, asset, flow_assets)
+        return _decision_of(entry, asset, flow_assets, partial_close=partial_close)
     except DecisionNotConformingError as error:
         return DiscardedDecision(asset, error.reason)
 
@@ -97,7 +100,7 @@ def _asset_named_in(entry: object) -> str:
     return name.strip().upper()
 
 
-def _decision_of(entry: object, asset: str, flow_assets: tuple[str, ...]) -> Decision:
+def _decision_of(entry: object, asset: str, flow_assets: tuple[str, ...], *, partial_close: bool) -> Decision:
     if not isinstance(entry, Mapping) or not asset:
         raise DecisionNotConformingError.missing(ASSET)
     if asset not in flow_assets:
@@ -112,6 +115,15 @@ def _decision_of(entry: object, asset: str, flow_assets: tuple[str, ...]) -> Dec
         return Decision(asset, action, reasoning, confidence, plan_change=_plan_change_of(entry), motive=motive)
     if action is TradeAction.REVERSE:
         return Decision(asset, action, reasoning, confidence, reversal=_reversal_of(entry), motive=motive)
+    if action is TradeAction.CLOSE:
+        return Decision(
+            asset,
+            action,
+            reasoning,
+            confidence,
+            motive=motive,
+            closing_percent=_closing_percent_of(entry, partial_close=partial_close),
+        )
     return Decision(asset, action, reasoning, confidence, motive=motive)
 
 
@@ -152,6 +164,22 @@ def _leverage_of(entry: Mapping[str, object]) -> int:
         raise DecisionNotConformingError.type(LEVERAGE)
     if value < LOWEST_LEVERAGE:
         raise DecisionNotConformingError.range(LEVERAGE)
+    return value
+
+
+def _closing_percent_of(entry: Mapping[str, object], *, partial_close: bool) -> int | None:
+    """The percentage of the position a close takes is optional: none, or null, is the whole of it (R5.4.1). With the
+    partial close off only the whole of it conforms (ADR chiusura-parziale-in-percentuale).
+    """
+    value = entry.get(CLOSING_PERCENT)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise DecisionNotConformingError.type(CLOSING_PERCENT)
+    if not partial_close and value != HIGHEST_CLOSING_PERCENT:
+        raise DecisionNotConformingError.partial_close_off()
+    if not LOWEST_CLOSING_PERCENT <= value <= HIGHEST_CLOSING_PERCENT:
+        raise DecisionNotConformingError.closing_percent()
     return value
 
 

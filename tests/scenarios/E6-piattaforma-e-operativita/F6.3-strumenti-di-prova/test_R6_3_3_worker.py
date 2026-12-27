@@ -141,7 +141,7 @@ def buy_executed_within(platform: Platform, trading: Trading, size: str, percent
 def closed_at_market(platform: Platform, trading: Trading) -> None:
     account = simulated_account_of(platform, "anna")
     command = CloseExchangePositionCommand(account.id.value, "BTC", OrderSource(OrderOrigin.MANUAL, user_id="anna"))
-    trading.orders.append(platform.worker_for(account.tenant_id).close_exchange_position.execute(command))
+    trading.orders.append(platform.worker_for(account.tenant_id).close_exchange_position.execute(command).order)
 
 
 @then(parsers.re(r"il prezzo di esecuzione è (?P<price>\d+) USDC"))

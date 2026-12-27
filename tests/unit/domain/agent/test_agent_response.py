@@ -389,3 +389,70 @@ def test_a_motive_not_a_text_discards_the_decision() -> None:
     response = read(answer(opening(motivo=3)))
 
     assert reasons(response) == {"BTC": "valore di tipo non ammesso: motivo"}
+
+
+def closing(asset: str = "BTC", **fields: object) -> dict[str, object]:
+    decision: dict[str, object] = {"asset": asset, "azione": "chiudi", "confidenza": 60, "ragionamento": "incasso"}
+    decision.update(fields)
+    return decision
+
+
+def read_partial(raw: str) -> AgentResponse:
+    """The answer of a flow with the partial close on (R5.4.1)."""
+    return AgentResponse.read(raw, ASSETS, partial_close=True)
+
+
+def test_a_close_without_a_percentage_closes_the_whole_position() -> None:
+    [decision] = read_partial(answer(closing())).decisions
+
+    assert decision.closing_percent is None
+
+
+def test_a_close_with_a_null_percentage_closes_the_whole_position() -> None:
+    [decision] = read_partial(answer(closing(percentuale=None))).decisions
+
+    assert decision.closing_percent is None
+
+
+@pytest.mark.parametrize("percent", [1, 40, 100])
+def test_a_close_carries_a_percentage_from_1_to_100(percent: int) -> None:
+    [decision] = read_partial(answer(closing(percentuale=percent))).decisions
+
+    assert decision.closing_percent == percent
+
+
+@pytest.mark.parametrize("percent", [0, 101, 150, -5])
+def test_a_close_with_a_percentage_outside_1_to_100_is_discarded(percent: int) -> None:
+    response = read_partial(answer(closing(percentuale=percent)))
+
+    assert response.decisions == ()
+    assert reasons(response) == {"BTC": "percentuale di chiusura da 1 a 100"}
+
+
+@pytest.mark.parametrize("percent", ["40", 40.5, True])
+def test_a_close_with_a_percentage_not_a_whole_number_is_discarded(percent: object) -> None:
+    response = read_partial(answer(closing(percentuale=percent)))
+
+    assert reasons(response) == {"BTC": "valore di tipo non ammesso: percentuale"}
+
+
+def test_the_percentage_of_another_action_is_ignored() -> None:
+    [decision] = read_partial(answer(opening(percentuale=150))).decisions
+
+    assert decision.closing_percent is None
+
+
+@pytest.mark.parametrize("percent", [1, 40, 99, 150])
+def test_a_partial_close_with_the_option_off_is_discarded(percent: int) -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale: with the option off the agent closes a position only whole.
+    response = read(answer(closing(percentuale=percent)))
+
+    assert response.decisions == ()
+    assert reasons(response) == {"BTC": "chiusura parziale non attiva nel flusso"}
+
+
+@pytest.mark.parametrize("percent", [None, 100])
+def test_a_whole_close_with_the_option_off_is_a_decision(percent: int | None) -> None:
+    [decision] = read(answer(closing(percentuale=percent))).decisions
+
+    assert decision.closing_percent == percent

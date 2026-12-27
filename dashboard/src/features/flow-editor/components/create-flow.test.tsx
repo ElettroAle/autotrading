@@ -238,6 +238,7 @@ describe('CreateFlow', () => {
       minimum_confidence: null,
       allocated_capital: '300',
       bring_to_minimum: false,
+      partial_close: false,
       system_prompt: FAKE_SYSTEM_PROMPT.system_prompt,
       system_prompt_is_default: true,
       system_prompt_placeholders: FAKE_SYSTEM_PROMPT.system_prompt_placeholders,

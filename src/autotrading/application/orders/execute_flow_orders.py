@@ -2,6 +2,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.orders.cancel_protections import CancelProtectionsCommand, CancelProtectionsUseCase
@@ -19,6 +20,7 @@ from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
 from autotrading.domain.orders.flow_link import FlowLink
 from autotrading.domain.orders.flow_order import FlowClosing, FlowOpening, FlowOrder, FlowUpdate, in_sending_order
+from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitPlacement
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
@@ -52,8 +54,8 @@ class ExecuteFlowOrdersCommand:
 class FlowOrdersOutcome:
     """The orders sent, in their sending order, the notes of the protection of the positions opened, the closings
     of the positions the exchange would not protect (R3.1.2), the attempts that failed before an order went through
-    (ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo), and the orders at limit left waiting on the exchange
-    when the cycle ends (R1.5.6).
+    (ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo), the orders at limit left waiting on the exchange
+    when the cycle ends (R1.5.6), and the closings that took only a part of their position (R5.4.1).
     """
 
     orders: tuple[Order, ...] = ()
@@ -61,6 +63,7 @@ class FlowOrdersOutcome:
     unprotected: frozenset[ClientOrderId] = frozenset()
     failed_attempts: tuple[FailedOrderAttempt, ...] = ()
     waiting: tuple[WaitingOrder, ...] = ()
+    partial: frozenset[ClientOrderId] = frozenset()
 
     @classmethod
     def joined(cls, outcomes: list[FlowOrdersOutcome]) -> FlowOrdersOutcome:
@@ -69,6 +72,7 @@ class FlowOrdersOutcome:
             notes=tuple(note for outcome in outcomes for note in outcome.notes),
             unprotected=frozenset(order_id for outcome in outcomes for order_id in outcome.unprotected),
             waiting=tuple(order for outcome in outcomes for order in outcome.waiting),
+            partial=frozenset(order_id for outcome in outcomes for order_id in outcome.partial),
         )
 
 
@@ -119,7 +123,9 @@ class ExecuteFlowOrdersUseCase:
     (ADR protezioni-ritentate-nel-ciclo).
     An exchange that does not answer within the attempts stops the next orders and fails the cycle (R1.2.3).
     An executed opening gets its protection on the exchange, an executed closing leaves none behind (R3.1.2); an
-    update replaces the protection of its position (R3.1.3).
+    update replaces the protection of its position (R3.1.3). A closing of a part of the position takes that part,
+    rounded to the step of the exchange, or the whole position when the rest would be worth less than the exchange
+    minimum, and leaves the protections on what is left (R5.4.1, ADR chiusura-parziale-in-percentuale).
     For a flow that sends at limit an opening and a closing become an order waiting on the book, without protection
     until the exchange executes it and with the protections of the position left where they are; the updates do not
     change (R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
@@ -177,18 +183,28 @@ class ExecuteFlowOrdersUseCase:
             # Closed on the exchange meanwhile, by a liquidation or by hand: there is nothing left to close.
             operations.info("nessuna posizione da chiudere", extra={"coin": closing.asset})
             return FlowOrdersOutcome()
+        size = self._closing_size(sending, closing, position)
         wait = sending.command.limit_wait_minutes
         if wait is not None:
-            at_limit = _AtLimit(LimitPlacement.closing(position), position.leverage)
+            at_limit = _AtLimit(LimitPlacement.closing(position, size), position.leverage)
             return self._put_waiting(sending, closing, wait, at_limit)
-        request = sending.request(closing, position.leverage, position.closing_order(self._slippage))
+        request = sending.request(closing, position.leverage, position.closing_order(self._slippage, size))
         market = self._retried(sending, closing.asset, lambda: sending.exchange.market.order_market(closing.asset))
         order = self._recorded(self._sent(sending, request, market))
+        if size < position.size:
+            return FlowOrdersOutcome((order,), partial=frozenset({order.id}))
         if order.execution is not None:
             # A cancellation tried again finds gone what the lost attempt cancelled: the whole of it goes again.
             cancellation = CancelProtectionsCommand(sending.command.account_id, closing.asset)
             self._retried(sending, closing.asset, lambda: self._protection.cancel.execute(cancellation))
         return FlowOrdersOutcome((order,))
+
+    def _closing_size(self, sending: _Sending, closing: FlowClosing, position: HeldPosition) -> Decimal:
+        """The size of the position the closing takes: the market of the asset is read only for a part of it."""
+        if closing.fraction >= 1:
+            return position.size
+        market = self._retried(sending, closing.asset, lambda: sending.exchange.market.market(closing.asset))
+        return position.closing_size(closing.fraction, market)
 
     def _opened(self, sending: _Sending, opening: FlowOpening) -> FlowOrdersOutcome:
         wait = sending.command.limit_wait_minutes

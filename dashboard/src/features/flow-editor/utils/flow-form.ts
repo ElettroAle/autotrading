@@ -116,6 +116,7 @@ export const flowFormSchema = z.object({
   minimum_confidence: numberText,
   allocated_capital: numberText,
   bring_to_minimum: z.boolean(),
+  partial_close: z.boolean(),
   // The text the user wrote, kept apart from whether the flow follows the default of the platform (R1.4.8).
   system_prompt: z.string(),
   system_prompt_default: z.boolean(),
@@ -173,6 +174,7 @@ type SettingsRequest = {
   // Absent unless the user sets one: every opening goes on whatever the confidence of the agent (R3.1.4).
   minimum_confidence: number | null;
   bring_to_minimum: boolean;
+  partial_close: boolean;
   // Null follows the default of the platform (R1.4.8).
   system_prompt: string | null;
   // Null: no maximum, the flow keeps trying at every cycle (R3.2.4).
@@ -247,6 +249,7 @@ export const emptyFormValues = (): FlowFormValues => ({
   minimum_confidence: '',
   allocated_capital: '',
   bring_to_minimum: false,
+  partial_close: false,
   system_prompt: '',
   system_prompt_default: true,
   max_consecutive_failures: '',
@@ -397,6 +400,7 @@ const settingsOf = (values: FlowFormValues): SettingsRequest => ({
   default_take_profit_percent: decimalOrNull(values.default_take_profit_percent),
   minimum_confidence: numberOrNull(values.minimum_confidence),
   bring_to_minimum: values.bring_to_minimum,
+  partial_close: values.partial_close,
   system_prompt: values.system_prompt_default ? null : values.system_prompt,
   max_consecutive_failures: numberOrNull(values.max_consecutive_failures),
   max_daily_loss_percent: decimalOrNull(values.max_daily_loss_percent),
@@ -477,6 +481,7 @@ export const formValuesOf = (flow: Flow): FlowFormValues => ({
   minimum_confidence: textOf(flow.minimum_confidence),
   allocated_capital: flow.allocated_capital ?? '',
   bring_to_minimum: flow.bring_to_minimum,
+  partial_close: flow.partial_close,
   system_prompt: flow.system_prompt_is_default ? '' : flow.system_prompt,
   system_prompt_default: flow.system_prompt_is_default,
   max_consecutive_failures: textOf(flow.max_consecutive_failures),

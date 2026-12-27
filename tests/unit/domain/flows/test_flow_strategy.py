@@ -42,6 +42,7 @@ def a_strategy() -> FlowStrategy:
         consecutive_loss_limit=ConsecutiveLossLimit(2, 24, 120, LossCountScope.FLOW),
         account_exposure_for_agent=True,
         fees_for_agent=True,
+        partial_close=True,
     )
 
 
@@ -63,6 +64,7 @@ def test_the_strategy_of_a_configuration_keeps_all_but_account_capital_and_asset
         consecutive_loss_limit=ConsecutiveLossLimit(3, 12, 60),
         account_exposure_for_agent=True,
         fees_for_agent=True,
+        partial_close=True,
     )
 
     strategy = FlowStrategy.of(configuration)
@@ -85,6 +87,7 @@ def test_the_strategy_of_a_configuration_keeps_all_but_account_capital_and_asset
         consecutive_loss_limit=ConsecutiveLossLimit(3, 12, 60),
         account_exposure_for_agent=True,
         fees_for_agent=True,
+        partial_close=True,
     )
 
 
@@ -103,6 +106,7 @@ def test_a_strategy_leaves_the_risk_option_off_unless_chosen() -> None:
         consecutive_loss_limit=None,
         account_exposure_for_agent=False,
         fees_for_agent=False,
+        partial_close=False,
     )
 
     assert (

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from autotrading.domain.agent.agent_response import (
     ACTION,
     ASSET,
+    CLOSING_PERCENT,
     CONFIDENCE,
     DECISIONS,
     DIRECTION,
@@ -39,7 +40,9 @@ def _strict_object(properties: Mapping[str, Schema]) -> Schema:
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
-def _decisions_schema() -> Schema:
+def _decisions_schema(*, partial_close: bool) -> Schema:
+    """The decisions; the percentage of a close only for a flow with the partial close on (R5.4.1)."""
+    closing_percent: Mapping[str, Schema] = {CLOSING_PERCENT: {"type": ["integer", "null"]}} if partial_close else {}
     decision = _strict_object(
         {
             ASSET: {"type": "string"},
@@ -51,6 +54,7 @@ def _decisions_schema() -> Schema:
             STOP: {"type": ["number", "null"]},
             INVALIDATION: {"type": ["string", "null"]},
             REMOVE_TARGET: {"type": "boolean"},
+            **closing_percent,
             CONFIDENCE: {"type": "integer", "minimum": LOWEST_CONFIDENCE, "maximum": HIGHEST_CONFIDENCE},
             MOTIVE: {"type": ["string", "null"]},
             REASONING: {"type": "string"},
@@ -59,4 +63,12 @@ def _decisions_schema() -> Schema:
     return _strict_object({DECISIONS: {"type": "array", "items": decision}})
 
 
-DECISIONS_FORMAT = AnswerFormat(DECISIONS, _decisions_schema())
+DECISIONS_FORMAT = AnswerFormat(DECISIONS, _decisions_schema(partial_close=False))
+PARTIAL_CLOSE_DECISIONS_FORMAT = AnswerFormat(DECISIONS, _decisions_schema(partial_close=True))
+
+
+def decisions_format(*, partial_close: bool) -> AnswerFormat:
+    """The format of the flow: the percentage of a close only with its option on (ADR
+    chiusura-parziale-in-percentuale).
+    """
+    return PARTIAL_CLOSE_DECISIONS_FORMAT if partial_close else DECISIONS_FORMAT

@@ -182,7 +182,7 @@ def _invalidation_of(decision: AgentDecisionPort) -> str | None:
     # (R5.3.5).
     return decision.intent_with(
         lambda _asset, _direction, _margin, _leverage, plan, _confidence: plan.invalidation,
-        lambda _asset: None,
+        lambda _asset, _percent: None,
         lambda _asset: None,
         lambda _asset, _change: None,
         lambda _asset, _margin, _leverage, plan, _confidence: plan.invalidation,
@@ -194,7 +194,7 @@ def _direction_of(decision: AgentDecisionPort) -> str | None:
     # direction of a reversal is the opposite of the position open, which only the risk check knows (R1.4.10).
     return decision.intent_with(
         lambda _asset, direction, _margin, _leverage, _plan, _confidence: direction,
-        lambda _asset: None,
+        lambda _asset, _percent: None,
         lambda _asset: None,
         lambda _asset, _change: None,
         lambda _asset, _margin, _leverage, _plan, _confidence: None,

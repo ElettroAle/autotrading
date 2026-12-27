@@ -11,6 +11,7 @@ from autotrading.domain.flows.recorded_decision import DecisionAction
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.system_prompt import (
     DEFAULT_SYSTEM_PROMPT,
+    PARTIAL_CLOSE_SYSTEM_PROMPT,
     PromptPlaceholder,
     PromptSubject,
     checked_system_prompt,
@@ -168,6 +169,47 @@ def test_the_default_uses_every_placeholder_and_renders_the_rules_and_the_format
     assert '{"decisioni": [{"asset": "<asset>", "azione": "<una delle azioni ammesse>"' in rendered
 
 
+CLOSING_RULE = (
+    "- chiudi chiude tutta la posizione aperta dell'asset, o la percentuale indicata da 1 a 100: la posizione che"
+    " resta conserva prezzo di apertura, stop e obiettivo;"
+)
+
+
+def test_the_default_offers_no_percentage_with_the_partial_close_off() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale.
+    rendered = rendered_system_prompt(DEFAULT_SYSTEM_PROMPT, PromptSubject(CONFIGURATION, ACTIONS))
+
+    assert "- la chiusura è sempre totale;" in rendered
+    assert "percentuale" not in rendered
+
+
+def test_the_default_of_a_flow_with_the_partial_close_explains_the_close_of_a_part_of_the_position() -> None:
+    # R5.4.1, ADR chiusura-parziale-in-percentuale: the same default, with the rule, the field and its use.
+    rendered = rendered_system_prompt(PARTIAL_CLOSE_SYSTEM_PROMPT, PromptSubject(CONFIGURATION, ACTIONS))
+    whole = rendered_system_prompt(DEFAULT_SYSTEM_PROMPT, PromptSubject(CONFIGURATION, ACTIONS))
+
+    assert "sempre totale" not in rendered
+    assert rendered == (
+        whole.replace("- la chiusura è sempre totale;", CLOSING_RULE)
+        .replace(
+            ' "confidenza":',
+            ' "percentuale": <intero da 1 a 100 della posizione da chiudere, o null per chiuderla tutta>,'
+            ' "confidenza":',
+        )
+        .replace(
+            "togli_obiettivo solo per aggiorna;", "togli_obiettivo solo per aggiorna, percentuale solo per chiudi;"
+        )
+    )
+
+
+def test_the_template_in_force_follows_the_option_of_the_partial_close() -> None:
+    partial = replace(CONFIGURATION, partial_close=True)
+
+    assert CONFIGURATION.system_prompt_template == DEFAULT_SYSTEM_PROMPT
+    assert partial.system_prompt_template == PARTIAL_CLOSE_SYSTEM_PROMPT
+    assert replace(partial, system_prompt="{instructions}").system_prompt_template == "{instructions}"
+
+
 def test_the_default_asks_the_exit_plan_of_an_opening() -> None:
     rendered = rendered_system_prompt(DEFAULT_SYSTEM_PROMPT, PromptSubject(CONFIGURATION, ACTIONS))
 
@@ -191,7 +233,7 @@ def test_the_default_asks_how_to_update_the_plan_of_an_open_position() -> None:
     ) in rendered
     assert '"togli_obiettivo": <true per togliere l\'obiettivo, altrimenti false>' in rendered
     assert (
-        "obiettivo, stop e invalidazione servono solo per apri, inverti e aggiorna, togli_obiettivo solo per aggiorna"
+        "obiettivo, stop e invalidazione servono solo per apri, inverti e aggiorna, togli_obiettivo solo per aggiorna;"
         in rendered
     )
 

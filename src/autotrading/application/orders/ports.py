@@ -8,6 +8,7 @@ from uuid import UUID
 
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.client_order_id import ClientOrderId
+from autotrading.domain.orders.closing_share import WHOLE_POSITION, ClosingShare
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.funding_rate import HourlyFundingRate
@@ -426,13 +427,17 @@ class PositionClosingPort(Protocol):
     """Asks the worker, the only service holding the private key, to close a position of the tenant (ADR 0023).
 
     The closing order is the user's; it carries the flow it closes when a flow closes its position (stop, cash-out,
-    emergency), none for a manual command (ADR chiusure-dei-flussi-con-il-flusso-nell-ordine).
+    emergency), none for a manual command (ADR chiusure-dei-flussi-con-il-flusso-nell-ordine). It takes the share of
+    the position given, the whole of it unless a manual command asks for a part (R5.4.1).
 
-    Raises OrderAccountNotFoundError, NoOpenPositionError, OrderExchangeUnavailableError, and
-    OrderWorkerUnavailableError when the worker cannot be reached or answers in an unexpected shape.
+    Raises OrderAccountNotFoundError, NoOpenPositionError, OrderExchangeUnavailableError, ClosingRefusedError when
+    the part to close is worth less than the exchange minimum, and OrderWorkerUnavailableError when the worker cannot
+    be reached or answers in an unexpected shape.
     """
 
-    def close(self, account_id: UUID, coin: str, user_id: UserId, flow_id: UUID | None) -> OrderOutcome: ...
+    def close(
+        self, account_id: UUID, coin: str, user_id: UserId, flow_id: UUID | None, share: ClosingShare = WHOLE_POSITION
+    ) -> OrderOutcome: ...
 
 
 class OrderRepositoryPort(Protocol):
@@ -496,12 +501,12 @@ class ApprovedOrderPort(Protocol):
     def order_with[T](
         self,
         opening: Callable[[str, str, Decimal, int, Decimal | None, Decimal | None], T],
-        closing: Callable[[str, bool], T],
+        closing: Callable[[str, bool, Decimal], T],
         updating: Callable[[str, Decimal | None, Decimal | None, bool], T],
     ) -> T:
         """Builds the order with the opening (asset, side, value, leverage, stop and target of the exit plan), the
-        closing (asset, whether it reverses the position) or the update of the exit plan (asset, new stop, new target,
-        target removed) it needs.
+        closing (asset, whether it reverses the position, fraction of the position it takes) or the update of the exit
+        plan (asset, new stop, new target, target removed) it needs.
         """
         ...
 

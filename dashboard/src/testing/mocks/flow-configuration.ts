@@ -68,6 +68,7 @@ type ConfigurationRequest = {
   minimum_confidence?: unknown;
   allocated_capital?: unknown;
   bring_to_minimum?: unknown;
+  partial_close?: unknown;
   system_prompt?: unknown;
   max_consecutive_failures?: unknown;
   max_daily_loss_percent?: unknown;
@@ -729,6 +730,7 @@ export const createFlow = (user: FakeUser, request: ConfigurationRequest): FakeF
     instructions: textOf(request.instructions).trim(),
     riskLimits,
     bringToMinimum: request.bring_to_minimum === true,
+    partialClose: request.partial_close === true,
     systemPrompt: systemPromptOf(request.system_prompt),
     maxConsecutiveFailures:
       request.max_consecutive_failures === undefined || request.max_consecutive_failures === null
@@ -882,6 +884,7 @@ export const modifyFlow = (
       flow.bringToMinimum,
       (value) => value === true,
     ),
+    partialClose: changed(request.partial_close, flow.partialClose, (value) => value === true),
     // A null sent on purpose goes back to the default; a missing one keeps the prompt in force (R1.4.8).
     systemPrompt:
       request.system_prompt === undefined
