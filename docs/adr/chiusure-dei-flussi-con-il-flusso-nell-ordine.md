@@ -2,9 +2,9 @@
 
 - Stato: proposta (21 novembre 2026)
 - Requisiti: Bug 684; R1.1.5, R1.6.3, R1.7.2, R3.2.3
-- Collegate: sostituisce in parte ADR 0063 (punto «senza flusso (comando manuale, stop) il flusso che ha l'asset»);
-  ADR 0055 (stop di un flusso), ADR 0064 (blocco su posizione diversa), ADR incasso-dei-profitti, ADR
-  chiusura-di-emergenza-per-ambito
+- Sostituisce: ADR 0063 nel punto «senza flusso (comando manuale, stop) il flusso che ha l'asset»
+- Collegate: ADR 0063; ADR 0055 (stop di un flusso), ADR 0064 (blocco su posizione diversa), ADR incasso-dei-profitti,
+  ADR chiusura-di-emergenza-per-ambito
 - Verifica: prova
 
 ## Contesto e problema

@@ -5,8 +5,10 @@ Funzionalità: R1.1.1 Creazione di un flusso
   Voglio creare un flusso di trading con la sua configurazione completa
   Perché un agente IA operi in autonomia su un mio conto con le regole che ho scelto
 
-  La configurazione di un flusso comprende: nome, conto, asset, intervallo di ciclo, modello IA con i suoi
-  parametri, fonti dati attive con pesi e parametri, istruzioni dell'agente, limiti di rischio, capitale allocato.
+  La configurazione di un flusso comprende: nome, conto, asset, intervallo di ciclo, tipo di strategia, modello IA con
+  i suoi parametri, fonti dati attive con pesi e parametri, istruzioni dell'agente, limiti di rischio, capitale
+  allocato. Senza tipo di strategia il flusso è discrezionale e decide con l'agente IA; i campi dell'agente valgono solo
+  per il tipo discrezionale, e un flusso di tipo classico decide con una strategia del catalogo (R7.1.1).
   L'intervallo di ciclo è un numero intero di minuti da 1 a 1440; senza indicazione vale 15 minuti.
   I limiti di rischio non hanno valori predefiniti: la leva massima è obbligatoria, e almeno uno dei due limiti
   di esposizione per operazione (sul margine impegnato o sul valore della posizione) è obbligatorio.

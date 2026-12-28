@@ -1,6 +1,8 @@
 # ADR 0057 — Dati di mercato dell'exchange e lettura degli indicatori tecnici nel ciclo
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la provenienza degli intervalli di candela sostituita dall'ADR 0083
+  (13 novembre 2026); i periodi fissi delle medie e dell'RSI sostituiti dall'ADR parametri-delle-fonti-come-liste-libere
+  (22 novembre 2026)
 - Requisiti: R1.3.3 (Task T1.3.3.1)
 
 ## Contesto

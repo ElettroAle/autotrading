@@ -1,6 +1,6 @@
 # ADR 0050 — Esecuzione delle decisioni del flusso nel contesto orders
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026)
 - Requisiti: R1.5.5 (Task T1.5.5.1)
 
 ## Contesto

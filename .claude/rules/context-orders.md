@@ -23,7 +23,15 @@ paths:
 - Leva massima e passo della dimensione dell'asset vengono dall'exchange; le regole di controllo e
   di arrotondamento stanno nel domain. La quantità si arrotonda per difetto, ma per eccesso di un passo quando un
   valore che rispetta il minimo dell'exchange scenderebbe sotto di esso (ADR 0066).
-- Nessun nuovo tentativo automatico di un ordine rifiutato dall'exchange (R0.3.3). Nel ciclo un invio fallito per un errore temporaneo si ritenta con lo stesso `cloid`, dopo aver chiesto all'exchange se lo conosce (ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo); lo stesso vale per piazzamento, aggiornamento e cancellazione delle protezioni, e una cancellazione di un ordine che l'exchange non ha più vale come riuscita (ADR protezioni-ritentate-nel-ciclo).
+- Nessun nuovo tentativo automatico di un ordine rifiutato dall'exchange (R0.3.3). Nel ciclo un invio fallito per un
+  errore temporaneo si ritenta con lo stesso `cloid`, dopo aver chiesto all'exchange se lo conosce (ADR
+  errori-temporanei-ritentati-in-ogni-passo-del-ciclo); lo stesso vale per piazzamento, aggiornamento e cancellazione
+  delle protezioni, e una cancellazione di un ordine che l'exchange non ha più vale come riuscita (ADR
+  protezioni-ritentate-nel-ciclo).
+- La chiusura è reduce-only, totale o di una percentuale da 1 a 100 della posizione (`HeldPosition`, arrotondata ai
+  passi dell'exchange), dal ciclo e dal comando manuale; la risposta dice se la posizione è chiusa tutta. Dopo una
+  chiusura parziale eseguita le protezioni restano legate alla posizione ridotta; dopo una totale si cancellano (R5.4.1,
+  ADR chiusura-parziale-in-percentuale).
 - Ogni posizione si apre con margine isolato (`MarginMode.per_position()`, ADR 0095): il caso d'uso lo passa
   alla porta con la leva.
 

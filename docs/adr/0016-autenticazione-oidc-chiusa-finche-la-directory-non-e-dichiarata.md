@@ -1,6 +1,7 @@
 # ADR 0016 — Autenticazione OIDC sull'API, chiusa finché la directory non è dichiarata
 
-- Stato: accettata (10 novembre 2026)
+- Stato: accettata (10 novembre 2026); la mappa unica degli errori sostituita dall'ADR 0027 (11 novembre 2026); la
+  verifica del token nel solo adapter FastAPI sostituita dall'ADR 0091 (13 novembre 2026)
 - Requisiti: R0.1.1, R0.1.2
 
 ## Contesto

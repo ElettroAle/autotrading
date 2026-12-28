@@ -13,8 +13,8 @@ Funzionalità: R6.5.1 Accesso che dura senza nuove credenziali
   Content Security Policy rigida (script e stili solo dalla propria origine, connessioni solo verso l'API e Entra,
   nessun inline, nessun frame). «Esci» cancella ogni token e ogni dato di sessione dal browser e chiude la sessione
   Entra.
-  Sostituisce l'ADR 0118 (token in sessionStorage, nessun rinnovo senza interazione): la nuova ADR si scrive alla
-  presa in carico, con l'approvazione del proprietario.
+  Supera l'ADR 0118 nella parte dei token in sessionStorage e del nuovo accesso a ogni sessione scaduta (ADR
+  accesso-persistente-con-cache-msal-in-localstorage).
 
   Contesto:
     Dato che "anna" ha fatto l'accesso alla dashboard e la sua sessione Entra è valida

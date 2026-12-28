@@ -1,6 +1,6 @@
 # ADR 0092 — Notifiche e storico delle chiusure come passi espliciti dei casi d'uso
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); il contesto `cycles` sostituito dall'ADR 0094 (13 novembre 2026)
 - Requisiti: R1.1.5, R1.6.2, R1.7.2, R1.8.2; Bug B0.0.3 (177)
 - Supera: le parti di ADR 0086 che affidano a classi di `bootstrap.py` la notifica delle chiusure
   (`NotifiedClosedPositions`, `ClosingNoticeByNotification`) e la traduzione degli eventi degli ordini

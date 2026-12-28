@@ -1,6 +1,7 @@
 # ADR 0126 — L'elenco dei conti porta rete e capitale allocato; la dashboard compone il saldo a parte
 
-- Stato: proposta (14 novembre 2026)
+- Stato: proposta (14 novembre 2026); la regola di rete `ExchangeNetwork.of_installation` sostituita dall'ADR 0155
+  (14 novembre 2026)
 - Requisiti: R2.2.1 (Task T2.2.1.1)
 - Collegate: ADR 0116, ADR 0119; R0.2.1 (rete dall'installazione, `ExchangeNetwork.of_installation`), R0.2.2
   (`GET /accounts/{id}/state`), R1.1.7 (`GET /accounts/{id}/free-capital`); CLAUDE.md «Niente ponti tra contesti»;

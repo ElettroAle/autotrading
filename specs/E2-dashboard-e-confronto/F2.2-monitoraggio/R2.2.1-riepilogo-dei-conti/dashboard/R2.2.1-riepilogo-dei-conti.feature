@@ -5,8 +5,9 @@ Funzionalità: R2.2.1 Riepilogo dei conti
   Voglio vedere per ogni conto saldo, capitale allocato e capitale libero
   Perché sappia quanto capitale posso ancora assegnare
 
-  Per ogni conto la dashboard mostra nome, ambiente, saldo letto dall'exchange, capitale allocato ai flussi e
-  capitale libero (RF-23.02), con i valori dell'interfaccia programmatica (R0.2.2, R1.1.7).
+  Nella pagina dei conti ogni conto mostra nome, rete, saldo letto dall'exchange (comprensivo del risultato delle
+  posizioni aperte) e capitale libero (RF-23.02); la pagina del conto aggiunge il capitale allocato ai flussi. I
+  valori sono quelli dell'interfaccia programmatica (R0.2.2, R1.1.7).
 
   Fuori ambito: lo stato della riconciliazione e gli allarmi (F3).
 

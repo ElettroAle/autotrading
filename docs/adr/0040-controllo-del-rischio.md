@@ -1,6 +1,8 @@
 # ADR 0040 — Controllo del rischio come regola del domain di flows
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la base della quota e dei limiti sostituita dall'ADR 0078 (13 novembre 2026);
+  «porta al minimo» applicato a un'apertura con quota 0 sostituito dall'ADR apertura-con-quota-zero-senza-ordine
+  (26 dicembre 2026)
 - Requisiti: R1.5.1, R1.5.2, R1.5.3, R1.5.4 (Task T1.5.1.1, T1.5.2.1, T1.5.3.1, T1.5.4.1)
 
 ## Contesto

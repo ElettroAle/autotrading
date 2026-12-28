@@ -1,6 +1,7 @@
 # ADR risposte-http-registrate-per-i-fornitori-a-chiave — Prove degli adapter con chiave su risposte HTTP registrate
 
-- Stato: proposta (19 novembre 2026)
+- Stato: proposta (19 novembre 2026); il test `live` con la chiave vera fuori dalla suite sostituito dall'ADR
+  fonti-provate-su-risposte-registrate (21 novembre 2026)
 - Requisiti: US 341 R5.1.1 (Task 342), US 345 R5.1.3 (Task 346)
 - Collegate: ADR fonti-con-adapter-dichiarati, ADR credenziali-degli-adapter-delle-fonti; `.claude/rules/tests.md`
 - Verifica: prova

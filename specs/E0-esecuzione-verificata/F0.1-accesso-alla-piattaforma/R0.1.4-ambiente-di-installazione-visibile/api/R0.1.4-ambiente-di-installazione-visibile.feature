@@ -3,9 +3,12 @@
 Funzionalità: R0.1.4 Ambiente di installazione sempre riconoscibile
   Come utente
   Voglio sapere sempre se sto usando l'installazione "dev" o "prod"
-  Perché non confonda l'ambiente collegato agli exchange di test con quello collegato ai fondi reali
+  Perché non confonda l'installazione di sviluppo con quella di produzione
 
-  Fuori ambito: scelta dell'exchange di test o reale per singolo conto (dipende solo dalla configurazione dell'installazione).
+  Ogni installazione offre sia l'exchange reale sia quello di test: la rete di un conto la dice l'exchange scelto
+  alla registrazione (R2.3.11) e la mostra l'avviso della rete (R2.3.10), non l'ambiente.
+
+  Fuori ambito: rete dell'exchange di un conto.
 
   Schema dello scenario: Ogni risposta riporta il nome dell'ambiente
     Dato che l'installazione è configurata con l'ambiente "<ambiente>"

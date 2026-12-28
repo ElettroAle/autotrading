@@ -7,21 +7,23 @@ Funzionalità: R1.4.3 Contesto inviato all'agente
 
   Il contesto comprende:
   - le istruzioni dell'agente del flusso (ruolo, obiettivo, strategia) e le regole operative vigenti;
-  - l'ora corrente e il tempo trascorso dall'avvio del flusso;
-  L'avvio è il primo avvio del flusso: una pausa e una ripresa non lo spostano, così tempo e rendimento dall'avvio
-  si riferiscono allo stesso inizio.
-  - lo stato del flusso: capitale allocato, soldi del flusso (capitale allocato più PnL realizzato, meno
-    commissioni, più funding: la base delle quote, R1.5.1), liquidità disponibile, valore complessivo, rendimento
-    percentuale dall'avvio, posizioni aperte con asset, direzione, dimensione, leva, prezzo di ingresso, PnL non
-    realizzato e prezzo di liquidazione;
+  - l'ora corrente e il tempo trascorso dall'avvio del flusso. L'avvio è il primo avvio del flusso: una pausa e una
+    ripresa non lo spostano, così tempo e rendimento dall'avvio si riferiscono allo stesso inizio;
+  - lo stato del flusso: capitale allocato, soldi del flusso (capitale allocato più PnL realizzato e funding, meno
+    commissioni e profitti incassati: la base delle quote, R1.5.1), liquidità disponibile, valore complessivo,
+    rendimento percentuale dall'avvio, posizioni aperte con asset, direzione, dimensione, leva, prezzo di ingresso,
+    PnL non realizzato e prezzo di liquidazione;
   - i dati delle fonti attive per ogni asset e i pesi delle fonti;
   - i dati mancanti, dichiarati (R1.2.5).
-  Le regole operative vigenti sono: al massimo una posizione per asset, azioni ammesse apri, chiudi, mantieni e aggiorna,
-  leva da 1 alla leva massima del flusso, formato obbligatorio della risposta.
+  Le regole operative vigenti sono: al massimo una posizione per asset, azioni ammesse apri, chiudi, mantieni, aggiorna
+  e inverti (R1.4.10), leva da 1 alla leva massima del flusso, formato obbligatorio della risposta.
   Istruzioni, regole operative e formato sono il system prompt predefinito, che l'utente può cambiare (R1.4.8).
-  Il contesto riguarda solo il flusso: non contiene saldo, posizioni o dati di altri flussi né credenziali.
+  Il contesto non contiene il saldo del conto né credenziali, e degli altri flussi solo ciò che un'opzione del flusso
+  aggiunge (esposizione degli altri flussi del conto, R5.5.5). Le opzioni del flusso aggiungono anche la memoria delle
+  decisioni precedenti (R5.3.4, R5.3.5), le aperture bloccate dopo perdite consecutive (R5.5.2) e il costo di andata e
+  ritorno di una posizione (R5.5.6). Un flusso di tipo classico non invia contesto al modello (R7.1.1).
 
-  Fuori ambito: la memoria delle decisioni precedenti, la narrativa di un agente strategico.
+  Fuori ambito: le aggiunte delle opzioni del flusso, che hanno i propri requisiti; la narrativa di un agente strategico.
 
   Contesto:
     Dato che "anna" ha il flusso "alfa" avviato alle 08:00 con asset "BTC, ETH", leva massima 5 e istruzioni "Sei un trader prudente"

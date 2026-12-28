@@ -5,11 +5,12 @@ Funzionalità: R0.3.2 Chiusura manuale di una posizione
   Voglio chiudere in qualunque momento una posizione aperta su un mio conto
   Perché possa sempre togliere esposizione senza aspettare un flusso
 
-  La chiusura è totale. L'utente non può aprire posizioni a mano.
+  Senza percentuale la chiusura è totale; con una percentuale da 1 a 100 chiude quella parte della posizione (R5.4.1).
+  L'utente non può aprire posizioni a mano.
   Le esecuzioni di una chiusura manuale appartengono al flusso che ha l'asset sul conto quando il registro delle
   operazioni le legge (Bug 684).
 
-  Fuori ambito: chiusura parziale, chiusura di tutte le posizioni con un comando (chiusura di emergenza), apertura manuale.
+  Fuori ambito: chiusura di tutte le posizioni con un comando (chiusura di emergenza), apertura manuale.
 
   Contesto:
     Dato che "anna" ha il conto "test-1" su "Hyperliquid"

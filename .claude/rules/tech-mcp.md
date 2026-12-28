@@ -33,7 +33,13 @@ libreria) e `docs/adr/stato-del-proxy-oauth-cifrato-su-un-volume.md`.
   uno stato che la chiave non apre vale come assente (verificato in `tests/architecture/`).
 - Uno strumento per ciascuna lettura e operazione sui flussi dell'API, sullo stesso caso d'uso con lo stesso comando;
   i casi d'uso arrivano in `McpUseCases`, presi da `bootstrap.mcp_use_cases` tra quelli che l'API costruisce per il
-  tenant della richiesta. Nomi inglesi in snake_case, descrizione in italiano.
+  tenant della richiesta. Nomi inglesi in snake_case, descrizione in italiano. Fra gli strumenti dei flussi ci sono
+  anche quelli aggiunti dopo l'ADR, elencati in `tests/architecture/test_mcp_server.py`: `read_flow_memory` (R5.3.4),
+  `read_flow_universe` e `preview_asset_universe`, la lista di oggi dell'universo automatico su un conto, chiesta
+  anche prima di creare il flusso (R7.2.4, ADR universo-automatico-degli-asset-per-volume). Creazione, modifica e
+  lettura del flusso portano anche orario di partenza, tipo di strategia, strategia classica coi parametri e
+  chiusura parziale (ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca, ADR
+  tipo-di-strategia-e-forza-relativa-deterministica, ADR chiusura-parziale-in-percentuale).
 - Nessuno strumento legge, registra, ruota o cancella credenziali di conti, fonti o fornitori IA, e nessuno espone
   chiavi o segreti (verificato in `tests/architecture/`).
 - Gli strumenti ricevono dataclass dell'adapter e restituiscono viste dataclass con i campi e i testi dell'API (importi
@@ -54,6 +60,7 @@ libreria) e `docs/adr/stato-del-proxy-oauth-cifrato-su-un-volume.md`.
     (`position_tools.py`), sulle letture e sul comando di chiusura dell'API (ADR
     strumenti-mcp-per-conti-operazioni-fonti-e-chiusura, verificato in `tests/architecture/`): `list_sources` non
     mostra i campi di configurazione di un adapter né i loro valori, e chiama `name` ciò che l'API chiama `key`;
-    `close_position` è l'unico ordine manuale, comandato dalla persona del token, e nessuno strumento apre posizioni.
+    `close_position` è l'unico ordine manuale, comandato dalla persona del token, con la percentuale facoltativa da 1
+    a 100 (ADR chiusura-parziale-in-percentuale), e nessuno strumento apre posizioni.
     Il riferimento di pagina delle operazioni ha la forma di `application/flows/operations_cursor.py`, la stessa
     dell'API.

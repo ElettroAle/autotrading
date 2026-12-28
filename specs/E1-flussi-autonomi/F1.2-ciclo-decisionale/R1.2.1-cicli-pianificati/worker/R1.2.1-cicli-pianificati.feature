@@ -7,11 +7,15 @@ Funzionalità: R1.2.1 Cicli pianificati
 
   Il primo ciclo parte all'avvio del flusso; i successivi ogni intervallo di ciclo da quell'istante.
   Alla ripresa da una pausa il primo ciclo parte alla ripresa e la pianificazione riparte da lì.
+  Con l'orario di partenza del flusso i cicli cadono invece agli orari fissi che ne derivano, il primo non prima
+  dell'avvio o della ripresa (R1.1.9). Un ciclo eseguito su richiesta non sposta la pianificazione.
   Un ciclo è puntuale se parte entro 60 secondi dall'istante previsto; oltre, il ritardo si registra con il ciclo.
   Dopo un'assenza del pianificatore si esegue solo l'ultimo istante dovuto: i cicli persi non si recuperano.
   Ogni ciclo esegue, nell'ordine: lettura dello stato del flusso, raccolta dei dati delle fonti attive,
   composizione del contesto, decisione dell'agente, controllo del rischio, esecuzione degli ordini,
-  aggiornamento dello stato del flusso, registrazione del ciclo.
+  aggiornamento dello stato del flusso, registrazione del ciclo. Per un flusso a universo automatico la lettura
+  dello stato è preceduta, quando è dovuto, dall'aggiornamento dei suoi asset (R7.2.4); in un flusso di tipo classico
+  decide la strategia del catalogo, senza modello (R7.2.5).
   I flussi sono indipendenti: un flusso lento o in errore non ritarda i cicli degli altri flussi.
   Un ciclo parte solo per un flusso attivo in quel momento: per un flusso già in pausa, fermato o archiviato non
   legge nulla, non decide, non invia ordini e non lascia traccia (Bug 373). Un ciclo già in corso quando il flusso

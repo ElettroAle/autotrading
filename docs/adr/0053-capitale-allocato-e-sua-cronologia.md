@@ -1,6 +1,8 @@
 # ADR 0053 — Variazione del capitale allocato e sua cronologia
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la regola di ammissione della riduzione sostituita dall'ADR 0068
+  (12 novembre 2026); il capitale disponibile all'ammissione di un aumento sostituito dall'ADR
+  capitale-libero-al-netto-del-valore-dei-flussi (16 novembre 2026)
 - Requisiti: R1.1.7 (Task T1.1.7.1)
 
 ## Contesto

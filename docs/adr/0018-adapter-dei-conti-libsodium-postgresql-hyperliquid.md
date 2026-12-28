@@ -1,6 +1,8 @@
 # ADR 0018 — Adapter dei conti: chiavi generate sulla macchina, RLS su PostgreSQL, verifica firmata su Hyperliquid
 
-- Stato: accettata (10 novembre 2026)
+- Stato: accettata (10 novembre 2026); la rete decisa da `APP_ENVIRONMENT` sostituita dall'ADR 0155 (14 novembre 2026);
+  la verifica firmata su Hyperliquid che basta da sola sostituita dall'ADR
+  firmatario-autorizzato-per-l-indirizzo-del-conto (15 novembre 2026)
 - Requisiti: R0.2.1, R0.2.3, R0.1.3
 
 ## Contesto

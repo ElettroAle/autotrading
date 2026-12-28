@@ -1,6 +1,7 @@
 # ADR 0022 — Apertura delle posizioni ed esito reale degli ordini nel contesto orders
 
-- Stato: accettata (10 novembre 2026)
+- Stato: accettata (10 novembre 2026); la quantità di `size_for` mai oltre il valore sostituita dall'ADR 0066
+  (12 novembre 2026); la leva «in cross» sostituita dall'ADR 0095 (13 novembre 2026)
 - Requisiti: R0.3.1, R0.3.3, R0.3.4
 
 ## Contesto

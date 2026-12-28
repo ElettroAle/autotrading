@@ -1,6 +1,8 @@
 # ADR 0031 — Creazione di un flusso: configurazione versionata, verificata dai contesti che la conoscono
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  la definizione del capitale libero sostituita dall'ADR capitale-libero-al-netto-del-valore-dei-flussi
+  (16 novembre 2026)
 - Requisiti: R1.1.1 (Task T1.1.1.2), con R1.4.1 e R1.4.2 per il modello del flusso
 
 ## Contesto
