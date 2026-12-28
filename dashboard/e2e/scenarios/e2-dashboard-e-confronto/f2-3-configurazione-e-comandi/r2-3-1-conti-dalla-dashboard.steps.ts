@@ -2,8 +2,8 @@ import { expect } from '@playwright/test';
 
 import {
   FAKE_ACCOUNT_ADDRESS,
-  FAKE_EXCHANGE,
   REJECTED_SECRET_KEY,
+  TEST_EXCHANGE,
   fakePlatform,
 } from '@/testing/mocks/platform';
 import { formatAmount } from '@/utils/format-amount';
@@ -25,7 +25,7 @@ const ON_EXCHANGE = "Conto sull'exchange";
 const registrationForm = (dashboard: DashboardPages) =>
   dashboard.page.getByRole('region', { name: 'Nuovo conto' });
 
-// The exchanges come from the API, each with the network it trades on (Bug 277).
+// The exchanges come from the API, each with the network it trades on (Bug 277, Bug 874).
 const chooseExchange = async (dashboard: DashboardPages, exchange: string): Promise<void> => {
   await dashboard.field('Exchange', registrationForm(dashboard)).selectOption(exchange);
 };
@@ -44,7 +44,7 @@ const registerAccount = async (
   memory.secret = secretKey;
   const form = registrationForm(dashboard);
   await dashboard.field('Nome', form).fill(name);
-  await chooseExchange(dashboard, FAKE_EXCHANGE);
+  await chooseExchange(dashboard, TEST_EXCHANGE);
   await dashboard.field('Indirizzo del conto', form).fill(VALID_ADDRESS);
   await dashboard.field("Chiave dell'API wallet", form).fill(secretKey);
   await form.getByRole('button', { name: 'Registra il conto' }).click();
@@ -102,21 +102,17 @@ When(
   "{string} registra il conto {string} su testnet con indirizzo e chiave dell'API wallet validi",
   async ({ dashboard, memory }, account: string, name: string) => {
     expectSignedIn(memory, account);
-    // The network is the one the exchange is configured on: on the testnet nothing warns of real money (Bug 277).
-    expect(fakePlatform.exchangeNetwork()).toBe('test');
+    // The network is the one of the exchange chosen: on the testnet nothing warns of real money (Bug 874).
+    expect(fakePlatform.networkOfExchange(TEST_EXCHANGE).network).toBe('test');
     await registerAccount(dashboard, memory, name, VALID_SECRET_KEY);
     await expect(registrationForm(dashboard).getByRole('note')).toHaveCount(0);
   },
 );
 
-Given(
-  "che l'exchange {string} è configurato sulla rete reale",
-  async ({ dashboard }, exchange: string) => {
-    expect(exchange).toBe(FAKE_EXCHANGE);
-    fakePlatform.configureExchangeNetwork('real');
-    await dashboard.openAccounts();
-  },
-);
+Given("che l'exchange {string} è sulla rete reale", async ({ dashboard }, exchange: string) => {
+  expect(fakePlatform.networkOfExchange(exchange).network).toBe('real');
+  await dashboard.openAccounts();
+});
 
 When(
   "{string} sceglie l'exchange {string} per registrare un conto",
