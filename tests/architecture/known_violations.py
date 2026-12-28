@@ -32,5 +32,6 @@ KNOWN_VIOLATIONS: dict[Rule, dict[str, int]] = {
     Rule.NO_EXCLUDED_TESTS: {},
     Rule.SCENARIOS_BY_SYSTEM: {},
     Rule.INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS: {},
+    Rule.CURRENT_TIME_FROM_THE_CLOCK: {},
     Rule.FAKE_ADAPTER_NAMES: {},
 }
