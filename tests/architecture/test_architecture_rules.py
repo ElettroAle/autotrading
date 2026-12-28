@@ -167,6 +167,10 @@ VIOLATING = [
     # ADR nessun-any-nei-test-e-negli-script: the rule covers the tests and the scripts of the pipeline.
     Case(Rule.NO_ANY, "tests/unit/x/test_a.py", "from typing import Any\ndef test_a(x: Any) -> None: ...\n"),
     Case(Rule.NO_ANY, "tools/x.py", "import typing\ndef read() -> typing.Any: ...\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "adapters/outbound/apscheduler/x.py", "x = datetime.now(UTC)\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "domain/flows/x.py", "import datetime\nx = datetime.datetime.utcnow()\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "application/flows/x.py", "x = date.today()\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "adapters/inbound/api/x.py", "import time\nx = time.time()\n"),
     Case(Rule.TYPE_IGNORE_EXPLAINED, "adapters/inbound/api/app.py", "api.openapi = openapi  # type: ignore\n"),
     Case(
         Rule.TYPE_IGNORE_EXPLAINED,
@@ -332,6 +336,12 @@ CLEAN = [
     Case(Rule.NO_ANY, "domain/x.py", "from typing import Protocol\nX: object = 1\n"),
     Case(Rule.NO_ANY, "tests/unit/x/test_a.py", "def test_a(x: object) -> None:\n    assert isinstance(x, dict)\n"),
     Case(Rule.NO_ANY, "tools/x.py", "from typing import TypedDict\nclass Report(TypedDict):\n    name: str\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "adapters/outbound/system_clock/clock.py", "x = datetime.now(zone)\n"),
+    Case(
+        Rule.CURRENT_TIME_FROM_THE_CLOCK,
+        "adapters/outbound/apscheduler/x.py",
+        "x = self._clock.now()\ny = datetime.fromisoformat(z)\nw = time.monotonic()\n",
+    ),
     Case(
         Rule.TYPE_IGNORE_EXPLAINED,
         "adapters/inbound/api/app.py",
