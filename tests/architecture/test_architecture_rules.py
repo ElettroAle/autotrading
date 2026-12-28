@@ -288,6 +288,10 @@ VIOLATING = [
         "",
         integration_tests={"tests/integration/sqlalchemy/test_a.py": TELEGRAM_IMPORT + MARKED_TEST},
     ),
+    # ADR nomi-degli-adapter-finti-verificati
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/cycles.py", "class RecordedCycleFailuresAdapter: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/codes.py", "class RacedCodesAdapter(InMemoryCodesAdapter): ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/x.py", "def make():\n    class RecordingAdapter: ...\n"),
 ]
 
 CLEAN = [
@@ -418,6 +422,11 @@ CLEAN = [
     ),
     Case(INTEGRATION, "adapters/outbound/json", "", integration_tests={}),
     Case(INTEGRATION, "adapters/inbound/api", "", integration_tests={}),
+    # ADR nomi-degli-adapter-finti-verificati
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/cycles.py", "class FakeCycleFailuresAdapter: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/accounts.py", "class InMemoryAccountRepositoryAdapter: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/cycles.py", "@dataclass(frozen=True)\nclass RecordedFill: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/support/cycles.py", "class RecordedCycleFailuresAdapter: ...\n"),
 ]
 
 

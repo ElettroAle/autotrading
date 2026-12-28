@@ -46,6 +46,7 @@ class Rule(StrEnum):
     NO_EXCLUDED_TESTS = "nessun-test-escluso"
     SCENARIOS_BY_SYSTEM = "scenari-per-sistema"
     INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS = "test-di-integrazione-dei-sistemi-esterni"
+    FAKE_ADAPTER_NAMES = "nomi-degli-adapter-finti"
 
 
 # The adapters that work only inside the process: no external system to test them against (ADR
@@ -133,6 +134,10 @@ REMEDIES = {
         "la tecnologia vera in tests/integration/<tecnologia>/; ne sono esenti solo gli adapter che lavorano nel "
         "processo: " + ", ".join(sorted(IN_PROCESS_ADAPTERS)) + " (ADR test-di-integrazione-degli-adapter-di-sistemi-"
         "esterni)"
+    ),
+    Rule.FAKE_ADAPTER_NAMES: (
+        "un adapter finto di tests/fakes/ si chiama Fake<Ruolo>Adapter o InMemory<Ruolo>Adapter; una classe di "
+        "supporto che non è un adapter non finisce in Adapter (ADR nomi-degli-adapter-finti-verificati)"
     ),
 }
 
@@ -270,6 +275,9 @@ CONFIGURATION_NAME = re.compile(r"[A-Z][A-Z0-9]*(_[A-Z0-9]+)+")
 TYPE_IGNORE = re.compile(r"#\s*type:\s*ignore(?P<code>\[[^\]]+\])?(?P<rest>.*)")
 # The rule on the tests (ADR nessun-test-escluso-o-saltato): the files it reads, from the root of the repository.
 TESTS_FOLDER = "tests/"
+FAKES_FOLDER = "tests/fakes/"
+FAKE_ADAPTER_SUFFIX = "Adapter"
+FAKE_ADAPTER_PREFIXES = ("Fake", "InMemory")
 PIPELINE_TEST_RUN = ".github/actions/pytest-run/action.yml"
 DASHBOARD_TEST_FOLDERS = ("dashboard/src", "dashboard/e2e", "dashboard/architecture", "dashboard/server")
 DASHBOARD_TEST_SUFFIXES = frozenset({".ts", ".tsx"})
@@ -897,7 +905,11 @@ def violations_of_file(path: str, text: str, excluded_markers: frozenset[str] = 
         return violations_of(SourceModule.parse(path.removeprefix(SOURCE_PREFIX), text))
     if path.startswith(TESTS_FOLDER) and path.endswith(".py"):
         module = SourceModule.parse(path, text)
-        return [*_skipped_python_tests(module), *_tests_with_excluded_markers(module, excluded_markers)]
+        return [
+            *_skipped_python_tests(module),
+            *_tests_with_excluded_markers(module, excluded_markers),
+            *_misnamed_fake_adapters(module),
+        ]
     if path.endswith(".feature"):
         return [*_work_in_progress_tags(path, text), *_misplaced_feature(path)]
     runner_configurations = {PIPELINE_TEST_RUN: _pipeline_exclusions, PLAYWRIGHT_CONFIG: _playwright_exclusions}
@@ -1102,3 +1114,13 @@ def _has_integration_tests(module: SourceModule) -> bool:
         INTEGRATION_MARKER in module_markers | inherited | _markers_in(test.decorator_list)
         for _, test, inherited in _test_functions(module.tree)
     )
+
+
+def _misnamed_fake_adapters(module: SourceModule) -> Iterator[Violation]:
+    """ADR nomi-degli-adapter-finti-verificati: a fake adapter is named after the naming table of CLAUDE.md."""
+    if not module.path.startswith(FAKES_FOLDER):
+        return
+    for scoped, node in _classes(module):
+        if node.name.endswith(FAKE_ADAPTER_SUFFIX) and not node.name.startswith(FAKE_ADAPTER_PREFIXES):
+            detail = f"adapter finto {node.name}"
+            yield Violation(Rule.FAKE_ADAPTER_NAMES, module.path, scoped.symbol, node.lineno, detail, root="")
