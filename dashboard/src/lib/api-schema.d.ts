@@ -2778,7 +2778,7 @@ export interface components {
             classic_strategy?: string | null;
             /** Strategy Parameters */
             strategy_parameters?: {
-                [key: string]: components["schemas"]["StrategyParameterBody"];
+                [key: string]: components["schemas"]["WrittenParameter"];
             };
             /** Strategy Preset */
             strategy_preset?: string | null;
@@ -2957,7 +2957,7 @@ export interface components {
             classic_strategy?: string | null;
             /** Strategy Parameters */
             strategy_parameters?: {
-                [key: string]: components["schemas"]["StrategyParameterBody"];
+                [key: string]: components["schemas"]["WrittenParameter"];
             } | null;
             /** Strategy Preset */
             strategy_preset?: string | null;
@@ -4589,7 +4589,6 @@ export interface components {
                 [key: string]: string;
             };
         };
-        StrategyParameterBody: number | string | null;
         /**
          * StrategyParameterResponse
          * @description A parameter of a classic strategy as the panel shows it: group, info, default and values admitted (R7.1.1).
@@ -4633,7 +4632,7 @@ export interface components {
             classic_strategy: string;
             /** Strategy Parameters */
             strategy_parameters?: {
-                [key: string]: components["schemas"]["StrategyParameterBody"];
+                [key: string]: components["schemas"]["WrittenParameter"];
             };
             /** Strategy Preset */
             strategy_preset?: string | null;
@@ -4932,6 +4931,7 @@ export interface components {
             /** Balance */
             balance: number | string;
         };
+        WrittenParameter: number | string | null;
     };
     responses: never;
     parameters: never;

@@ -10,6 +10,8 @@ from autotrading.application.flows.create_flow import (
     SourceRequest,
     StrategyRequest,
     TrailingStopRequest,
+    agent_model,
+    sources_of,
 )
 from autotrading.application.flows.errors import FlowNameInUseError
 from autotrading.application.flows.ports import (
@@ -18,7 +20,6 @@ from autotrading.application.flows.ports import (
     SourceSettingsPort,
     StrategySourcesPort,
 )
-from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.execution_mode import ExecutionMode
@@ -30,7 +31,6 @@ from autotrading.domain.flows.minimum_confidence import MinimumConfidence
 from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.protection_defaults import ProtectionDefaults
 from autotrading.domain.flows.risk_limits import RiskLimits
-from autotrading.domain.flows.selections import ModelSelection, SourceSelection
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.tenancy.tenant_id import TenantId
 
@@ -119,8 +119,10 @@ class ImportFlowStrategyUseCase:
         strategy = command.strategy.setup()
         return FlowStrategy(
             cycle_interval=cycle_interval,
-            model=self._model(command, strategy),
-            sources=self._sources_of(command, strategy),
+            model=agent_model(
+                strategy, lambda: self._models.execute(strategy_model(command.model), command.model_parameters)
+            ),
+            sources=sources_of(self._sources, self._strategy_sources, command.sources, strategy),
             instructions=command.instructions.strip(),
             risk_limits=risk_limits,
             bring_to_minimum=command.bring_to_minimum,
@@ -144,17 +146,3 @@ class ImportFlowStrategyUseCase:
             strategy_kind=command.strategy.strategy_kind,
             classic_strategy=strategy,
         )
-
-    def _model(
-        self, command: ImportFlowStrategyCommand, strategy: ClassicStrategySetup | None
-    ) -> ModelSelection | None:
-        if strategy is not None:
-            return None
-        return self._models.execute(strategy_model(command.model), command.model_parameters)
-
-    def _sources_of(
-        self, command: ImportFlowStrategyCommand, strategy: ClassicStrategySetup | None
-    ) -> tuple[SourceSelection, ...]:
-        if strategy is not None:
-            return self._strategy_sources.execute(strategy.sources)
-        return tuple(self._sources.execute(source.name, source.adapters) for source in command.sources)

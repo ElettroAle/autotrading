@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TypedDict
@@ -236,6 +236,27 @@ def model_of(models: ModelSettingsPort, name: str | None, parameters: Mapping[st
     return models.execute(name, parameters)
 
 
+def agent_model(strategy: ClassicStrategySetup | None, resolve: Callable[[], ModelSelection]) -> ModelSelection | None:
+    """A classic flow has no model: what it decides with is its strategy; any other flow resolves its own (R7.1.1)."""
+    if strategy is not None:
+        return None
+    return resolve()
+
+
+def sources_of(
+    sources: SourceSettingsPort,
+    strategy_sources: StrategySourcesPort,
+    requests: Iterable[SourceRequest],
+    strategy: ClassicStrategySetup | None,
+) -> tuple[SourceSelection, ...]:
+    """The sources of a classic flow are those its strategy activates, read-only; any other flow resolves those it
+    asks for (R7.1.1).
+    """
+    if strategy is not None:
+        return strategy_sources.execute(strategy.sources)
+    return tuple(sources.execute(request.name, request.adapters) for request in requests)
+
+
 class ExecutionParts(TypedDict):
     """The execution of a configuration and its wait, as the configuration names them."""
 
@@ -378,8 +399,8 @@ class CreateFlowUseCase:
             # The universe chooses its assets at the first cycle: a list given with it is not taken (R7.2.4).
             assets=assets_of(command.assets) if universe is None else (),
             cycle_interval=cycle_interval,
-            model=self._model(command, strategy),
-            sources=self._sources(command, strategy),
+            model=agent_model(strategy, lambda: model_of(self._checks.models, command.model, command.model_parameters)),
+            sources=sources_of(self._checks.sources, self._checks.strategy_sources, command.sources, strategy),
             instructions=command.instructions.strip(),
             risk_limits=risk_limits,
             allocated_capital=command.allocated_capital,
@@ -405,17 +426,3 @@ class CreateFlowUseCase:
             strategy_kind=command.strategy.strategy_kind,
             classic_strategy=strategy,
         )
-
-    def _model(self, command: CreateFlowCommand, strategy: ClassicStrategySetup | None) -> ModelSelection | None:
-        """A classic flow has no model: what it decides with is its strategy (R7.1.1)."""
-        if strategy is not None:
-            return None
-        return model_of(self._checks.models, command.model, command.model_parameters)
-
-    def _sources(
-        self, command: CreateFlowCommand, strategy: ClassicStrategySetup | None
-    ) -> tuple[SourceSelection, ...]:
-        """The sources of a classic flow are those its strategy activates, read-only (R7.1.1)."""
-        if strategy is not None:
-            return self._checks.strategy_sources.execute(strategy.sources)
-        return tuple(self._checks.sources.execute(request.name, request.adapters) for request in command.sources)

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from autotrading.domain.flows.classic_strategy_setup import ExposureCaps
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
-from autotrading.domain.flows.strategy_parameter import value_text
+from autotrading.domain.flows.strategy_parameter import values_text
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +32,7 @@ class ClassicStrategyOverview:
         return cls(
             strategy=strategy.strategy_key,
             name=strategy.name,
-            parameters={key: value_text(value) for key, value in strategy.values.items()},
+            parameters=values_text(strategy.values),
             preset=strategy.preset,
             modified=strategy.modified,
             summary=strategy.summary(len(configuration.assets), configuration.cycle_interval.minutes),

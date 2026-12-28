@@ -67,6 +67,7 @@ from autotrading.domain.flows.strategy_parameter import (
     StrategyParameter,
     WrittenParameter,
     value_text,
+    values_text,
     written_parameters,
 )
 from autotrading.domain.flows.system_prompt import PromptPlaceholder
@@ -803,9 +804,7 @@ class ClassicStrategyDefinitionResponse(BaseModel):
             labels=list(strategy.labels),
             parameters=[StrategyParameterResponse.of(parameter) for parameter in strategy.parameters],
             presets=[
-                StrategyPresetResponse(
-                    name=preset.name, parameters={key: value_text(value) for key, value in preset.values.items()}
-                )
+                StrategyPresetResponse(name=preset.name, parameters=values_text(preset.values))
                 for preset in strategy.presets
             ],
         )

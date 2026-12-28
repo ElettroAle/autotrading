@@ -29,6 +29,7 @@ from autotrading.domain.flows.strategy_parameter import (
     StrategyParameter,
     readable_value,
     value_text,
+    values_text,
     written_parameters,
 )
 from autotrading.domain.sources.regime_data import CHANGE_HOURS
@@ -154,6 +155,11 @@ class TestStrategyParameter:
         assert value_text(Decimal("1E+1")) == "10"
         assert value_text("variazione") == "variazione"
         assert value_text(None) is None
+
+    def test_writes_the_values_of_a_strategy_each_by_its_parameter(self) -> None:
+        values: dict[str, Decimal | str | None] = {"forti": Decimal("5.0"), "valore": "variazione", "dato_minimo": None}
+
+        assert values_text(values) == {"forti": "5", "valore": "variazione", "dato_minimo": None}
 
     def test_reads_the_parameters_a_request_writes_as_text(self) -> None:
         written = written_parameters({"forti": Decimal(4), "valore": "variazione", "dato_minimo": None})

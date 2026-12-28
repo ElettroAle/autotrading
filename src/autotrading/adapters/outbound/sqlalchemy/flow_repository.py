@@ -49,7 +49,7 @@ from autotrading.domain.flows.selections import (
 )
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.strategy_kind import StrategyKind
-from autotrading.domain.flows.strategy_parameter import value_text
+from autotrading.domain.flows.strategy_parameter import values_text
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
@@ -500,7 +500,7 @@ def _classic_strategy_document(strategy: ClassicStrategySetup | None) -> _Classi
         return None
     return {
         "strategy": strategy.strategy_key,
-        "parameters": {key: value_text(value) for key, value in strategy.values.items()},
+        "parameters": values_text(strategy.values),
         "preset": strategy.preset,
     }
 

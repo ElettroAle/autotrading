@@ -1,5 +1,9 @@
+import { type z } from 'zod';
+
+import { type strategyKindSchema } from '@/types/classic-strategy';
+
 /** How a flow decides, as the API names it (R7.1.1). */
-export type StrategyKind = 'discrezionale' | 'classica' | 'a_regole';
+export type StrategyKind = z.infer<typeof strategyKindSchema>;
 
 const KIND_LABELS: Readonly<Record<StrategyKind, string>> = {
   discrezionale: 'Discrezionale',

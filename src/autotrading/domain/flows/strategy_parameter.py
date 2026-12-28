@@ -104,6 +104,11 @@ def value_text(value: StrategyValue) -> str | None:
     return value
 
 
+def values_text(values: Mapping[str, StrategyValue]) -> dict[str, str | None]:
+    """The values of a strategy as the API and the saved versions write them, each by its parameter."""
+    return {key: value_text(value) for key, value in values.items()}
+
+
 def readable_value(value: StrategyValue) -> str:
     """A value as the user reads it in Italian: decimal comma, «vuoto» for nothing."""
     if value is None:

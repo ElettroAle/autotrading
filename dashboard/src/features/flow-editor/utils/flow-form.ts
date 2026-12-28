@@ -2,6 +2,7 @@ import type { Path } from 'react-hook-form';
 import { z } from 'zod';
 
 import { isListText, LIST_SHAPE, listOf, listTextOf } from '@/lib/parameter-lists';
+import { strategyKindSchema } from '@/types/classic-strategy';
 
 import { isDraft, type Flow } from '../api/get-flow';
 
@@ -97,9 +98,9 @@ const executionValuesSchema = z.object({
 });
 
 /** How a flow decides, as the form chooses it; empty until the user picks a card (R7.1.1). */
-export const DISCRETIONARY = 'discrezionale';
-export const CLASSIC = 'classica';
-export const RULE_BASED = 'a_regole';
+export const DISCRETIONARY = strategyKindSchema.enum.discrezionale;
+export const CLASSIC = strategyKindSchema.enum.classica;
+export const RULE_BASED = strategyKindSchema.enum.a_regole;
 const STRATEGY_KINDS = ['', DISCRETIONARY, CLASSIC] as const;
 export type StrategyKindChoice = (typeof STRATEGY_KINDS)[number];
 export const ASSET_CHOICES = ['list', 'universe'] as const;

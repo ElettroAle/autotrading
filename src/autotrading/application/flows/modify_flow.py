@@ -13,7 +13,9 @@ from autotrading.application.flows.create_flow import (
     SourceRequest,
     StrategyRequest,
     TrailingStopRequest,
+    agent_model,
     model_of,
+    sources_of,
 )
 from autotrading.application.flows.errors import AssetWithOpenPositionError, FlowNameInUseError
 from autotrading.application.flows.flow_account import read_free_capital
@@ -214,7 +216,7 @@ class ModifyFlowUseCase:
             current,
             assets=current.assets if command.assets is None else assets_of(command.assets),
             cycle_interval=cycle_interval,
-            model=self._model(current.model, command, strategy),
+            model=agent_model(strategy, lambda: self._agent_model(current.model, command)),
             sources=self._sources_of(current, command, strategy),
             instructions=current.instructions if command.instructions is None else command.instructions.strip(),
             risk_limits=risk_limits,
@@ -249,12 +251,10 @@ class ModifyFlowUseCase:
             asset_universe=command.asset_universe.applied_to(current.asset_universe),
         )
 
-    def _model(
-        self, current: ModelSelection | None, command: ModifyFlowCommand, strategy: ClassicStrategySetup | None
-    ) -> ModelSelection | None:
-        """A classic flow has no model; a flow that goes back to the agent takes the model sent (R7.1.1)."""
-        if strategy is not None:
-            return None
+    def _agent_model(self, current: ModelSelection | None, command: ModifyFlowCommand) -> ModelSelection:
+        """The model of a flow that decides with the agent; a flow that goes back to the agent takes the model sent
+        (R7.1.1).
+        """
         if current is None:
             return model_of(self._checks.models, command.model, command.model_parameters or {})
         if command.model is None and command.model_parameters is None:
@@ -268,13 +268,11 @@ class ModifyFlowUseCase:
         self, current: FlowConfiguration, command: ModifyFlowCommand, strategy: ClassicStrategySetup | None
     ) -> tuple[SourceSelection, ...]:
         """The sources of a classic flow follow its strategy, read-only (R7.1.1)."""
-        if strategy is not None:
-            if strategy == current.assigned_classic_strategy:
-                return current.sources
-            return self._checks.strategy_sources.execute(strategy.sources)
-        if command.sources is None:
+        if strategy is not None and strategy == current.assigned_classic_strategy:
             return current.sources
-        return tuple(self._checks.sources.execute(request.name, request.adapters) for request in command.sources)
+        if strategy is None and command.sources is None:
+            return current.sources
+        return sources_of(self._checks.sources, self._checks.strategy_sources, command.sources or (), strategy)
 
     def _require_assets_admitted(self, flow: Flow, assets: tuple[str, ...]) -> None:
         exchange = self._checks.accounts.directory.exchange_of(flow.assigned_account_id)

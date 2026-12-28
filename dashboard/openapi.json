@@ -9243,7 +9243,7 @@
           },
           "strategy_parameters": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/StrategyParameterBody"
+              "$ref": "#/components/schemas/WrittenParameter"
             },
             "type": "object",
             "title": "Strategy Parameters"
@@ -9828,7 +9828,7 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "$ref": "#/components/schemas/StrategyParameterBody"
+                  "$ref": "#/components/schemas/WrittenParameter"
                 },
                 "type": "object"
               },
@@ -14345,19 +14345,6 @@
         "type": "object",
         "title": "StrategyModel"
       },
-      "StrategyParameterBody": {
-        "anyOf": [
-          {
-            "type": "number"
-          },
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
       "StrategyParameterResponse": {
         "properties": {
           "key": {
@@ -14458,7 +14445,7 @@
           },
           "strategy_parameters": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/StrategyParameterBody"
+              "$ref": "#/components/schemas/WrittenParameter"
             },
             "type": "object",
             "title": "Strategy Parameters"
@@ -15299,6 +15286,19 @@
         ],
         "title": "VirtualBalanceResetRequest",
         "description": "The balance an account of an exchange with a virtual balance starts again from (R6.3.2)."
+      },
+      "WrittenParameter": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "securitySchemes": {

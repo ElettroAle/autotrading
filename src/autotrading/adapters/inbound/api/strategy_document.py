@@ -21,7 +21,7 @@ from autotrading.domain.flows.cycle_start_time import text_of
 from autotrading.domain.flows.flow_strategy import FlowStrategy
 from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.strategy_kind import StrategyKind
-from autotrading.domain.flows.strategy_parameter import value_text
+from autotrading.domain.flows.strategy_parameter import values_text
 
 FORMAT = "autotrading-strategy"
 FORMAT_VERSION = 2
@@ -259,7 +259,7 @@ def _classic_of(strategy: FlowStrategy) -> StrategyClassic | None:
         return None
     return StrategyClassic(
         strategy=classic.strategy_key,
-        parameters={key: value_text(value) for key, value in classic.values.items()},
+        parameters=values_text(classic.values),
         preset=classic.preset,
     )
 
