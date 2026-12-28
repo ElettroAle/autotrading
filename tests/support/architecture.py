@@ -9,7 +9,7 @@ import ast
 import builtins
 import re
 import sys
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -45,7 +45,12 @@ class Rule(StrEnum):
     BOOTSTRAP_CONFIGURES_THROUGH_COMPOSITIONS = "bootstrap-configura-solo-con-composizioni"
     NO_EXCLUDED_TESTS = "nessun-test-escluso"
     SCENARIOS_BY_SYSTEM = "scenari-per-sistema"
+    INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS = "test-di-integrazione-dei-sistemi-esterni"
 
+
+# The adapters that work only inside the process: no external system to test them against (ADR
+# test-di-integrazione-degli-adapter-di-sistemi-esterni).
+IN_PROCESS_ADAPTERS = frozenset({"json", "threads", "process_memory", "system_clock", "dashboard"})
 
 REMEDIES = {
     Rule.PORTS_IN_PORTS_MODULES: "una porta (Protocol o *Port) vive solo in application/<contesto>/ports.py",
@@ -122,6 +127,12 @@ REMEDIES = {
         "un .feature sta in specs/E<n>-<slug>/F<n>.<m>-<slug>/R<n>.<m>.<k>-<slug>/<sistema>/"
         "R<n>.<m>.<k>-<slug>.feature, con <sistema> il container che realizza il comportamento: api, worker, "
         "dashboard o forecaster (ADR scenari-per-sistema-sotto-la-user-story)"
+    ),
+    Rule.INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS: (
+        "ogni cartella di adapters/outbound che parla con un sistema esterno ha test con il marker integration contro "
+        "la tecnologia vera in tests/integration/<tecnologia>/; ne sono esenti solo gli adapter che lavorano nel "
+        "processo: " + ", ".join(sorted(IN_PROCESS_ADAPTERS)) + " (ADR test-di-integrazione-degli-adapter-di-sistemi-"
+        "esterni)"
     ),
 }
 
@@ -283,6 +294,10 @@ PLAYWRIGHT_EXCLUDING_OPTION = re.compile(r"\b(grep|grepInvert|testIgnore)\s*:")
 FAILING_MISSING_STEPS = "fail-on-gen"
 PIPELINE_ONLY_TAGS = "not @pipeline"
 SPECS_FOLDER = "specs/"
+INTEGRATION_TESTS_FOLDER = "tests/integration/"
+INTEGRATION_MARKER = "integration"
+OUTBOUND_FOLDER = "adapters/outbound/"
+OUTBOUND_PACKAGE = "autotrading.adapters.outbound."
 # mcp: the server of the tools of the flows (ADR server-mcp-in-un-container-proprio-con-accesso-entra).
 SYSTEMS = ("api", "worker", "dashboard", "forecaster", "mcp")
 FEATURE_PATH = re.compile(
@@ -1024,3 +1039,66 @@ def _skipped_dashboard_tests(path: str, text: str) -> Iterator[Violation]:
     for number, line in enumerate(text.splitlines(), start=1):
         for skipping in DASHBOARD_SKIP.findall(line):
             yield _test_violation(path, f"riga {number}", number, f".{skipping} alla riga {number}")
+
+
+def repository_integration_tests(root: Path = REPOSITORY_ROOT) -> dict[str, str]:
+    """The test modules of tests/integration, by their path from the root."""
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted((root / INTEGRATION_TESTS_FOLDER).rglob(f"{TEST_PREFIX}_*.py"))
+    }
+
+
+def adapters_without_integration_tests(folders: Iterable[str], tests: Mapping[str, str]) -> list[Violation]:
+    """The outbound folders of an external system no integration test proves against the real technology (ADR
+    test-di-integrazione-degli-adapter-di-sistemi-esterni).
+
+    A test proves the technology of its folder in tests/integration; a test of a folder no technology owns (sources,
+    providers) proves each technology it imports.
+    """
+    external = sorted(
+        folder.removeprefix(OUTBOUND_FOLDER)
+        for folder in folders
+        if folder.startswith(OUTBOUND_FOLDER) and folder.removeprefix(OUTBOUND_FOLDER) not in IN_PROCESS_ADAPTERS
+    )
+    tested = {
+        technology
+        for path, text in tests.items()
+        for technology in _technologies_proved_by(path, text, frozenset(external))
+    }
+    return [
+        Violation(
+            Rule.INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS,
+            f"{OUTBOUND_FOLDER}{technology}",
+            "test di integrazione",
+            1,
+            f"{OUTBOUND_FOLDER}{technology} senza test di integrazione in {INTEGRATION_TESTS_FOLDER}{technology}/",
+        )
+        for technology in external
+        if technology not in tested
+    ]
+
+
+def _technologies_proved_by(path: str, text: str, technologies: frozenset[str]) -> frozenset[str]:
+    if not path.startswith(INTEGRATION_TESTS_FOLDER) or not Path(path).name.startswith(f"{TEST_PREFIX}_"):
+        return frozenset()
+    module = SourceModule.parse(path, text)
+    if not _has_integration_tests(module):
+        return frozenset()
+    folder = path.removeprefix(INTEGRATION_TESTS_FOLDER).split("/", 1)[0]
+    if f"{OUTBOUND_FOLDER}{folder}" in TECHNOLOGY_LIBRARIES:
+        return frozenset({folder}) & technologies
+    return frozenset(
+        technology
+        for _, imported in _imports(module)
+        if imported.startswith(OUTBOUND_PACKAGE)
+        and (technology := imported.removeprefix(OUTBOUND_PACKAGE).split(".", 1)[0]) in technologies
+    )
+
+
+def _has_integration_tests(module: SourceModule) -> bool:
+    module_markers = _assigned_markers(module.tree.body)
+    return any(
+        INTEGRATION_MARKER in module_markers | inherited | _markers_in(test.decorator_list)
+        for _, test, inherited in _test_functions(module.tree)
+    )

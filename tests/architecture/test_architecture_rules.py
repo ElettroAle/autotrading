@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from textwrap import dedent
 
@@ -8,6 +9,7 @@ from tests.support.architecture import (
     Rule,
     SourceModule,
     Violation,
+    adapters_without_integration_tests,
     pipeline_excluded_markers,
     violations_of,
     violations_of_file,
@@ -27,6 +29,8 @@ class Case:
     path: str
     source: str
     excluded_markers: frozenset[str] = frozenset()
+    # The rule on the integration tests reads an adapter folder against the integration tests of the repository.
+    integration_tests: Mapping[str, str] | None = None
 
     @property
     def module(self) -> SourceModule:
@@ -34,6 +38,8 @@ class Case:
 
     @property
     def violations(self) -> list[Violation]:
+        if self.integration_tests is not None:
+            return adapters_without_integration_tests([self.path], self.integration_tests)
         if self.path.startswith(REPOSITORY_FOLDERS):
             return violations_of_file(self.path, dedent(self.source), self.excluded_markers)
         return violations_of(self.module)
@@ -57,6 +63,10 @@ DECORATOR = (
     "class HttpxRetryingExchangeAdapter(ExchangePort):\n    def __init__(self, inner: ExchangePort) -> None: ...\n"
 )
 UNDECLARED_DECORATOR = "class HttpxRetryingAdapter:\n    def __init__(self, inner: ExchangePort) -> None: ...\n"
+INTEGRATION = Rule.INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS
+TELEGRAM = "adapters/outbound/telegram"
+MARKED_TEST = "pytestmark = pytest.mark.integration\ndef test_a(): ...\n"
+TELEGRAM_IMPORT = "from autotrading.adapters.outbound.telegram.bot_api import TelegramMessengerAdapter\n"
 CONFIGURATION_READER = "def _required(c, n):\n    if not c.get(n):\n        raise MissingConfigurationError(n)\n"
 SOURCE_IN_A_CONSTRUCTOR = (
     "class SqlAlchemyDatabaseAdapter:\n    def __init__(self, source: ConfigurationSource) -> None: ...\n"
@@ -269,6 +279,15 @@ VIOLATING = [
     Case(Rule.SCENARIOS_BY_SYSTEM, f"{STORY}/api/pagina/R0.1.2-x.feature", "Funzionalità: X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E0-x/F0.2-x/R0.1.2-x/api/R0.1.2-x.feature", "Funzionalità: X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E1-x/F0.1-x/R0.1.2-x/api/R0.1.2-x.feature", "Funzionalità: X\n"),
+    Case(INTEGRATION, TELEGRAM, "", integration_tests={}),
+    Case(INTEGRATION, TELEGRAM, "", integration_tests={"tests/integration/telegram/test_a.py": "def test_a(): ...\n"}),
+    Case(INTEGRATION, TELEGRAM, "", integration_tests={"tests/unit/adapters/telegram/test_a.py": MARKED_TEST}),
+    Case(
+        INTEGRATION,
+        TELEGRAM,
+        "",
+        integration_tests={"tests/integration/sqlalchemy/test_a.py": TELEGRAM_IMPORT + MARKED_TEST},
+    ),
 ]
 
 CLEAN = [
@@ -388,6 +407,17 @@ CLEAN = [
     Case(Rule.SCENARIOS_BY_SYSTEM, f"{STORY}/dashboard/R0.1.2-x.feature", "Funzionalità: X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E10-y/F10.12-y/R10.12.3-y-2/forecaster/R10.12.3-y-2.feature", "X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E0-x/F0.1-x/R0.1.2-x/worker/R0.1.2-x.feature", "X\n"),
+    Case(INTEGRATION, TELEGRAM, "", integration_tests={"tests/integration/telegram/test_a.py": MARKED_TEST}),
+    Case(
+        INTEGRATION,
+        TELEGRAM,
+        "",
+        integration_tests={
+            "tests/integration/sources/test_a.py": TELEGRAM_IMPORT + "@pytest.mark.integration\ndef test_a(): ...\n"
+        },
+    ),
+    Case(INTEGRATION, "adapters/outbound/json", "", integration_tests={}),
+    Case(INTEGRATION, "adapters/inbound/api", "", integration_tests={}),
 ]
 
 
