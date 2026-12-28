@@ -41,7 +41,9 @@ tests/
   pytest ed è escluso dalla suite e dalla copertura degli scenari; gli altri tag (`@R0.5.1`) sono
   tracciabilità e non diventano marker (`tests/scenarios/conftest.py`). `@wip` non esiste: un requisito
   non pianificato non ha il `.feature` in `specs/`, i suoi criteri stanno sulla board.
-- **Integrazione**: marker `integration`, per ogni adapter contro la tecnologia vera: PostgreSQL in
+- **Integrazione**: marker `integration`, per ogni adapter che parla con un sistema esterno, contro la tecnologia
+  vera (gli adapter che lavorano solo nel processo, come `json/`, `threads/`, `process_memory/`, `system_clock/` e
+  `dashboard/`, non ne hanno): PostgreSQL in
   container, testnet Hyperliquid per `orders` e `accounts`, fornitori IA con una chiave inventata.
   Girano solo nella pipeline, a ogni PR; in locale `addopts` esclude `pipeline` e `integration` e si
   eseguono i test mirati.
