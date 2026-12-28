@@ -27,6 +27,13 @@ const HORIZON: FakeSourceParameter = {
 };
 const MODEL = 'openrouter/deepseek-chat';
 
+/** The creation of a flow with the kind Discrezionale chosen: the rest of the form follows the choice (R7.1.1). */
+const openNewFlow = async () => {
+  const view = await renderApp({ account: 'anna', url: NEW_FLOW });
+  await userEvent.click(await screen.findByRole('radio', { name: 'Discrezionale' }));
+  return view;
+};
+
 const field = (label: string) => screen.getByLabelText(label, { exact: true });
 
 /** Chooses an asset as a user does: typing part of its name and picking it among the tradable ones. */
@@ -81,7 +88,7 @@ describe('CreateFlow', () => {
 
   // ADR pannello-del-system-prompt-chiuso: a new flow follows the default, in a closed panel.
   it('keeps the system prompt of a new flow in a closed panel that says it follows the default', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     const summary = await screen.findByText('System prompt', { selector: 'summary *' });
     const panel = screen.getByRole('group', { name: /^System prompt/ });
@@ -95,7 +102,7 @@ describe('CreateFlow', () => {
   });
 
   it('offers the choices of the catalogs of the API', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     const models = within(await screen.findByLabelText('Modello'));
     expect(models.getByRole('option', { name: MODEL })).toBeInTheDocument();
@@ -121,7 +128,7 @@ describe('CreateFlow', () => {
         ),
       ),
     );
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Impossibile leggere gli asset negoziabili: exchange non raggiungibile, riprovare',
@@ -131,7 +138,7 @@ describe('CreateFlow', () => {
   });
 
   it('groups the models by provider, naming whether the key of each provider is registered', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     const models = within(await screen.findByLabelText('Modello'));
     const groups = models.getAllByRole('group').map((group) => ({
@@ -154,7 +161,7 @@ describe('CreateFlow', () => {
   });
 
   it('shows but does not let choose a model whose provider misses the key, pointing to the keys', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     const models = within(await screen.findByLabelText('Modello'));
     expect(models.getByRole('option', { name: 'anthropic/claude-sonnet' })).toBeDisabled();
@@ -168,7 +175,7 @@ describe('CreateFlow', () => {
   it('points to the keys only while a provider misses its key', async () => {
     fakePlatform.saveProviderKey('anna', 'openai', '2026-11-14T09:00:00+00:00');
     fakePlatform.saveProviderKey('anna', 'anthropic', '2026-11-14T09:00:00+00:00');
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     const models = within(await screen.findByLabelText('Modello'));
     expect(models.getByRole('option', { name: 'anthropic/claude-sonnet' })).toBeEnabled();
@@ -177,7 +184,7 @@ describe('CreateFlow', () => {
 
   it('builds the parameters of the chosen model from the catalog, starting again for a new model', async () => {
     fakePlatform.saveProviderKey('anna', 'openai', '2026-11-14T09:00:00+00:00');
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await userEvent.selectOptions(await screen.findByLabelText('Modello'), MODEL);
     expect(field('limite di lunghezza della risposta')).toHaveAttribute('placeholder', '4096');
@@ -189,7 +196,7 @@ describe('CreateFlow', () => {
   });
 
   it('creates the flow with the configuration filled, and shows it among the flows', async () => {
-    const { router } = await renderApp({ account: 'anna', url: NEW_FLOW });
+    const { router } = await openNewFlow();
 
     await fillValidFlow();
     await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
@@ -198,6 +205,8 @@ describe('CreateFlow', () => {
     expect(configurationOf(fakePlatform.flowNamed('alfa'))).toEqual({
       account_id: 'account-principale',
       version: 1,
+      strategy_kind: 'discrezionale',
+      classic_strategy: null,
       assets: ['BTC', 'ETH'],
       cycle_minutes: 30,
       model: {
@@ -283,7 +292,7 @@ describe('CreateFlow', () => {
 
   // R7.2.4, ADR universo-automatico-degli-asset-per-volume.
   it('creates a flow on the automatic universe after showing its list of today with place, volume and age', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.selectOptions(field('Scelta degli asset'), 'Universo automatico');
@@ -308,7 +317,7 @@ describe('CreateFlow', () => {
   });
 
   it('refuses beside its field a number of assets out of range', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.selectOptions(field('Scelta degli asset'), 'Universo automatico');
@@ -322,7 +331,7 @@ describe('CreateFlow', () => {
   });
 
   it('shows why the list of today could not be read', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.selectOptions(field('Scelta degli asset'), 'Universo automatico');
@@ -335,7 +344,7 @@ describe('CreateFlow', () => {
   });
 
   it('shows the reason of a refusal beside the field it concerns and creates nothing', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow({ capital: '600' });
     await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
@@ -350,7 +359,7 @@ describe('CreateFlow', () => {
   });
 
   it('saves the maximum of consecutive failed cycles, refusing it beside its field out of range', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.type(field('Massimo di cicli falliti consecutivi'), '101');
@@ -374,7 +383,7 @@ describe('CreateFlow', () => {
 
   // ADR perdita-massima-nella-dashboard: the maximum losses and the resume among the risk limits, the range as the API's.
   it('saves the maximum losses and the resume, refusing a loss out of range beside its field', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.type(field('Perdita giornaliera massima (%)'), '101');
@@ -401,7 +410,7 @@ describe('CreateFlow', () => {
 
   // ADR esposizione-complessiva-nel-controllo-del-rischio: the overall limits beside the limits per operation.
   it('saves the overall exposure limits, refusing one out of range beside its field', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.type(field('Esposizione complessiva massima del margine (%)'), '1001');
@@ -428,7 +437,7 @@ describe('CreateFlow', () => {
   });
 
   it('shows beside its field a value the API cannot read', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.clear(field('Capitale allocato'));
@@ -448,7 +457,7 @@ describe('CreateFlow', () => {
         ),
       ),
     );
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
@@ -470,7 +479,7 @@ describe('CreateFlow', () => {
         ),
       ),
     );
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
@@ -486,7 +495,7 @@ describe('CreateFlow', () => {
         HttpResponse.json({ detail: 'conto non trovato' }, { status: 404 }),
       ),
     );
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
@@ -495,7 +504,7 @@ describe('CreateFlow', () => {
   });
 
   it('refuses beside its field a number that is not one, without asking the API', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.type(field('Leva massima'), 'x');
@@ -522,7 +531,7 @@ describe('CreateFlow', () => {
 
   // R4.1.1, ADR scelta-degli-adapter-nell-editor-del-flusso.
   it('shows the adapters of an active source as they declare themselves, the only one already chosen', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await userEvent.click(await screen.findByRole('checkbox', { name: 'indicatori' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'sentiment' }));
@@ -543,7 +552,7 @@ describe('CreateFlow', () => {
   // R4.1.2, ADR credenziali-degli-adapter-delle-fonti.
   it('shows an adapter the tenant did not configure with the reason, not activatable', async () => {
     fakeSourceCredentials.offerAdapter('sentiment', 'LunarCrush');
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await userEvent.click(await screen.findByRole('checkbox', { name: 'sentiment' }));
 
@@ -557,7 +566,7 @@ describe('CreateFlow', () => {
   it('lets the tenant choose an adapter once configured', async () => {
     fakeSourceCredentials.offerAdapter('sentiment', 'LunarCrush');
     fakeSourceCredentials.configure('anna', 'LunarCrush', { api_key: 'K' }, '2026-11-14T09:00:00Z');
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await userEvent.click(await screen.findByRole('checkbox', { name: 'sentiment' }));
 
@@ -568,7 +577,7 @@ describe('CreateFlow', () => {
   });
 
   it('sends two adapters of the same source, each with its own weight', async () => {
-    const { router } = await renderApp({ account: 'anna', url: NEW_FLOW });
+    const { router } = await openNewFlow();
 
     await fillValidFlow();
     await userEvent.click(screen.getByRole('checkbox', { name: 'CoinMarketCap' }));
@@ -589,7 +598,7 @@ describe('CreateFlow', () => {
   // ADR orizzonti-lunghi-del-forecast: a parameter with choices is a selection of their labels.
   it('offers a parameter with choices as a selection of their labels, sending the value chosen', async () => {
     fakeSourceCredentials.declareParameter('forecast', HORIZON);
-    const { router } = await renderApp({ account: 'anna', url: NEW_FLOW });
+    const { router } = await openNewFlow();
 
     await fillValidFlow();
     await userEvent.click(screen.getByRole('checkbox', { name: 'forecast' }));
@@ -618,7 +627,7 @@ describe('CreateFlow', () => {
 
   // ADR parametri-delle-fonti-come-liste-libere: a list is a field of numbers with commas, from its declaration alone.
   it('offers a list parameter at its default list with what it admits, and saves the list typed in order', async () => {
-    const { router } = await renderApp({ account: 'anna', url: NEW_FLOW });
+    const { router } = await openNewFlow();
 
     await fillValidFlow();
     const days = field('tendenza giorni di indicatori · Hyperliquid');
@@ -644,7 +653,7 @@ describe('CreateFlow', () => {
   });
 
   it('shows on the sources the refusal of a list the API does not admit, with the rule', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.type(field('tendenza giorni di indicatori · Hyperliquid'), '7, 4000');
@@ -656,7 +665,7 @@ describe('CreateFlow', () => {
   });
 
   it('stops a list written in another shape before sending it', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     const days = field('tendenza giorni di indicatori · Hyperliquid');
@@ -670,7 +679,7 @@ describe('CreateFlow', () => {
   });
 
   it('shows on the sources the refusal of an active source without adapters', async () => {
-    await renderApp({ account: 'anna', url: NEW_FLOW });
+    await openNewFlow();
 
     await fillValidFlow();
     await userEvent.click(screen.getByRole('checkbox', { name: 'alternative.me' }));
@@ -679,5 +688,133 @@ describe('CreateFlow', () => {
     expect(await screen.findByRole('group', { name: 'Fonti' })).toHaveAccessibleDescription(
       'scegli almeno un adapter della fonte sentiment',
     );
+  });
+
+  // R7.1.1: how the flow decides comes first, and the rest of the form follows the choice.
+  describe('the kind of the flow', () => {
+    const TEN_ASSETS = ['BTC', 'ETH', 'SOL', 'DOGE', 'XRP', 'ADA', 'AVAX', 'LINK', 'DOT', 'LTC'];
+
+    const openNewFlowOnly = () => renderApp({ account: 'anna', url: NEW_FLOW });
+
+    const chooseRelativeStrength = async () => {
+      await openNewFlowOnly();
+      await userEvent.click(await screen.findByRole('radio', { name: 'Forza relativa' }));
+    };
+
+    const summary = () => screen.getByLabelText('Riepilogo della strategia');
+
+    it('shows only the section of the kinds, in their groups, none chosen', async () => {
+      await openNewFlowOnly();
+
+      const section = await screen.findByRole('group', { name: 'Come decide' });
+      expect(within(section).getAllByRole('group')).toEqual(
+        ["Con l'IA", 'Strategie classiche', 'Regole tue'].map((name) =>
+          within(section).getByRole('group', { name }),
+        ),
+      );
+      expect(
+        within(section)
+          .getAllByRole('radio')
+          .filter((radio) => (radio as HTMLInputElement).checked),
+      ).toEqual([]);
+      expect(screen.getByRole('radio', { name: 'A regole' })).toBeDisabled();
+      expect(screen.queryByLabelText('Nome')).not.toBeInTheDocument();
+      expect(screen.getByRole('list', { name: 'Etichette' })).toHaveTextContent(
+        'fonte: indicatori',
+      );
+    });
+
+    it('chooses a card pressing anywhere on it', async () => {
+      await openNewFlowOnly();
+
+      await userEvent.click(await screen.findByText('Forza relativa'));
+
+      expect(screen.getByRole('radio', { name: 'Forza relativa' })).toBeChecked();
+    });
+
+    it('shows the panel of the strategy without the fields of the agent', async () => {
+      await chooseRelativeStrength();
+
+      expect(await screen.findByLabelText('Configurazione predefinita')).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Classifica' })).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Posizioni' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Forti')).toHaveValue('5');
+      expect(screen.getByLabelText('Forti')).toHaveAccessibleDescription(
+        'predefinito 5 · da 0 a 20',
+      );
+      for (const label of [
+        'Modello',
+        'Istruzioni',
+        'Confidenza minima (0-100)',
+        'Memoria attiva',
+      ]) {
+        expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
+      }
+      expect(await screen.findByRole('list', { name: 'Fonti della strategia' })).toHaveTextContent(
+        'indicatori · Hyperliquid (peso 5) — attivata dalla strategia',
+      );
+    });
+
+    it('updates the sentence of the strategy at every change', async () => {
+      await chooseRelativeStrength();
+      await waitFor(() => expect(summary()).toHaveTextContent('va long sui 5 più forti'));
+
+      await userEvent.clear(screen.getByLabelText('Forti'));
+      await userEvent.type(screen.getByLabelText('Forti'), '4');
+
+      await waitFor(() => expect(summary()).toHaveTextContent('va long sui 4 più forti'));
+    });
+
+    it('starts the parameters from the preset chosen', async () => {
+      await chooseRelativeStrength();
+      await userEvent.clear(screen.getByLabelText('Forti'));
+      await userEvent.type(screen.getByLabelText('Forti'), '3');
+
+      await userEvent.selectOptions(
+        screen.getByLabelText('Configurazione predefinita'),
+        '14 giorni, 34 asset, 5 contro 5',
+      );
+
+      expect(screen.getByLabelText('Forti')).toHaveValue('5');
+    });
+
+    it('shows the refusal of a parameter under its field and creates nothing', async () => {
+      await chooseRelativeStrength();
+      await userEvent.type(screen.getByLabelText('Nome'), 'beta');
+      await userEvent.clear(screen.getByLabelText('Forti'));
+      await userEvent.type(screen.getByLabelText('Forti'), '25');
+      await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+      await waitFor(() =>
+        expect(screen.getByLabelText('Forti')).toHaveAccessibleDescription(/da 0 a 20$/),
+      );
+      expect(fakePlatform.flowsOf('anna')).toEqual([]);
+    });
+
+    it('warns of the risk limits that would cut the openings, and creates the flow all the same', async () => {
+      server.use(http.get('*/assets', () => HttpResponse.json(TEN_ASSETS)));
+      await chooseRelativeStrength();
+      await userEvent.type(screen.getByLabelText('Nome'), 'beta');
+      await userEvent.selectOptions(field('Conto'), 'principale');
+      for (const asset of TEN_ASSETS) {
+        await chooseAsset(asset.toLowerCase(), asset);
+      }
+      await userEvent.type(field('Leva massima'), '3');
+      await userEvent.type(field('Esposizione massima del margine (%)'), '10');
+      await userEvent.type(field('Esposizione complessiva massima del margine (%)'), '50');
+      await userEvent.type(field('Capitale allocato'), '300');
+
+      expect(await screen.findByRole('list', { name: 'Avvisi della strategia' })).toHaveTextContent(
+        '10 posizioni da 6% di margine fanno 60%, il massimo complessivo è 50%: le ultime aperture verrebbero ridotte',
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Crea il flusso' }));
+
+      await waitFor(() => expect(fakePlatform.flowsOf('anna')).toHaveLength(1));
+      expect(configurationOf(fakePlatform.flowNamed('beta'))).toMatchObject({
+        strategy_kind: 'classica',
+        model: null,
+        classic_strategy: { strategy: 'forza_relativa', preset: null },
+      });
+    });
   });
 });

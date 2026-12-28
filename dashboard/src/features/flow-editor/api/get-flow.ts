@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { readData, useApiClient } from '@/lib/api-client';
+import { assignedStrategySchema, strategyKindSchema } from '@/types/classic-strategy';
 
 import { promptPlaceholderSchema } from './get-system-prompt';
 
@@ -20,7 +21,8 @@ export const flowSchema = z.object({
   asset_universe: z
     .object({ size: z.number(), volume_days: z.number(), minimum_age_days: z.number() })
     .nullable(),
-  model: z.object({ name: z.string(), parameters: z.record(z.string(), z.string()) }),
+  // None for a flow that decides with a classic strategy (R7.1.1).
+  model: z.object({ name: z.string(), parameters: z.record(z.string(), z.string()) }).nullable(),
   // Every active source with the adapters chosen, each with its weight and its parameters (R4.1.1).
   sources: z.array(
     z.object({
@@ -95,6 +97,10 @@ export const flowSchema = z.object({
     limit_wait_minutes: z.number().nullable(),
     default_limit_wait_minutes: z.number(),
   }),
+  // How the flow decides and, for a classic flow, its strategy with the value of every parameter, the preset it
+  // started from, whether it differs from it, the sentence that sums it up and the warnings of coherence (R7.1.1).
+  strategy_kind: strategyKindSchema,
+  classic_strategy: assignedStrategySchema.extend({ warnings: z.array(z.string()) }).nullable(),
 });
 
 export type Flow = z.infer<typeof flowSchema>;

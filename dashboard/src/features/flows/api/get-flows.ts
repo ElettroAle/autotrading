@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { readData, useApiClient } from '@/lib/api-client';
 import { pageDataQuery } from '@/lib/react-query';
+import { assignedStrategySchema, strategyKindSchema } from '@/types/classic-strategy';
 
 /** A draft runs no cycle: account, capital and assets are set in its configuration before it starts (ADR 0124). */
 export const DRAFT_STATUS = 'bozza';
@@ -20,7 +21,10 @@ export const flowSchema = z.object({
   version: z.number(),
   assets: z.array(z.string()),
   allocated_capital: z.string().nullable(),
-  model: z.object({ name: z.string() }),
+  // None for a flow that decides with a classic strategy, which the header names instead (R7.1.1).
+  model: z.object({ name: z.string() }).nullable(),
+  strategy_kind: strategyKindSchema,
+  classic_strategy: assignedStrategySchema.nullable(),
   sources: z.array(
     z.object({
       name: z.string(),

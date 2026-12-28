@@ -7,6 +7,8 @@ import type { Source, SourceAdapter } from '../api/get-sources';
  * declares, never a text of the dashboard.
  */
 export const FLOW_FIELD_INFO = {
+  strategyPreset:
+    'Configurazione predefinita da cui partono i parametri della strategia: sceglierla li riporta ai suoi valori. Facoltativa.',
   name: 'Nome con cui riconosci il flusso nella dashboard e nelle notifiche. Testo, diverso da quello degli altri flussi. Obbligatorio.',
   account:
     'Conto di trading su cui il flusso apre e chiude le posizioni. Uno dei tuoi conti. Obbligatorio; dopo la creazione non cambia.',

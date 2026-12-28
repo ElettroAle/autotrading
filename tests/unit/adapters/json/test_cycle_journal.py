@@ -144,8 +144,9 @@ def test_the_flow_read_at_the_start_is_recorded_with_its_configuration_and_its_s
         "exchange": "Hyperliquid",
         "ambiente": "dev",
         "versione": configuration.version,
-        "fornitore": configuration.model.name.partition("/")[0],
-        "modello": configuration.model.name,
+        "fornitore": configuration.assigned_model.name.partition("/")[0],
+        "modello": configuration.assigned_model.name,
+        "tipo_di_strategia": "discrezionale",
         "pesi_fonti": {
             f"{source.name} · {adapter.name}": adapter.weight
             for source in configuration.sources

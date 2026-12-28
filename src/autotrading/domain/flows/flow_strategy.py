@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
@@ -13,6 +14,7 @@ from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.protection_defaults import ProtectionDefaults
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.selections import ModelSelection, SourceSelection
+from autotrading.domain.flows.strategy_kind import StrategyKind
 from autotrading.domain.flows.trailing_stop import TrailingStop
 
 
@@ -23,11 +25,12 @@ class FlowStrategy:
     Interval, sources with weights and parameters, model with its parameters, instructions, risk rules, protection, the
     stop that follows the price, the limit of consecutive losses, memory, the execution of the orders and the start
     time of the cycles; account, allocated capital and assets belong to the flow that uses the strategy, assigned to its
-    draft (R2.5.2, ADR 0140, R5.3.4, R5.5.1, R5.5.2, R1.5.6, R1.1.9).
+    draft (R2.5.2, ADR 0140, R5.3.4, R5.5.1, R5.5.2, R1.5.6, R1.1.9). The kind of strategy, with the classic strategy
+    and its parameters, travels too; a classic flow has no model (R7.1.1).
     """
 
     cycle_interval: CycleInterval
-    model: ModelSelection
+    model: ModelSelection | None
     sources: tuple[SourceSelection, ...]
     instructions: str
     risk_limits: RiskLimits
@@ -63,6 +66,9 @@ class FlowStrategy:
     partial_close: bool = False
     # When the cycles start, with the interval; none unless the strategy has one (R1.1.9).
     cycle_start_time: CycleStartTime | None = None
+    # How the flow decides, discretionary unless the strategy says otherwise (R7.1.1).
+    strategy_kind: StrategyKind = StrategyKind.DISCRETIONARY
+    classic_strategy: ClassicStrategySetup | None = None
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> FlowStrategy:
@@ -89,6 +95,8 @@ class FlowStrategy:
             configuration.limit_wait_minutes,
             configuration.partial_close,
             configuration.cycle_start_time,
+            configuration.strategy_kind,
+            configuration.assigned_classic_strategy,
         )
 
     def draft_configuration(self, version: int) -> FlowConfiguration:
@@ -119,11 +127,15 @@ class FlowStrategy:
             limit_wait_minutes=self.limit_wait_minutes,
             partial_close=self.partial_close,
             cycle_start_time=self.cycle_start_time,
+            strategy_kind=self.strategy_kind,
+            classic_strategy=self.classic_strategy,
         )
 
 
 def strategy_model(name: str | None) -> str:
-    """The model a strategy file names: a file without one is refused before anything is created (R2.5.2)."""
+    """The model a strategy file names: a file of a discretionary flow without one is refused before anything is
+    created (R2.5.2).
+    """
     if name is None or not name.strip():
         raise StrategyModelMissingError
     return name

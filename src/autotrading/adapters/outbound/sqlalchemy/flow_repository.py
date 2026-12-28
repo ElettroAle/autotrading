@@ -23,6 +23,7 @@ from autotrading.application.tenancy.errors import CrossTenantAccessError
 from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
+from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.cycle_schedule import CycleSchedule
@@ -47,6 +48,8 @@ from autotrading.domain.flows.selections import (
     SourceSelection,
 )
 from autotrading.domain.flows.statistics_period import TimeWindow
+from autotrading.domain.flows.strategy_kind import StrategyKind
+from autotrading.domain.flows.strategy_parameter import values_text
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
@@ -114,12 +117,20 @@ class _AssetUniverseDocument(TypedDict):
     minimum_age_days: int
 
 
+class _ClassicStrategyDocument(TypedDict):
+    strategy: str
+    # The values as text, so no number is rounded; null for an optional parameter left empty.
+    parameters: dict[str, str | None]
+    preset: str | None
+
+
 class _ConfigurationDocument(TypedDict):
     """A configuration version as saved in JSON; a wrong shape fails while it is read."""
 
     assets: list[str]
     cycle_minutes: int
-    model: _ModelDocument
+    # None for a flow that decides without a model (R7.1.1).
+    model: _ModelDocument | None
     sources: list[_SourceDocument]
     instructions: str
     risk_limits: _RiskLimitsDocument
@@ -153,6 +164,9 @@ class _ConfigurationDocument(TypedDict):
     cycle_start_time: NotRequired[str | None]
     # Absent in the versions saved before the universe, null with the list: the assets are the list (R7.2.4).
     asset_universe: NotRequired[_AssetUniverseDocument | None]
+    # Absent in the versions saved before the kinds of strategy: discretionary, and no new version for them (R7.1.1).
+    strategy_kind: NotRequired[str]
+    classic_strategy: NotRequired[_ClassicStrategyDocument | None]
 
 
 class SqlAlchemyFlowRepositoryAdapter:
@@ -176,7 +190,11 @@ class SqlAlchemyFlowRepositoryAdapter:
 
     def model_uses(self) -> tuple[ModelUse, ...]:
         """For the agent (R1.4.1, ADR 0087): every flow with the provider of its model and whether it runs."""
-        return tuple(ModelUse(flow.name.value, flow.model_provider, flow.status.not_stopped) for flow in self.list())
+        return tuple(
+            ModelUse(flow.name.value, provider, flow.status.not_stopped)
+            for flow in self.list()
+            if (provider := flow.model_provider) is not None
+        )
 
     def allocated_capital(self, account_id: AccountId) -> Decimal:
         """For the list of the accounts (R2.2.1, ADR 0126): what the flows not archived of the account hold."""
@@ -409,7 +427,7 @@ def document_of(configuration: FlowConfiguration) -> dict[str, object]:
     return {
         "assets": list(configuration.assets),
         "cycle_minutes": configuration.cycle_interval.minutes,
-        "model": {"name": configuration.model.name, "parameters": _texts(configuration.model.parameters)},
+        "model": _model_document(configuration.model),
         "sources": [
             {
                 "name": source.name,
@@ -460,7 +478,37 @@ def document_of(configuration: FlowConfiguration) -> dict[str, object]:
         "partial_close": configuration.partial_close,
         "cycle_start_time": text_of(configuration.cycle_start_time),
         "asset_universe": _universe_document(configuration.asset_universe),
+        "strategy_kind": configuration.strategy_kind.value,
+        "classic_strategy": _classic_strategy_document(configuration.assigned_classic_strategy),
     }
+
+
+def _model_document(model: ModelSelection | None) -> _ModelDocument | None:
+    if model is None:
+        return None
+    return {"name": model.name, "parameters": _texts(model.parameters)}
+
+
+def _model_of(document: _ModelDocument | None) -> ModelSelection | None:
+    if document is None:
+        return None
+    return ModelSelection(document["name"], {key: _parameter(value) for key, value in document["parameters"].items()})
+
+
+def _classic_strategy_document(strategy: ClassicStrategySetup | None) -> _ClassicStrategyDocument | None:
+    if strategy is None:
+        return None
+    return {
+        "strategy": strategy.strategy_key,
+        "parameters": values_text(strategy.values),
+        "preset": strategy.preset,
+    }
+
+
+def _classic_strategy_of(document: _ClassicStrategyDocument | None) -> ClassicStrategySetup | None:
+    if document is None:
+        return None
+    return ClassicStrategySetup.of(document["strategy"], document["parameters"], document["preset"])
 
 
 def configuration_of(
@@ -475,12 +523,11 @@ def configuration_of(
     # A version saved before the adapters reads in their model, so history, differences and restore see only it.
     document = cast("_ConfigurationDocument", document_in_adapters(saved))
     limits = document["risk_limits"]
-    model = document["model"]
     return FlowConfiguration(
         version=version,
         assets=tuple(document["assets"]),
         cycle_interval=CycleInterval(document["cycle_minutes"]),
-        model=ModelSelection(model["name"], {key: _parameter(value) for key, value in model["parameters"].items()}),
+        model=_model_of(document["model"]),
         sources=tuple(
             SourceSelection(
                 source["name"],
@@ -523,6 +570,8 @@ def configuration_of(
         limit_wait_minutes=limit_wait_minutes,
         cycle_start_time=_start_time_in(document),
         asset_universe=_universe_of(document.get("asset_universe")),
+        strategy_kind=StrategyKind.named(document.get("strategy_kind")),
+        classic_strategy=_classic_strategy_of(document.get("classic_strategy")),
     )
 
 

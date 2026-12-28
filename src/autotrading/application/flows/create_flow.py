@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TypedDict
@@ -14,13 +14,16 @@ from autotrading.application.flows.ports import (
     MarketsPort,
     ModelSettingsPort,
     SourceSettingsPort,
+    StrategySourcesPort,
 )
 from autotrading.application.flows.tradable_assets import require_tradable
 from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.asset_universe import AssetUniverse
+from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
+from autotrading.domain.flows.errors import ClassicStrategyRequiredError, ModelRequiredError
 from autotrading.domain.flows.execution_mode import ExecutionMode
 from autotrading.domain.flows.flow import FIRST_VERSION, Flow
 from autotrading.domain.flows.flow_configuration import FlowConfiguration, assets_of
@@ -30,7 +33,8 @@ from autotrading.domain.flows.minimum_confidence import MinimumConfidence
 from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.protection_defaults import ProtectionDefaults
 from autotrading.domain.flows.risk_limits import RiskLimits
-from autotrading.domain.flows.selections import SourceSelection
+from autotrading.domain.flows.selections import ModelSelection, SourceSelection
+from autotrading.domain.flows.strategy_kind import StrategyKind
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.tenancy.tenant_id import TenantId
 
@@ -190,6 +194,69 @@ class AssetUniverseRequest:
         return self.size is None and self.volume_days is None and self.minimum_age_days is None
 
 
+@dataclass(frozen=True, slots=True)
+class StrategyRequest:
+    """How the flow decides, as the user gives it: the kind and, for a classic flow, the strategy of the catalog, the
+    parameters written as text and the preset it starts from (R7.1.1, ADR
+    tipo-di-strategia-e-forza-relativa-deterministica).
+
+    No kind is the discretionary kind; parameters not written take the values of the preset, or the defaults of the
+    strategy.
+    """
+
+    kind: str | None = None
+    classic_strategy: str | None = None
+    parameters: Mapping[str, str | None] = field(default_factory=dict)
+    preset: str | None = None
+
+    @property
+    def strategy_kind(self) -> StrategyKind:
+        return StrategyKind.named(self.kind)
+
+    def setup(self, current: ClassicStrategySetup | None = None) -> ClassicStrategySetup | None:
+        """The classic strategy asked for, None for another kind. Changing a flow that already has the same strategy,
+        the values written go over those in force, unless a preset is chosen again (R1.1.3).
+        """
+        if self.strategy_kind is not StrategyKind.CLASSIC:
+            return None
+        key = self.classic_strategy or (None if current is None else current.strategy_key)
+        if key is None:
+            raise ClassicStrategyRequiredError
+        if current is None or current.strategy_key != key or self.preset is not None:
+            return ClassicStrategySetup.of(key, self.parameters, self.preset)
+        written = ClassicStrategySetup.of(key, self.parameters, current.preset)
+        given = {parameter: written.values[parameter] for parameter in self.parameters}
+        return ClassicStrategySetup(key, frozendict({**current.values, **given}), current.preset)
+
+
+def model_of(models: ModelSettingsPort, name: str | None, parameters: Mapping[str, object]) -> ModelSelection:
+    """The model of a discretionary flow with its parameters resolved; a discretionary flow requires one."""
+    if name is None or not name.strip():
+        raise ModelRequiredError
+    return models.execute(name, parameters)
+
+
+def agent_model(strategy: ClassicStrategySetup | None, resolve: Callable[[], ModelSelection]) -> ModelSelection | None:
+    """A classic flow has no model: what it decides with is its strategy; any other flow resolves its own (R7.1.1)."""
+    if strategy is not None:
+        return None
+    return resolve()
+
+
+def sources_of(
+    sources: SourceSettingsPort,
+    strategy_sources: StrategySourcesPort,
+    requests: Iterable[SourceRequest],
+    strategy: ClassicStrategySetup | None,
+) -> tuple[SourceSelection, ...]:
+    """The sources of a classic flow are those its strategy activates, read-only; any other flow resolves those it
+    asks for (R7.1.1).
+    """
+    if strategy is not None:
+        return strategy_sources.execute(strategy.sources)
+    return tuple(sources.execute(request.name, request.adapters) for request in requests)
+
+
 class ExecutionParts(TypedDict):
     """The execution of a configuration and its wait, as the configuration names them."""
 
@@ -229,7 +296,8 @@ class CreateFlowCommand:
     name: str
     account_id: UUID
     assets: tuple[str, ...]
-    model: str
+    # None only for a flow that decides without a model (R7.1.1).
+    model: str | None
     allocated_capital: Decimal
     max_leverage: int | None
     max_margin_exposure_percent: Decimal | None = None
@@ -272,16 +340,21 @@ class CreateFlowCommand:
     cycle_start_time: str | None = None
     # Nothing given: the assets are the list given; with the universe they are chosen at the first cycle (R7.2.4).
     asset_universe: AssetUniverseRequest = field(default_factory=AssetUniverseRequest)
+    # Nothing given: a discretionary flow, deciding with the agent (R7.1.1).
+    strategy: StrategyRequest = field(default_factory=StrategyRequest)
 
 
 @dataclass(frozen=True, slots=True)
 class FlowChecks:
-    """What the other contexts say about a configuration: the account, the exchange, the model, the sources."""
+    """What the other contexts say about a configuration: the account, the exchange, the model, the sources, and the
+    sources a classic strategy activates (R7.1.1).
+    """
 
     accounts: FlowAccountPorts
     markets: Mapping[str, MarketsPort]
     models: ModelSettingsPort
     sources: SourceSettingsPort
+    strategy_sources: StrategySourcesPort
 
 
 class CreateFlowUseCase:
@@ -313,21 +386,23 @@ class CreateFlowUseCase:
     def _configuration(self, command: CreateFlowCommand) -> FlowConfiguration:
         cycle_interval = CycleInterval.of(command.cycle_minutes)
         universe = command.asset_universe.applied_to(None)
+        risk_limits = RiskLimits.of(
+            command.max_leverage,
+            command.max_margin_exposure_percent,
+            command.max_value_exposure_percent,
+            command.max_total_margin_exposure_percent,
+            command.max_total_value_exposure_percent,
+        )
+        strategy = command.strategy.setup()
         return FlowConfiguration(
             version=FIRST_VERSION,
             # The universe chooses its assets at the first cycle: a list given with it is not taken (R7.2.4).
             assets=assets_of(command.assets) if universe is None else (),
             cycle_interval=cycle_interval,
-            model=self._checks.models.execute(command.model, command.model_parameters),
-            sources=tuple(self._source(request) for request in command.sources),
+            model=agent_model(strategy, lambda: model_of(self._checks.models, command.model, command.model_parameters)),
+            sources=sources_of(self._checks.sources, self._checks.strategy_sources, command.sources, strategy),
             instructions=command.instructions.strip(),
-            risk_limits=RiskLimits.of(
-                command.max_leverage,
-                command.max_margin_exposure_percent,
-                command.max_value_exposure_percent,
-                command.max_total_margin_exposure_percent,
-                command.max_total_value_exposure_percent,
-            ),
+            risk_limits=risk_limits,
             allocated_capital=command.allocated_capital,
             bring_to_minimum=command.bring_to_minimum,
             system_prompt=command.system_prompt,
@@ -348,7 +423,6 @@ class CreateFlowUseCase:
             **command.execution.applied_to(ExecutionMode.MARKET, None, cycle_interval),
             cycle_start_time=CycleStartTime.optional(command.cycle_start_time),
             asset_universe=universe,
+            strategy_kind=command.strategy.strategy_kind,
+            classic_strategy=strategy,
         )
-
-    def _source(self, request: SourceRequest) -> SourceSelection:
-        return self._checks.sources.execute(request.name, request.adapters)

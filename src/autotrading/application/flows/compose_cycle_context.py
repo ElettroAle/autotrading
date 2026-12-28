@@ -9,6 +9,7 @@ from autotrading.application.flows.ports import (
     FlowSnapshot,
     SourceAggregatesPort,
     SourceReading,
+    StrategyContext,
 )
 from autotrading.application.flows.remembered_decisions import MemoryReadings, remembered_decisions
 from autotrading.domain.flows.cycle_flow import CycleFlow
@@ -23,6 +24,9 @@ class ComposeCycleContextUseCase:
     on, its previous operative decisions before now with their outcome, in the placeholder of the system prompt
     (R5.3.4), after the summary of the positions the flow closed when the flow wants it (R5.3.7). A round-trip cost the
     exchange did not give is missing after the sources (R5.5.6).
+
+    A flow with a classic strategy has no model to ask: its context is the data of its sources alone, with no prompt,
+    no memory and no aggregate (R7.1.1, ADR tipo-di-strategia-e-forza-relativa-deterministica).
     """
 
     def __init__(
@@ -45,15 +49,19 @@ class ComposeCycleContextUseCase:
         snapshot: FlowSnapshot[CycleFlow],
         readings: Sequence[SourceReading[tuple[SourceData, ...]]],
         absent: Sequence[AbsentSource],
-    ) -> CycleContext:
+    ) -> CycleContext | StrategyContext:
         cycle_flow = snapshot.state
         data = tuple(data for reading in readings for data in reading.data)
         configuration = cycle_flow.configuration
+        strategy = configuration.assigned_classic_strategy
+        if strategy is not None:
+            return StrategyContext(cycle_flow, strategy, data)
+        model = configuration.assigned_model
         now = self._clock.now()
         memory = remembered_decisions(self._memory, flow_id, configuration, now, lambda: cycle_flow.account)
         question = CycleQuestion(
-            model=configuration.model.name,
-            settings=configuration.model.parameters,
+            model=model.name,
+            settings=model.parameters,
             system_prompt=configuration.rendered_system_prompt(tuple(self._actions.execute()), memory),
             assets=configuration.assets,
             started_at=cycle_flow.started_at,

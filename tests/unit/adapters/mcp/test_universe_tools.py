@@ -102,7 +102,7 @@ def test_a_flow_is_created_and_modified_with_the_universe(universes: Universes) 
             "flow": {
                 "account_id": universes.account_id,
                 "name": "gamma",
-                "model": universes.cycles.flow("beta").configuration.model.name,
+                "model": universes.cycles.flow("beta").configuration.assigned_model.name,
                 "allocated_capital": "50",
                 "max_leverage": 3,
                 "max_margin_exposure_percent": "10",

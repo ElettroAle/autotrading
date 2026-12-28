@@ -944,7 +944,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Flows */
+        /**
+         * List Flows
+         * @description The flows in use or archived, only those of a kind of strategy when one is asked for (R7.1.1).
+         */
         get: operations["list_flows_flows_get"];
         put?: never;
         /** Create Flow */
@@ -969,6 +972,46 @@ export interface paths {
          * @description A draft named as asked, with the strategy of the file sent as it is (R2.5.2, ADR 0140).
          */
         post: operations["import_flow_strategy_flows_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classic-strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Classic Strategies
+         * @description The catalog of the classic strategies a flow may decide with (R7.1.1).
+         */
+        get: operations["list_classic_strategies_classic_strategies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classic-strategies/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Classic Strategy
+         * @description What the form shows of a classic strategy before saving: sentence, refusals and warnings (R7.1.1).
+         */
+        post: operations["preview_classic_strategy_classic_strategies_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2056,6 +2099,48 @@ export interface components {
             warnings: string[];
         };
         /**
+         * ClassicStrategyDefinitionResponse
+         * @description A strategy of the catalog: the card of the form and the panel of its parameters (R7.1.1).
+         */
+        ClassicStrategyDefinitionResponse: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Labels */
+            labels: string[];
+            /** Parameters */
+            parameters: components["schemas"]["StrategyParameterResponse"][];
+            /** Presets */
+            presets: components["schemas"]["StrategyPresetResponse"][];
+        };
+        /**
+         * ClassicStrategyResponse
+         * @description The classic strategy of a version: the strategy of the catalog, the value of every parameter, the preset it
+         *     started from and whether its values differ from it, the sentence that sums it up and the warnings of coherence with
+         *     the risk limits (R7.1.1).
+         */
+        ClassicStrategyResponse: {
+            /** Strategy */
+            strategy: string;
+            /** Name */
+            name: string;
+            /** Parameters */
+            parameters: {
+                [key: string]: string | null;
+            };
+            /** Preset */
+            preset: string | null;
+            /** Modified */
+            modified: boolean;
+            /** Summary */
+            summary: string;
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
          * ClosedPositionPageResponse
          * @description A page of the closed positions of a flow that match the filters, from the most recent close, with how many
          *     match in all (R1.7.2, R2.2.5, R6.4.4).
@@ -2133,7 +2218,7 @@ export interface components {
             assets: string[];
             /** Cycle Minutes */
             cycle_minutes: number;
-            model: components["schemas"]["ModelSelectionResponse"];
+            model: components["schemas"]["ModelSelectionResponse"] | null;
             /** Sources */
             sources: components["schemas"]["SourceSelectionResponse"][];
             /** Instructions */
@@ -2175,6 +2260,8 @@ export interface components {
             /** Cycle Start Time */
             cycle_start_time: string | null;
             asset_universe: components["schemas"]["AssetUniverseResponse"] | null;
+            strategy_kind: components["schemas"]["StrategyKind"];
+            classic_strategy: components["schemas"]["ClassicStrategyResponse"] | null;
         };
         /**
          * ConsecutiveLossLimitRequest
@@ -2685,6 +2772,16 @@ export interface components {
             /** Cycle Start Time */
             cycle_start_time?: string | null;
             asset_universe?: components["schemas"]["AssetUniverseRequest"];
+            /** Strategy Kind */
+            strategy_kind?: string | null;
+            /** Classic Strategy */
+            classic_strategy?: string | null;
+            /** Strategy Parameters */
+            strategy_parameters?: {
+                [key: string]: components["schemas"]["WrittenParameter"];
+            };
+            /** Strategy Preset */
+            strategy_preset?: string | null;
         };
         /**
          * FlowEmergencyOutcomeResponse
@@ -2854,6 +2951,16 @@ export interface components {
             /** Cycle Start Time */
             cycle_start_time?: string | null;
             asset_universe?: components["schemas"]["AssetUniverseRequest"];
+            /** Strategy Kind */
+            strategy_kind?: string | null;
+            /** Classic Strategy */
+            classic_strategy?: string | null;
+            /** Strategy Parameters */
+            strategy_parameters?: {
+                [key: string]: components["schemas"]["WrittenParameter"];
+            } | null;
+            /** Strategy Preset */
+            strategy_preset?: string | null;
         };
         /**
          * FlowOverviewResponse
@@ -2879,6 +2986,10 @@ export interface components {
             openings_suspension: components["schemas"]["OpeningsSuspensionResponse"] | null;
             /** Model */
             model: string;
+            /** Strategy Kind */
+            strategy_kind: string;
+            /** Strategy Preset */
+            strategy_preset: string | null;
             /** Version */
             version: number;
             /** Assets */
@@ -2958,6 +3069,12 @@ export interface components {
             model_cost_usd: string;
             /** Model Calls Without Cost */
             model_calls_without_cost: number;
+            /** Strategy Kind */
+            strategy_kind: string | null;
+            /** Decider */
+            decider: string | null;
+            /** Strategy Preset */
+            strategy_preset: string | null;
         };
         /**
          * FlowResponse
@@ -2981,7 +3098,7 @@ export interface components {
             assets: string[];
             /** Cycle Minutes */
             cycle_minutes: number;
-            model: components["schemas"]["ModelSelectionResponse"];
+            model: components["schemas"]["ModelSelectionResponse"] | null;
             /** Sources */
             sources: components["schemas"]["SourceSelectionResponse"][];
             /** Instructions */
@@ -3023,6 +3140,8 @@ export interface components {
             /** Cycle Start Time */
             cycle_start_time: string | null;
             asset_universe: components["schemas"]["AssetUniverseResponse"] | null;
+            strategy_kind: components["schemas"]["StrategyKind"];
+            classic_strategy: components["schemas"]["ClassicStrategyResponse"] | null;
             /** Missing */
             missing: string[];
         };
@@ -3870,6 +3989,13 @@ export interface components {
             fees: string;
         };
         ParameterBody: number | number[];
+        /** ParameterRefusalResponse */
+        ParameterRefusalResponse: {
+            /** Parameter */
+            parameter: string;
+            /** Reason */
+            reason: string;
+        };
         /**
          * PositionCloseRequest
          * @description The percentage of the position to close, from 1 to 100; none, or no body, is the whole position (R5.4.1).
@@ -4326,6 +4452,9 @@ export interface components {
             execution?: components["schemas"]["ExecutionRequest"];
             /** Cycle Start Time */
             cycle_start_time?: string | null;
+            /** @default discrezionale */
+            strategy_kind: components["schemas"]["StrategyKind"];
+            classic_strategy?: components["schemas"]["StrategyClassic"] | null;
         };
         /**
          * StrategyBody
@@ -4387,6 +4516,23 @@ export interface components {
             execution?: components["schemas"]["ExecutionRequest"];
             /** Cycle Start Time */
             cycle_start_time?: string | null;
+            /** @default discrezionale */
+            strategy_kind: components["schemas"]["StrategyKind"];
+            classic_strategy?: components["schemas"]["StrategyClassic"] | null;
+        };
+        /**
+         * StrategyClassic
+         * @description The classic strategy of the file: the strategy of the catalog, its parameters as text and its preset (R7.1.1).
+         */
+        StrategyClassic: {
+            /** Strategy */
+            strategy: string;
+            /** Parameters */
+            parameters?: {
+                [key: string]: string | null;
+            };
+            /** Preset */
+            preset?: string | null;
         };
         /**
          * StrategyDocument
@@ -4410,6 +4556,15 @@ export interface components {
             format_version: number;
             strategy: components["schemas"]["StrategyBody-Output"];
         };
+        /**
+         * StrategyKind
+         * @description How a flow decides: with the agent, with a classic strategy of the catalog or with rules of the user (R7.1.1).
+         *
+         *     A flow saved before the kinds existed is discretionary, and so is one created without a kind (ADR
+         *     tipo-di-strategia-e-forza-relativa-deterministica).
+         * @enum {string}
+         */
+        StrategyKind: "discrezionale" | "classica" | "a_regole";
         /** StrategyModel */
         "StrategyModel-Input": {
             /**
@@ -4433,6 +4588,86 @@ export interface components {
             parameters?: {
                 [key: string]: string;
             };
+        };
+        /**
+         * StrategyParameterResponse
+         * @description A parameter of a classic strategy as the panel shows it: group, info, default and values admitted (R7.1.1).
+         */
+        StrategyParameterResponse: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Group */
+            group: string;
+            /** Info */
+            info: string;
+            /** Kind */
+            kind: string;
+            /** Default */
+            default: string | null;
+            /** Allowed */
+            allowed: string;
+            /** Choices */
+            choices: string[];
+            /** Optional */
+            optional: boolean;
+        };
+        /** StrategyPresetResponse */
+        StrategyPresetResponse: {
+            /** Name */
+            name: string;
+            /** Parameters */
+            parameters: {
+                [key: string]: string | null;
+            };
+        };
+        /**
+         * StrategyPreviewRequest
+         * @description The classic strategy as the form has it while being filled, with the risk limits, the number of assets and the
+         *     interval of the flow (R7.1.1).
+         */
+        StrategyPreviewRequest: {
+            /** Classic Strategy */
+            classic_strategy: string;
+            /** Strategy Parameters */
+            strategy_parameters?: {
+                [key: string]: components["schemas"]["WrittenParameter"];
+            };
+            /** Strategy Preset */
+            strategy_preset?: string | null;
+            /** Max Leverage */
+            max_leverage?: number | null;
+            /** Max Margin Exposure Percent */
+            max_margin_exposure_percent?: number | string | null;
+            /** Max Value Exposure Percent */
+            max_value_exposure_percent?: number | string | null;
+            /** Max Total Margin Exposure Percent */
+            max_total_margin_exposure_percent?: number | string | null;
+            /** Max Total Value Exposure Percent */
+            max_total_value_exposure_percent?: number | string | null;
+            /**
+             * Assets
+             * @default 0
+             */
+            assets: number;
+            /** Cycle Minutes */
+            cycle_minutes?: number | null;
+        };
+        /**
+         * StrategyPreviewResponse
+         * @description The sentence that sums the strategy up, the refusals of its parameters and the warnings of coherence with the
+         *     risk limits, which never refuse (R7.1.1).
+         */
+        StrategyPreviewResponse: {
+            /** Summary */
+            summary: string | null;
+            /** Refusals */
+            refusals: components["schemas"]["ParameterRefusalResponse"][];
+            /** Warnings */
+            warnings: string[];
+            /** Sources */
+            sources: components["schemas"]["SourceSelectionResponse"][];
         };
         /** StrategyRiskLimits */
         "StrategyRiskLimits-Input": {
@@ -4696,6 +4931,7 @@ export interface components {
             /** Balance */
             balance: number | string;
         };
+        WrittenParameter: number | string | null;
     };
     responses: never;
     parameters: never;
@@ -6588,6 +6824,7 @@ export interface operations {
         parameters: {
             query?: {
                 archived?: boolean;
+                strategy_kind?: components["schemas"]["StrategyKind"] | null;
             };
             header?: never;
             path?: never;
@@ -6670,6 +6907,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlowResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_classic_strategies_classic_strategies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassicStrategyDefinitionResponse"][];
+                };
+            };
+        };
+    };
+    preview_classic_strategy_classic_strategies_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyPreviewResponse"];
                 };
             };
             /** @description Validation Error */

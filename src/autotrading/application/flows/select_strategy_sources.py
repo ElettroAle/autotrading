@@ -1,0 +1,45 @@
+from collections.abc import Sequence
+
+from autotrading.application.flows.errors import InvalidFlowSettingError
+from autotrading.application.flows.ports import AdapterRequest, SourceCatalogPort, SourceSettingsPort
+from autotrading.domain.flows.classic_strategy import PriceChange, StrategySource
+from autotrading.domain.flows.flow_setting import FlowSetting
+from autotrading.domain.flows.selections import AdapterParameterValue, SourceSelection
+from autotrading.domain.sources.errors import SourceNotAvailableError
+from autotrading.domain.sources.long_trend import TREND_DAYS
+from autotrading.domain.sources.regime_data import CHANGE_HOURS
+from autotrading.domain.sources.source_catalog import SourceCatalog
+
+
+class SelectStrategySourcesUseCase:
+    """The sources a classic strategy activates: each read by the first adapter the catalog offers for it, with the
+    parameters that ask what the strategy reads, checked as the sources the user chooses (R7.1.1, ADR
+    tipo-di-strategia-e-forza-relativa-deterministica). The parameters are those the sources declare (ADR
+    parametri-delle-fonti-come-liste-libere): the change in hours, or in days beyond the hours.
+    """
+
+    def __init__(self, catalog: SourceCatalogPort, select: SourceSettingsPort) -> None:
+        self._catalog = catalog
+        self._select = select
+
+    def execute(self, sources: Sequence[StrategySource]) -> tuple[SourceSelection, ...]:
+        catalog = self._catalog.execute()
+        return tuple(self._selected(source, _adapter_of(catalog, source)) for source in sources)
+
+    def _selected(self, source: StrategySource, adapter: str) -> SourceSelection:
+        parameters = _parameters_of(source.price_change)
+        return self._select.execute(source.name, (AdapterRequest(adapter, None, parameters),))
+
+
+def _parameters_of(change: PriceChange) -> dict[str, AdapterParameterValue]:
+    if change.in_days:
+        return {TREND_DAYS.key: (change.days,)}
+    return {CHANGE_HOURS.key: (change.hours,)}
+
+
+def _adapter_of(catalog: SourceCatalog, source: StrategySource) -> str:
+    try:
+        offered = catalog.find(source.name)
+    except SourceNotAvailableError as error:
+        raise InvalidFlowSettingError(str(error), FlowSetting.SOURCES) from error
+    return offered.adapters[0].name

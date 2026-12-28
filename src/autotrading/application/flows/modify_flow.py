@@ -11,7 +11,11 @@ from autotrading.application.flows.create_flow import (
     FlowChecks,
     MemoryRequest,
     SourceRequest,
+    StrategyRequest,
     TrailingStopRequest,
+    agent_model,
+    model_of,
+    sources_of,
 )
 from autotrading.application.flows.errors import AssetWithOpenPositionError, FlowNameInUseError
 from autotrading.application.flows.flow_account import read_free_capital
@@ -23,6 +27,7 @@ from autotrading.application.flows.ports import (
 )
 from autotrading.application.flows.tradable_assets import require_tradable
 from autotrading.domain.flows.asset_conflict import require_assets_free
+from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.flow import Flow
@@ -36,6 +41,7 @@ from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.protection_defaults import ProtectionDefaults
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.selections import ModelSelection, SourceSelection
+from autotrading.domain.flows.strategy_kind import StrategyKind
 
 operations = logging.getLogger("autotrading.flows")
 
@@ -109,6 +115,8 @@ class ModifyFlowCommand:
     # Nothing sent keeps the choice of the assets in force; the assets in force stay until the universe chooses its own
     # at the next cycle, and the list in force is the universe of now when going back to it (R7.2.4).
     asset_universe: AssetUniverseRequest = field(default_factory=AssetUniverseRequest)
+    # Nothing sent keeps how the flow decides; a kind or a strategy sent changes it from the next cycle (R7.1.1).
+    strategy: StrategyRequest | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,14 +210,18 @@ class ModifyFlowUseCase:
         cycle_interval = (
             current.cycle_interval if command.cycle_minutes is None else CycleInterval(command.cycle_minutes)
         )
+        risk_limits = _risk_limits(current.risk_limits, command)
+        kind, strategy = _strategy(current, command.strategy)
         return replace(
             current,
             assets=current.assets if command.assets is None else assets_of(command.assets),
             cycle_interval=cycle_interval,
-            model=self._model(current.model, command),
-            sources=current.sources if command.sources is None else self._sources(command.sources),
+            model=agent_model(strategy, lambda: self._agent_model(current.model, command)),
+            sources=self._sources_of(current, command, strategy),
             instructions=current.instructions if command.instructions is None else command.instructions.strip(),
-            risk_limits=_risk_limits(current.risk_limits, command),
+            risk_limits=risk_limits,
+            strategy_kind=kind,
+            classic_strategy=strategy,
             bring_to_minimum=(
                 current.bring_to_minimum if command.bring_to_minimum is None else command.bring_to_minimum
             ),
@@ -239,7 +251,12 @@ class ModifyFlowUseCase:
             asset_universe=command.asset_universe.applied_to(current.asset_universe),
         )
 
-    def _model(self, current: ModelSelection, command: ModifyFlowCommand) -> ModelSelection:
+    def _agent_model(self, current: ModelSelection | None, command: ModifyFlowCommand) -> ModelSelection:
+        """The model of a flow that decides with the agent; a flow that goes back to the agent takes the model sent
+        (R7.1.1).
+        """
+        if current is None:
+            return model_of(self._checks.models, command.model, command.model_parameters or {})
         if command.model is None and command.model_parameters is None:
             return current
         if command.model is None:
@@ -247,8 +264,15 @@ class ModifyFlowUseCase:
         # A new model without parameters takes its own defaults, not those of the model it replaces.
         return self._checks.models.execute(command.model, command.model_parameters or {})
 
-    def _sources(self, requests: tuple[SourceRequest, ...]) -> tuple[SourceSelection, ...]:
-        return tuple(self._checks.sources.execute(request.name, request.adapters) for request in requests)
+    def _sources_of(
+        self, current: FlowConfiguration, command: ModifyFlowCommand, strategy: ClassicStrategySetup | None
+    ) -> tuple[SourceSelection, ...]:
+        """The sources of a classic flow follow its strategy, read-only (R7.1.1)."""
+        if strategy is not None and strategy == current.assigned_classic_strategy:
+            return current.sources
+        if strategy is None and command.sources is None:
+            return current.sources
+        return sources_of(self._checks.sources, self._checks.strategy_sources, command.sources or (), strategy)
 
     def _require_assets_admitted(self, flow: Flow, assets: tuple[str, ...]) -> None:
         exchange = self._checks.accounts.directory.exchange_of(flow.assigned_account_id)
@@ -285,6 +309,17 @@ def _renamed_alone(flow: Flow, changed: Flow) -> bool:
 
 def _assignment_of(flow: Flow) -> tuple[UUID | None, Decimal | None, tuple[str, ...]]:
     return flow.account_id, flow.configuration.allocated_capital, flow.configuration.assets
+
+
+def _strategy(
+    current: FlowConfiguration, request: StrategyRequest | None
+) -> tuple[StrategyKind, ClassicStrategySetup | None]:
+    """No request keeps how the flow decides; a request without a kind changes the strategy of the kind in force."""
+    if request is None:
+        return current.strategy_kind, current.assigned_classic_strategy
+    if request.kind is None:
+        request = replace(request, kind=current.strategy_kind.value)
+    return request.strategy_kind, request.setup(current.assigned_classic_strategy)
 
 
 def _system_prompt(current: str | None, command: ModifyFlowCommand) -> str | None:

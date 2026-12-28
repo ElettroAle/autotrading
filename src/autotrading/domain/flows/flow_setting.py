@@ -47,3 +47,8 @@ class FlowSetting(StrEnum):
     LIMIT_WAIT = "execution.limit_wait_minutes"
     # A switch, never refused, like the options of the agent context (R5.4.1).
     PARTIAL_CLOSE = "partial_close"
+    # The kind of strategy, the classic strategy of the catalog and its parameters (R7.1.1, ADR
+    # tipo-di-strategia-e-forza-relativa-deterministica).
+    STRATEGY_KIND = "strategy_kind"
+    CLASSIC_STRATEGY = "classic_strategy"
+    STRATEGY_PARAMETERS = "strategy_parameters"

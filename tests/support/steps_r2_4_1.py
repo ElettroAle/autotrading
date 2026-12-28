@@ -130,7 +130,7 @@ def copy_strategy(
     ]
     assert configuration.sources == original.sources
     assert configuration.model == original.model
-    assert configuration.model.name == model
+    assert configuration.assigned_model.name == model
     assert (configuration.instructions, configuration.risk_limits, configuration.cycle_interval) == (
         original.instructions,
         original.risk_limits,

@@ -25,8 +25,9 @@ Given(
 When(
   '{string} sceglie {string} con {int} asset e chiede {string}',
   async ({ dashboard, memory }, account: string, choice: string, size: number, command: string) => {
-    await dashboard.openNewFlow();
+    await dashboard.openNewFlowChoice();
     await dashboard.signInAs(account);
+    await dashboard.page.getByRole('radio', { name: 'Discrezionale', exact: true }).click();
     const page = dashboard.page;
     await page.getByLabel('Conto', { exact: true }).selectOption({ label: memory.tradingAccount });
     await page.getByLabel('Scelta degli asset', { exact: true }).selectOption({ label: choice });

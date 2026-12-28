@@ -7,10 +7,12 @@ import { DETAIL_VALUE, DETAILS_GRID } from '@/components/ui/details-list';
 import { DirectionLabel } from '@/components/ui/direction-label';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { ExpandableText } from '@/components/ui/expandable-text';
+import { StrategyRankingTable } from '@/components/ui/strategy-ranking-table';
 import { paths } from '@/config/paths';
 import { formatInstant } from '@/utils/format-instant';
 
 import { useLastDecision, type Decision } from '../api/get-last-decision';
+import { useStrategyRanking } from '../api/get-strategy-ranking';
 
 const NOT_AVAILABLE = 'non disponibile';
 
@@ -51,6 +53,32 @@ const DecisionEntry = ({ decision }: { decision: Decision }) => (
   </section>
 );
 
+// The ranking of a cycle a classic strategy decided, in place of the decisions one by one (R7.2.5).
+const StrategyRanking = ({
+  flowId,
+  plannedAt,
+  decisions,
+}: {
+  flowId: string;
+  plannedAt: string;
+  decisions: Decision[];
+}) => {
+  const ranking = useStrategyRanking(flowId, plannedAt);
+  if (ranking.isPending) {
+    return null;
+  }
+  if (ranking.data) {
+    return <StrategyRankingTable decision={ranking.data} />;
+  }
+  return (
+    <div className="space-y-3">
+      {decisions.map((decision) => (
+        <DecisionEntry key={decision.asset} decision={decision} />
+      ))}
+    </div>
+  );
+};
+
 const DecisionPanel = ({ children }: { children: ReactNode }) => {
   const titleId = useId();
   return (
@@ -66,7 +94,7 @@ const DecisionPanel = ({ children }: { children: ReactNode }) => {
 
 /**
  * The last decision of the agent in the flow, whatever the period chosen on the page, with the link to the detail of
- * its cycle (R6.5.4).
+ * its cycle (R6.5.4); for a cycle a classic strategy decided, its ranking (R7.2.5).
  */
 export const LastDecision = ({ flowId }: { flowId: string }) => {
   const lastDecision = useLastDecision(flowId);
@@ -96,11 +124,7 @@ export const LastDecision = ({ flowId }: { flowId: string }) => {
           {formatInstant(plannedAt)}
         </Link>
       </p>
-      <div className="space-y-3">
-        {decisions.map((decision) => (
-          <DecisionEntry key={decision.asset} decision={decision} />
-        ))}
-      </div>
+      <StrategyRanking flowId={flowId} plannedAt={plannedAt} decisions={decisions} />
     </DecisionPanel>
   );
 };

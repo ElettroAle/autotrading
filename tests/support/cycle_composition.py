@@ -49,6 +49,8 @@ from autotrading.application.flows.ports import (
     OpeningsSuspensionPort,
     PastDecisionsPort,
     PlannedFlowsPort,
+    StrategyContext,
+    StrategyDecisions,
 )
 from autotrading.application.flows.read_cycle_flow import ReadCycleFlowUseCase
 from autotrading.application.flows.read_cycle_source import ReadCycleSourceUseCase
@@ -135,7 +137,9 @@ class CycleServices:
 type SourcesData = tuple[SourceData, ...]
 
 
-type WorkerCycle = RunCycleUseCase[CycleFlow, SourcesData, CycleContext, CycleDecisions, CycleOrder, object]
+type WorkerCycle = RunCycleUseCase[
+    CycleFlow, SourcesData, CycleContext | StrategyContext, CycleDecisions | StrategyDecisions, CycleOrder, object
+]
 # The ports of a tenant, their notices held by those of the cycle, or told at once outside any cycle.
 type CyclePortsOf = Callable[[TenantId, ProcessMemoryCycleNoticesAdapter | None], TenantCyclePorts]
 

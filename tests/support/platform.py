@@ -31,6 +31,7 @@ from autotrading.application.flows.record_manual_closing import RecordManualClos
 from autotrading.application.flows.run_cycle_on_demand import CycleRun, RunCycleOnDemandCommand, RunCycleOnDemandUseCase
 from autotrading.application.flows.select_model import SelectModelUseCase
 from autotrading.application.flows.select_source import SelectSourceUseCase
+from autotrading.application.flows.select_strategy_sources import SelectStrategySourcesUseCase
 from autotrading.application.notifications.answer_bot_messages import AnswerBotMessagesUseCase
 from autotrading.application.notifications.check_key_expiries import CheckKeyExpiriesUseCase
 from autotrading.application.notifications.deliver_outbox_message import DeliverOutboxMessageUseCase
@@ -443,6 +444,9 @@ class Platform:
                 markets={**self.markets, **dict.fromkeys(simulated, self.markets[HYPERLIQUID])},
                 models=SelectModelUseCase({"models": InMemoryModelCatalogAdapter(self.model_catalog)}, provider_keys),
                 sources=SelectSourceUseCase(sources, source_credentials),
+                strategy_sources=SelectStrategySourcesUseCase(
+                    sources, SelectSourceUseCase(sources, source_credentials)
+                ),
             ),
             flow_positions=flow_positions,
             closing_ports=closing_ports,

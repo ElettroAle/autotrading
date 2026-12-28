@@ -67,6 +67,8 @@ const CONFIGURATION: Configuration = {
   fees_for_agent: false,
   execution: { mode: 'limit', limit_wait_minutes: 20 },
   cycle_start_time: '00:00',
+  strategy_kind: 'discrezionale',
+  classic_strategy: null,
   asset_universe: null,
 };
 
@@ -78,6 +80,8 @@ const PARTS_OF_FIELD = {
   asset_universe: ['universo automatico'],
   cycle_minutes: ['intervallo di ciclo'],
   cycle_start_time: ['orario di partenza'],
+  strategy_kind: ['tipo di strategia'],
+  classic_strategy: ['strategia', 'configurazione di partenza'],
   model: ['modello', 'parametri del modello'],
   sources: ['fonti'],
   instructions: ['istruzioni'],
@@ -124,6 +128,9 @@ describe('configurationRows', () => {
       { part: 'universo automatico', value: 'nessuno' },
       { part: 'intervallo di ciclo', value: '30 minuti' },
       { part: 'orario di partenza', value: '00:00 UTC' },
+      { part: 'tipo di strategia', value: 'Discrezionale' },
+      { part: 'strategia', value: 'nessuno' },
+      { part: 'configurazione di partenza', value: 'nessuno' },
       { part: 'modello', value: 'openrouter/deepseek-chat' },
       { part: 'parametri del modello', value: 'effort alto, temperature 0.5' },
       {
@@ -245,6 +252,24 @@ describe('configurationRows', () => {
       'perdita massima dal picco': 'nessuno',
       'ripresa delle aperture': 'manuale',
       memoria: 'non attiva',
+    });
+  });
+
+  // R7.1.1: a classic version names its kind, its strategy and its preset, and has no model.
+  it('names the kind, the strategy and the preset of a classic version, without a model', () => {
+    const rows = configurationRows({
+      ...CONFIGURATION,
+      model: null,
+      strategy_kind: 'classica',
+      classic_strategy: { name: 'Forza relativa', preset: '14 giorni, 34 asset, 5 contro 5' },
+    });
+
+    expect(Object.fromEntries(rows.map((row) => [row.part, row.value]))).toMatchObject({
+      'tipo di strategia': 'Classica',
+      strategia: 'Forza relativa',
+      'configurazione di partenza': '14 giorni, 34 asset, 5 contro 5',
+      modello: 'nessuno',
+      'parametri del modello': 'nessuno',
     });
   });
 });

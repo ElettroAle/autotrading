@@ -11,6 +11,11 @@ def number_text(value: Decimal) -> str:
     return "0" if text in {"-0", "0"} else text.replace(".", ",")
 
 
+def signed_text(value: Decimal, decimals: int) -> str:
+    """A number with its sign and a fixed count of decimals, in Italian: +12,4, -5,0 (R7.2.5)."""
+    return format(value, f"+.{decimals}f").replace(".", ",")
+
+
 def money_text(amount: Decimal) -> str:
     """An amount of money in Italian: whole without decimals, otherwise at least the cents (ADR 0077).
 

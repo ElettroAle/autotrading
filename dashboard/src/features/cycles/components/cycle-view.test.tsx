@@ -1,9 +1,11 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { RELATIVE_STRENGTH_DECISION } from '@/testing/mocks/classic-strategies';
 import {
   aCompletedCycle,
   aFailedCycle,
+  aStrategyCycle,
   reasoningOf,
   STEPS,
   type FakeCycle,
@@ -344,5 +346,24 @@ describe('CycleView', () => {
     await renderApp({ account: 'anna', url: URL_OF_CYCLE });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('ciclo non trovato');
+  });
+
+  // R7.1.1, R7.2.5: a cycle a classic strategy decided shows its decision in place of the reasoning of the model.
+  it('shows the decision of the strategy with the values read and the reasons, and no model cost', async () => {
+    await openCycle(aStrategyCycle(PLANNED_AT, RELATIVE_STRENGTH_DECISION));
+
+    const decision = await section('Decisione della strategia');
+    expect(
+      within(decision).getByRole('table', { name: 'Classifica di Forza relativa' }),
+    ).toBeInTheDocument();
+    expect(
+      within(decision).getByText('senza variazione 336h: fuori classifica, mantiene'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('group', { name: 'Decisioni e ragionamento' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Riepilogo del ciclo' })).not.toHaveTextContent(
+      'Costo del modello',
+    );
   });
 });

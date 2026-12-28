@@ -119,6 +119,8 @@ def test_the_configuration_is_saved_as_json_with_numbers_as_text() -> None:
         "partial_close": True,
         "cycle_start_time": "00:30",
         "asset_universe": None,
+        "strategy_kind": "discrezionale",
+        "classic_strategy": None,
     }
 
 
