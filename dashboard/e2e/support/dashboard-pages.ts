@@ -81,7 +81,14 @@ export class DashboardPages {
     await this.open(`/history${search}`);
   }
 
+  /** The creation of a flow with the kind Discrezionale chosen: the rest of the form follows the choice (R7.1.1). */
   async openNewFlow(): Promise<void> {
+    await this.openNewFlowChoice();
+    await this.page.getByRole('radio', { name: 'Discrezionale', exact: true }).click();
+  }
+
+  /** The creation of a flow as it opens, with only the choice of how it decides (R7.1.1). */
+  async openNewFlowChoice(): Promise<void> {
     await this.open('/flows/new');
   }
 

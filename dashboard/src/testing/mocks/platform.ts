@@ -1,5 +1,5 @@
 import { fakeAlerts } from './alerts';
-import { FAKE_SYSTEM_PROMPT } from './catalogs';
+import { FAKE_SYSTEM_PROMPT, FAKE_TRADABLE_ASSETS } from './catalogs';
 import { fakeClock } from './clock';
 import { aCompletedCycle, type FakeAssetMemory, type FakeCycle } from './cycles';
 // The closed positions as the API lists them; FakeClosedPosition here is the history the statistics read (R2.2.6).
@@ -132,7 +132,23 @@ export type FakeConsecutiveLossLimit = {
   readonly count_scope: 'asset' | 'flusso';
 } | null;
 
+/** The classic strategy of a flow as the API answers it, with its sentence and its warnings (R7.1.1). */
+export type FakeClassicStrategy = {
+  readonly strategy: string;
+  readonly name: string;
+  readonly parameters: Readonly<Record<string, string | null>>;
+  readonly preset: string | null;
+  readonly modified: boolean;
+  readonly summary: string;
+  readonly warnings: readonly string[];
+};
+
+/** How a flow decides (R7.1.1): the flows of before are discretionary. */
+export type FakeStrategyKind = 'discrezionale' | 'classica';
+
 export type FakeConfiguration = {
+  readonly strategyKind?: FakeStrategyKind;
+  readonly classicStrategy?: FakeClassicStrategy | null;
   readonly assets: string[];
   readonly cycleMinutes: number;
   readonly model: string;
@@ -191,6 +207,22 @@ export type FakeRiskLimits = {
   readonly maxTotalValueExposurePercent: string | null;
 };
 
+/** The parameters of the automatic universe of a flow, as the API names them (R7.2.4). */
+export type FakeAssetUniverse = {
+  readonly size: number;
+  readonly volume_days: number;
+  readonly minimum_age_days: number;
+};
+
+/** The latest update of the automatic universe of a flow, as the API answers it (R7.2.4). */
+export type FakeUniverseUpdate = {
+  readonly updated_at: string;
+  readonly next_update: string;
+  readonly assets: string[];
+  readonly entered: string[];
+  readonly exited: string[];
+};
+
 export type FakeFlow = {
   readonly id: string;
   name: string;
@@ -231,6 +263,9 @@ export type FakeFlow = {
   execution: FakeFlowExecution;
   /** HH:MM UTC the cycles start at, null without one (R1.1.9). */
   cycleStartTime: string | null;
+  /** The automatic universe of the assets and its latest update, null for a flow with the list (R7.2.4). */
+  assetUniverse: FakeAssetUniverse | null;
+  universeUpdate: FakeUniverseUpdate | null;
   /** The blocks of the reopenings in force now, as the API reads them from the closings (R5.5.2). */
   reopeningBlocks: FakeReopeningBlock[];
   /** What the agent would receive of the memory if the cycle started now, for every asset (R5.3.4). */
@@ -249,6 +284,9 @@ export type FakeFlow = {
   /** The price forecasts the flow recorded, whose error the API measures (R3.6.1). */
   readonly forecasts: FakeForecast[];
   readonly versions: FakeVersion[];
+  /** How the flow decides, and its classic strategy; a classic flow has no model (R7.1.1). */
+  strategyKind: FakeStrategyKind;
+  classicStrategy: FakeClassicStrategy | null;
 };
 
 /**
@@ -299,7 +337,9 @@ export type FakeFlowConfiguration = {
   version: number;
   assets: string[];
   cycle_minutes: number;
-  model: { name: string; parameters: Record<string, string> };
+  model: { name: string; parameters: Record<string, string> } | null;
+  strategy_kind: FakeStrategyKind;
+  classic_strategy: FakeClassicStrategy | null;
   sources: {
     name: string;
     adapters: {
@@ -336,6 +376,7 @@ export type FakeFlowConfiguration = {
   fees_for_agent: boolean;
   execution: FakeFlowExecution & { readonly default_limit_wait_minutes: number };
   cycle_start_time: string | null;
+  asset_universe: FakeAssetUniverse | null;
 };
 
 /** The configuration of the flow in force, in the shape of the answers of the API. */
@@ -344,7 +385,12 @@ export const configurationOf = (flow: FakeFlow): FakeFlowConfiguration => ({
   version: flow.version,
   assets: flow.assets,
   cycle_minutes: flow.cycleMinutes,
-  model: { name: flow.model, parameters: flow.modelParameters },
+  model:
+    flow.strategyKind === 'classica'
+      ? null
+      : { name: flow.model, parameters: flow.modelParameters },
+  strategy_kind: flow.strategyKind,
+  classic_strategy: flow.classicStrategy,
   sources: flow.sources.map((source) => ({
     name: source.name,
     adapters: source.adapters.map((adapter) => ({ parameters: {}, ...adapter })),
@@ -380,6 +426,7 @@ export const configurationOf = (flow: FakeFlow): FakeFlowConfiguration => ({
     default_limit_wait_minutes: defaultLimitWaitOf(flow.cycleMinutes),
   },
   cycle_start_time: flow.cycleStartTime,
+  asset_universe: flow.assetUniverse,
 });
 
 export const emptyHistory = (): FakeFlowHistory => ({ closedPositions: [], modelCalls: [] });
@@ -616,6 +663,7 @@ const state = {
   exchangeNetworkName: 'testnet',
   exchangeReadsExpiry: true,
   simulatedExchangeOffered: false,
+  tradableAssets: FAKE_TRADABLE_ASSETS,
   apiAnswers: true,
 };
 
@@ -668,7 +716,17 @@ const requireFreeName = (user: FakeUser, name: string): void => {
 const draftOf = (
   name: string,
   strategy: Pick<FakeFlow, 'model' | 'sources' | 'cycleMinutes'> &
-    Partial<Pick<FakeFlow, 'modelParameters' | 'instructions' | 'riskLimits' | 'bringToMinimum'>>,
+    Partial<
+      Pick<
+        FakeFlow,
+        | 'modelParameters'
+        | 'instructions'
+        | 'riskLimits'
+        | 'bringToMinimum'
+        | 'strategyKind'
+        | 'classicStrategy'
+      >
+    >,
 ): FakeFlow => ({
   id: flowIdOf(name),
   name,
@@ -700,6 +758,8 @@ const draftOf = (
   feesForAgent: false,
   execution: DEFAULT_EXECUTION,
   cycleStartTime: null,
+  assetUniverse: null,
+  universeUpdate: null,
   reopeningBlocks: [],
   remembered: [],
   openingsSuspension: null,
@@ -710,6 +770,9 @@ const draftOf = (
   equity: [],
   forecasts: [],
   versions: versionsWith({}),
+  // A duplicate takes how its original decides (R7.1.1).
+  strategyKind: strategy.strategyKind ?? 'discrezionale',
+  classicStrategy: strategy.classicStrategy ?? null,
 });
 
 const modelOfStrategy = (document: FakeStrategyDocument): string => {
@@ -752,7 +815,7 @@ const missingOf = (flow: FakeFlow): string[] =>
   [
     flow.accountId === null ? 'conto' : '',
     flow.allocatedCapital === null ? 'capitale allocato' : '',
-    flow.assets.length === 0 ? 'asset' : '',
+    flow.assets.length === 0 && flow.assetUniverse === null ? 'asset' : '',
   ].filter((part) => part !== '');
 
 /** What the start of the flow waits for, as the API declares it: only a draft lacks its assignment (Bug 560). */
@@ -816,6 +879,7 @@ export const fakePlatform = {
     state.exchangeNetworkName = 'testnet';
     state.exchangeReadsExpiry = true;
     state.simulatedExchangeOffered = false;
+    state.tradableAssets = FAKE_TRADABLE_ASSETS;
     state.apiAnswers = true;
     fakeReconciliation.reset();
     fakeNotificationChannels.reset();
@@ -909,6 +973,8 @@ export const fakePlatform = {
       feesForAgent: false,
       execution: DEFAULT_EXECUTION,
       cycleStartTime: null,
+      assetUniverse: null,
+      universeUpdate: null,
       reopeningBlocks: [],
       remembered: [],
       openingsSuspension: null,
@@ -919,6 +985,8 @@ export const fakePlatform = {
       equity: [],
       forecasts: [],
       versions: versionsWith({}),
+      strategyKind: 'discrezionale',
+      classicStrategy: null,
       ...rest,
     };
     user.flows.push(flow);
@@ -1012,6 +1080,15 @@ export const fakePlatform = {
     state.simulatedExchangeOffered = true;
   },
 
+  /** From now on the exchange lists these assets as tradable, as a scenario on more assets needs (R7.2.5). */
+  offerTradableAssets(assets: readonly string[]): void {
+    state.tradableAssets = assets;
+  },
+
+  tradableAssets(): readonly string[] {
+    return state.tradableAssets;
+  },
+
   offersSimulatedExchange(): boolean {
     return state.simulatedExchangeOffered;
   },
@@ -1039,7 +1116,7 @@ export const fakePlatform = {
       ...(owner === undefined ? {} : { accountName: owner.name }),
       ...(configuration.version === undefined ? {} : { version: configuration.version }),
       ...(configuration.assets === undefined ? {} : { assets: configuration.assets }),
-      ...(model === undefined ? {} : { model: model.name, modelParameters: model.parameters }),
+      ...(model == null ? {} : { model: model.name, modelParameters: model.parameters }),
       ...(configuration.sources === undefined ? {} : { sources: configuration.sources }),
       ...(limits === undefined
         ? {}

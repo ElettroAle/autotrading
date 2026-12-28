@@ -34,6 +34,10 @@ const rowOf = (flow: FakeFlow, curve: number[], search: URLSearchParams, now: nu
     operations: statistics.operations,
     model_cost_usd: statistics.model_cost_usd,
     model_calls_without_cost: statistics.model_calls_without_cost,
+    // How the flow decides, as the API reports it (R7.1.1).
+    strategy_kind: flow.strategyKind,
+    decider: flow.classicStrategy?.name ?? flow.model,
+    strategy_preset: flow.classicStrategy?.preset ?? null,
   };
 };
 

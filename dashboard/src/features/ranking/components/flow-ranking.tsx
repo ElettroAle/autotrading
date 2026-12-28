@@ -13,6 +13,7 @@ import {
   formatRoundedResult,
   formatUsd,
 } from '@/utils/format-amount';
+import { strategyKindLabel } from '@/utils/strategy-kind';
 
 import { useFlowRanking, type FlowRankingRow } from '../api/get-flow-ranking';
 import { useComparedFlows } from '../hooks/use-compared-flows';
@@ -42,11 +43,18 @@ const CompareBox = ({ row, comparison }: { row: FlowRankingRow; comparison: Comp
   );
 };
 
+// The kind with the model or the strategy that decides, where the API reports them (R7.1.1).
+const deciderOf = (row: FlowRankingRow): string =>
+  row.strategy_kind == null
+    ? NOT_AVAILABLE
+    : [strategyKindLabel(row.strategy_kind), row.decider].filter(Boolean).join(' · ');
+
 // The values are the API's: the page formats them and sorts them, and computes nothing (ADR 0136). The name comes
 // first, the column that stays in view and links the flow (R6.4.4).
 const columnsFor = (comparison: Comparison): DataTableColumn<FlowRankingRow>[] => [
   { header: 'Flusso', sortKey: 'name', cell: (row) => row.flow_name },
   { header: 'Confronta', cell: (row) => <CompareBox row={row} comparison={comparison} /> },
+  { header: 'Tipo', cell: deciderOf },
   {
     header: 'Rendimento',
     sortKey: 'return',

@@ -9,11 +9,13 @@ from autotrading.application.flows.archive_flow import ArchiveFlowCommand, Archi
 from autotrading.application.flows.change_flow_status import ChangeFlowStatusCommand, ChangeFlowStatusUseCase
 from autotrading.application.flows.compare_flow_versions import CompareFlowVersionsCommand, CompareFlowVersionsUseCase
 from autotrading.application.flows.create_flow import (
+    AssetUniverseRequest,
     ConsecutiveLossLimitRequest,
     ExecutionRequest,
     FlowChecks,
     MemoryRequest,
     SourceRequest,
+    StrategyRequest,
 )
 from autotrading.application.flows.errors import (
     AssetNotTradableError,
@@ -29,6 +31,7 @@ from autotrading.application.flows.get_flow_version import GetFlowVersionCommand
 from autotrading.application.flows.list_flows import ListFlowsUseCase
 from autotrading.application.flows.modify_flow import ModifyFlowCommand, ModifyFlowUseCase
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_interval import CycleInterval
@@ -53,7 +56,9 @@ from autotrading.domain.flows.errors import (
     MemoryDaysOutOfRangeError,
     MemoryDecisionsOutOfRangeError,
     MemoryTextLengthNotPositiveError,
+    ModelRequiredError,
     TotalExposureOutOfRangeError,
+    UniverseSizeOutOfRangeError,
     UnknownPromptPlaceholderError,
 )
 from autotrading.domain.flows.execution_mode import ExecutionMode
@@ -67,6 +72,7 @@ from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.protection_defaults import ProtectionDefaults
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.selections import ModelSelection
+from autotrading.domain.flows.strategy_kind import StrategyKind
 from autotrading.domain.notifications.alert import AlertCause, AlertState
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.account_activity import FakeAccountActivityAdapter
@@ -77,6 +83,7 @@ from tests.fakes.markets import FakeMarketsAdapter
 from tests.fakes.model_settings import FakeModelSettingsAdapter
 from tests.fakes.running_verifications import InMemoryRunningVerificationsAdapter
 from tests.fakes.source_settings import FakeSourceSettingsAdapter
+from tests.fakes.strategy_sources import FakeStrategySourcesAdapter
 from tests.fakes.verification_run_repository import RunningVerifications
 from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.activity import a_position, an_activity
@@ -100,8 +107,13 @@ class Flows:
         self.accounts.add(self.account_id, Decimal(1000))
         self.markets = FakeMarketsAdapter()
         self.models = FakeModelSettingsAdapter(OPENROUTER, ANTHROPIC)
+        self.strategy_sources = FakeStrategySourcesAdapter()
         checks = FlowChecks(
-            self.accounts.ports(), {"Hyperliquid": self.markets}, self.models, FakeSourceSettingsAdapter("notizie")
+            self.accounts.ports(),
+            {"Hyperliquid": self.markets},
+            self.models,
+            FakeSourceSettingsAdapter("notizie"),
+            self.strategy_sources,
         )
         self.activity = FakeAccountActivityAdapter()
         self.removal = AssetRemoval(self.repository, self.activity)
@@ -1083,3 +1095,104 @@ def test_an_interval_incompatible_with_the_start_time_is_refused_and_the_version
         flows.modify.execute(ModifyFlowCommand(flow.id, **command))  # type: ignore[arg-type]  # each case names its parts
 
     assert flows.repository.get(flow.id).configuration.version == version
+
+
+def test_the_universe_turns_on_in_a_new_version_keeping_the_assets_until_the_next_cycle(flows: Flows) -> None:
+    # R7.2.4: the list in force stays until the first update of the universe chooses its own.
+    flow = flows.saved()
+
+    universe = flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(size=5)))
+    kept = flows.modify.execute(ModifyFlowCommand(flow.id, instructions="audace")).configuration
+    listed = flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(active=False)))
+
+    assert (universe.configuration.version, universe.configuration.asset_universe) == (2, AssetUniverse(5, 30, 90))
+    assert universe.configuration.assets == flow.configuration.assets
+    assert kept.asset_universe == AssetUniverse(5, 30, 90)
+    assert listed.configuration.asset_universe is None
+
+
+def test_a_parameter_of_the_universe_changes_alone_keeping_the_others(flows: Flows) -> None:
+    flow = flows.saved()
+    flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(active=True, size=5)))
+
+    modified = flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(volume_days=7)))
+
+    assert modified.configuration.asset_universe == AssetUniverse(5, 7, 90)
+
+
+def test_a_universe_out_of_range_is_refused_and_the_version_in_force_stays(flows: Flows) -> None:
+    flow = flows.saved()
+
+    with pytest.raises(UniverseSizeOutOfRangeError):
+        flows.modify.execute(ModifyFlowCommand(flow.id, asset_universe=AssetUniverseRequest(size=150)))
+
+    assert flows.repository.get(flow.id).configuration.version == flow.configuration.version
+
+
+# R7.1.1: a change of how the flow decides is a new version, in force from the next cycle.
+FOUR_ASSETS = ("BTC", "ETH", "SOL", "DOGE")
+RELATIVE_STRENGTH = StrategyRequest("classica", "forza_relativa", {"forti": "2", "deboli": "2"})
+
+
+def test_a_discretionary_flow_becomes_classic_without_its_model(flows: Flows) -> None:
+    flow = flows.saved(assets=FOUR_ASSETS)
+
+    modified = flows.modify.execute(ModifyFlowCommand(flow.id, strategy=RELATIVE_STRENGTH))
+
+    configuration = modified.configuration
+    assert (configuration.version, configuration.strategy_kind, configuration.model) == (
+        2,
+        StrategyKind.CLASSIC,
+        None,
+    )
+    assert [source.name for source in configuration.sources] == ["indicatori"]
+
+
+def test_a_parameter_changed_keeps_the_strategy_and_its_sources(flows: Flows) -> None:
+    flow = flows.saved(assets=FOUR_ASSETS)
+    classic = flows.modify.execute(ModifyFlowCommand(flow.id, strategy=RELATIVE_STRENGTH))
+
+    modified = flows.modify.execute(ModifyFlowCommand(flow.id, strategy=StrategyRequest(parameters={"forti": "1"})))
+
+    strategy = modified.configuration.assigned_classic_strategy
+    assert strategy is not None
+    assert (strategy.value_of("forti"), strategy.value_of("deboli")) == (Decimal(1), Decimal(2))
+    assert modified.configuration.sources == classic.configuration.sources
+
+
+def test_the_same_strategy_sent_again_keeps_the_sources_in_force(flows: Flows) -> None:
+    flow = flows.saved(assets=FOUR_ASSETS)
+    classic = flows.modify.execute(ModifyFlowCommand(flow.id, strategy=RELATIVE_STRENGTH))
+
+    modified = flows.modify.execute(ModifyFlowCommand(flow.id, strategy=RELATIVE_STRENGTH, cycle_minutes=30))
+
+    assert modified.configuration.sources == classic.configuration.sources
+    assert len(flows.strategy_sources.asked) == 1
+
+
+def test_a_classic_flow_goes_back_to_the_agent_with_the_model_sent(flows: Flows) -> None:
+    flow = flows.saved(assets=FOUR_ASSETS)
+    flows.modify.execute(ModifyFlowCommand(flow.id, strategy=RELATIVE_STRENGTH))
+
+    modified = flows.modify.execute(
+        ModifyFlowCommand(flow.id, model=ANTHROPIC, strategy=StrategyRequest("discrezionale"))
+    )
+
+    assert modified.configuration.strategy_kind is StrategyKind.DISCRETIONARY
+    assert modified.configuration.assigned_model.name == ANTHROPIC
+
+
+def test_a_classic_flow_back_to_the_agent_without_a_model_is_refused(flows: Flows) -> None:
+    flow = flows.saved(assets=FOUR_ASSETS)
+    flows.modify.execute(ModifyFlowCommand(flow.id, strategy=RELATIVE_STRENGTH))
+
+    with pytest.raises(ModelRequiredError):
+        flows.modify.execute(ModifyFlowCommand(flow.id, strategy=StrategyRequest("discrezionale")))
+
+
+def test_the_parameters_of_the_model_alone_keep_the_model_in_force(flows: Flows) -> None:
+    flow = flows.saved()
+
+    modified = flows.modify.execute(ModifyFlowCommand(flow.id, model_parameters={"temperature": "0.5"}))
+
+    assert modified.configuration.assigned_model.name == flow.configuration.assigned_model.name

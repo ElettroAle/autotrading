@@ -114,7 +114,7 @@ def test_the_exported_strategy_imports_as_it_was(strategies: Strategies) -> None
     strategy = strategies.export.execute(ExportFlowStrategyCommand(original.id)).strategy
     command = ImportFlowStrategyCommand(
         name="alfa bis",
-        model=strategy.model.name,
+        model=None if strategy.model is None else strategy.model.name,
         max_leverage=strategy.risk_limits.max_leverage,
         max_margin_exposure_percent=strategy.risk_limits.max_margin_exposure_percent,
         max_value_exposure_percent=strategy.risk_limits.max_value_exposure_percent,

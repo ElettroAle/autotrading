@@ -3103,6 +3103,7 @@
           "flussi"
         ],
         "summary": "List Flows",
+        "description": "The flows in use or archived, only those of a kind of strategy when one is asked for (R7.1.1).",
         "operationId": "list_flows_flows_get",
         "security": [
           {
@@ -3118,6 +3119,22 @@
               "type": "boolean",
               "default": false,
               "title": "Archived"
+            }
+          },
+          {
+            "name": "strategy_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StrategyKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Strategy Kind"
             }
           }
         ],
@@ -3206,6 +3223,84 @@
             }
           }
         }
+      }
+    },
+    "/classic-strategies": {
+      "get": {
+        "tags": [
+          "flussi"
+        ],
+        "summary": "List Classic Strategies",
+        "description": "The catalog of the classic strategies a flow may decide with (R7.1.1).",
+        "operationId": "list_classic_strategies_classic_strategies_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClassicStrategyDefinitionResponse"
+                  },
+                  "type": "array",
+                  "title": "Response List Classic Strategies Classic Strategies Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/classic-strategies/preview": {
+      "post": {
+        "tags": [
+          "flussi"
+        ],
+        "summary": "Preview Classic Strategy",
+        "description": "What the form shows of a classic strategy before saving: sentence, refusals and warnings (R7.1.1).",
+        "operationId": "preview_classic_strategy_classic_strategies_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyPreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/flows/system-prompt": {
@@ -4259,6 +4354,184 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/accounts/{account_id}/asset-universe": {
+      "get": {
+        "tags": [
+          "flussi"
+        ],
+        "summary": "Preview Asset Universe",
+        "description": "The universe the parameters choose today on the account, also before the flow exists; the flow being\nmodified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume).",
+        "operationId": "preview_asset_universe_accounts__account_id__asset_universe_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size"
+            }
+          },
+          {
+            "name": "volume_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Volume Days"
+            }
+          },
+          {
+            "name": "minimum_age_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Minimum Age Days"
+            }
+          },
+          {
+            "name": "flow_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Flow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UniverseEntryResponse"
+                  },
+                  "title": "Response Preview Asset Universe Accounts  Account Id  Asset Universe Get"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "volumi non disponibili"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flows/{flow_id}/asset-universe": {
+      "get": {
+        "tags": [
+          "flussi"
+        ],
+        "summary": "Read Flow Universe",
+        "description": "The automatic universe of the flow; null for a flow with the list of assets (R7.2.4).",
+        "operationId": "read_flow_universe_flows__flow_id__asset_universe_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "flow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Flow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FlowUniverseResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Read Flow Universe Flows  Flow Id  Asset Universe Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/flows/{flow_id}/state": {
@@ -6723,6 +6996,81 @@
         "title": "AssetMemory",
         "description": "The previous decisions of the flow on one of its assets, from the most recent (R5.3.4); before them, with the\noptions of the memory on, the summary lines of the asset and those of the other assets of the flow (R5.3.7)."
       },
+      "AssetUniverseRequest": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "volume_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Days"
+          },
+          "minimum_age_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Age Days"
+          }
+        },
+        "type": "object",
+        "title": "AssetUniverseRequest",
+        "description": "The choice of the assets the user gives: nothing given keeps the choice in force, the list for a new flow\n(R7.2.4, ADR universo-automatico-degli-asset-per-volume).\n\n`active` turns the universe on or back to the list; a parameter given turns it on too. A parameter not given keeps\nthe value of the universe in force, the default for a new one."
+      },
+      "AssetUniverseResponse": {
+        "properties": {
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "volume_days": {
+            "type": "integer",
+            "title": "Volume Days"
+          },
+          "minimum_age_days": {
+            "type": "integer",
+            "title": "Minimum Age Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "size",
+          "volume_days",
+          "minimum_age_days"
+        ],
+        "title": "AssetUniverseResponse",
+        "description": "The parameters of the automatic universe of a version: how many assets, over how many days of volume, quoted for\nhow many days at least (R7.2.4)."
+      },
       "BalanceComparisonResponse": {
         "properties": {
           "compared_at": {
@@ -7052,6 +7400,118 @@
         "title": "ChannelStateResponse",
         "description": "A channel of the platform, whether the user configured it, and otherwise what it misses (R3.5.5)."
       },
+      "ClassicStrategyDefinitionResponse": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyParameterResponse"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyPresetResponse"
+            },
+            "type": "array",
+            "title": "Presets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "description",
+          "labels",
+          "parameters",
+          "presets"
+        ],
+        "title": "ClassicStrategyDefinitionResponse",
+        "description": "A strategy of the catalog: the card of the form and the panel of its parameters (R7.1.1)."
+      },
+      "ClassicStrategyResponse": {
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "title": "Strategy"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "modified": {
+            "type": "boolean",
+            "title": "Modified"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy",
+          "name",
+          "parameters",
+          "preset",
+          "modified",
+          "summary",
+          "warnings"
+        ],
+        "title": "ClassicStrategyResponse",
+        "description": "The classic strategy of a version: the strategy of the catalog, the value of every parameter, the preset it\nstarted from and whether its values differ from it, the sentence that sums it up and the warnings of coherence with\nthe risk limits (R7.1.1)."
+      },
       "ClosedPositionPageResponse": {
         "properties": {
           "page": {
@@ -7223,7 +7683,14 @@
             "title": "Cycle Minutes"
           },
           "model": {
-            "$ref": "#/components/schemas/ModelSelectionResponse"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelSelectionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sources": {
             "items": {
@@ -7372,6 +7839,29 @@
               }
             ],
             "title": "Cycle Start Time"
+          },
+          "asset_universe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetUniverseResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strategy_kind": {
+            "$ref": "#/components/schemas/StrategyKind"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassicStrategyResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7402,7 +7892,10 @@
           "fees_for_agent",
           "partial_close",
           "execution",
-          "cycle_start_time"
+          "cycle_start_time",
+          "asset_universe",
+          "strategy_kind",
+          "classic_strategy"
         ],
         "title": "ConfigurationResponse",
         "description": "One configuration version of a flow."
@@ -8722,6 +9215,49 @@
               }
             ],
             "title": "Cycle Start Time"
+          },
+          "asset_universe": {
+            "$ref": "#/components/schemas/AssetUniverseRequest"
+          },
+          "strategy_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Kind"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classic Strategy"
+          },
+          "strategy_parameters": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WrittenParameter"
+            },
+            "type": "object",
+            "title": "Strategy Parameters"
+          },
+          "strategy_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Preset"
           }
         },
         "type": "object",
@@ -9262,6 +9798,56 @@
               }
             ],
             "title": "Cycle Start Time"
+          },
+          "asset_universe": {
+            "$ref": "#/components/schemas/AssetUniverseRequest"
+          },
+          "strategy_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Kind"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classic Strategy"
+          },
+          "strategy_parameters": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/WrittenParameter"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Parameters"
+          },
+          "strategy_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Preset"
           }
         },
         "type": "object",
@@ -9315,6 +9901,21 @@
           "model": {
             "type": "string",
             "title": "Model"
+          },
+          "strategy_kind": {
+            "type": "string",
+            "title": "Strategy Kind"
+          },
+          "strategy_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Preset"
           },
           "version": {
             "type": "integer",
@@ -9421,6 +10022,8 @@
           "pause_reason",
           "openings_suspension",
           "model",
+          "strategy_kind",
+          "strategy_preset",
           "version",
           "assets",
           "last_cycle",
@@ -9599,6 +10202,39 @@
           "model_calls_without_cost": {
             "type": "integer",
             "title": "Model Calls Without Cost"
+          },
+          "strategy_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Kind"
+          },
+          "decider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decider"
+          },
+          "strategy_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Preset"
           }
         },
         "type": "object",
@@ -9612,7 +10248,10 @@
           "win_rate_percent",
           "operations",
           "model_cost_usd",
-          "model_calls_without_cost"
+          "model_calls_without_cost",
+          "strategy_kind",
+          "decider",
+          "strategy_preset"
         ],
         "title": "FlowRankingResponse",
         "description": "A row of the ranking of the flows (R2.4.2): amounts as text (ADR 0018), percentages with two decimals, null\nwhen not available (ADR 0135)."
@@ -9660,7 +10299,14 @@
             "title": "Cycle Minutes"
           },
           "model": {
-            "$ref": "#/components/schemas/ModelSelectionResponse"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelSelectionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sources": {
             "items": {
@@ -9810,6 +10456,29 @@
             ],
             "title": "Cycle Start Time"
           },
+          "asset_universe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetUniverseResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "strategy_kind": {
+            "$ref": "#/components/schemas/StrategyKind"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassicStrategyResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "missing": {
             "items": {
               "type": "string"
@@ -9851,6 +10520,9 @@
           "partial_close",
           "execution",
           "cycle_start_time",
+          "asset_universe",
+          "strategy_kind",
+          "classic_strategy",
           "missing"
         ],
         "title": "FlowResponse",
@@ -10114,6 +10786,69 @@
         ],
         "title": "FlowStatisticsResponse",
         "description": "The statistics of a flow over a period (R2.2.6): amounts as text (ADR 0018), win rate and return of the period\nin percent with two decimals, null when nothing is available (ADR 0122, ADR\nrendimento-del-periodo-nelle-statistiche)."
+      },
+      "FlowUniverseResponse": {
+        "properties": {
+          "parameters": {
+            "$ref": "#/components/schemas/AssetUniverseResponse"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "next_update": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Update"
+          },
+          "assets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assets"
+          },
+          "entered": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Entered"
+          },
+          "exited": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exited"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parameters",
+          "updated_at",
+          "next_update",
+          "assets",
+          "entered",
+          "exited"
+        ],
+        "title": "FlowUniverseResponse",
+        "description": "The automatic universe of a flow: the latest update and the next, null before the first cycle, with the assets in\nforce and those that entered and left at the latest (R7.2.4)."
       },
       "FlowWaitingOrderResponse": {
         "properties": {
@@ -11988,6 +12723,24 @@
           }
         ]
       },
+      "ParameterRefusalResponse": {
+        "properties": {
+          "parameter": {
+            "type": "string",
+            "title": "Parameter"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parameter",
+          "reason"
+        ],
+        "title": "ParameterRefusalResponse"
+      },
       "PositionCloseRequest": {
         "properties": {
           "percent": {
@@ -13246,6 +13999,20 @@
               }
             ],
             "title": "Cycle Start Time"
+          },
+          "strategy_kind": {
+            "$ref": "#/components/schemas/StrategyKind",
+            "default": "discrezionale"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyClassic"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -13420,11 +14187,64 @@
               }
             ],
             "title": "Cycle Start Time"
+          },
+          "strategy_kind": {
+            "$ref": "#/components/schemas/StrategyKind",
+            "default": "discrezionale"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyClassic"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "title": "StrategyBody",
         "description": "What a flow does, without account, capital, assets, keys or cycles (R2.5.2).\n\nA missing model or limit arrives empty, so the domain answers with the reason."
+      },
+      "StrategyClassic": {
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "title": "Strategy"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "strategy"
+        ],
+        "title": "StrategyClassic",
+        "description": "The classic strategy of the file: the strategy of the catalog, its parameters as text and its preset (R7.1.1)."
       },
       "StrategyDocument-Input": {
         "properties": {
@@ -13472,6 +14292,16 @@
         "title": "StrategyDocument",
         "description": "The strategy file: its format and version, so a file of another kind or of a later version is recognized."
       },
+      "StrategyKind": {
+        "type": "string",
+        "enum": [
+          "discrezionale",
+          "classica",
+          "a_regole"
+        ],
+        "title": "StrategyKind",
+        "description": "How a flow decides: with the agent, with a classic strategy of the catalog or with rules of the user (R7.1.1).\n\nA flow saved before the kinds existed is discretionary, and so is one created without a kind (ADR\ntipo-di-strategia-e-forza-relativa-deterministica)."
+      },
       "StrategyModel-Input": {
         "properties": {
           "name": {
@@ -13514,6 +14344,258 @@
         },
         "type": "object",
         "title": "StrategyModel"
+      },
+      "StrategyParameterResponse": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "info": {
+            "type": "string",
+            "title": "Info"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "allowed": {
+            "type": "string",
+            "title": "Allowed"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Choices"
+          },
+          "optional": {
+            "type": "boolean",
+            "title": "Optional"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "group",
+          "info",
+          "kind",
+          "default",
+          "allowed",
+          "choices",
+          "optional"
+        ],
+        "title": "StrategyParameterResponse",
+        "description": "A parameter of a classic strategy as the panel shows it: group, info, default and values admitted (R7.1.1)."
+      },
+      "StrategyPresetResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "parameters"
+        ],
+        "title": "StrategyPresetResponse"
+      },
+      "StrategyPreviewRequest": {
+        "properties": {
+          "classic_strategy": {
+            "type": "string",
+            "title": "Classic Strategy"
+          },
+          "strategy_parameters": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WrittenParameter"
+            },
+            "type": "object",
+            "title": "Strategy Parameters"
+          },
+          "strategy_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Preset"
+          },
+          "max_leverage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Leverage"
+          },
+          "max_margin_exposure_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Margin Exposure Percent"
+          },
+          "max_value_exposure_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Value Exposure Percent"
+          },
+          "max_total_margin_exposure_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Total Margin Exposure Percent"
+          },
+          "max_total_value_exposure_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Total Value Exposure Percent"
+          },
+          "assets": {
+            "type": "integer",
+            "title": "Assets",
+            "default": 0
+          },
+          "cycle_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "classic_strategy"
+        ],
+        "title": "StrategyPreviewRequest",
+        "description": "The classic strategy as the form has it while being filled, with the risk limits, the number of assets and the\ninterval of the flow (R7.1.1)."
+      },
+      "StrategyPreviewResponse": {
+        "properties": {
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "refusals": {
+            "items": {
+              "$ref": "#/components/schemas/ParameterRefusalResponse"
+            },
+            "type": "array",
+            "title": "Refusals"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSelectionResponse"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "refusals",
+          "warnings",
+          "sources"
+        ],
+        "title": "StrategyPreviewResponse",
+        "description": "The sentence that sums the strategy up, the refusals of its parameters and the warnings of coherence with the\nrisk limits, which never refuse (R7.1.1)."
       },
       "StrategyRiskLimits-Input": {
         "properties": {
@@ -14005,6 +15087,35 @@
         "title": "UnattributableResponse",
         "description": "A case no flow explains (R1.6.2): the change of the balance, or the size of a position or an execution, as text\nwithout trailing zeros (ADR 0047)."
       },
+      "UniverseEntryResponse": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "volume": {
+            "type": "string",
+            "title": "Volume"
+          },
+          "age_days": {
+            "type": "integer",
+            "title": "Age Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rank",
+          "asset",
+          "volume",
+          "age_days"
+        ],
+        "title": "UniverseEntryResponse",
+        "description": "An asset of the universe: its place, its volume in the settlement currency and its age in days."
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -14175,6 +15286,19 @@
         ],
         "title": "VirtualBalanceResetRequest",
         "description": "The balance an account of an exchange with a virtual balance starts again from (R6.3.2)."
+      },
+      "WrittenParameter": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "securitySchemes": {

@@ -85,4 +85,4 @@ def model_added(platform: Platform, model: str, minimum: str, maximum: str, defa
 def flow_created_with_model(platform: Platform, creation: Creation, user: str, name: str, model: str) -> None:
     create(platform, creation, user, replace(valid_command(platform, user, name), model=model))
     assert creation.error is None
-    assert flow_of(creation, platform, name).configuration.model.name == model
+    assert flow_of(creation, platform, name).configuration.assigned_model.name == model

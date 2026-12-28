@@ -52,6 +52,7 @@ from autotrading.application.flows.import_flow_strategy import ImportFlowStrateg
 from autotrading.application.flows.list_account_capital_changes import ListAccountCapitalChangesUseCase
 from autotrading.application.flows.list_account_operations import ListAccountOperationsUseCase
 from autotrading.application.flows.list_capital_changes import ListCapitalChangesUseCase
+from autotrading.application.flows.list_classic_strategies import ListClassicStrategiesUseCase
 from autotrading.application.flows.list_closed_positions import ListClosedPositionsUseCase
 from autotrading.application.flows.list_cycles import ListCyclesUseCase
 from autotrading.application.flows.list_decisions import ListDecisionsUseCase
@@ -87,6 +88,7 @@ from autotrading.application.flows.ports import (
     FlowRepositoryPort,
     FlowSummaryPort,
     FlowTimingPort,
+    FlowUniverseRepositoryPort,
     FlowWaitingOrdersPort,
     HistoricalClosedPositionsPort,
     HistoricalCyclesPort,
@@ -98,8 +100,11 @@ from autotrading.application.flows.ports import (
     PastDecisionsPort,
     ReconciliationRepositoryPort,
     RunningVerificationsPort,
+    UniverseMarketsPort,
     WatchedPositionsPort,
 )
+from autotrading.application.flows.preview_asset_universe import PreviewAssetUniverseUseCase
+from autotrading.application.flows.preview_classic_strategy import PreviewClassicStrategyUseCase
 from autotrading.application.flows.preview_emergency_closing import PreviewEmergencyClosingUseCase
 from autotrading.application.flows.query_closed_position_history import QueryClosedPositionHistoryUseCase
 from autotrading.application.flows.query_cycle_history import QueryCycleHistoryUseCase
@@ -118,6 +123,7 @@ from autotrading.application.flows.read_flow_state import (
     ReadFlowStateUseCase,
 )
 from autotrading.application.flows.read_flow_statistics import ReadFlowStatisticsUseCase
+from autotrading.application.flows.read_flow_universe import ReadFlowUniverseUseCase
 from autotrading.application.flows.read_forecast_accuracy import ReadForecastAccuracyUseCase
 from autotrading.application.flows.read_free_capital import ReadFreeCapitalUseCase
 from autotrading.application.flows.read_last_decision import ReadLastDecisionUseCase
@@ -129,6 +135,7 @@ from autotrading.application.flows.remove_account_with_flows import RemoveAccoun
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
 from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsUseCase
 from autotrading.application.flows.stop_flow import StopFlowUseCase
+from autotrading.application.flows.universe_choice import UniverseMarkets
 from autotrading.application.notifications.choose_notification_channel import ChooseNotificationChannelUseCase
 from autotrading.application.notifications.count_open_alerts import CountOpenAlertsUseCase
 from autotrading.application.notifications.count_unread_notifications import CountUnreadNotificationsUseCase
@@ -288,6 +295,9 @@ class TenantPorts:
     agent_message_limit: AgentMessageLimit
     environment: str
     settlement_currency: str
+    # The updates of the automatic universes and the market data they are chosen on, by exchange (R7.2.4).
+    flow_universes: FlowUniverseRepositoryPort
+    universe_markets: Mapping[str, UniverseMarketsPort]
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,7 +333,13 @@ class TenantUseCases:
     list_flows: ListFlowsUseCase
     get_flow: GetFlowUseCase
     read_default_system_prompt: ReadDefaultSystemPromptUseCase
+    # The catalog of the classic strategies and the preview of one while the form is filled (R7.1.1).
+    list_classic_strategies: ListClassicStrategiesUseCase
+    preview_classic_strategy: PreviewClassicStrategyUseCase
     list_tradable_assets: ListTradableAssetsUseCase
+    # The universe a flow would have today, and the one a flow has (R7.2.4).
+    preview_asset_universe: PreviewAssetUniverseUseCase
+    read_flow_universe: ReadFlowUniverseUseCase
     read_free_capital: ReadFreeCapitalUseCase
     read_flow_memory: ReadFlowMemoryUseCase
     read_flow_results: ReadFlowResultsUseCase
@@ -457,7 +473,13 @@ class TenantUseCases:
             list_flows=ListFlowsUseCase(ports.flows),
             get_flow=GetFlowUseCase(ports.flows),
             read_default_system_prompt=ReadDefaultSystemPromptUseCase(),
+            list_classic_strategies=ListClassicStrategiesUseCase(),
+            preview_classic_strategy=PreviewClassicStrategyUseCase(ports.flow_checks.strategy_sources),
             list_tradable_assets=ListTradableAssetsUseCase(ports.flow_checks.markets),
+            preview_asset_universe=PreviewAssetUniverseUseCase(
+                ports.flows, UniverseMarkets(ports.flow_checks.accounts.directory, ports.universe_markets), ports.clock
+            ),
+            read_flow_universe=ReadFlowUniverseUseCase(ports.flows, ports.flow_universes),
             read_free_capital=ReadFreeCapitalUseCase(ports.flows, ports.flow_checks.accounts),
             read_flow_memory=ReadFlowMemoryUseCase(
                 ports.flows,
@@ -577,7 +599,11 @@ class TenantUseCases:
             query_order_history=QueryOrderHistoryUseCase(ports.historical_orders, ports.clock),
             export_flow_strategy=ExportFlowStrategyUseCase(ports.flows),
             import_flow_strategy=ImportFlowStrategyUseCase(
-                tenant_id, ports.flows, ports.flow_checks.models, ports.flow_checks.sources
+                tenant_id,
+                ports.flows,
+                ports.flow_checks.models,
+                ports.flow_checks.sources,
+                ports.flow_checks.strategy_sources,
             ),
             rank_flows=RankFlowsUseCase(
                 ports.flows, read_period_curve, ports.closed_positions, ports.cycle_history, ports.clock

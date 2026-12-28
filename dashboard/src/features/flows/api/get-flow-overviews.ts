@@ -21,7 +21,10 @@ const flowOverviewSchema = z.object({
   pause_reason: z.string().nullable(),
   // The openings suspended for maximum loss now, or null (R3.2.2).
   openings_suspension: z.object({ reason: z.string(), suspended_at: z.string() }).nullable(),
+  // What decides: the model of a discretionary flow, the strategy of a classic one (R7.1.1).
   model: z.string(),
+  strategy_kind: z.string(),
+  strategy_preset: z.string().nullable(),
   version: z.number(),
   // The assets of the version in force, in the order of the configuration; empty for a draft without assets (Bug 731).
   assets: z.array(z.string()),

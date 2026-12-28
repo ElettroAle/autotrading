@@ -215,4 +215,15 @@ describe('FlowRanking', () => {
 
     expect(router.state.location.pathname).toBe(`/flows/${fakePlatform.flowNamed('alfa').id}`);
   });
+
+  // R7.1.1: the ranking names how every flow decides.
+  it('names the kind of every flow with its model or its strategy', async () => {
+    giveFlow('alfa', [100, 110]);
+    fakePlatform.changeFlow('alfa', { model: 'openrouter/deepseek-chat' });
+    await renderApp({ account: 'anna', url: '/ranking' });
+
+    expect(await cellOf('alfa', 'Tipo')).toHaveTextContent(
+      'Discrezionale · openrouter/deepseek-chat',
+    );
+  });
 });

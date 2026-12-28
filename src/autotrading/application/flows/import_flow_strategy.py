@@ -8,10 +8,18 @@ from autotrading.application.flows.create_flow import (
     ExecutionRequest,
     MemoryRequest,
     SourceRequest,
+    StrategyRequest,
     TrailingStopRequest,
+    agent_model,
+    sources_of,
 )
 from autotrading.application.flows.errors import FlowNameInUseError
-from autotrading.application.flows.ports import FlowRepositoryPort, ModelSettingsPort, SourceSettingsPort
+from autotrading.application.flows.ports import (
+    FlowRepositoryPort,
+    ModelSettingsPort,
+    SourceSettingsPort,
+    StrategySourcesPort,
+)
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.execution_mode import ExecutionMode
@@ -62,13 +70,15 @@ class ImportFlowStrategyCommand:
     execution: ExecutionRequest = field(default_factory=ExecutionRequest)
     partial_close: bool = False
     cycle_start_time: str | None = None
+    strategy: StrategyRequest = field(default_factory=StrategyRequest)
 
 
 class ImportFlowStrategyUseCase:
     """Saves a draft with the strategy of a file, checked as a new flow is, or refuses the file (R2.5.2, ADR 0140).
 
     The draft starts at version 1 with no account, capital or assets, which the user assigns before starting it
-    (ADR 0124). Nothing is saved until every part of the strategy is valid.
+    (ADR 0124). Nothing is saved until every part of the strategy is valid. A classic strategy brings no model and the
+    sources it activates (R7.1.1).
     """
 
     def __init__(
@@ -77,11 +87,13 @@ class ImportFlowStrategyUseCase:
         flows: FlowRepositoryPort,
         models: ModelSettingsPort,
         sources: SourceSettingsPort,
+        strategy_sources: StrategySourcesPort,
     ) -> None:
         self._tenant_id = tenant_id
         self._flows = flows
         self._models = models
         self._sources = sources
+        self._strategy_sources = strategy_sources
 
     def execute(self, command: ImportFlowStrategyCommand) -> Flow:
         name = FlowName(command.name)
@@ -97,18 +109,22 @@ class ImportFlowStrategyUseCase:
 
     def _strategy(self, command: ImportFlowStrategyCommand) -> FlowStrategy:
         cycle_interval = CycleInterval.of(command.cycle_minutes)
+        risk_limits = RiskLimits.of(
+            command.max_leverage,
+            command.max_margin_exposure_percent,
+            command.max_value_exposure_percent,
+            command.max_total_margin_exposure_percent,
+            command.max_total_value_exposure_percent,
+        )
+        strategy = command.strategy.setup()
         return FlowStrategy(
             cycle_interval=cycle_interval,
-            model=self._models.execute(strategy_model(command.model), command.model_parameters),
-            sources=tuple(self._sources.execute(source.name, source.adapters) for source in command.sources),
-            instructions=command.instructions.strip(),
-            risk_limits=RiskLimits.of(
-                command.max_leverage,
-                command.max_margin_exposure_percent,
-                command.max_value_exposure_percent,
-                command.max_total_margin_exposure_percent,
-                command.max_total_value_exposure_percent,
+            model=agent_model(
+                strategy, lambda: self._models.execute(strategy_model(command.model), command.model_parameters)
             ),
+            sources=sources_of(self._sources, self._strategy_sources, command.sources, strategy),
+            instructions=command.instructions.strip(),
+            risk_limits=risk_limits,
             bring_to_minimum=command.bring_to_minimum,
             system_prompt=command.system_prompt,
             max_consecutive_failures=command.max_consecutive_failures,
@@ -127,4 +143,6 @@ class ImportFlowStrategyUseCase:
             partial_close=command.partial_close,
             **command.execution.applied_to(ExecutionMode.MARKET, None, cycle_interval),
             cycle_start_time=CycleStartTime.optional(command.cycle_start_time),
+            strategy_kind=command.strategy.strategy_kind,
+            classic_strategy=strategy,
         )

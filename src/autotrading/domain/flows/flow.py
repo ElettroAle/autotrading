@@ -66,7 +66,7 @@ class Flow(TenantOwned):
         parts = (
             (ACCOUNT, self.account_id is None),
             (ALLOCATED_CAPITAL, self.configuration.allocated_capital is None),
-            (ASSETS, not self.configuration.assets),
+            (ASSETS, self.configuration.assets_required and not self.configuration.assets),
         )
         return tuple(part for part, missing in parts if missing)
 
@@ -129,8 +129,10 @@ class Flow(TenantOwned):
         )
 
     @property
-    def model_provider(self) -> str:
-        return self.configuration.model.name.partition("/")[0]
+    def model_provider(self) -> str | None:
+        """The provider of the model of the flow; None for a flow that decides without a model (R7.1.1)."""
+        model = self.configuration.model
+        return None if model is None else model.name.partition("/")[0]
 
     def holds(self, account_id: UUID, asset: str) -> bool:
         """An active or paused flow keeps its asset on its account: nothing else may trade it there (ADR 0075).

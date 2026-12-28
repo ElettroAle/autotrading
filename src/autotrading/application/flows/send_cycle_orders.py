@@ -23,9 +23,10 @@ class SendCycleOrdersUseCase:
     exchange, where its plan waits with it (R1.5.6); the plan of a position closed during the
     execution, because the exchange refused its stop loss, is removed by its closing (R3.1.2). The execution runs even
     without orders: a position of the flow without a stop loss gets the default one at every cycle, with the defaults of
-    the version in force (R3.1.2). After an update the plan in force holds the levels the exchange has waiting, never
-    those it refused (R3.1.3). A move of the stop that follows the price the exchange refused since the previous cycle
-    is recorded once, beside the notes of the protections (R5.5.1).
+    the version in force (R3.1.2), those of its classic strategy for a classic flow (R7.2.5). After an update the plan
+    in force holds the levels the exchange has waiting, never those it refused (R3.1.3). A move of the stop that
+    follows the price the exchange refused since the previous cycle is recorded once, beside the notes of the
+    protections (R5.5.1).
     """
 
     def __init__(
@@ -76,7 +77,6 @@ class SendCycleOrdersUseCase:
         # The version the cycle read at its start, which its orders carry; without orders, the one in force.
         flow = orders[0].flow.flow if orders else self._flows.get(flow_id)
         configuration = flow.configuration
-        defaults = configuration.protection_defaults
         return CycleOrders(
             flow.assigned_account_id,
             flow_id.value,
@@ -84,8 +84,8 @@ class SendCycleOrdersUseCase:
             planned_at,
             tuple(order.outcome for order in orders),
             configuration.assets,
-            defaults.stop_loss_percent,
-            defaults.take_profit_percent,
+            configuration.stop_loss_percent,
+            configuration.take_profit_percent,
             configuration.limit_wait_minutes,
         )
 

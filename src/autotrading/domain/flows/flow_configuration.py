@@ -2,16 +2,21 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from autotrading.domain.flows.asset_universe import AssetUniverse
+from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import (
     AllocatedCapitalNotPositiveError,
     AssetsRequiredError,
+    ClassicStrategyRequiredError,
     FlowAssignmentMissingError,
     MaxConsecutiveFailuresOutOfRangeError,
     MaxLossOutOfRangeError,
+    ModelRequiredError,
     RepeatedSourceError,
+    RuleBasedStrategyUnavailableError,
     SourceNotSelectedError,
 )
 from autotrading.domain.flows.execution_mode import ExecutionMode
@@ -24,6 +29,7 @@ from autotrading.domain.flows.protection_defaults import ProtectionDefaults
 from autotrading.domain.flows.risk_check import RiskPolicy
 from autotrading.domain.flows.risk_limits import RiskLimits
 from autotrading.domain.flows.selections import ActiveSource, ModelSelection, SourceSelection
+from autotrading.domain.flows.strategy_kind import StrategyKind
 from autotrading.domain.flows.system_prompt import (
     PromptSubject,
     checked_system_prompt,
@@ -51,13 +57,13 @@ class FlowConfiguration:
     """One immutable, numbered version of what a flow does (R1.1.1, R1.1.3).
 
     Assets and allocated capital are missing only in the versions of a draft: the flow requires them out of draft
-    (ADR 0124).
+    (ADR 0124). The model belongs to a discretionary flow alone: a classic flow decides with its strategy (R7.1.1).
     """
 
     version: int
     assets: tuple[str, ...]
     cycle_interval: CycleInterval
-    model: ModelSelection
+    model: ModelSelection | None
     sources: tuple[SourceSelection, ...]
     instructions: str
     risk_limits: RiskLimits
@@ -96,8 +102,17 @@ class FlowConfiguration:
     partial_close: bool = False
     # None unless the user sets one: the cycles start from the start or the resume of the flow (R1.1.9).
     cycle_start_time: CycleStartTime | None = None
+    # None unless the user chooses it: the assets are the list the user gives. With it, the assets in force are those of
+    # the latest update of the universe, the list given before until the first one (R7.2.4, ADR
+    # universo-automatico-degli-asset-per-volume).
+    asset_universe: AssetUniverse | None = None
+    # Discretionary unless the user chooses another kind: the flows saved before the kinds decide with the agent
+    # (R7.1.1, ADR tipo-di-strategia-e-forza-relativa-deterministica).
+    strategy_kind: StrategyKind = StrategyKind.DISCRETIONARY
+    classic_strategy: ClassicStrategySetup | None = None
 
     def __post_init__(self) -> None:
+        self._check_strategy()
         names = [source.name for source in self.sources]
         repeated = next((name for name in names if names.count(name) > 1), None)
         if repeated is not None:
@@ -115,6 +130,59 @@ class FlowConfiguration:
         self.execution.check_wait(self.limit_wait_minutes, self.cycle_interval)
         if self.cycle_start_time is not None:
             self.cycle_start_time.check_interval(self.cycle_interval.duration)
+
+    def _check_strategy(self) -> None:
+        if self.strategy_kind is StrategyKind.RULE_BASED:
+            raise RuleBasedStrategyUnavailableError
+        if self.strategy_kind is StrategyKind.DISCRETIONARY:
+            if self.model is None:
+                raise ModelRequiredError
+            return
+        if self.classic_strategy is None:
+            raise ClassicStrategyRequiredError
+        self.classic_strategy.check(len(self.assets), self.risk_limits.max_leverage)
+
+    @property
+    def assigned_classic_strategy(self) -> ClassicStrategySetup | None:
+        """The classic strategy the flow decides with; None for a flow that decides with the agent (R7.1.1)."""
+        if self.strategy_kind is not StrategyKind.CLASSIC:
+            return None
+        return self.classic_strategy
+
+    @property
+    def assigned_model(self) -> ModelSelection:
+        """The model of a flow that decides with the agent: every discretionary flow has one (R7.1.1)."""
+        if self.model is None:
+            raise ModelRequiredError
+        return self.model
+
+    @property
+    def decider(self) -> str:
+        """What decides, as the lists of the flows show it where the model stood: the model of a discretionary flow,
+        the strategy of a classic one (R7.1.1).
+        """
+        strategy = self.assigned_classic_strategy
+        if strategy is not None:
+            return strategy.name
+        return self.assigned_model.name
+
+    @property
+    def stop_loss_percent(self) -> Decimal:
+        """The stop loss of the openings where no level is given: the one of the classic strategy, otherwise the default
+        of the flow (R3.1.2, R7.2.5).
+        """
+        strategy = self.assigned_classic_strategy
+        return self.protection_defaults.stop_loss_percent if strategy is None else strategy.stop_loss_percent
+
+    @property
+    def take_profit_percent(self) -> Decimal | None:
+        strategy = self.assigned_classic_strategy
+        return self.protection_defaults.take_profit_percent if strategy is None else strategy.take_profit_percent
+
+    @property
+    def assets_required(self) -> bool:
+        """Only the list needs its assets from the user: the universe chooses its own at the first cycle (R7.2.4)."""
+        return self.asset_universe is None
 
     @property
     def assigned_capital(self) -> Decimal:
@@ -162,7 +230,9 @@ class FlowConfiguration:
 
     @property
     def risk_policy(self) -> RiskPolicy:
-        return RiskPolicy(self.risk_limits, self.bring_to_minimum, self.minimum_confidence)
+        """The minimum confidence concerns the agent alone: a classic strategy gives none (R7.1.1)."""
+        minimum = None if self.assigned_classic_strategy is not None else self.minimum_confidence
+        return RiskPolicy(self.risk_limits, self.bring_to_minimum, minimum)
 
 
 def _check_max_loss(percent: Decimal | None, setting: FlowSetting) -> None:

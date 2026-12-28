@@ -2,7 +2,14 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
-import { aCompletedCycle, aFailedCycle, STEPS, withDecisions } from '@/testing/mocks/cycles';
+import { RELATIVE_STRENGTH_DECISION } from '@/testing/mocks/classic-strategies';
+import {
+  aCompletedCycle,
+  aFailedCycle,
+  aStrategyCycle,
+  STEPS,
+  withDecisions,
+} from '@/testing/mocks/cycles';
 import { fakePlatform } from '@/testing/mocks/platform';
 import { server } from '@/testing/mocks/server';
 import { renderInApp } from '@/testing/test-utils';
@@ -149,5 +156,33 @@ describe('LastDecision', () => {
     await renderInApp(<LastDecision flowId="flow-alfa" />, { account: 'anna' });
 
     expect(await within(await panel()).findByText(/flusso non trovato/)).toBeInTheDocument();
+  });
+
+  // R7.2.5: the last cycle of a classic strategy shows its ranking.
+  it('shows the ranking of the last cycle a classic strategy decided', async () => {
+    fakePlatform.recordCycles('alfa', [aStrategyCycle(TEN, RELATIVE_STRENGTH_DECISION)]);
+    await renderInApp(<LastDecision flowId="flow-alfa" />, { account: 'anna' });
+
+    const ranking = await within(await panel()).findByRole('table', {
+      name: 'Classifica di Forza relativa',
+    });
+    expect(
+      within(ranking)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual(['Asset', 'Posto', 'Variazione 336h', 'Categoria', 'Posizione', 'Azione']);
+    expect(within(await panel()).queryByRole('region', { name: 'BTC' })).not.toBeInTheDocument();
+  });
+
+  it('shows the decisions one by one when the cycle of the last decision cannot be read', async () => {
+    fakePlatform.recordCycles('alfa', [decided(TEN)]);
+    server.use(
+      http.get('*/flows/:flowId/cycles/:plannedAt', () =>
+        HttpResponse.json({ detail: 'non disponibile' }, { status: 503 }),
+      ),
+    );
+    await renderInApp(<LastDecision flowId="flow-alfa" />, { account: 'anna' });
+
+    expect(await decisionOn('BTC')).toBeInTheDocument();
   });
 });

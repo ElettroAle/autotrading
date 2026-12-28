@@ -11,13 +11,21 @@ from autotrading.application.flows.ports import (
     OpeningBlockedNoticePort,
     OpeningReducedNoticePort,
     RiskReview,
+    StrategyDecisions,
 )
 from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.cycle_order import CycleOrder
 from autotrading.domain.flows.exit_plan import ExitPlan
 from autotrading.domain.flows.opening_review import blocked_openings, reduced_openings
 from autotrading.domain.flows.risk_outcome import RiskOutcome, approved_of, openings_after_closes
-from autotrading.domain.flows.trade_intent import CloseIntent, HoldIntent, OpenIntent, ReverseIntent, UpdateIntent
+from autotrading.domain.flows.trade_intent import (
+    CloseIntent,
+    HoldIntent,
+    OpenIntent,
+    ReverseIntent,
+    TradeIntent,
+    UpdateIntent,
+)
 
 
 class ReviewCycleRiskUseCase:
@@ -27,7 +35,8 @@ class ReviewCycleRiskUseCase:
     The guard of the losses comes first: openings suspended for maximum loss are blocked by the check (R3.2.2). Every
     opening reduced or blocked is told before the orders go (R3.5.1). The opening of a reversal waits for the close of
     its position, which goes with the orders (R1.4.10); in a cycle with an approved close every opening waits for the
-    closes (ADR aperture-controllate-dopo-le-chiusure-del-ciclo).
+    closes (ADR aperture-controllate-dopo-le-chiusure-del-ciclo). The decisions of a classic strategy go through the
+    same check, without a minimum confidence (R7.1.1).
     """
 
     def __init__(
@@ -46,15 +55,12 @@ class ReviewCycleRiskUseCase:
         self,
         flow_id: UUID,  # noqa: ARG002 - the signature of the port
         snapshot: FlowSnapshot[CycleFlow],  # noqa: ARG002 - the signature of the port
-        decisions: CycleDecisions,
+        decisions: CycleDecisions | StrategyDecisions,
     ) -> RiskReview[CycleOrder]:
         cycle_flow = decisions.flow
         loss_suspension = self._loss_guard.execute(cycle_flow)
         command = CheckRiskCommand(
-            tuple(
-                decision.intent_with(_open_intent, CloseIntent.of, HoldIntent, _update_intent, _reverse_intent)
-                for decision in decisions.reply.response.decisions
-            ),
+            _intents_of(decisions),
             cycle_flow.configuration.risk_policy,
             cycle_flow.risk_state(loss_suspension=loss_suspension),
             cycle_flow.exchange,
@@ -74,6 +80,15 @@ class ReviewCycleRiskUseCase:
             )
         for blocked in blocked_openings(command.intents, outcomes):
             self._blocked_notice.execute(flow_id, flow_name, blocked.asset, blocked.cause)
+
+
+def _intents_of(decisions: CycleDecisions | StrategyDecisions) -> tuple[TradeIntent, ...]:
+    if isinstance(decisions, StrategyDecisions):
+        return decisions.decision.intents
+    return tuple(
+        decision.intent_with(_open_intent, CloseIntent.of, HoldIntent, _update_intent, _reverse_intent)
+        for decision in decisions.reply.response.decisions
+    )
 
 
 def _open_intent(  # noqa: PLR0913, PLR0917 - the fields of the opening the agent gives

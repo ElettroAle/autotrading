@@ -71,7 +71,7 @@ def active_flow(
     provider_key_registered(platform, user, "anthropic")
     flow = add_flow(platform, lifecycle, user, name, assets=names(assets))
     put_in_status(platform, user, name, FlowStatus.ACTIVE)
-    assert (flow.configuration.model.name, flow.configuration.version) == (model, int(version))
+    assert (flow.configuration.assigned_model.name, flow.configuration.version) == (model, int(version))
 
 
 @given(quoted('che il flusso "{name}" ha la versione {version} con modello "{model}"'))
@@ -105,13 +105,13 @@ def modify_account(platform: Platform, lifecycle: Lifecycle, user: str, name: st
 @then(quoted('il flusso "{name}" ha la versione di configurazione {version} con modello "{model}"'))
 def version_in_force(platform: Platform, lifecycle: Lifecycle, name: str, version: str, model: str) -> None:
     configuration = flow_named(platform, lifecycle.user, name).configuration
-    assert (configuration.version, configuration.model.name) == (int(version), model)
+    assert (configuration.version, configuration.assigned_model.name) == (int(version), model)
 
 
 @then(quoted('la versione {version} del flusso "{name}" resta consultabile con modello "{model}"'))
 def previous_version(platform: Platform, lifecycle: Lifecycle, version: str, name: str, model: str) -> None:
     command = GetFlowVersionCommand(flow_named(platform, lifecycle.user, name).id, int(version))
-    assert platform.use_cases_of(lifecycle.user).get_flow_version.execute(command).model.name == model
+    assert platform.use_cases_of(lifecycle.user).get_flow_version.execute(command).assigned_model.name == model
 
 
 @then(quoted('il confronto riporta solo la differenza sul modello, da "{before}" a "{after}"'))

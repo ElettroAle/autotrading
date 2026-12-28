@@ -33,7 +33,8 @@ from tests.support.source_keys import API_KEY
 LIBRARY = "mcp"
 LIBRARY_FOLDER = "adapters/inbound/mcp"
 # Every reading and every operation on the flows the ADR lists, by the name of its tool, and those the API added after
-# it (.claude/rules/tech-mcp.md): the memory of the flow (R5.3.4).
+# it (.claude/rules/tech-mcp.md): the memory of the flow (R5.3.4), the automatic universe of a flow and its list of
+# today (R7.2.4).
 TOOLS_OF_THE_ADR = {
     "list_flows",
     "get_flow",
@@ -58,6 +59,8 @@ TOOLS_OF_THE_ADR = {
     "change_allocated_capital",
     "run_cycle_now",
     "resume_flow_openings",
+    "read_flow_universe",
+    "preview_asset_universe",
 }
 # The only tool besides the readings and operations on the flows (ADR-strumento-mcp-per-la-notifica-di-un-agente).
 NOTIFICATION_TOOLS = {"send_notification"}

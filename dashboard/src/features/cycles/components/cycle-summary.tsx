@@ -1,5 +1,6 @@
 import { Card } from '@/components/ui/card';
 import { DETAIL_VALUE } from '@/components/ui/details-list';
+import { strategyDecisionOf } from '@/types/strategy-decision';
 import { formatInstant } from '@/utils/format-instant';
 
 import type { Cycle } from '../api/get-cycle';
@@ -23,6 +24,10 @@ const costOf = ({ cost }: Cycle): string => {
   return cost.cost_usd === null ? `sconosciuto (${tokens})` : `${cost.cost_usd} USD (${tokens})`;
 };
 
+// A cycle a classic strategy decided called no model: it has no cost of the model to show (R7.1.1).
+const decidedByStrategy = ({ documents }: Cycle): boolean =>
+  documents.some((document) => strategyDecisionOf(document.content) !== undefined);
+
 const Term = ({ term, children }: { term: string; children: string }) => (
   <div className="flex gap-2">
     <dt className="font-medium text-slate-600">{term}</dt>
@@ -32,7 +37,7 @@ const Term = ({ term, children }: { term: string; children: string }) => (
 
 /**
  * When the cycle was planned and started, whether the user asked for it now, how it ended, what the model cost and the
- * steps it ran (R1.7.1, R6.5.2).
+ * steps it ran (R1.7.1, R6.5.2); a cycle of a classic strategy has no row of the cost of the model (R7.1.1).
  */
 export const CycleSummaryView = ({ cycle }: { cycle: Cycle }) => (
   <Card as="section" aria-labelledby="cycle-summary" className="space-y-3">
@@ -44,7 +49,7 @@ export const CycleSummaryView = ({ cycle }: { cycle: Cycle }) => (
       <Term term="Avviato">{startOf(cycle)}</Term>
       {cycle.trigger === 'on_demand' && <Term term="Avvio">{ON_DEMAND_LABEL}</Term>}
       <Term term="Esito">{cycle.outcome}</Term>
-      <Term term="Costo del modello">{costOf(cycle)}</Term>
+      {!decidedByStrategy(cycle) && <Term term="Costo del modello">{costOf(cycle)}</Term>}
     </dl>
     {cycle.steps.length > 0 && (
       <ol aria-label="Passi eseguiti" className="list-inside list-decimal text-sm">

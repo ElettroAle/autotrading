@@ -8,9 +8,32 @@ import { STEPS, type FakeCycle, type FakeDecision } from './cycles';
 const OPENING = 'apri';
 export const COMPLETED = 'concluso';
 
+type FakeStrategyAsset = {
+  readonly asset: string;
+  readonly azione: string;
+  readonly motivo: string;
+};
+
+// A classic strategy records its decision for every asset, with no confidence (R7.1.1).
+const strategyDecisionsOf = (content: Record<string, unknown>): FakeDecision[] | undefined => {
+  const decision = content.decisione_della_strategia as { asset: FakeStrategyAsset[] } | undefined;
+  return decision?.asset.map(({ asset, azione, motivo }) => ({
+    asset,
+    action: azione,
+    reasoning: motivo,
+  }));
+};
+
 export const decisionsOf = (cycle: FakeCycle): FakeDecision[] => {
   const document = cycle.documents.find((each) => each.step === STEPS.agentDecision);
-  return (document?.content.decisioni as FakeDecision[] | undefined) ?? [];
+  if (document === undefined) {
+    return [];
+  }
+  return (
+    strategyDecisionsOf(document.content) ??
+    (document.content.decisioni as FakeDecision[] | undefined) ??
+    []
+  );
 };
 
 export const decisionResponse = (decision: FakeDecision) => ({

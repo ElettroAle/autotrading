@@ -119,7 +119,10 @@ class FlowOverviewView:
     status: str
     pause_reason: str | None
     openings_suspension: OpeningsSuspensionView | None
+    # The strategy of a classic flow where the model of a discretionary one stands (R7.1.1).
     model: str
+    strategy_kind: str
+    strategy_preset: str | None
     version: int
     assets: list[str]
     last_cycle: LastCycleView | None
@@ -143,6 +146,8 @@ class FlowOverviewView:
             pause_reason=summary.pause_reason,
             openings_suspension=OpeningsSuspensionView.of(overview.openings_suspension),
             model=summary.model,
+            strategy_kind=summary.strategy_kind,
+            strategy_preset=summary.strategy_preset,
             version=summary.version,
             assets=list(summary.assets),
             last_cycle=None if last is None else LastCycleView.of(last),
@@ -496,10 +501,14 @@ class FlowRankingView:
     operations: int
     model_cost_usd: str
     model_calls_without_cost: int
+    # How the flow decides: the kind, the model or the strategy, the preset of the strategy (R7.1.1).
+    strategy_kind: str | None
+    decider: str | None
+    strategy_preset: str | None
 
     @classmethod
     def of(cls, ranking: FlowRanking) -> FlowRankingView:
-        statistics = ranking.statistics
+        statistics, decider = ranking.statistics, ranking.decider
         return cls(
             flow_id=str(ranking.flow_id),
             flow_name=ranking.flow_name,
@@ -511,6 +520,9 @@ class FlowRankingView:
             operations=statistics.operations,
             model_cost_usd=amount_text(statistics.model_cost_usd),
             model_calls_without_cost=statistics.model_calls_without_cost,
+            strategy_kind=None if decider is None else decider.kind.value,
+            decider=None if decider is None else decider.name,
+            strategy_preset=None if decider is None else decider.preset,
         )
 
 

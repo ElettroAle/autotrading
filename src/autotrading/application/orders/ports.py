@@ -423,6 +423,26 @@ class FlowPositionToClosePort(Protocol):
     def flow_id(self) -> UUID: ...
 
 
+class UniverseExitsPort(Protocol):
+    """The assets that left the automatic universe of a flow in a cycle, as the flows context hands them over
+    (R7.2.4)."""
+
+    @property
+    def account_id(self) -> UUID: ...
+
+    @property
+    def flow_id(self) -> UUID: ...
+
+    @property
+    def flow_name(self) -> str: ...
+
+    @property
+    def cycle(self) -> datetime: ...
+
+    @property
+    def assets(self) -> tuple[str, ...]: ...
+
+
 class PositionClosingPort(Protocol):
     """Asks the worker, the only service holding the private key, to close a position of the tenant (ADR 0023).
 
@@ -480,11 +500,12 @@ class FlowClosingRecorderPort(Protocol):
         unprotected: bool,
         reversing: bool,
         shares: tuple[Decimal, Decimal, Decimal] | None = None,
+        universe_exit: bool = False,
     ) -> None:
         """Records in the history of the flow a position an order of its cycle closed (R1.7.2): unprotected when it
         closed because the exchange refused its stop loss (R3.1.2), reversing when the agent closed it to open the
-        opposite side (R1.4.10); for an order sent at limit, with what was executed at limit and at the market price
-        (R1.5.6).
+        opposite side (R1.4.10), universe exit when its asset left the automatic universe of the flow (R7.2.4); for an
+        order sent at limit, with what was executed at limit and at the market price (R1.5.6).
         """
         ...
 

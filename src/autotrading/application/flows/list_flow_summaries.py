@@ -42,8 +42,15 @@ def _summary_of(flow: Flow, account: str, timing: FlowTiming) -> FlowSummary:
         account=account,
         status=flow.status.value,
         pause_reason=timing.pause_reason,
-        model=configuration.model.name,
+        model=configuration.decider,
         schedule=flow.planned_schedule(timing.anchor),
         version=configuration.version,
         assets=configuration.assets,
+        strategy_kind=configuration.strategy_kind.value,
+        strategy_preset=_preset_of(flow),
     )
+
+
+def _preset_of(flow: Flow) -> str | None:
+    strategy = flow.configuration.assigned_classic_strategy
+    return None if strategy is None else strategy.preset

@@ -242,4 +242,40 @@ describe('FlowsList', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Dati non aggiornati');
     expect(screen.getByRole('link', { name: 'alfa' })).toBeInTheDocument();
   });
+
+  // R7.1.1: the list labels how every flow decides and filters by it.
+  it('labels the kind of every flow, the strategy where the model stood, and filters by kind', async () => {
+    fakePlatform.addFlow('anna', 'alfa');
+    fakePlatform.addFlow('anna', 'beta', {
+      strategyKind: 'classica',
+      classicStrategy: {
+        strategy: 'forza_relativa',
+        name: 'Forza relativa',
+        parameters: {},
+        preset: null,
+        modified: false,
+        summary: '',
+        warnings: [],
+      },
+    });
+    await renderApp({ account: 'anna' });
+
+    const beta = await summaryOf('beta');
+    expect(factOf(beta, 'Tipo')).toHaveTextContent('Classica');
+    expect(factOf(beta, 'Strategia')).toHaveTextContent('Forza relativa');
+    expect(factOf(await summaryOf('alfa'), 'Tipo')).toHaveTextContent('Discrezionale');
+
+    await userEvent.selectOptions(
+      screen.getByLabelText('Tipo', { selector: 'select' }),
+      'classica',
+    );
+    expect(screen.queryByRole('article', { name: 'alfa' })).not.toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'beta' })).toBeInTheDocument();
+
+    await userEvent.selectOptions(
+      screen.getByLabelText('Tipo', { selector: 'select' }),
+      'a_regole',
+    );
+    expect(screen.getByText('Nessun flusso di questo tipo.')).toBeInTheDocument();
+  });
 });

@@ -1,7 +1,7 @@
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
@@ -12,9 +12,12 @@ from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.account_reconciliation import AccountReading, OutsideClosing, ProtectionClosing
 from autotrading.domain.flows.account_reference import AccountReference
+from autotrading.domain.flows.asset_universe import AssetHistory, UniverseUpdate
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.capital_change import CapitalChange
 from autotrading.domain.flows.capital_history import AccountTransfer
+from autotrading.domain.flows.classic_strategy import StrategySource
+from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.closed_position_filter import ClosedPositionFilter
 from autotrading.domain.flows.cycle_access import CycleAccess
@@ -65,6 +68,7 @@ from autotrading.domain.flows.selections import ActiveSource, AdapterParameterVa
 from autotrading.domain.flows.source_data import SourceData
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.stop_outcome import PositionOpening
+from autotrading.domain.flows.strategy_decision import StrategyDecision
 from autotrading.domain.flows.trade_intent import OpenIntent
 from autotrading.domain.flows.unattributable import UnattributableItem
 from autotrading.domain.flows.unattributable_page import UnattributableCursor, UnattributableFilter, UnattributablePage
@@ -445,6 +449,51 @@ class MarketsPort(Protocol):
         ...
 
 
+class UniverseMarketsPort(Protocol):
+    """The public market data of one exchange the automatic universe is chosen on, without credentials (R7.2.4, ADR
+    universo-automatico-degli-asset-per-volume)."""
+
+    def histories(self, days: int, today: date) -> tuple[AssetHistory, ...]:
+        """Every asset the exchange trades now, with its closed days from so many days before today and the first day
+        it was quoted on within them. Raises UniverseVolumesUnavailableError."""
+        ...
+
+
+class FlowUniverseRepositoryPort(Protocol):
+    """Bound to the tenant of the request: the updates of the automatic universes of its flows, written once (R7.2.4).
+
+    The flows read with the repository of the flows have the assets of their latest update.
+    """
+
+    def latest(self, flow_id: FlowId) -> UniverseUpdate | None:
+        """The universe in force of the flow, None before its first update."""
+        ...
+
+    def add(self, flow: Flow, update: UniverseUpdate) -> None:
+        """Saves the update as the universe in force of the flow. Raises CrossTenantAccessError."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class UniverseExits:
+    """The assets that left the universe of a flow in a cycle: their positions close in the same cycle, at the market
+    price, with the reason of the universe (R7.2.4)."""
+
+    account_id: UUID
+    flow_id: UUID
+    flow_name: str
+    cycle: datetime
+    assets: tuple[str, ...]
+
+
+class UniverseExitClosingPort(Protocol):
+    """It is CloseUniverseExitsUseCase of the orders context, in the worker that runs the cycle (R7.2.4)."""
+
+    def execute(self, exits: UniverseExits) -> object:
+        """Closes the open positions of the flow on the assets, as orders of its cycle."""
+        ...
+
+
 class ModelSettingsPort(Protocol):
     """Bound to the tenant of the request: it is SelectModelUseCase (R1.4.1, R1.4.2)."""
 
@@ -482,6 +531,14 @@ class SourceSettingsPort(Protocol):
     def execute(self, source: str, adapters: Sequence[AdapterRequest]) -> SourceSelection:
         """The source with the adapters chosen and their parameters resolved. Raises InvalidFlowSettingError with the
         reason."""
+        ...
+
+
+class StrategySourcesPort(Protocol):
+    def execute(self, sources: Sequence[StrategySource]) -> tuple[SourceSelection, ...]:
+        """The sources a classic strategy activates, each with the adapter the catalog offers and the parameters of the
+        strategy, checked as the sources the user chooses (R7.1.1).
+        """
         ...
 
 
@@ -1221,8 +1278,9 @@ class CycleSchedulerPort(Protocol):
 
 
 class CycleStartPort[S = object](Protocol):
-    def execute(self, flow_id: UUID, anchor: datetime) -> FlowSnapshot[S]:
-        """The state of the flow at the start of the cycle; the anchor is the start of its schedule."""
+    def execute(self, flow_id: UUID, anchor: datetime, planned_at: datetime) -> FlowSnapshot[S]:
+        """The state of the flow at the start of the cycle planned at that instant; the anchor is the start of its
+        schedule."""
         ...
 
 
@@ -1555,6 +1613,25 @@ class CycleDecisions:
     reply: AgentReplyPort
 
 
+@dataclass(frozen=True, slots=True)
+class StrategyContext:
+    """What the classic strategy of a flow decides on in a cycle: the flow, its strategy and the data of its sources;
+    no model, no prompt (R7.1.1, ADR tipo-di-strategia-e-forza-relativa-deterministica).
+    """
+
+    flow: CycleFlow
+    strategy: ClassicStrategySetup
+    data: tuple[SourceData, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class StrategyDecisions:
+    """The decision of the classic strategy of the flow for the cycle (R7.1.1)."""
+
+    flow: CycleFlow
+    decision: StrategyDecision
+
+
 class CycleOrderExecutionPort(Protocol):
     def execute(self, cycle: CycleOrders) -> Sequence[object]:
         """Sends the approved orders, closings first, and gives back the orders as recorded with their outcomes; they
@@ -1809,6 +1886,9 @@ class FlowSummary:
     schedule: CycleSchedule | None
     version: int
     assets: tuple[str, ...]
+    # How the flow decides; the model names the strategy of a classic flow, with the preset it started from (R7.1.1).
+    strategy_kind: str = "discrezionale"
+    strategy_preset: str | None = None
 
 
 class FlowSummaryPort(Protocol):
