@@ -19,6 +19,12 @@ paths:
 - Narrativa `Come` / `Voglio` / `Perché`, poi note e `Fuori ambito:`. Le descrizioni di Epic e Feature
   stanno sulla board, non in file.
 - Il requisito dice il COSA: nessun dettaglio tecnico (tabelle, classi, endpoint) negli scenari.
+- **Ogni funzionalità ha anche la sua parte MCP** (decisione del proprietario, 28 dicembre 2026): un requisito che
+  legge o cambia dati dell'utente dalla dashboard o dall'API lo fa anche con gli strumenti MCP, con gli stessi casi
+  d'uso, gli stessi controlli e sempre con l'accesso Entra dell'utente (nessuno strumento senza autenticazione). La
+  narrativa lo dice e il file `mcp/` della User Story ha almeno uno scenario dello strumento e uno della richiesta
+  senza accesso rifiutata. Non serve che chi scrive il requisito lo chieda: la parte MCP manca solo dove la narrativa
+  dice perché (es. una cosa che esiste solo nella pagina, come la disposizione su telefono).
 - Linguaggio di business italiano; termini tecnici in inglese quando non serve tradurli (`tenant`).
 - Ogni scenario ha almeno un `Allora` verificabile; nessun criterio di accettazione in prosa.
 - Nessun `@wip`: il `.feature` entra in `specs/` con il lavoro che consegna la User Story, e un requisito
