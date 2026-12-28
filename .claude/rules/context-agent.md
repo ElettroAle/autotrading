@@ -41,7 +41,8 @@ L'agente IA: chiavi dei fornitori, modelli, contesto, decisione e costo.
   operative dicono di valutarle solo con quelli: le fonti possono leggere un'altra rete o piazza (R1.4.7, ADR
   prezzo-di-mercato-dichiarato-dall-exchange).
 - Formato della risposta, lettura delle decisioni, contesto e costo sono regole del domain (`AgentResponse`,
-  `AgentContext`, `ModelUsage`, ADR 0038): le chiavi della risposta sono i nomi dei campi dei motivi di scarto.
+  `AgentContext`, `ModelUsage`, ADR risposta-contesto-e-costo-dell-agente-con-chiusura-in-percentuale): le chiavi
+  della risposta sono i nomi dei campi dei motivi di scarto.
 - Il modello riceve il formato delle decisioni come vincolo (`DECISIONS_FORMAT`, schema JSON rigido costruito dalle
   chiavi di `AgentResponse`): `AskAgentUseCase` lo passa a `ModelCallPort.call` e l'adapter lo fa imporre al fornitore
   dove il modello lo supporta. La lettura di `AgentResponse` resta il controllo finale (ADR

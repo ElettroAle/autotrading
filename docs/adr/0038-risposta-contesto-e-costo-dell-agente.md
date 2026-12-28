@@ -1,6 +1,6 @@
 # ADR 0038 — Risposta, contesto e costo dell'agente come regole del domain
 
-- Stato: accettata (12 novembre 2026)
+- Stato: superata da ADR risposta-contesto-e-costo-dell-agente-con-chiusura-in-percentuale (28 dicembre 2026)
 - Requisiti: R1.4.3, R1.4.4, R1.4.5, R1.4.6 (Task T1.4.3.1, T1.4.4.1, T1.4.5.1, T1.4.6.1)
 
 ## Contesto
