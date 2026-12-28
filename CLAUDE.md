@@ -27,11 +27,16 @@ Dettagli e motivazioni in `docs/architecture.md`.
 ### Container (installazioni `dev` e `prod`, OVH Public Cloud, Docker Compose)
 
 ```text
-Utente (internet) ──HTTPS──> Tailscale Funnel ──> api (FastAPI) ──┬──> PostgreSQL (credenziali cifrate, chiave pubblica)
-                                            ├──> Hyperliquid (internet)
-                                            └──> Entra ID (validazione token)
-worker (chiave privata) ──> PostgreSQL, Hyperliquid, litellm, forecaster (Prophet)
-dashboard (React, percorso /dashboard dello stesso nome HTTPS) ──> api
+Utente, client MCP ──HTTPS──> Tailscale (ADR raggiungibilita-delle-installazioni-affidata-a-tailscale)
+  ├──> api (FastAPI) ──┬──> PostgreSQL (credenziali cifrate, chiave pubblica)
+  │                    ├──> Hyperliquid (internet)
+  │                    ├──> Entra ID (validazione token)
+  │                    └──> worker (API interna)
+  ├──> mcp (FastMCP, percorso /mcp, proxy OAuth verso Entra ID) ──> gli stessi sistemi di api
+  └──> dashboard (React, percorso /dashboard dello stesso nome HTTPS) ──> api
+worker (chiave privata) ──> PostgreSQL, Hyperliquid, fornitori IA e OpenRouter (libreria LiteLLM), forecaster
+                            (Prophet), fonti, Telegram, SMTP, Grafana Cloud
+migrate (una volta per rilascio) ──> PostgreSQL
 ```
 
 ### Esagono dentro un servizio
@@ -65,7 +70,8 @@ Token Entra ──> adapter FastAPI: valida token, estrae oid e ruoli ──[sen
 ```text
 src/autotrading/
   domain/                       livello 1: regole di business, solo libreria standard
-    errors.py                   AutotradingError, DomainError
+    errors.py                   AutotradingError, ErrorScope, DomainError, calcolo della permanenza
+    italian_text.py             numeri e importi resi in italiano, condivisi dai contesti (ADR 0077)
     tenancy/  accounts/  orders/  verification/
     flows/  sources/  agent/  notifications/
   application/                  livello 2: casi d'uso e porte
@@ -77,6 +83,7 @@ src/autotrading/
   adapters/                     livello 3: tecnologie, ognuna incapsulata
     inbound/api/                FastAPI
     inbound/mcp/                server MCP degli strumenti dei flussi, FastMCP (container mcp)
+    configuration/              ConfigurationSource: ambiente del processo e file dei segreti (eccezione per nome)
     outbound/<tecnologia>/      un sistema integrato per cartella: hyperliquid/, libsodium/, sqlalchemy/,
                                 json/, oidc/, threads/, system_clock/, telegram/, worker/, rss/,
                                 alternative_me/, coinmarketcap/, arkham/, binance/, lunarcrush/, litellm/,
@@ -134,10 +141,12 @@ Le dipendenze puntano solo verso il centro: `adapters` ──> `application` ─
 - **Configurazione per adapter, come `IConfiguration` in .NET.** L'ambiente del processo e i file dei
   segreti si leggono solo in `adapters/configuration/source.py` (`ConfigurationSource`: `value`,
   `optional`, `secret`, `optional_secret`, `environment`); un segreto è sempre il file indicato da
-  `<NOME>_FILE`. Ogni cartella adapter ha `configuration.py`, con le sue impostazioni in una dataclass
-  frozen privata `_<Tecnologia>Settings` e la funzione privata che le legge e ne valida forma e presenza,
+  `<NOME>_FILE`. Ogni cartella adapter con impostazioni ha `configuration.py`, con le sue impostazioni in una
+  dataclass frozen privata `_<Tecnologia>Settings` e la funzione privata che le legge e ne valida forma e presenza,
   e `composition.py`, con le funzioni `<tecnologia>_adapters(source, ...)` che leggono le impostazioni e
-  restituiscono adapter pronti (l'equivalente dei metodi di estensione `Add<X>(IConfiguration)`). Il
+  restituiscono adapter pronti; una cartella senza impostazioni ha al più `composition.py` (`smtp/`, le cui
+  impostazioni sono del tenant), oppure nessuno dei due quando `bootstrap.py` ne istanzia gli adapter direttamente
+  (`json/`, `threads/`) (l'equivalente dei metodi di estensione `Add<X>(IConfiguration)`). Il
   costruttore di un adapter riceve impostazioni tipizzate o client, mai la `ConfigurationSource`. Le
   regole di business sui valori restano nel domain. `bootstrap.py` crea la `ConfigurationSource` e la passa
   solo alle funzioni `*_adapters`: nessun nome di variabile, nessun default.
@@ -177,8 +186,10 @@ regola ha eccezioni per nome**.
 - Un caso d'uso per modulo, con il solo metodo pubblico `execute`, nel modulo che porta il suo nome;
   un `*Command` è una dataclass frozen nel modulo del caso d'uso omonimo.
 - Una classe pubblica di `adapters/outbound/<tecnologia>/` è un `*Adapter` o un `*Error`.
-- Nessuna cartella `common`/`utils`/`shared`; nessun `typing.Any`; un `type: ignore` nomina il codice
-  e ha un commento col motivo.
+- Nessuna cartella `common`/`utils`/`shared`; nessun `typing.Any`, neanche in `tests/` e `tools/` (ADR
+  nessun-any-nei-test-e-negli-script); un `type: ignore` nomina il codice e ha un commento col motivo.
+- L'istante corrente (`datetime.now`, `datetime.utcnow`, `date.today`, `time.time`) si legge solo in
+  `adapters/outbound/system_clock/` (ADR primo-avvio-dei-controlli-senza-leggere-l-ora).
 - Configurazione: `os.environ`, `os.getenv` e le librerie di file di configurazione solo in
   `adapters/configuration/`; il `configuration.py` di una cartella lo importa solo il suo
   `composition.py`; `adapters/configuration` lo importano solo `configuration.py`, `composition.py` e
@@ -189,6 +200,10 @@ regola ha eccezioni per nome**.
   Python, nessun `.skip`, `.todo`, `.fixme` né `.only` nei test della dashboard, nessun `@wip` nei `.feature`; la
   pipeline esclude solo il marker `pipeline` e un test con un marker che la pipeline esclude è una violazione
   (ADR nessun-test-escluso-o-saltato).
+- Test: un adapter finto di `tests/fakes/` si chiama `Fake<Ruolo>Adapter` o `InMemory<Ruolo>Adapter` (ADR
+  nomi-degli-adapter-finti-verificati); ogni cartella di `adapters/outbound/` che parla con un sistema esterno ha test
+  `integration` in `tests/integration/<tecnologia>/`, esenti solo `json`, `threads`, `process_memory`, `system_clock` e
+  `dashboard` (ADR test-di-integrazione-degli-adapter-di-sistemi-esterni).
 
 Ogni regola ha un esempio che la viola e uno conforme. Le violazioni esistenti sono elencate per nome in
 `tests/architecture/known_violations.py`, ciascuna con il Bug che la elimina. L'elenco può solo
@@ -267,7 +282,9 @@ l'adapter. Dettagli in `.claude/rules/context-tenancy.md`.
 ## Test
 
 Unit test per ogni tipo di produzione, scenari Gherkin eseguiti sui casi d'uso con adapter finti,
-test di integrazione per ogni adapter contro la tecnologia vera, test architetturale. Ogni prova si
+test di integrazione per ogni adapter che parla con un sistema esterno, contro la tecnologia vera (gli adapter che
+lavorano solo nel processo, come `json/`, `threads/`, `process_memory/`, `system_clock/` e `dashboard/`, hanno i
+soli unit test), test architetturale. Ogni prova si
 vede rossa prima di diventare verde. Ogni test scritto gira nella pipeline a ogni PR e nessuno si salta: i test
 contro sistemi veri (testnet, fornitori IA) girano solo lì, in locale si eseguono i test mirati. Le fonti si provano su
 risposte vere registrate, senza chiamate dal vivo (ADR fonti-provate-su-risposte-registrate). Dettagli in
@@ -300,6 +317,8 @@ con l'approvazione del proprietario. Dettagli in `.claude/rules/ci.md` e `docs/a
 
 Azure DevOps, organizzazione `fianialessandro`, progetto `AutoTrading`, processo Agile. Epic `E<n>`,
 Feature `F<n>.<m>`, User Story `R<n>.<m>.<k>`; il tag di ogni elemento è il suo identificativo.
+Ogni funzionalità che legge o cambia dati dell'utente ha anche la sua parte MCP, con gli stessi casi d'uso e controlli e
+sempre con l'accesso Entra dell'utente, senza che il requisito debba chiederlo (`.claude/rules/specs.md`).
 
 ## Indice delle rule
 

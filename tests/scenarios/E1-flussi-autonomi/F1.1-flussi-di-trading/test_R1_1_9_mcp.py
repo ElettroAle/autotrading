@@ -4,7 +4,6 @@ back, reached by the client of the SDK over Streamable HTTP on the use cases of 
 """
 
 from dataclasses import dataclass, field
-from typing import Any
 
 import pytest
 from pytest_bdd import parsers, scenarios, then, when
@@ -30,7 +29,7 @@ class Session:
     def __post_init__(self) -> None:
         self.mcp = McpSession(self.cycles.platform)
 
-    def call(self, user: str, tool: str, arguments: dict[str, object]) -> dict[str, Any]:
+    def call(self, user: str, tool: str, arguments: dict[str, object]) -> dict[str, object]:
         result = self.mcp.call_as(user, tool, arguments)
         assert not result.is_error, body_of(result)
         return body_of(result)

@@ -2,10 +2,18 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 from gherkin.errors import ParserError
 from gherkin.parser import Parser
+from gherkin.parser_types import (
+    Envelope,
+    Feature,
+    Rule,
+    RuleEnvelope,
+    Scenario,
+    ScenarioEnvelope,
+)
 from gherkin.token_scanner import TokenScanner
 
 from tools.errors import PipelineError
@@ -44,12 +52,12 @@ def feature_files(root: Path) -> list[Path]:
     return sorted(root.rglob("*.feature"))
 
 
-def parse_feature(path: Path) -> dict[str, Any]:
+def parse_feature(path: Path) -> Feature:
     try:
         document = Parser().parse(TokenScanner(path.read_text(encoding="utf-8")))
     except ParserError as error:
         raise InvalidFeatureError(path, str(error)) from error
-    return cast(dict[str, Any], document["feature"])
+    return document["feature"]
 
 
 def expected_scenarios(root: Path) -> list[ExpectedScenario]:
@@ -60,23 +68,32 @@ def expected_scenarios(root: Path) -> list[ExpectedScenario]:
     ]
 
 
-def _expected_in(file: str, node: dict[str, Any]) -> Iterator[ExpectedScenario]:
+def _expected_in(file: str, node: Feature | Rule) -> Iterator[ExpectedScenario]:
     if _is_excluded(node):
         return
     for child in node["children"]:
-        rule = child.get("rule")
+        rule = rule_of(child)
         if rule is not None:
             yield from _expected_in(file, rule)
-        scenario = child.get("scenario")
+        scenario = scenario_of(child)
         if scenario is None or _is_excluded(scenario):
             continue
         yield ExpectedScenario(file, scenario["name"], _runs(scenario))
 
 
-def _is_excluded(node: dict[str, Any]) -> bool:
+# The parser types every child of a feature or a rule as the empty Envelope: the key it carries says which one it is.
+def rule_of(child: Envelope) -> Rule | None:
+    return cast(RuleEnvelope, child)["rule"] if "rule" in child else None
+
+
+def scenario_of(child: Envelope) -> Scenario | None:
+    return cast(ScenarioEnvelope, child)["scenario"] if "scenario" in child else None
+
+
+def _is_excluded(node: Feature | Rule | Scenario) -> bool:
     return any(tag["name"] in EXCLUDED_TAGS for tag in node["tags"])
 
 
-def _runs(scenario: dict[str, Any]) -> int:
+def _runs(scenario: Scenario) -> int:
     rows = sum(len(examples["tableBody"]) for examples in scenario["examples"])
     return rows or 1

@@ -1,7 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
 
 import pytest
 import requests
@@ -12,7 +11,7 @@ from hyperliquid.utils.error import ClientError, ServerError
 from autotrading.adapters.outbound.hyperliquid.activity import HyperliquidAccountActivityAdapter
 from autotrading.adapters.outbound.hyperliquid.exchange import HyperliquidSdkAdapter
 from autotrading.application.flows.errors import FlowCredentialsFieldMissingError, FlowExchangeUnavailableError
-from autotrading.domain.flows.account_activity import AccountPosition
+from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition
 from autotrading.domain.flows.account_reference import AccountReference
 from autotrading.domain.flows.capital_history import AccountTransfer, TransferDirection
 from autotrading.domain.flows.statistics_period import TimeWindow
@@ -21,7 +20,7 @@ from autotrading.domain.flows.trade_side import TradeSide
 
 def position(
     coin: str, size: str, *, margin: str, pnl: str, leverage: int = 5, entry: str = "60000", mark: str = "61000"
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """A position as the clearinghouse state carries it, with the fields every reader of it requires."""
     return {
         "coin": coin,
@@ -54,13 +53,13 @@ FEES = {"userCrossRate": "0.00042", "userAddRate": "0.00012", "activeReferralDis
 class FakeSdk(HyperliquidSdkAdapter):
     """Stands in for the official SDK: it answers what the test decides, or fails as the test decides."""
 
-    state: Any = field(default_factory=lambda: STATE)
-    ledger: Any = field(default_factory=list)
-    abstraction: Any = "default"
-    spot: Any = field(default_factory=lambda: {"balances": []})
-    fees: Any = field(default_factory=lambda: FEES)
+    state: object = field(default_factory=lambda: STATE)
+    ledger: object = field(default_factory=list)
+    abstraction: object = "default"
+    spot: object = field(default_factory=lambda: {"balances": []})
+    fees: object = field(default_factory=lambda: FEES)
     failure: Exception | None = None
-    calls: list[tuple[str, Any]] = field(default_factory=list)
+    calls: list[tuple[str, object]] = field(default_factory=list)
 
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
         self.calls.append(("exchange", (wallet.address, base_url, account_address, timeout)))
@@ -70,17 +69,17 @@ class FakeSdk(HyperliquidSdkAdapter):
         self.calls.append(("info", (base_url, timeout)))
         return self
 
-    def user_state(self, address: str) -> Any:
+    def user_state(self, address: str) -> object:
         if self.failure is not None:
             raise self.failure
         self.calls.append(("user_state", address))
         return self.state
 
-    def query_user_abstraction_state(self, user: str) -> Any:
+    def query_user_abstraction_state(self, user: str) -> object:
         self.calls.append(("abstraction", user))
         return self.abstraction
 
-    def spot_user_state(self, address: str) -> Any:
+    def spot_user_state(self, address: str) -> object:
         self.calls.append(("spot", address))
         return self.spot
 
@@ -89,24 +88,24 @@ class FakeSdk(HyperliquidSdkAdapter):
         user: str,
         startTime: int,  # noqa: N803 - the SDK names it
         endTime: int | None = None,  # noqa: N803 - the SDK names it
-    ) -> Any:
+    ) -> object:
         if self.failure is not None:
             raise self.failure
         self.calls.append(("user_non_funding_ledger_updates", (user, startTime, endTime)))
         return self.ledger
 
-    def user_fees(self, address: str) -> Any:
+    def user_fees(self, address: str) -> object:
         if self.failure is not None:
             raise self.failure
         self.calls.append(("user_fees", address))
         return self.fees
 
 
-def read(sdk: FakeSdk) -> Any:
+def read(sdk: FakeSdk) -> AccountActivity:
     return read_reference(sdk, AccountReference({"account_address": ADDRESS}))
 
 
-def read_reference(sdk: FakeSdk, reference: AccountReference) -> Any:
+def read_reference(sdk: FakeSdk, reference: AccountReference) -> AccountActivity:
     return HyperliquidAccountActivityAdapter("https://exchange.invalid", sdk, 3.0).activity(reference)
 
 
@@ -265,7 +264,7 @@ def test_the_deposits_and_withdrawals_are_those_the_exchange_declares_with_their
         {"type": "liquidation", "accountValue": "3"},
     ],
 )
-def test_a_ledger_update_that_is_neither_a_deposit_nor_a_withdrawal_is_left_out(delta: dict[str, Any]) -> None:
+def test_a_ledger_update_that_is_neither_a_deposit_nor_a_withdrawal_is_left_out(delta: dict[str, object]) -> None:
     assert transfers_of(FakeSdk(ledger=[{"time": 1, "hash": "0x3", "delta": delta}])) == ()
 
 

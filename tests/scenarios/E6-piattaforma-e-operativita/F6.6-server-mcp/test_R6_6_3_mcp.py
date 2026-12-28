@@ -5,7 +5,6 @@ dashboard, with no credentials (ADR strumento-mcp-per-il-conto-simulato).
 
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
 
 import httpx2
 import pytest
@@ -17,6 +16,7 @@ from autotrading.application.accounts.register_account import RegisterAccountCom
 from tests.fakes.simulated_exchange import CURRENCY, SIMULATED
 from tests.support.flow_cycles import FlowCycles
 from tests.support.flows import OPENROUTER_MODEL
+from tests.support.json_values import json_objects, json_text
 from tests.support.mcp_session import McpSession, body_of, credential_exposures
 from tests.support.platform import HYPERLIQUID
 from tests.support.steps import quoted
@@ -55,19 +55,19 @@ class Session:
     def create_as(self, user: str, name: str, exchange: str, balance: str) -> CallToolResult:
         return self.call_as(user, TOOL, {"name": name, "exchange": exchange, "virtual_balance": balance})
 
-    def body(self, tool: str = TOOL) -> dict[str, Any]:
+    def body(self, tool: str = TOOL) -> dict[str, object]:
         result = self.results[tool]
         assert not result.is_error, body_of(result)
         return body_of(result)
 
-    def problem(self) -> dict[str, Any]:
+    def problem(self) -> dict[str, object]:
         result = self.results[TOOL]
         assert result.is_error, body_of(result)
         return body_of(result)
 
     def listed_names_of(self, user: str) -> list[str]:
-        listed = body_of(self.mcp.call_as(user, "list_accounts"))["accounts"]
-        return [account["name"] for account in listed]
+        listed = json_objects(body_of(self.mcp.call_as(user, "list_accounts"))["accounts"])
+        return [json_text(account["name"]) for account in listed]
 
     def names_of(self, user: str) -> list[str]:
         return [account.name.value for account in self.platform.accounts_of(user)]

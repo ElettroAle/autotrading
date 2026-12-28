@@ -5,7 +5,6 @@ use cases of the API built with the fake adapters (ADR tipo-di-strategia-e-forza
 
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
 
 import pytest
 from mcp.types import CallToolResult
@@ -15,6 +14,7 @@ from tests.support.api_session import ApiSession
 from tests.support.classic_strategy_steps import PRESET, RELATIVE_STRENGTH, classic_platform, create_classic
 from tests.support.flow_steps import provider_key_registered
 from tests.support.flows import OPENROUTER_MODEL, account_id_of
+from tests.support.json_values import json_at, json_object
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.platform import Platform
 from tests.support.steps import quoted
@@ -34,7 +34,7 @@ class Session:
     user: str = "anna"
     account: str = "test-1"
     result: CallToolResult | None = None
-    api_problem: dict[str, Any] = field(default_factory=dict)
+    api_problem: dict[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.mcp = McpSession(self.platform)
@@ -55,12 +55,12 @@ class Session:
         self.result = self.mcp.call_as(self.user, tool, arguments)
         return self.result
 
-    def body(self) -> dict[str, Any]:
+    def body(self) -> dict[str, object]:
         assert self.result is not None
         assert not self.result.is_error, body_of(self.result)
         return body_of(self.result)
 
-    def problem(self) -> dict[str, Any]:
+    def problem(self) -> dict[str, object]:
         assert self.result is not None
         assert self.result.is_error, body_of(self.result)
         return body_of(self.result)
@@ -117,7 +117,7 @@ def read_flow(session: Session, user: str, flow: str) -> None:
 def discretionary(session: Session, flow: str) -> None:
     body = session.body()
     assert (body["name"], body["strategy_kind"], body["classic_strategy"]) == (flow, "discrezionale", None)
-    assert body["model"]["name"] == OPENROUTER_MODEL
+    assert json_at(body, "model", "name") == OPENROUTER_MODEL
 
 
 @then("la creazione è rifiutata con lo stesso motivo della dashboard")
@@ -131,8 +131,8 @@ def refused_as_the_dashboard(session: Session) -> None:
 @then(quoted('la risposta riporta tipo "{kind}", strategia "{strategy}", i parametri e la configurazione di partenza'))
 def kind_strategy_and_preset(session: Session, kind: str, strategy: str) -> None:
     body = session.body()
-    classic = body["classic_strategy"]
+    classic = json_object(body["classic_strategy"])
     assert (body["strategy_kind"], classic["name"], classic["preset"]) == (KINDS[kind], strategy, PRESET)
-    assert classic["parameters"]["forti"] == "1"
+    assert json_at(classic, "parameters", "forti") == "1"
     assert classic["modified"] is True
     assert body["model"] is None

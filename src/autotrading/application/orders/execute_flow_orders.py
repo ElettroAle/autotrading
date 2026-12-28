@@ -128,7 +128,8 @@ class ExecuteFlowOrdersUseCase:
     minimum, and leaves the protections on what is left (R5.4.1, ADR chiusura-parziale-in-percentuale).
     For a flow that sends at limit an opening and a closing become an order waiting on the book, without protection
     until the exchange executes it and with the protections of the position left where they are; the updates do not
-    change (R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma).
+    change (R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma). A closing of a part waits as a closing
+    of a part, told by the same rule as at the market price (ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte).
     """
 
     def __init__(  # noqa: PLR0913, PLR0917 - the exchanges and the record of the orders, their protection and retry
@@ -191,7 +192,7 @@ class ExecuteFlowOrdersUseCase:
         request = sending.request(closing, position.leverage, position.closing_order(self._slippage, size))
         market = self._retried(sending, closing.asset, lambda: sending.exchange.market.order_market(closing.asset))
         order = self._recorded(self._sent(sending, request, market))
-        if size < position.size:
+        if position.takes_part(size):
             return FlowOrdersOutcome((order,), partial=frozenset({order.id}))
         if order.execution is not None:
             # A cancellation tried again finds gone what the lost attempt cancelled: the whole of it goes again.

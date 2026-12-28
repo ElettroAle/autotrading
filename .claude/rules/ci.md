@@ -47,5 +47,7 @@ Decisioni in `docs/adr/0001`-`0013`, `0084`, `0113` e `0114`. Requisiti in `spec
 - Il job `test` esegue ogni test scritto, integrazione contro sistemi veri compresa: il comando di pytest esclude
   solo il marker `pipeline`, nessun test si salta (ADR nessun-test-escluso-o-saltato, ADR
   test-testnet-con-ordini-cancellati, regola verificata in `tests/architecture/`). I sistemi veri chiamati sono la
-  testnet Hyperliquid per `orders` e `accounts`, in sola lettura, e i fornitori IA; le fonti girano su risposte registrate, mai dal vivo (ADR
-  fonti-provate-su-risposte-registrate).
+  testnet Hyperliquid per `orders` e `accounts`, in sola lettura, i fornitori IA, gli endpoint pubblici di Entra ID, il
+  Bot API di Telegram e Grafana Cloud con credenziali inventate; le fonti girano su risposte registrate, mai dal vivo (ADR
+  fonti-provate-su-risposte-registrate). PostgreSQL e il server SMTP di prova (Mailpit) sono service container del job,
+  fissati per digest (ADR test-di-integrazione-degli-adapter-di-sistemi-esterni).

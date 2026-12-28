@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 
-import { fakePlatform } from '@/testing/mocks/platform';
+import { REAL_EXCHANGE, TEST_EXCHANGE, fakePlatform } from '@/testing/mocks/platform';
 import { anOpenPosition } from '@/testing/mocks/positions';
 
 import type { DashboardPages } from '../../../support/dashboard-pages';
@@ -53,15 +53,16 @@ Given(
   },
 );
 
-// A stopped flow ready to start, on an exchange configured on the network the scenario names (Bug 277).
+// A stopped flow ready to start, on an account of its own on the exchange of the network the scenario names (Bug 874).
 const stoppedFlowOn = async (
   dashboard: DashboardPages,
   memory: ScenarioMemory,
   flow: string,
-  network: 'test' | 'real',
+  exchange: string,
 ): Promise<void> => {
-  fakePlatform.configureExchangeNetwork(network);
-  fakePlatform.giveFlowTo(memory.account, flow);
+  const accountName = `conto-${flow}`;
+  fakePlatform.addAccountOn(memory.account, accountName, exchange);
+  fakePlatform.addFlow(memory.account, flow, { accountName });
   fakePlatform.changeFlow(flow, {
     status: 'fermo',
     assets: ['ETH'],
@@ -71,17 +72,17 @@ const stoppedFlowOn = async (
 };
 
 Given(
-  'che il flusso {string} è assegnato a un conto su un exchange configurato sulla rete reale',
+  'che il flusso {string} è assegnato a un conto su un exchange della rete reale',
   async ({ dashboard, memory }, flow: string) => {
     memory.subject = START_CONFIRMATION;
-    await stoppedFlowOn(dashboard, memory, flow, 'real');
+    await stoppedFlowOn(dashboard, memory, flow, REAL_EXCHANGE);
   },
 );
 
 Given(
-  'che il flusso {string} è assegnato a un conto su un exchange configurato sulla rete di test',
+  'che il flusso {string} è assegnato a un conto su un exchange della rete di test',
   async ({ dashboard, memory }, flow: string) => {
-    await stoppedFlowOn(dashboard, memory, flow, 'test');
+    await stoppedFlowOn(dashboard, memory, flow, TEST_EXCHANGE);
   },
 );
 
