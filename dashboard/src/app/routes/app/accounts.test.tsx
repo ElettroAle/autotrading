@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { FAKE_EXCHANGE, fakePlatform } from '@/testing/mocks/platform';
+import { TEST_EXCHANGE, fakePlatform } from '@/testing/mocks/platform';
 import { renderApp } from '@/testing/test-utils';
 
 const openAccountsFromTheMenu = async () =>
@@ -66,8 +66,8 @@ describe('AccountsRoute', () => {
 
     const form = await screen.findByRole('region', { name: 'Nuovo conto' });
     await userEvent.type(within(form).getByLabelText('Nome'), 'secondario');
-    await within(form).findByRole('option', { name: FAKE_EXCHANGE });
-    await userEvent.selectOptions(within(form).getByLabelText('Exchange'), FAKE_EXCHANGE);
+    await within(form).findByRole('option', { name: TEST_EXCHANGE });
+    await userEvent.selectOptions(within(form).getByLabelText('Exchange'), TEST_EXCHANGE);
     await userEvent.type(
       within(form).getByLabelText('Indirizzo del conto'),
       '0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1',
