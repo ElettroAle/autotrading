@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from autotrading.application.flows.ports import (
@@ -12,6 +12,7 @@ from autotrading.domain.flows.capital_change import CapitalChange
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_cost import FlowCost
+from autotrading.domain.flows.flow_decider import FlowDecider
 from autotrading.domain.flows.flow_ranking import FlowRanking, ranked_by_return
 from autotrading.domain.flows.flow_statistics import FlowStatistics
 from autotrading.domain.flows.flow_status import FlowStatus
@@ -68,7 +69,8 @@ class RankFlowsUseCase:
                 continue
             changes = self._flows.capital_changes_of((flow.id,)).get(flow.id, ())
             statistics = self._statistics(flow, window, snapshots, changes)
-            yield FlowRanking.of(flow.id.value, flow.name.value, snapshots, statistics, changes)
+            ranking = FlowRanking.of(flow.id.value, flow.name.value, snapshots, statistics, changes)
+            yield replace(ranking, decider=FlowDecider.of(flow.configuration))
 
     def _statistics(
         self,

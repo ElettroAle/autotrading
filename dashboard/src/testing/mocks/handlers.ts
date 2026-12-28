@@ -2,12 +2,22 @@ import { http, HttpResponse } from 'msw';
 
 import { accountHandlers } from './account-handlers';
 import { alertHandlers } from './alert-handlers';
+import { flowUniverseOf } from './asset-universe';
 import { capitalChangeHandlers } from './capital-changes';
-import { FAKE_MODELS, FAKE_SYSTEM_PROMPT, FAKE_TRADABLE_ASSETS } from './catalogs';
+import { FAKE_MODELS, FAKE_SYSTEM_PROMPT } from './catalogs';
+import {
+  FAKE_CLASSIC_STRATEGIES,
+  parameterRefusalOf,
+  RELATIVE_STRENGTH_SOURCES,
+  strategySummaryOf,
+  strategyValuesOf,
+  strategyWarningsOf,
+} from './classic-strategies';
 import { apiInstant, STEPS, summaryOf, type FakeCycle } from './cycles';
 import { decisionPageOf, InvalidDecisionFilter } from './decisions';
 import { emergencyClosingHandlers } from './emergency-closings';
 import {
+  assetUniversePreview,
   changeAllocatedCapital,
   createFlow,
   InvalidRequest,
@@ -91,9 +101,14 @@ const withConfiguration = (
 };
 
 const configurationResponse = (configuration: FakeConfiguration) => ({
+  strategy_kind: configuration.strategyKind ?? 'discrezionale',
+  classic_strategy: configuration.classicStrategy ?? null,
   assets: configuration.assets,
   cycle_minutes: configuration.cycleMinutes,
-  model: { name: configuration.model, parameters: {} },
+  model:
+    configuration.strategyKind === 'classica'
+      ? null
+      : { name: configuration.model, parameters: {} },
   sources: [],
   instructions: configuration.instructions,
   risk_limits: {
@@ -122,6 +137,8 @@ const configurationResponse = (configuration: FakeConfiguration) => ({
   fees_for_agent: configuration.feesForAgent,
   execution: configuration.execution,
   cycle_start_time: configuration.cycleStartTime,
+  // The fake versions keep the list of assets (R7.2.4).
+  asset_universe: null,
 });
 
 // A search the API refuses answers 400 with its reason, as the errors of the domain do (ADR 0027).
@@ -328,7 +345,10 @@ const overviewOf = (user: FakeUser, flow: FakeFlow, request: Request) => {
     status: flow.status,
     pause_reason: flow.pauseReason,
     openings_suspension: openingsSuspensionOf(user, flow),
-    model: flow.model,
+    // The strategy where the model stood, for a classic flow (R7.1.1).
+    model: flow.classicStrategy?.name ?? flow.model,
+    strategy_kind: flow.strategyKind,
+    strategy_preset: flow.classicStrategy?.preset ?? null,
     version: flow.version,
     assets: flow.assets,
     last_cycle: newest === undefined ? null : outcomeOf(newest),
@@ -457,6 +477,11 @@ const PARTS: [string, (configuration: FakeConfiguration) => string][] = [
   ],
   ['perdita massima dal picco', (configuration) => percentText(configuration.maxDrawdownPercent)],
   ['ripresa delle aperture', (configuration) => RESUME_LABELS[configuration.openingsResume]],
+  [
+    'tipo di strategia',
+    (configuration) => (configuration.strategyKind === 'classica' ? 'Classica' : 'Discrezionale'),
+  ],
+  ['strategia', (configuration) => configuration.classicStrategy?.name ?? 'nessuno'],
   ['esecuzione', (configuration) => EXECUTION_LABELS[configuration.execution.mode]],
   ['tempo di attesa', (configuration) => minutesText(configuration.execution.limit_wait_minutes)],
 ];
@@ -499,11 +524,17 @@ export const handlers = [
       HttpResponse.json({ user_id: user.account, tenant_id: user.tenantId }),
     ),
   ),
-  // Archived flows answer only when asked for, as on the API (R1.1.6).
+  // Archived flows answer only when asked for, as on the API (R1.1.6); the kind filters them too (R7.1.1).
   http.get('*/flows', ({ request }) =>
     withUser(request, (user) => {
-      const archived = new URL(request.url).searchParams.get('archived') === 'true';
-      const listed = user.flows.filter((flow) => (flow.status === 'archiviato') === archived);
+      const query = new URL(request.url).searchParams;
+      const archived = query.get('archived') === 'true';
+      const kind = query.get('strategy_kind');
+      const listed = user.flows.filter(
+        (flow) =>
+          (flow.status === 'archiviato') === archived &&
+          (kind === null || flow.strategyKind === kind),
+      );
       return HttpResponse.json(listed.map(flowResponse));
     }),
   ),
@@ -553,8 +584,47 @@ export const handlers = [
       }),
     ),
   ),
+  http.get('*/classic-strategies', ({ request }) =>
+    withUser(request, () => HttpResponse.json(FAKE_CLASSIC_STRATEGIES)),
+  ),
+  // What the form shows of a classic strategy while it is filled, computed as the API computes it (R7.1.1).
+  http.post('*/classic-strategies/preview', async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    return withUser(request, () => {
+      const values = strategyValuesOf(body.strategy_parameters);
+      const assets = Number(body.assets ?? 0);
+      const refusal = parameterRefusalOf(values, assets);
+      if (refusal !== undefined) {
+        return HttpResponse.json({ summary: null, refusals: [refusal], warnings: [], sources: [] });
+      }
+      const totalMargin = body.max_total_margin_exposure_percent;
+      return HttpResponse.json({
+        summary: strategySummaryOf(values, assets, Number(body.cycle_minutes ?? 15)),
+        refusals: [],
+        warnings: strategyWarningsOf(values, totalMargin == null ? null : String(totalMargin)),
+        sources: RELATIVE_STRENGTH_SOURCES,
+      });
+    });
+  }),
   http.get('*/assets', ({ request }) =>
-    withUser(request, () => HttpResponse.json(FAKE_TRADABLE_ASSETS)),
+    withUser(request, () => HttpResponse.json(fakePlatform.tradableAssets())),
+  ),
+  // The list of today of the automatic universe on an account, and the universe of a flow (R7.2.4).
+  http.get('*/accounts/:accountId/asset-universe', ({ request, params }) =>
+    withUser(request, (user) => {
+      try {
+        const search = new URL(request.url).searchParams;
+        return HttpResponse.json(assetUniversePreview(user, String(params.accountId), search));
+      } catch (error) {
+        if (error instanceof Refusal) {
+          return problem(error.status, 'Bad Request', error.message, { field: error.field });
+        }
+        throw error;
+      }
+    }),
+  ),
+  http.get('*/flows/:flowId/asset-universe', ({ request, params }) =>
+    withFlow(request, params.flowId, (flow) => HttpResponse.json(flowUniverseOf(flow))),
   ),
   http.get('*/sources', ({ request }) =>
     withUser(request, (user) => HttpResponse.json(fakeSourceCredentials.offeredTo(user.account))),

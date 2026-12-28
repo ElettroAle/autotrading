@@ -237,7 +237,9 @@ class CycleGraph[S = object, D = object, C = object, A = object, O = object, E =
 
     def _load_state(self, cycle: PlannedCycle, failed: list[FailedAttempt]) -> CycleState[S, D, C, A, O, E]:
         snapshot = self._retried(
-            CycleStep.READ_FLOW_STATE, lambda: self._steps.start.execute(cycle.flow_id, cycle.schedule.anchor), failed
+            CycleStep.READ_FLOW_STATE,
+            lambda: self._steps.start.execute(cycle.flow_id, cycle.schedule.anchor, cycle.planned_at),
+            failed,
         )
         return {"snapshot": snapshot, **self._done(CycleStep.READ_FLOW_STATE, snapshot.state)}
 

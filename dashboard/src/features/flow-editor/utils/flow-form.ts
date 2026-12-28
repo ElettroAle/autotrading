@@ -2,6 +2,7 @@ import type { Path } from 'react-hook-form';
 import { z } from 'zod';
 
 import { isListText, LIST_SHAPE, listOf, listTextOf } from '@/lib/parameter-lists';
+import { strategyKindSchema } from '@/types/classic-strategy';
 
 import { isDraft, type Flow } from '../api/get-flow';
 
@@ -96,7 +97,29 @@ const executionValuesSchema = z.object({
   limit_wait_minutes: numberText,
 });
 
+/** How a flow decides, as the form chooses it; empty until the user picks a card (R7.1.1). */
+export const DISCRETIONARY = strategyKindSchema.enum.discrezionale;
+export const CLASSIC = strategyKindSchema.enum.classica;
+export const RULE_BASED = strategyKindSchema.enum.a_regole;
+const STRATEGY_KINDS = ['', DISCRETIONARY, CLASSIC] as const;
+export type StrategyKindChoice = (typeof STRATEGY_KINDS)[number];
+export const ASSET_CHOICES = ['list', 'universe'] as const;
+
+// The list of assets, as today, or the automatic universe with its three whole numbers as typed, blank for the value in
+// force or the default of the API (R7.2.4).
+const assetUniverseValuesSchema = z.object({
+  mode: z.enum(ASSET_CHOICES),
+  size: numberText,
+  volume_days: numberText,
+  minimum_age_days: numberText,
+});
+
 export const flowFormSchema = z.object({
+  strategy_kind: z.enum(STRATEGY_KINDS),
+  // The strategy of the catalog, the preset it starts from and its parameters as typed: the API checks them (R7.1.1).
+  classic_strategy: z.string(),
+  strategy_preset: z.string(),
+  strategy_parameters: z.record(z.string(), z.string()),
   name: z.string(),
   account_id: z.string(),
   assets: z.array(z.string()),
@@ -130,6 +153,7 @@ export const flowFormSchema = z.object({
   account_exposure_for_agent: z.boolean(),
   fees_for_agent: z.boolean(),
   execution: executionValuesSchema,
+  asset_universe: assetUniverseValuesSchema,
 });
 
 export type FlowFormValues = z.infer<typeof flowFormSchema>;
@@ -139,6 +163,7 @@ type MemoryValues = z.infer<typeof memoryValuesSchema>;
 type TrailingStopValues = z.infer<typeof trailingStopValuesSchema>;
 type ConsecutiveLossLimitValues = z.infer<typeof consecutiveLossLimitValuesSchema>;
 type ExecutionValues = z.infer<typeof executionValuesSchema>;
+export type AssetUniverseValues = z.infer<typeof assetUniverseValuesSchema>;
 
 type AdapterRequest = {
   readonly name: string;
@@ -219,17 +244,40 @@ type SettingsRequest = {
   fees_for_agent: boolean;
   // At market the wait is left out; at limit a null wait takes the default of the API (R1.5.7).
   execution: { mode: ExecutionValues['mode']; limit_wait_minutes: number | null };
+  // Off: the list of assets, as today; on, the parameters, null for the value in force or the default (R7.2.4).
+  asset_universe: {
+    active: boolean;
+    size: number | null;
+    volume_days: number | null;
+    minimum_age_days: number | null;
+  };
 };
 
-export type CreationRequest = SettingsRequest & { name: string; allocated_capital?: string };
+/** How a classic flow decides, as the API takes it; a discretionary flow sends none of it at creation (R7.1.1). */
+type StrategyRequest = {
+  strategy_kind: string;
+  classic_strategy?: string | null;
+  strategy_parameters?: Record<string, string | null>;
+  strategy_preset?: string | null;
+};
+
+export type CreationRequest = SettingsRequest &
+  Partial<StrategyRequest> & { name: string; allocated_capital?: string };
 
 /** What the configuration of a flow saves besides its settings: its name, and the capital of a draft. */
 type ModificationRequest = SettingsRequest & { name: string; allocated_capital: string };
 
 /** What a modification sends: the changed settings, and the new capital of a flow out of draft when it changed. */
-export type FlowChanges = { settings: Partial<ModificationRequest>; capital?: string };
+export type FlowChanges = {
+  settings: Partial<ModificationRequest & StrategyRequest>;
+  capital?: string;
+};
 
 export const emptyFormValues = (): FlowFormValues => ({
+  strategy_kind: '',
+  classic_strategy: '',
+  strategy_preset: '',
+  strategy_parameters: {},
   name: '',
   account_id: '',
   assets: [],
@@ -281,6 +329,7 @@ export const emptyFormValues = (): FlowFormValues => ({
   account_exposure_for_agent: false,
   fees_for_agent: false,
   execution: { mode: 'market', limit_wait_minutes: '' },
+  asset_universe: { mode: 'list', size: '', volume_days: '', minimum_age_days: '' },
 });
 
 const decimalOf = (text: string): string => text.trim().replace(',', '.');
@@ -382,9 +431,20 @@ const executionOf = (execution: ExecutionValues): SettingsRequest['execution'] =
     execution.mode === 'limit' ? numberOrNull(execution.limit_wait_minutes) : null,
 });
 
+const assetUniverseOf = (universe: AssetUniverseValues): SettingsRequest['asset_universe'] =>
+  universe.mode === 'universe'
+    ? {
+        active: true,
+        size: numberOrNull(universe.size),
+        volume_days: numberOrNull(universe.volume_days),
+        minimum_age_days: numberOrNull(universe.minimum_age_days),
+      }
+    : { active: false, size: null, volume_days: null, minimum_age_days: null };
+
+// A flow on the universe sends no list: the universe chooses its assets (R7.2.4).
 const settingsOf = (values: FlowFormValues): SettingsRequest => ({
   account_id: values.account_id,
-  assets: values.assets,
+  assets: values.asset_universe.mode === 'universe' ? [] : values.assets,
   cycle_minutes: numberOrNull(values.cycle_minutes),
   cycle_start_time: isBlank(values.cycle_start_time) ? null : values.cycle_start_time.trim(),
   model: values.model,
@@ -412,12 +472,66 @@ const settingsOf = (values: FlowFormValues): SettingsRequest => ({
   account_exposure_for_agent: values.account_exposure_for_agent,
   fees_for_agent: values.fees_for_agent,
   execution: executionOf(values.execution),
+  asset_universe: assetUniverseOf(values.asset_universe),
 });
 
-/** The whole configuration of a new flow (R1.1.1); a blank capital is left out, so the API names it as missing. */
+// A parameter left blank goes as null: an optional one stays empty, any other the API names as refused.
+const strategyParametersOf = (parameters: Record<string, string>): Record<string, string | null> =>
+  Object.fromEntries(
+    Object.entries(parameters).map(([key, value]) => [
+      key,
+      isBlank(value) ? null : decimalOf(value),
+    ]),
+  );
+
+/** How the flow decides as the API takes it: the kind and, for a classic flow, its strategy (R7.1.1). */
+const strategyOf = (values: FlowFormValues): StrategyRequest =>
+  values.strategy_kind === CLASSIC
+    ? {
+        strategy_kind: CLASSIC,
+        classic_strategy: values.classic_strategy,
+        strategy_parameters: strategyParametersOf(values.strategy_parameters),
+        strategy_preset: isBlank(values.strategy_preset) ? null : values.strategy_preset,
+      }
+    : { strategy_kind: DISCRETIONARY };
+
+/** The values of the form the preview of a classic strategy depends on: what the API computes it from (R7.1.1). */
+export type PreviewValues = Pick<
+  FlowFormValues,
+  | 'classic_strategy'
+  | 'strategy_parameters'
+  | 'strategy_preset'
+  | 'max_leverage'
+  | 'max_margin_exposure_percent'
+  | 'max_value_exposure_percent'
+  | 'max_total_margin_exposure_percent'
+  | 'max_total_value_exposure_percent'
+  | 'assets'
+  | 'cycle_minutes'
+>;
+
+/** What the API previews of the classic strategy the form is filling: parameters, risk limits, assets and interval. */
+export const previewRequestOf = (values: PreviewValues) => ({
+  classic_strategy: values.classic_strategy,
+  strategy_parameters: strategyParametersOf(values.strategy_parameters),
+  strategy_preset: isBlank(values.strategy_preset) ? null : values.strategy_preset,
+  max_leverage: numberOrNull(values.max_leverage),
+  max_margin_exposure_percent: decimalOrNull(values.max_margin_exposure_percent),
+  max_value_exposure_percent: decimalOrNull(values.max_value_exposure_percent),
+  max_total_margin_exposure_percent: decimalOrNull(values.max_total_margin_exposure_percent),
+  max_total_value_exposure_percent: decimalOrNull(values.max_total_value_exposure_percent),
+  assets: values.assets.length,
+  cycle_minutes: numberOrNull(values.cycle_minutes),
+});
+
+/**
+ * The whole configuration of a new flow (R1.1.1); a blank capital is left out, so the API names it as missing. A
+ * discretionary flow sends what it sent before the kinds, as a creation without a kind is discretionary (R7.1.1).
+ */
 export const creationRequestOf = (values: FlowFormValues): CreationRequest => ({
   name: values.name.trim(),
   ...settingsOf(values),
+  ...(values.strategy_kind === CLASSIC ? strategyOf(values) : {}),
   ...(isBlank(values.allocated_capital)
     ? {}
     : { allocated_capital: decimalOf(values.allocated_capital) }),
@@ -442,16 +556,27 @@ const valuesOfParameters = (
   };
 };
 
+const textsOf = (parameters: Record<string, string | null>): Record<string, string> =>
+  Object.fromEntries(Object.entries(parameters).map(([key, value]) => [key, value ?? '']));
+
+// A flow of a kind the form cannot choose yet keeps it out of the form: its settings stay those of the agent.
+const kindOf = (flow: Flow): StrategyKindChoice =>
+  flow.strategy_kind === CLASSIC ? CLASSIC : DISCRETIONARY;
+
 /** The form filled with the configuration version in force of the flow. */
 export const formValuesOf = (flow: Flow): FlowFormValues => ({
+  strategy_kind: kindOf(flow),
+  classic_strategy: flow.classic_strategy?.strategy ?? '',
+  strategy_preset: flow.classic_strategy?.preset ?? '',
+  strategy_parameters: textsOf(flow.classic_strategy?.parameters ?? {}),
   name: flow.name,
   // A draft has neither account nor capital yet (ADR 0124).
   account_id: flow.account_id ?? '',
   assets: [...flow.assets],
   cycle_minutes: String(flow.cycle_minutes),
   cycle_start_time: flow.cycle_start_time ?? '',
-  model: flow.model.name,
-  model_parameters: { ...flow.model.parameters },
+  model: flow.model?.name ?? '',
+  model_parameters: { ...flow.model?.parameters },
   sources: Object.fromEntries(
     flow.sources.map((source) => [
       source.name,
@@ -519,6 +644,15 @@ export const formValuesOf = (flow: Flow): FlowFormValues => ({
       flow.execution.limit_wait_minutes ?? flow.execution.default_limit_wait_minutes,
     ),
   },
+  asset_universe:
+    flow.asset_universe === null
+      ? { mode: 'list', size: '', volume_days: '', minimum_age_days: '' }
+      : {
+          mode: 'universe',
+          size: String(flow.asset_universe.size),
+          volume_days: String(flow.asset_universe.volume_days),
+          minimum_age_days: String(flow.asset_universe.minimum_age_days),
+        },
 });
 
 const sameValue = (one: unknown, other: unknown): boolean =>
@@ -558,6 +692,9 @@ const nameChangeOf = (flow: Flow, values: FlowFormValues): Partial<ModificationR
 export const changesOf = (flow: Flow, values: FlowFormValues): FlowChanges => {
   const before = settingsOf(formValuesOf(flow));
   const after = settingsOf(values);
+  // How the flow decides goes whole when any part of it changed: kind, strategy, preset and parameters (R7.1.1).
+  const strategy = strategyOf(values);
+  const strategyChange = sameValue(strategyOf(formValuesOf(flow)), strategy) ? {} : strategy;
   const changed = (Object.keys(after) as (keyof SettingsRequest)[]).filter(
     (key) =>
       (after[key] !== null || NULL_IS_A_VALUE.has(key)) && !sameValue(before[key], after[key]),
@@ -566,6 +703,7 @@ export const changesOf = (flow: Flow, values: FlowFormValues): FlowChanges => {
   const settings = {
     ...nameChangeOf(flow, values),
     ...Object.fromEntries(keys.map((key) => [key, after[key]])),
+    ...strategyChange,
   };
   const capital = decimalOf(values.allocated_capital);
   if (capital === decimalOf(flow.allocated_capital ?? '')) {
@@ -596,14 +734,55 @@ const EXECUTION_FIELDS: readonly Path<FlowFormValues>[] = [
   'execution.mode',
   'execution.limit_wait_minutes',
 ];
+const ASSET_UNIVERSE_FIELDS: readonly Path<FlowFormValues>[] = [
+  'asset_universe.size',
+  'asset_universe.volume_days',
+  'asset_universe.minimum_age_days',
+];
 const FORM_FIELDS = new Set<string>([
   ...Object.keys(flowFormSchema.shape),
   ...MEMORY_FIELDS,
   ...TRAILING_STOP_FIELDS,
   ...CONSECUTIVE_LOSS_LIMIT_FIELDS,
   ...EXECUTION_FIELDS,
+  ...ASSET_UNIVERSE_FIELDS,
 ]);
+
+// A parameter of the strategy the API names by its key under the parameters (R7.1.1).
+const STRATEGY_PARAMETER = /^strategy_parameters\.\w+$/;
 
 /** The field of the form a setting named by the API is typed in, when the form has it. */
 export const formFieldOf = (setting: string): Path<FlowFormValues> | undefined =>
-  FORM_FIELDS.has(setting) ? (setting as Path<FlowFormValues>) : undefined;
+  FORM_FIELDS.has(setting) || STRATEGY_PARAMETER.test(setting)
+    ? (setting as Path<FlowFormValues>)
+    : undefined;
+
+/** Whether the form changes the kind of the flow or its classic strategy: what asks for a confirmation (R7.1.1). */
+export const decisionChanged = (flow: Flow, values: FlowFormValues): boolean => {
+  const before = formValuesOf(flow);
+  return (
+    before.strategy_kind !== values.strategy_kind ||
+    (values.strategy_kind === CLASSIC && before.classic_strategy !== values.classic_strategy)
+  );
+};
+
+/** A flow that decides with a classic strategy needs neither model nor agent (R7.1.1). */
+export const decidesWithStrategy = (values: Pick<FlowFormValues, 'strategy_kind'>): boolean =>
+  values.strategy_kind === CLASSIC;
+
+/** The values of the parameters a strategy starts from: those of the preset chosen, or its defaults. */
+export const startingParametersOf = (
+  strategy: {
+    parameters: { key: string; default: string | null }[];
+    presets: { name: string; parameters: Record<string, string | null> }[];
+  },
+  preset: string,
+): Record<string, string> => {
+  const chosen = strategy.presets.find((candidate) => candidate.name === preset);
+  return Object.fromEntries(
+    strategy.parameters.map((parameter) => [
+      parameter.key,
+      (chosen === undefined ? parameter.default : chosen.parameters[parameter.key]) ?? '',
+    ]),
+  );
+};

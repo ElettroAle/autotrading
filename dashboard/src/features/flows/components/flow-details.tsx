@@ -24,7 +24,7 @@ const sourcesText = (flow: Flow): string =>
 export const FlowDetails = ({ flow, accounts }: { flow: Flow; accounts: Account[] }) => {
   const details: [string, string][] = [
     ['Versione', String(flow.version)],
-    ['Modello', flow.model.name],
+    ...(flow.model === null ? [] : [['Modello', flow.model.name] as [string, string]]),
     ['Fonti', sourcesText(flow)],
     ['Conto', accountName(flow, accounts)],
     [

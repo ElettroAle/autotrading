@@ -13,6 +13,7 @@ from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.model_settings import FakeModelSettingsAdapter
 from tests.fakes.source_settings import FakeSourceSettingsAdapter
+from tests.fakes.strategy_sources import FakeStrategySourcesAdapter
 from tests.support.flows import OPENROUTER_MODEL, a_configuration, a_flow
 from tests.support.source_selections import a_source
 
@@ -27,7 +28,11 @@ class Strategies:
         self.models = FakeModelSettingsAdapter(OPENROUTER_MODEL)
         self.export = ExportFlowStrategyUseCase(self.repository)
         self.import_ = ImportFlowStrategyUseCase(
-            self.tenant_id, self.repository, self.models, FakeSourceSettingsAdapter("indicatori", "notizie")
+            self.tenant_id,
+            self.repository,
+            self.models,
+            FakeSourceSettingsAdapter("indicatori", "notizie"),
+            FakeStrategySourcesAdapter(),
         )
 
     def original(self, status: FlowStatus = FlowStatus.ACTIVE) -> Flow:

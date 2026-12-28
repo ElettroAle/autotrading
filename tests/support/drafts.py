@@ -19,6 +19,7 @@ from tests.fakes.markets import FakeMarketsAdapter
 from tests.fakes.model_settings import FakeModelSettingsAdapter
 from tests.fakes.running_verifications import InMemoryRunningVerificationsAdapter
 from tests.fakes.source_settings import FakeSourceSettingsAdapter
+from tests.fakes.strategy_sources import FakeStrategySourcesAdapter
 from tests.fakes.verification_run_repository import RunningVerifications
 from tests.fakes.waiting_order_runs import FakeWaitingOrdersAdapter
 from tests.support.asset_removal import AssetRemoval
@@ -42,6 +43,7 @@ class Drafts:
             {"Hyperliquid": self.markets},
             FakeModelSettingsAdapter(OPENROUTER_MODEL),
             FakeSourceSettingsAdapter("indicatori"),
+            FakeStrategySourcesAdapter(),
         )
         self.running_verifications: RunningVerifications = set()
         verifications = InMemoryRunningVerificationsAdapter(self.running_verifications)

@@ -212,7 +212,10 @@ class FlowOverviewResponse(BaseModel):
     pause_reason: str | None
     # Null unless the openings are suspended now, for maximum loss or reconciliation (R3.2.2, R3.3.1).
     openings_suspension: OpeningsSuspensionResponse | None
+    # The strategy of a classic flow where the model of a discretionary one stands (R7.1.1).
     model: str
+    strategy_kind: str
+    strategy_preset: str | None
     version: int
     # The assets of the version in force in the order of the configuration, empty for a draft without assets (Bug 731).
     assets: list[str]
@@ -240,6 +243,8 @@ class FlowOverviewResponse(BaseModel):
             pause_reason=summary.pause_reason,
             openings_suspension=OpeningsSuspensionResponse.of(overview.openings_suspension),
             model=summary.model,
+            strategy_kind=summary.strategy_kind,
+            strategy_preset=summary.strategy_preset,
             version=summary.version,
             assets=list(summary.assets),
             last_cycle=LastCycleResponse.of(overview.last_cycle),

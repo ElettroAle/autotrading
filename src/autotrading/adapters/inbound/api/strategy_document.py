@@ -11,6 +11,7 @@ from autotrading.application.flows.create_flow import (
     ExecutionRequest,
     MemoryRequest,
     SourceRequest,
+    StrategyRequest,
     TrailingStopRequest,
 )
 from autotrading.application.flows.import_flow_strategy import ImportFlowStrategyCommand
@@ -19,6 +20,8 @@ from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.cycle_start_time import text_of
 from autotrading.domain.flows.flow_strategy import FlowStrategy
 from autotrading.domain.flows.openings_resume import OpeningsResume
+from autotrading.domain.flows.strategy_kind import StrategyKind
+from autotrading.domain.flows.strategy_parameter import values_text
 
 FORMAT = "autotrading-strategy"
 FORMAT_VERSION = 2
@@ -88,6 +91,14 @@ class StrategyRiskLimits(BaseModel):
     max_total_value_exposure_percent: Decimal | None = None
 
 
+class StrategyClassic(BaseModel):
+    """The classic strategy of the file: the strategy of the catalog, its parameters as text and its preset (R7.1.1)."""
+
+    strategy: str
+    parameters: dict[str, str | None] = Field(default_factory=dict)
+    preset: str | None = None
+
+
 class StrategyBody(BaseModel):
     """What a flow does, without account, capital, assets, keys or cycles (R2.5.2).
 
@@ -131,6 +142,9 @@ class StrategyBody(BaseModel):
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
     # HH:MM UTC; missing in the files written before it: none, the cycles start from the start of the flow (R1.1.9).
     cycle_start_time: str | None = None
+    # Missing in the files written before it: discretionary, without a classic strategy (R7.1.1).
+    strategy_kind: StrategyKind = StrategyKind.DISCRETIONARY
+    classic_strategy: StrategyClassic | None = None
 
 
 class StrategyDocument(BaseModel):
@@ -148,10 +162,7 @@ class StrategyDocument(BaseModel):
             format_version=FORMAT_VERSION,
             strategy=StrategyBody(
                 cycle_minutes=strategy.cycle_interval.minutes,
-                model=StrategyModel(
-                    name=strategy.model.name,
-                    parameters={key: str(value) for key, value in strategy.model.parameters.items()},
-                ),
+                model=_model_of(strategy),
                 sources=[
                     StrategySource(
                         name=source.name,
@@ -189,6 +200,8 @@ class StrategyDocument(BaseModel):
                 partial_close=strategy.partial_close,
                 execution=ExecutionRequest(strategy.execution, strategy.limit_wait_minutes),
                 cycle_start_time=text_of(strategy.cycle_start_time),
+                strategy_kind=strategy.strategy_kind,
+                classic_strategy=_classic_of(strategy),
             ),
         )
 
@@ -225,11 +238,37 @@ class StrategyDocument(BaseModel):
             partial_close=strategy.partial_close,
             execution=strategy.execution,
             cycle_start_time=strategy.cycle_start_time,
+            strategy=_strategy_request(strategy),
         )
 
     def _require_supported(self) -> None:
         if self.format != FORMAT or self.format_version not in {VERSION_BEFORE_THE_ADAPTERS, FORMAT_VERSION}:
             raise StrategyFormatNotSupportedError(self.format, self.format_version)
+
+
+def _model_of(strategy: FlowStrategy) -> StrategyModel | None:
+    model = strategy.model
+    if model is None:
+        return None
+    return StrategyModel(name=model.name, parameters={key: str(value) for key, value in model.parameters.items()})
+
+
+def _classic_of(strategy: FlowStrategy) -> StrategyClassic | None:
+    classic = strategy.classic_strategy
+    if classic is None:
+        return None
+    return StrategyClassic(
+        strategy=classic.strategy_key,
+        parameters=values_text(classic.values),
+        preset=classic.preset,
+    )
+
+
+def _strategy_request(body: StrategyBody) -> StrategyRequest:
+    classic = body.classic_strategy
+    if classic is None:
+        return StrategyRequest(body.strategy_kind.value)
+    return StrategyRequest(body.strategy_kind.value, classic.strategy, classic.parameters, classic.preset)
 
 
 def _source_requests(

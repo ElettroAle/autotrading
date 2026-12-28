@@ -28,6 +28,8 @@ class FollowFlowOrdersCommand:
     shares: Mapping[ClientOrderId, ExecutionShares] = field(default_factory=lambda: frozendict({}))
     # The closings that took only a part of their position, which stays open (R5.4.1).
     partial: frozenset[ClientOrderId] = frozenset()
+    # The assets whose closing follows their exit from the automatic universe of the flow (R7.2.4).
+    universe_exits: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +75,7 @@ class FollowFlowOrdersUseCase:
                 unprotected=order.id in command.unprotected,
                 reversing=market_order.coin in command.reversals,
                 shares=_told_shares(command, order),
+                universe_exit=market_order.coin in command.universe_exits,
             )
             return
         self._followers.openings.execute(

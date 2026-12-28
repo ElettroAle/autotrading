@@ -11,6 +11,13 @@ const openAccountsFromTheMenu = async () =>
     }),
   );
 
+// The form of a new flow shows its fields once the kind is chosen (R7.1.1).
+const chooseDiscretionaryOn = async (url: string) => {
+  if (url === '/flows/new') {
+    await userEvent.click(await screen.findByRole('radio', { name: 'Discrezionale' }));
+  }
+};
+
 describe('AccountsRoute', () => {
   it('opens from the menu with the list and the form of registration', async () => {
     fakePlatform.addUser('anna', { hasUserRole: true });
@@ -34,6 +41,7 @@ describe('AccountsRoute', () => {
     fakePlatform.addUser('anna', { hasUserRole: true });
     fakePlatform.addFlow('anna', 'alfa');
     await renderApp({ account: 'anna', url });
+    await chooseDiscretionaryOn(url);
     await screen.findAllByText('principale');
 
     await openAccountsFromTheMenu();
@@ -52,6 +60,7 @@ describe('AccountsRoute', () => {
     fakePlatform.addUser('anna', { hasUserRole: true });
     fakePlatform.addAccount('anna', 'principale');
     const { router } = await renderApp({ account: 'anna', url: '/flows/new' });
+    await chooseDiscretionaryOn('/flows/new');
     await screen.findByRole('option', { name: 'principale' });
     await openAccountsFromTheMenu();
 
@@ -70,6 +79,7 @@ describe('AccountsRoute', () => {
     await userEvent.click(within(form).getByRole('button', { name: 'Registra il conto' }));
     await within(form).findByRole('status');
     await act(() => router.navigate('/flows/new'));
+    await chooseDiscretionaryOn('/flows/new');
 
     expect(await screen.findByRole('option', { name: 'secondario' })).toBeInTheDocument();
   });

@@ -69,9 +69,22 @@ const EXECUTION_LABELS: Readonly<Record<Configuration['execution']['mode'], stri
   limit: 'a limite',
 };
 
+// The kind as the API writes it in its differences (R7.1.1).
+const STRATEGY_KIND_LABELS: Readonly<Record<Configuration['strategy_kind'], string>> = {
+  discrezionale: 'Discrezionale',
+  classica: 'Classica',
+  a_regole: 'A regole',
+};
+
 // The start time as the API writes it in its differences (R1.1.9).
 const startTimeText = (startTime: string | null): string =>
   startTime === null ? NONE : `${startTime} UTC`;
+
+// The automatic universe as the API writes it in its differences (R7.2.4).
+const assetUniverseText = (universe: Configuration['asset_universe']): string =>
+  universe === null
+    ? NONE
+    : `${universe.size} asset per volume di ${universe.volume_days} giorni, quotati da almeno ${universe.minimum_age_days}`;
 
 const minutesText = (minutes: number | null): string =>
   minutes === null ? NONE : `${minutes} minuti`;
@@ -84,12 +97,16 @@ export const configurationRows = (configuration: Configuration): ConfigurationRo
   const limits = configuration.risk_limits;
   return [
     { part: 'asset', value: configuration.assets.join(', ') },
+    { part: 'universo automatico', value: assetUniverseText(configuration.asset_universe) },
     { part: 'intervallo di ciclo', value: `${configuration.cycle_minutes} minuti` },
     { part: 'orario di partenza', value: startTimeText(configuration.cycle_start_time) },
-    { part: 'modello', value: configuration.model.name },
+    { part: 'tipo di strategia', value: STRATEGY_KIND_LABELS[configuration.strategy_kind] },
+    { part: 'strategia', value: configuration.classic_strategy?.name ?? NONE },
+    { part: 'configurazione di partenza', value: configuration.classic_strategy?.preset ?? NONE },
+    { part: 'modello', value: configuration.model?.name ?? NONE },
     {
       part: 'parametri del modello',
-      value: sortedEntries(configuration.model.parameters).join(', ') || NONE,
+      value: sortedEntries(configuration.model?.parameters ?? {}).join(', ') || NONE,
     },
     { part: 'fonti', value: configuration.sources.map(sourceText).join('; ') || NONE },
     { part: 'istruzioni', value: configuration.instructions },

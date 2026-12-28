@@ -138,7 +138,7 @@ class FollowTrailingStopsUseCase:
         return trailing.moved_stop(position.side, position.entry_price, seen.best_price, in_force)
 
     def _moved(self, flow: Flow, asset: str, stop: Decimal) -> str | None:
-        default_stop = flow.configuration.protection_defaults.stop_loss_percent
+        default_stop = flow.configuration.stop_loss_percent
         return self._moves.move.execute(
             FlowStopMove(flow.assigned_account_id, flow.id.value, asset, stop, default_stop)
         )

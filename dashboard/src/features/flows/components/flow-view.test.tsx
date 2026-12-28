@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { RELATIVE_STRENGTH_PRESET } from '@/testing/mocks/classic-strategies';
 import { aCompletedCycle } from '@/testing/mocks/cycles';
 import { fakePlatform } from '@/testing/mocks/platform';
 import { fakeReconciliation } from '@/testing/mocks/reconciliation';
@@ -355,5 +356,32 @@ describe('FlowView', () => {
 
     expect(await screen.findAllByText(/exchange non raggiungibile/)).not.toHaveLength(0);
     expect(screen.queryByText(/aperture sospese/)).not.toBeInTheDocument();
+  });
+
+  // R7.1.1: the head names how the flow decides.
+  it('labels a flow of before as discretionary', async () => {
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
+
+    expect(await screen.findByLabelText('Tipo di strategia')).toHaveTextContent('Discrezionale');
+  });
+
+  it('labels a classic flow with its strategy and preset, modified when its values differ', async () => {
+    fakePlatform.changeFlow('alfa', {
+      strategyKind: 'classica',
+      classicStrategy: {
+        strategy: 'forza_relativa',
+        name: 'Forza relativa',
+        parameters: { forti: '4' },
+        preset: RELATIVE_STRENGTH_PRESET,
+        modified: true,
+        summary: 'Ogni 15 minuti',
+        warnings: [],
+      },
+    });
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
+
+    expect(await screen.findByLabelText('Tipo di strategia')).toHaveTextContent(
+      `Classica · Forza relativa · ${RELATIVE_STRENGTH_PRESET} · modificata`,
+    );
   });
 });
