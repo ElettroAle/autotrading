@@ -1,6 +1,11 @@
 # ADR 0041 — Pianificazione ed esecuzione del ciclo decisionale
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  l'orchestrazione dei passi e la raccolta delle fonti sostituite dall'ADR 0104 (13 novembre 2026); l'«Esecutore»
+  sostituito dall'ADR 0112 (13 novembre 2026); i tipi del ciclo fuori dall'application e il caso d'uso del ciclo
+  generico sostituiti dall'ADR 0094 (13 novembre 2026); «nessun nuovo tentativo» sostituito dall'ADR
+  errori-temporanei-ritentati-in-ogni-passo-del-ciclo (23 novembre 2026); la pianificazione da `anchor + k·interval`,
+  con un orario di partenza sostituita dall'ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca (26 dicembre 2026)
 - Requisiti: R1.2.1, R1.2.2, R1.2.3, R1.2.4, R1.2.5 (Task T84, T86, T88, T89, T91, T93)
 
 ## Contesto

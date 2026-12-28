@@ -5,10 +5,11 @@ Funzionalità: R1.1.4 Avvio, pausa e ripresa di un flusso
   Voglio avviare un flusso, metterlo in pausa e riprenderlo
   Perché l'agente operi solo quando lo decido io
 
-  Un flusso è in uno di questi stati: fermo, attivo, in pausa, archiviato.
+  Un flusso è in uno di questi stati: bozza, fermo, attivo, in pausa, archiviato.
   Solo un flusso attivo esegue cicli. In pausa il flusso non prende nuove decisioni e le sue posizioni restano
   aperte sull'exchange; alla ripresa riparte dal proprio stato, con le stesse posizioni e lo stesso capitale.
-  Si avvia un flusso fermo; si mette in pausa un flusso attivo; si riprende un flusso in pausa.
+  Si avvia un flusso fermo, o una bozza che ha conto, capitale e asset; si mette in pausa un flusso attivo; si
+  riprende un flusso in pausa.
   Un flusso fermo si avvia solo se il suo capitale allocato non supera il capitale libero del conto letto all'avvio,
   senza contare il flusso stesso: il saldo può essere sceso mentre era fermo. La ripresa non chiede capitale.
 

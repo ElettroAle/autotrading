@@ -1,6 +1,7 @@
 # ADR saldo-dalla-modalita-del-conto-hyperliquid — Saldo e margine dalla modalità del conto Hyperliquid
 
-- Stato: accettata (15 novembre 2026)
+- Stato: accettata (15 novembre 2026); la regola del saldo in unified account e portfolio margin sostituita dall'ADR
+  saldo-unified-comprensivo-del-risultato-aperto (20 novembre 2026)
 - Requisiti: Bug 392 (Task 393), R0.2.1, R1.1.7, R1.6.1
 - Collegate: ADR 0067, ADR 0095, ADR 0158
 

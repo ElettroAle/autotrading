@@ -1,6 +1,11 @@
 # ADR 0004 — Controlli di qualità bloccanti
 
-- Stato: accettata (8 novembre 2026)
+- Stato: accettata (8 novembre 2026); il blocco di ogni vulnerabilità npm senza correzione sostituito dall'ADR
+  eccezioni-delle-vulnerabilita-npm-con-scadenza (17 novembre 2026); l'esclusione degli scenari `@wip` sostituita
+  dall'ADR nessun-test-escluso-o-saltato (21 novembre 2026); il blocco di ogni vulnerabilità dell'immagine senza
+  correzione sostituito dall'ADR eccezioni-delle-vulnerabilita-dell-immagine-con-scadenza (25 novembre 2026); il blocco
+  di ogni vulnerabilità Python senza correzione sostituito dall'ADR eccezioni-delle-vulnerabilita-python-con-scadenza
+  (11 dicembre 2026)
 - Requisiti: R0.5.1
 
 ## Decisione

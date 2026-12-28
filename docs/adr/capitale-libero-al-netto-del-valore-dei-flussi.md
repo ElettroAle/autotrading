@@ -2,9 +2,9 @@
 
 - Stato: proposta (16 novembre 2026)
 - Requisiti: R3.4.1 (464), Task T3.4.1.3 (505); R1.1.1 (65) e R1.1.7 (78) aggiornati
-- Sostituisce: la definizione del capitale libero di ADR 0031 («saldo letto dall'exchange meno le allocazioni»), di
-  ADR 0053 (capitale disponibile all'ammissione di un aumento) e di ADR 0124 (capitale dei flussi né archiviati né in
-  bozza); il resto di quelle ADR resta valido
+- Sostituisce: la definizione del capitale libero di ADR 0031 («saldo letto dall'exchange meno le allocazioni»), di ADR
+  0053 (capitale disponibile all'ammissione di un aumento) e di ADR 0124 (capitale dei flussi né archiviati né in
+  bozza); il resto di quelle ADR resta valido; di ADR 0078, i soldi del flusso senza i profitti incassati
 - Collegate: ADR 0063 (registro delle esecuzioni e totali del flusso), ADR 0078 (fondi del flusso), ADR 0142,
   ADR saldo-dalla-modalita-del-conto-hyperliquid
 

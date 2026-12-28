@@ -1,7 +1,9 @@
 # ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo — Errori temporanei ritentati in ogni passo del ciclo
 
-- Stato: proposta (23 novembre 2026)
+- Stato: proposta (23 novembre 2026); le attese dei tentativi sostituite dall'ADR
+  ritentativo-del-ciclo-entro-meta-dell-intervallo (23 novembre 2026)
 - Requisiti: Bug 718, Task 719; R1.2.3, R1.2.4
+- Sostituisce: ADR 0027 e ADR 0041 nella regola del passo che fallisce senza nuovi tentativi, per gli errori temporanei
 - Collegate: estende ADR ritentativo-del-modello-nel-ciclo a ogni passo del ciclo; ADR permanenza-decisa-dall-errore-base,
   ADR 0104 (ciclo come grafo LangGraph), ADR 0064 e 0075 (confronto delle posizioni); sostituisce la regola «Fail fast:
   … senza nuovi tentativi» di `.claude/rules/context-flows.md` per gli errori temporanei

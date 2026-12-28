@@ -7,9 +7,10 @@ Funzionalità: R1.4.2 Catalogo dei modelli IA
 
   Il catalogo elenca per ogni modello: fornitore, nome, parametri ammessi con valore predefinito e valori
   ammessi (per esempio temperatura, limite di lunghezza della risposta, livello di ragionamento se il modello lo
-  supporta). Per ogni fornitore indica se l'utente ne ha registrato la chiave.
-  Un modello aggiunto alla piattaforma compare nel catalogo e diventa selezionabile nei flussi con la sola
-  configurazione. Un parametro non ammesso dal modello rende la configurazione del flusso non valida.
+  supporta) e prezzi per milione di token. Per ogni fornitore indica se l'utente ne ha registrato la chiave.
+  Il catalogo non si scrive a mano: lo danno l'elenco pubblico dei modelli del fornitore e la mappa dei modelli dei
+  fornitori abilitati nella configurazione della piattaforma. Un modello che vi compare diventa selezionabile nei
+  flussi senza modifiche al codice. Un parametro non ammesso dal modello rende la configurazione del flusso non valida.
 
   Fuori ambito: il costo stimato per ciclo di un modello.
 

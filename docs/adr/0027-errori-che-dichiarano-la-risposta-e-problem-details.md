@@ -1,6 +1,8 @@
 # ADR 0027 — Errori che dichiarano la propria risposta, handler centrale e Problem Details
 
-- Stato: accettata (11 novembre 2026, decisione del proprietario)
+- Stato: accettata (11 novembre 2026, decisione del proprietario); il «`permanent` dichiarato da ogni errore» sostituito
+  dall'ADR permanenza-decisa-dall-errore-base (16 novembre 2026); il passo del ciclo che fallisce «senza nuovi
+  tentativi» sostituito dall'ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo (23 novembre 2026)
 - Requisiti: R1.2.3, R1.2.4 (Task T1.2.3.1); vale per tutte le risposte d'errore di API e `worker`
 
 ## Contesto

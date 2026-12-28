@@ -14,8 +14,10 @@ Funzionalità: R6.6.4 Stato dei conti, operazioni, fonti e chiusura di una posiz
   facoltativi per asset e periodo. "list_sources" dà le fonti che un flusso può avere, ciascuna con descrizione,
   parametri e adapter, e per ogni adapter se offre lo storico, se è attivabile per l'utente e, quando non lo è, il
   motivo (R4.1.1, R4.1.2); non elenca i campi di configurazione di un adapter e non ne mostra i valori.
-  "close_position" chiude a mercato la posizione dell'asset sul conto, come il comando di chiusura della dashboard
-  (R0.3.2): l'esito dell'ordine è la risposta e ciò che è eseguito entra nella storia del flusso che tratta l'asset.
+  "close_position" chiude a mercato la posizione dell'asset sul conto, tutta o la percentuale indicata da 1 a 100
+  (R5.4.1), come il comando di chiusura dell'API (R0.3.2): l'esito dell'ordine è la risposta e dice se la posizione è
+  chiusa tutta; ciò che è eseguito entra nelle operazioni del flusso che tratta l'asset e, se la posizione è chiusa
+  tutta, nel suo storico delle posizioni chiuse.
   Nessuno strumento apre posizioni a mano, e nessuno dei quattro riceve, legge o restituisce credenziali, chiavi o
   segreti (R6.6.1).
 
@@ -75,7 +77,7 @@ Funzionalità: R6.6.4 Stato dei conti, operazioni, fonti e chiusura di una posiz
   Scenario: Chiusura senza una posizione aperta
     Dato che il conto "Simulato studio 1" non ha posizioni su "ETH"
     Quando un agente con l'accesso MCP di "anna" chiama "close_position" sul conto "Simulato studio 1" per "ETH"
-    Allora lo strumento risponde con un errore 409 col motivo "nessuna posizione aperta su ETH", come la chiusura dalla dashboard
+    Allora lo strumento risponde con un errore 409 col motivo "nessuna posizione aperta su ETH", come la chiusura dell'API
     E nessun ordine è inviato all'exchange
 
   Schema dello scenario: Conto o flusso di un altro tenant

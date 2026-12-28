@@ -8,7 +8,8 @@ Funzionalità: R3.5.1 Eventi notificabili completi
   Agli eventi già notificati (R1.8.2) si aggiungono (RF-24.03):
   - stop loss attivato e take profit attivato (R3.1.2): è la notifica della chiusura, con il motivo;
   - liquidazione di una posizione del flusso;
-  - decisione ridotta dal rischio e decisione bloccata dal rischio (R1.5.1-R1.5.4, R3.1.4, R3.2.1);
+  - apertura ridotta dal rischio e apertura bloccata dal rischio (R1.5.1-R1.5.4, R3.1.4, R3.2.1); un'apertura con
+    quota 0 bloccata non si notifica, perché non è un'apertura voluta dall'agente (Bug 777);
   - perdita massima raggiunta (R3.2.2);
   - allarme di riconciliazione (R3.3.1);
   - incasso eseguito (R3.4.1);

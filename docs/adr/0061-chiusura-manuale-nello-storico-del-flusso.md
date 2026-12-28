@@ -1,6 +1,9 @@
 # ADR 0061 — Chiusura manuale nello storico del flusso
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  il ponte `ManualClosingsRecordedInFlows` sostituito dall'ADR 0092 (13 novembre 2026); ogni chiusura manuale nello
+  storico, ora solo quella che chiude tutta la posizione, sostituita dall'ADR chiusura-parziale-in-percentuale
+  (26 dicembre 2026)
 - Requisiti: R1.7.2, R0.3.2
 - Collegate: ADR 0047 (storico delle posizioni chiuse), 0055 (stop di un flusso), 0056 (notifiche e chiusure
   registrate dal ciclo)

@@ -2,6 +2,8 @@
 
 - Stato: proposta (23 dicembre 2026)
 - Requisiti: Bug 849, Task 851; R6.4.2, R6.4.7
+- Sostituisce: nell'ADR riepilogo-dei-risultati-nella-dashboard, la voce «Guadagno nel periodo» mostrata con ogni
+  periodo
 - Collegate: ADR periodo-chiuso-sul-valore-attuale-del-flusso, ADR nomi-e-istanti-dei-guadagni, ADR
   riepilogo-dei-risultati-nella-dashboard
 - Verifica: prova

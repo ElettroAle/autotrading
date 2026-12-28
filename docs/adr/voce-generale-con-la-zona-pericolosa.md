@@ -2,6 +2,7 @@
 
 - Stato: proposta (17 novembre 2026)
 - Requisiti: Bug 563, Task 564; R3.2.3 (chiusura di emergenza)
+- Sostituisce: ADR zona-di-emergenza-in-fondo-alla-pagina nella zona di emergenza in fondo alla home
 - Collegate: `.claude/rules/tech-dashboard.md` §Pagine di impostazioni, ADR 0119 (bulletproof-react)
 - Verifica: prova
 

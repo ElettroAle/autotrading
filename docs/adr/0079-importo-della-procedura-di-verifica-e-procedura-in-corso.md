@@ -1,6 +1,6 @@
 # ADR 0079 — Importo della procedura di verifica e procedura in corso condivisa tra API e worker
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026)
 - Requisiti: R0.4.1
 - Collegate: ADR 0024 (procedura di verifica nel worker), ADR 0075 (procedura fuori dai flussi), ADR 0042 (lock del
   flusso durante il ciclo), ADR 0077 (formato italiano degli importi)

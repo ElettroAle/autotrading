@@ -1,6 +1,7 @@
 # ADR 0046 — Registrazione e consultazione dei cicli
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  il contesto `cycles` sostituito dall'ADR 0094 (13 novembre 2026)
 - Requisiti: R1.7.1, R1.7.3, R1.4.6 (Task T1.7.1.1, T1.7.3.1, T1.4.6.1)
 
 ## Contesto

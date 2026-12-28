@@ -1,7 +1,10 @@
 # ADR nessun-test-escluso-o-saltato — Ogni test scritto gira nella pipeline, nessuno si salta
 
-- Stato: proposta (21 novembre 2026)
+- Stato: proposta (21 novembre 2026); la parte «le fonti girano contro i servizi veri» sostituita dall'ADR
+  fonti-provate-su-risposte-registrate (21 novembre 2026); i test con ordini sulla testnet in attesa del segreto
+  sostituiti dall'ADR test-testnet-con-ordini-cancellati (22 novembre 2026)
 - Requisiti: Bug 642 (Task 644); Bug 643
+- Sostituisce: ADR 0004 nell'esclusione degli scenari `@wip`
 - Collegate: ADR 0001-0013 (integrazione e rilascio); `.claude/rules/tests.md`, `.claude/rules/ci.md`, `CLAUDE.md`
   (Test, Test di architettura)
 - Verifica: prova

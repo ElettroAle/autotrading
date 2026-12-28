@@ -5,13 +5,15 @@ Funzionalità: R1.3.1 Catalogo delle fonti dati
   Voglio consultare le fonti dati disponibili con i loro parametri
   Perché sappia che cosa posso attivare in un flusso e con quali valori
 
-  Il catalogo elenca per ogni fonte: nome, descrizione, parametri con valore predefinito e valori ammessi.
-  In E1 le fonti sono: indicatori, pivot, forecast, due fonti sentiment (alternative.me e CoinMarketCap),
-  notizie.
+  Il catalogo elenca per ogni fonte: nome, descrizione, parametri con valore predefinito e valori ammessi, e gli
+  adapter che la offrono (R4.1.1).
+  In E1 le fonti sono: indicatori, pivot, forecast, sentiment con due adapter (alternative.me e CoinMarketCap),
+  notizie. Negli scenari "sentiment-alternative-me" e "sentiment-coinmarketcap" indicano la fonte sentiment con
+  l'uno o l'altro adapter.
   Una fonte aggiunta alla piattaforma compare nel catalogo e diventa selezionabile nei flussi senza altre
   modifiche; una fonte ritirata scompare dal catalogo.
 
-  Fuori ambito: le fonti whale e volumi globali, previste in un'epica successiva.
+  Fuori ambito: le fonti whale, volumi e social, che hanno i propri requisiti (R5.1.1, R5.1.2, R5.1.3).
 
   Scenario: Fonti disponibili
     Quando "anna" consulta il catalogo delle fonti

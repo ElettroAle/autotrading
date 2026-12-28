@@ -11,8 +11,10 @@ Contiene i casi d'uso (cosa sa fare il sistema) e le porte (cosa serve al sistem
 ## Casi d'uso
 
 - Un caso d'uso per modulo: `application/<contesto>/<verbo>_<oggetto>.py`.
-- Classe `<Verbo><Oggetto>UseCase` con le dipendenze (solo porte) nel costruttore e un solo metodo
-  pubblico `execute(command)`.
+- Classe `<Verbo><Oggetto>UseCase` con le dipendenze nel costruttore e un solo metodo pubblico
+  `execute(command)`. Le dipendenze sono porte, altri casi d'uso (dello stesso contesto, o di un altro che realizza
+  per struttura una porta del contesto), l'orologio (`Callable[[], datetime]`) o dataclass di application che
+  raggruppano porte e casi d'uso di un passo; mai adapter, sessioni o configurazione.
 - Il comando è una dataclass frozen `<Verbo><Oggetto>Command` nello stesso modulo.
 - `execute` si legge come una sequenza di passi nominati: decide l'ordine e i casi d'errore,
   delega le regole al domain e l'I/O alle porte.
@@ -33,9 +35,12 @@ Contiene i casi d'uso (cosa sa fare il sistema) e le porte (cosa serve al sistem
 
 ## Comunicazione tra contesti
 
-Un contesto usa un altro contesto attraverso una porta propria, collegata in `bootstrap.py` al caso
-d'uso o alla porta dell'altro contesto. Nessun import diretto degli interni di un altro contesto,
-tranne `tenancy`.
+Niente ponti tra contesti (CLAUDE.md, ADR 0089): il contesto che usa un dato di un altro dichiara le sue porte, con
+i suoi errori, nel proprio `ports.py`; le realizza l'adapter della tecnologia che ha il dato, nella sua cartella, oppure
+un caso d'uso esposto dell'altro contesto che la soddisfa per struttura (per esempio `AskFlowAgentUseCase` di `agent`
+dietro `FlowAgentPort` di `flows`); la sequenza sta nel caso d'uso e `bootstrap.py` solo collega. Nessuna classe
+`*Bridge*` o `<X>From<Y>` che realizzi la porta di un contesto chiamando un altro. Nessun import fra i contesti di
+application, tranne `tenancy` (contratto di import-linter).
 
 ## Test
 

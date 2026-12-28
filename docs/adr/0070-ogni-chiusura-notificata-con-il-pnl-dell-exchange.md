@@ -1,6 +1,6 @@
 # ADR 0070 — Ogni chiusura notificata una volta, con il PnL dell'exchange
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026)
 - Requisiti: R1.8.2, R1.7.2, Bug 161
 - Collegate: ADR 0047 (storico delle posizioni chiuse), 0055 (stop), 0054 (rimozione del conto), 0056 (notifiche e
   chiusure registrate dal ciclo), 0061 (chiusura manuale)

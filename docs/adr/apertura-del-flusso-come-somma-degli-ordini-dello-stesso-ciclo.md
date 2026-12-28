@@ -2,7 +2,8 @@
 
 ## Stato
 
-proposta
+proposta; il fattore «un flusso apre e chiude una posizione per intero» sostituito dall'ADR
+chiusura-parziale-in-percentuale (26 dicembre 2026)
 
 ## Requisiti
 

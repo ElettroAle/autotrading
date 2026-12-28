@@ -1,7 +1,6 @@
 # ADR 0101 — Chiamata ai modelli tramite il proxy LiteLLM con la chiave dell'utente
 
-- Stato: accettata (13 novembre 2026) per la parte conforme a `docs/architecture.md`; gli scostamenti elencati
-  sotto attendono la conferma del proprietario
+- Stato: superata da ADR 0148 (14 novembre 2026)
 - Requisiti: R1.4.4, R1.4.6, R1.2.3, R1.2.4, RF-01.05, RF-16.04; Bug B1.4.2 (181)
 - Supera: ADR 0039 (chiamata diretta ai quattro fornitori con un adapter httpx)
 - Collegate: ADR 0007 (solo il worker decifra), ADR 0015 (segreti come file generati sulla macchina), ADR 0029

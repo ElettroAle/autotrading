@@ -2,6 +2,7 @@
 
 - Stato: proposta (25 novembre 2026)
 - Requisiti: Bug 736, Task 737; F0.5 (integrazione e rilascio)
+- Sostituisce: ADR 0004 nel blocco di ogni vulnerabilità dell'immagine senza correzione
 - Collegate: ADR 0006 (immagine base Chainguard Python), ADR eccezioni-delle-vulnerabilita-npm-con-scadenza,
   `.claude/rules/ci.md`, `.github/actions/trivy-scan/action.yml`
 - Verifica: prova

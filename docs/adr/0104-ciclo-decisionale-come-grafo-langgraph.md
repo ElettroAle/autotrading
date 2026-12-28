@@ -1,6 +1,7 @@
 # ADR 0104 Ciclo decisionale come grafo LangGraph
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); il grafo costruito a ogni ciclo con i soli nodi delle fonti attive sostituito
+  dall'ADR 0105 (13 novembre 2026)
 - Requisiti: R1.2.1-R1.2.5, R1.3.x, R1.4.x, R1.5.x, R1.6.x, R1.7.x, R1.8.x (Bug 183, Bug 177)
 - Supera: ADR 0041 nella parte di orchestrazione dei passi e di raccolta delle fonti
 

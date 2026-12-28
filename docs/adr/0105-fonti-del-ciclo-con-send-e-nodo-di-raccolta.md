@@ -1,6 +1,7 @@
 # ADR 0105 Fonti del ciclo con Send e nodo di raccolta
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); un compito `source` per fonte attiva, ora per coppia fonte-adapter, sostituito
+  dall'ADR fonti-con-adapter-dichiarati (19 novembre 2026)
 - Requisiti: R1.2.1, R1.2.5 (Bug 183)
 - Supera: ADR 0104 nei punti "grafo costruito a ogni ciclo con i soli nodi delle fonti attive" e nell'alternativa
   scartata "un solo nodo `source` con `Send`"

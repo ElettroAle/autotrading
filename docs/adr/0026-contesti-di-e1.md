@@ -1,6 +1,7 @@
 # ADR 0026 — Contesti di E1: flows, cycles, sources, agent, notifications
 
-- Stato: accettata (11 novembre 2026, decisione del proprietario)
+- Stato: accettata (11 novembre 2026, decisione del proprietario); il contesto `cycles` sostituito dall'ADR 0094
+  (13 novembre 2026)
 - Requisiti: E1 (F1.1-F1.8), Task T1.1.1.1
 
 ## Contesto
