@@ -7,7 +7,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
-from typing import Any
 
 import pytest
 from mcp.types import CallToolResult, Tool
@@ -57,12 +56,12 @@ class Session:
         self.results[tool] = self.mcp.call_as(self.user, tool, arguments)
         return self.results[tool]
 
-    def body(self, tool: str) -> dict[str, Any]:
+    def body(self, tool: str) -> dict[str, object]:
         result = self.results[tool]
         assert not result.is_error, body_of(result)
         return body_of(result)
 
-    def problem(self, tool: str) -> dict[str, Any]:
+    def problem(self, tool: str) -> dict[str, object]:
         result = self.results[tool]
         assert result.is_error, body_of(result)
         return body_of(result)

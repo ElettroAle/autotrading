@@ -1,7 +1,6 @@
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
 
 import pytest
 import requests
@@ -64,7 +63,7 @@ NOON_MS = int(NOON.timestamp() * 1000)
 MINUTE_MS = 60_000
 
 
-def a_candle(minute: int, low: str, high: str) -> dict[str, Any]:
+def a_candle(minute: int, low: str, high: str) -> dict[str, object]:
     opens_at = NOON_MS + minute * MINUTE_MS
     return {
         "t": opens_at,
@@ -138,7 +137,7 @@ STATE = {
 }
 
 
-def answer(statuses: list[Any]) -> Any:
+def answer(statuses: list[object]) -> object:
     return {"status": "ok", "response": {"type": "order", "data": {"statuses": statuses}}}
 
 
@@ -146,24 +145,24 @@ def answer(statuses: list[Any]) -> Any:
 class FakeSdk(HyperliquidSdkAdapter):
     """Stands in for the official SDK: it records the calls and answers what the test decides."""
 
-    order_answer: Any = field(default_factory=lambda: FILLED)
-    leverage_answer: Any = field(default_factory=lambda: OK)
-    limit_answer: Any = field(default_factory=lambda: answer([{"resting": {"oid": OID}}]))
-    cancel_answer: Any = field(
+    order_answer: object = field(default_factory=lambda: FILLED)
+    leverage_answer: object = field(default_factory=lambda: OK)
+    limit_answer: object = field(default_factory=lambda: answer([{"resting": {"oid": OID}}]))
+    cancel_answer: object = field(
         default_factory=lambda: {"status": "ok", "response": {"type": "cancel", "data": {"statuses": ["success"]}}}
     )
-    fills: Any = field(default_factory=lambda: FILLS)
-    order_status: Any = field(
+    fills: object = field(default_factory=lambda: FILLS)
+    order_status: object = field(
         default_factory=lambda: {"status": "order", "order": {"order": {"oid": OID}, "status": "filled"}}
     )
-    meta_answer: Any = field(default_factory=lambda: META)
-    book_answer: Any = field(default_factory=lambda: BOOK)
+    meta_answer: object = field(default_factory=lambda: META)
+    book_answer: object = field(default_factory=lambda: BOOK)
     book_failure: Exception | None = None
-    candles_answer: Any = field(default_factory=lambda: CANDLES)
-    funding_answer: Any = field(default_factory=lambda: FUNDING_HISTORY)
-    state: Any = field(default_factory=lambda: STATE)
+    candles_answer: object = field(default_factory=lambda: CANDLES)
+    funding_answer: object = field(default_factory=lambda: FUNDING_HISTORY)
+    state: object = field(default_factory=lambda: STATE)
     failure: Exception | None = None
-    calls: list[tuple[str, Any]] = field(default_factory=list)
+    calls: list[tuple[str, object]] = field(default_factory=list)
 
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
         self.calls.append(("exchange", (wallet.address, base_url, account_address, timeout)))
@@ -173,54 +172,54 @@ class FakeSdk(HyperliquidSdkAdapter):
         self.calls.append(("info", (base_url, timeout)))
         return self
 
-    def _answer(self, name: str, arguments: Any, value: Any) -> Any:
+    def _answer(self, name: str, arguments: object, value: object) -> object:
         self.calls.append((name, arguments))
         if self.failure is not None:
             raise self.failure
         return value
 
-    def meta(self) -> Any:
+    def meta(self) -> object:
         return self._answer("meta", (), self.meta_answer)
 
-    def all_mids(self) -> Any:
+    def all_mids(self) -> object:
         return self._answer("all_mids", (), MIDS)
 
-    def l2_snapshot(self, name: str) -> Any:
+    def l2_snapshot(self, name: str) -> object:
         if self.book_failure is not None:
             raise self.book_failure
         return self._answer("l2_snapshot", name, self.book_answer)
 
-    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> Any:
+    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> object:
         return self._answer("candles_snapshot", (name, interval, start, end), self.candles_answer)
 
-    def funding_history(self, name: str, start: int, end: int) -> Any:
+    def funding_history(self, name: str, start: int, end: int) -> object:
         return self._answer("funding_history", (name, start, end), self.funding_answer)
 
-    def update_leverage(self, leverage: int, coin: str, is_cross: bool) -> Any:
+    def update_leverage(self, leverage: int, coin: str, is_cross: bool) -> object:
         return self._answer("update_leverage", (leverage, coin, is_cross), self.leverage_answer)
 
-    def market_open(self, *arguments: Any) -> Any:
+    def market_open(self, *arguments: object) -> object:
         *sent, cloid = arguments
         return self._answer("market_open", (*sent, str(cloid)), self.order_answer)
 
-    def market_close(self, coin: str, size: float, px: None, slippage: float, cloid: object) -> Any:
+    def market_close(self, coin: str, size: float, px: None, slippage: float, cloid: object) -> object:
         return self._answer("market_close", (coin, size, px, slippage, str(cloid)), self.order_answer)
 
-    def order(self, *arguments: Any) -> Any:
+    def order(self, *arguments: object) -> object:
         *sent, cloid = arguments
         return self._answer("order", (*sent, str(cloid)), self.limit_answer)
 
-    def cancel_by_cloid(self, name: str, cloid: object) -> Any:
+    def cancel_by_cloid(self, name: str, cloid: object) -> object:
         return self._answer("cancel_by_cloid", (name, str(cloid)), self.cancel_answer)
 
-    def user_fills(self, address: str) -> Any:
+    def user_fills(self, address: str) -> object:
         self.calls.append(("user_fills", address))
         return self.fills
 
-    def user_state(self, address: str) -> Any:
+    def user_state(self, address: str) -> object:
         return self._answer("user_state", address, self.state)
 
-    def query_order_by_cloid(self, address: str, cloid: object) -> Any:
+    def query_order_by_cloid(self, address: str, cloid: object) -> object:
         return self._answer("query_order_by_cloid", (address, str(cloid)), self.order_status)
 
 
@@ -235,7 +234,7 @@ def adapter(sdk: FakeSdk) -> HyperliquidOrderExchangeAdapter:
     return HyperliquidOrderExchangeAdapter(BASE_URL, sdk)
 
 
-def calls_named(sdk: FakeSdk, name: str) -> list[Any]:
+def calls_named(sdk: FakeSdk, name: str) -> list[object]:
     return [arguments for called, arguments in sdk.calls if called == name]
 
 
@@ -318,7 +317,7 @@ def test_the_order_book_of_an_asset_the_exchange_does_not_list_is_never_asked() 
     ],
     ids=["missing", "one-side", "no-size", "not-a-number", "no-price", "not-from-the-best"],
 )
-def test_an_order_book_of_unexpected_shape_is_unavailable(book: Any) -> None:
+def test_an_order_book_of_unexpected_shape_is_unavailable(book: object) -> None:
     with pytest.raises(OrderExchangeUnavailableError):
         adapter(FakeSdk(book_answer=book)).order_market("ETH")
 
@@ -416,7 +415,7 @@ def test_a_refusal_of_the_whole_request_keeps_its_message() -> None:
 
 
 @pytest.mark.parametrize("statuses", [[{"resting": {"oid": OID}}], [], [{"filled": {"oid": "x"}}]])
-def test_an_order_answer_of_unexpected_shape_is_unavailable(statuses: list[Any]) -> None:
+def test_an_order_answer_of_unexpected_shape_is_unavailable(statuses: list[object]) -> None:
     with pytest.raises(OrderExchangeUnavailableError):
         adapter(FakeSdk(order_answer=answer(statuses))).place_market_order(ACCESS, an_order(), BTC_MARKET)
 
@@ -561,7 +560,7 @@ def a_limit_order(*, reduce_only: bool = False) -> LimitOrder:
     return LimitOrder("BTC", Direction.LONG, Decimal("0.0003"), Decimal(99990), reduce_only=reduce_only)
 
 
-def queried(status: str) -> Any:
+def queried(status: str) -> object:
     return {"status": "order", "order": {"order": {"oid": OID}, "status": status}}
 
 
@@ -603,7 +602,7 @@ def test_a_limit_order_refused_as_a_whole_request_keeps_its_message() -> None:
 
 
 @pytest.mark.parametrize("statuses", [[], [{"waitingForFill": {}}], ["success"]])
-def test_a_limit_order_answer_of_unexpected_shape_is_unavailable(statuses: list[Any]) -> None:
+def test_a_limit_order_answer_of_unexpected_shape_is_unavailable(statuses: list[object]) -> None:
     with pytest.raises(OrderExchangeUnavailableError):
         adapter(FakeSdk(limit_answer=answer(statuses))).place_limit_order(ACCESS, a_limit_order(), BTC_MARKET)
 
@@ -650,7 +649,7 @@ def test_a_limit_order_the_exchange_does_not_know_has_no_state() -> None:
 
 
 @pytest.mark.parametrize("status", [{"status": "order"}, {"status": "order", "order": {"order": {"oid": OID}}}])
-def test_a_limit_order_status_of_unexpected_shape_is_unavailable(status: Any) -> None:
+def test_a_limit_order_status_of_unexpected_shape_is_unavailable(status: object) -> None:
     with pytest.raises(OrderExchangeUnavailableError):
         adapter(FakeSdk(order_status=status)).limit_order_state(ACCESS, a_limit_order())
 
@@ -730,7 +729,7 @@ def test_without_a_whole_candle_after_the_instant_the_reading_is_complete_only_u
         [a_candle(1, "90020.0", "90010.0")],
     ],
 )
-def test_candles_of_unexpected_shape_are_trades_that_cannot_be_read(candles: Any) -> None:
+def test_candles_of_unexpected_shape_are_trades_that_cannot_be_read(candles: object) -> None:
     with pytest.raises(OrderExchangeUnavailableError):
         adapter(FakeSdk(candles_answer=candles)).traded_range("BTC", SINCE, NOW)
 
@@ -809,7 +808,7 @@ def test_the_funding_rates_are_given_the_oldest_first_whatever_order_the_exchang
         [{"coin": "BTC", "fundingRate": "0.0000125", "time": "noon"}],
     ],
 )
-def test_funding_rates_of_unexpected_shape_cannot_be_read(history: Any) -> None:
+def test_funding_rates_of_unexpected_shape_cannot_be_read(history: object) -> None:
     with pytest.raises(OrderExchangeUnavailableError):
         adapter(FakeSdk(funding_answer=history)).hourly_rates("BTC", FUNDING_SINCE, FUNDING_UNTIL)
 

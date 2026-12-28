@@ -4,7 +4,6 @@ from collections.abc import Mapping
 from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
-from typing import Any
 
 import pytest
 
@@ -27,6 +26,7 @@ from tests.support.activity import a_position, an_activity
 from tests.support.api_session import ApiSession
 from tests.support.flow_cycles import FlowCycles, at
 from tests.support.flows import a_flow, account_id_of
+from tests.support.json_values import json_array, json_at, json_object, json_objects
 from tests.support.ledger_rows import NOON, an_execution, record
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.platform import Platform
@@ -77,12 +77,12 @@ class Flows:
         self.api = ApiSession(platform)
         self.flow_id = str(self.alfa.id.value)
 
-    def read(self, tool: str, arguments: Mapping[str, object] | None = None) -> dict[str, Any]:
+    def read(self, tool: str, arguments: Mapping[str, object] | None = None) -> dict[str, object]:
         result = self.mcp.call_as("anna", tool, arguments)
         assert not result.is_error, body_of(result)
         return body_of(result)
 
-    def shown(self, path: str) -> Any:
+    def shown(self, path: str) -> object:
         answer = self.api.get_as("anna", path)
         assert answer.status_code == 200, answer.text
         return answer.json()
@@ -137,7 +137,7 @@ def test_a_cycle_is_read_with_the_decisions_of_the_agent(flows: Flows) -> None:
     assert isinstance(shown, dict)
 
     assert detail == {name: value for name, value in shown.items() if name != "cost"}
-    assert "decisione dell'agente" in detail["steps"]
+    assert "decisione dell'agente" in json_array(detail["steps"])
 
 
 def test_a_cycle_is_read_with_the_memory_the_agent_received_as_the_api_gives_it() -> None:
@@ -158,9 +158,9 @@ def test_a_cycle_is_read_with_the_memory_the_agent_received_as_the_api_gives_it(
     detail = flows.read("read_cycle", {"flow_id": flows.flow_id, "planned_at": "2026-11-12T10:00:00Z"})
     shown = flows.shown(f"/flows/{flows.flow_id}/cycles/2026-11-12T10:00:00Z")
 
-    assert detail["memory"] == shown["memory"]
-    assert detail["memory"][0]["entries"][0]["price"] == "95000.5"
-    assert detail["memory"][0]["entries"][0]["outcome"]["course"] == "aperta da 1 ora"
+    assert detail["memory"] == json_at(shown, "memory")
+    assert json_at(detail, "memory", 0, "entries", 0, "price") == "95000.5"
+    assert json_at(detail, "memory", 0, "entries", 0, "outcome", "course") == "aperta da 1 ora"
 
 
 def test_the_memory_of_a_flow_is_the_memory_of_the_api() -> None:
@@ -175,7 +175,7 @@ def test_the_memory_of_a_flow_is_the_memory_of_the_api() -> None:
 
     assert off == {"active": False, "assets": []}
     assert on == flows.shown(f"/flows/{flows.flow_id}/memory")
-    assert (on["active"], [asset["asset"] for asset in on["assets"]]) == (True, ["BTC"])
+    assert (on["active"], [asset["asset"] for asset in json_objects(on["assets"])]) == (True, ["BTC"])
 
 
 def test_the_tools_leave_the_motive_whole_and_remember_every_decision_as_the_api() -> None:
@@ -185,7 +185,7 @@ def test_the_tools_leave_the_motive_whole_and_remember_every_decision_as_the_api
     modified = flows.mcp.call_as("anna", "modify_flow", {"flow_id": flows.flow_id, "modification": {"memory": memory}})
 
     assert not modified.is_error, body_of(modified)
-    changed = body_of(modified)["memory"]
+    changed = json_object(body_of(modified)["memory"])
     assert (changed["text_length"], changed["all_decisions"]) == (None, True)
     shown = flows.shown(f"/flows/{flows.flow_id}")
     assert isinstance(shown, dict)
@@ -204,8 +204,8 @@ def test_the_ranking_is_the_ranking_of_the_api(flows: Flows) -> None:
 
 
 def test_the_accounts_are_read_without_their_credentials(flows: Flows) -> None:
-    (account,) = flows.read("list_accounts")["accounts"]
-    (shown,) = flows.shown("/accounts")
+    (account,) = json_array(flows.read("list_accounts")["accounts"])
+    (shown,) = json_objects(flows.shown("/accounts"))
 
     assert account == {
         name: shown[name]
@@ -238,7 +238,7 @@ def test_the_limit_of_consecutive_losses_and_its_blocks_are_those_of_the_api() -
 
     assert body_of(modified)["consecutive_loss_limit"] == {**limit, "count_scope": "asset"}
     assert state == flows.shown(f"/flows/{flows.flow_id}/state")
-    assert [block["text"] for block in state["reopening_blocks"]] == [
+    assert [block["text"] for block in json_objects(state["reopening_blocks"])] == [
         "riaperture short su BTC ferme fino alle 19:00: 1 perdita consecutiva"
     ]
 
@@ -338,12 +338,12 @@ class Ledger:
     def records(self, *executions: Execution, funding: tuple[FundingPayment, ...] = ()) -> None:
         record(self.platform, self.flow.assigned_account_id, self.flow.id, *executions, funding=funding)
 
-    def read(self, tool: str, arguments: Mapping[str, object] | None = None) -> dict[str, Any]:
+    def read(self, tool: str, arguments: Mapping[str, object] | None = None) -> dict[str, object]:
         result = self.mcp.call_as("anna", tool, arguments)
         assert not result.is_error, body_of(result)
         return body_of(result)
 
-    def shown(self, path: str) -> Any:
+    def shown(self, path: str) -> object:
         answer = self.api.get_as("anna", path)
         assert answer.status_code == 200, answer.text
         return answer.json()
@@ -360,10 +360,10 @@ def test_the_state_of_an_account_is_the_state_of_the_api_with_the_instant_in_utc
     state = ledger.read("read_account_state", {"account_id": ledger.simulated_id})
 
     shown = ledger.shown(f"/accounts/{ledger.simulated_id}/state")
-    assert state == shown | {"read_at": "2026-11-10T11:59:59Z"}
-    [position] = state["positions"]
+    assert state == json_object(shown) | {"read_at": "2026-11-10T11:59:59Z"}
+    [position] = json_objects(state["positions"])
     assert (position["coin"], position["side"], position["size"], position["leverage"]) == ("BTC", "long", "0.002", 1)
-    assert state["balance"]["currency"] == "USDC"
+    assert json_at(state, "balance", "currency") == "USDC"
 
 
 def test_the_state_of_an_account_without_positions_has_none(ledger: Ledger) -> None:
@@ -391,12 +391,12 @@ def test_the_operations_of_a_flow_are_those_of_the_api(ledger: Ledger) -> None:
     page = ledger.read("list_flow_operations", {"flow_id": ledger.flow_id})
 
     assert page == ledger.shown(f"/flows/{ledger.flow_id}/operations")
-    assert [(row["kind"], row["side"], row["size"]) for row in page["operations"]] == [
+    assert [(row["kind"], row["side"], row["size"]) for row in json_objects(page["operations"])] == [
         ("funding", None, None),
         ("ordine_flusso", "vendita", "0.5"),
         ("ordine_flusso", "acquisto", "2"),
     ]
-    assert page["operations"][0]["occurred_at"] == "2026-11-12T12:02:00Z"
+    assert json_at(page, "operations", 0, "occurred_at") == "2026-11-12T12:02:00Z"
     assert page["totals"] == {"count": 3, "realized_pnl": "6", "fees": "0.2", "funding": "-0.25"}
     assert page["next"] is None
 
@@ -414,7 +414,7 @@ def test_the_operations_take_the_asset_and_the_period(ledger: Ledger) -> None:
 
     period = "asset=BTC&from=2026-11-12T12:00:00Z&to=2026-11-12T13:00:00Z"
     assert page == ledger.shown(f"/flows/{ledger.flow_id}/operations?{period}")
-    assert page["totals"]["count"] == 1
+    assert json_at(page, "totals", "count") == 1
 
 
 def test_the_reference_of_the_next_page_is_the_one_of_the_api_and_reads_the_rows_left(ledger: Ledger) -> None:
@@ -423,10 +423,14 @@ def test_the_reference_of_the_next_page_is_the_one_of_the_api_and_reads_the_rows
     first = ledger.read("list_flow_operations", {"flow_id": ledger.flow_id})
     second = ledger.read("list_flow_operations", {"flow_id": ledger.flow_id, "after": first["next"]})
 
-    assert first["next"] == ledger.shown(f"/flows/{ledger.flow_id}/operations")["next"]
-    assert (len(first["operations"]), len(second["operations"]), second["next"]) == (50, 1, None)
+    assert first["next"] == json_at(ledger.shown(f"/flows/{ledger.flow_id}/operations"), "next")
+    assert (len(json_array(first["operations"])), len(json_array(second["operations"])), second["next"]) == (
+        50,
+        1,
+        None,
+    )
     assert second == ledger.shown(f"/flows/{ledger.flow_id}/operations?after={first['next']}")
-    assert first["totals"]["count"] == second["totals"]["count"] == 51
+    assert json_at(first, "totals", "count") == json_at(second, "totals", "count") == 51
 
 
 def test_a_reference_the_platform_did_not_give_is_an_error_result(ledger: Ledger) -> None:
@@ -466,17 +470,17 @@ def offer_paid_sentiment(platform: Platform) -> None:
     platform.source_systems = replace(systems, sentiments=(*systems.sentiments, paid))
 
 
-def as_the_tool_names(parameter: dict[str, Any]) -> dict[str, Any]:
+def as_the_tool_names(parameter: dict[str, object]) -> dict[str, object]:
     """A parameter of the API as the tool gives it: its key is its name."""
     return {"name": parameter["key"]} | {field: value for field, value in parameter.items() if field != "key"}
 
 
-def as_the_tool_offers(adapter: dict[str, Any]) -> dict[str, Any]:
+def as_the_tool_offers(adapter: dict[str, object]) -> dict[str, object]:
     """An adapter of the API as the tool gives it: no field of configuration, and whether it is activatable."""
     return {
         "name": adapter["name"],
         "description": adapter["description"],
-        "parameters": [as_the_tool_names(each) for each in adapter["parameters"]],
+        "parameters": [as_the_tool_names(each) for each in json_objects(adapter["parameters"])],
         "offers_history": adapter["offers_history"],
         "available": adapter["configured"] is not False,
         "unavailable_reason": adapter["unavailable_reason"],
@@ -491,10 +495,10 @@ def test_the_sources_are_those_of_the_api_without_the_fields_of_configuration(le
     assert sources == [
         source
         | {
-            "parameters": [as_the_tool_names(each) for each in source["parameters"]],
-            "adapters": [as_the_tool_offers(each) for each in source["adapters"]],
+            "parameters": [as_the_tool_names(each) for each in json_objects(source["parameters"])],
+            "adapters": [as_the_tool_offers(each) for each in json_objects(source["adapters"])],
         }
-        for source in ledger.shown("/sources")
+        for source in json_objects(ledger.shown("/sources"))
     ]
     assert [source["name"] for source in sources] == ["indicatori", "pivot", "forecast", "sentiment", "notizie"]
 
@@ -502,17 +506,19 @@ def test_the_sources_are_those_of_the_api_without_the_fields_of_configuration(le
 def test_an_adapter_the_user_did_not_configure_is_not_available_and_says_why(ledger: Ledger) -> None:
     offer_paid_sentiment(ledger.platform)
 
-    [sentiment] = [each for each in ledger.read("list_sources")["sources"] if each["name"] == "sentiment"]
+    [sentiment] = [each for each in json_objects(ledger.read("list_sources")["sources"]) if each["name"] == "sentiment"]
 
-    availability = {each["name"]: (each["available"], each["unavailable_reason"]) for each in sentiment["adapters"]}
+    availability = {
+        each["name"]: (each["available"], each["unavailable_reason"]) for each in json_objects(sentiment["adapters"])
+    }
     assert availability["alternative.me"] == (True, None)
     assert availability["LunarCrush"] == (False, "configura l'adapter LunarCrush in Impostazioni \u203a Chiavi")
 
 
 def test_a_number_and_a_list_parameter_are_given_with_their_range_and_default(ledger: Ledger) -> None:
-    sources = ledger.read("list_sources")["sources"]
+    sources = json_objects(ledger.read("list_sources")["sources"])
 
-    parameters = [each for source in sources for each in source["parameters"]]
+    parameters = [each for source in sources for each in json_objects(source["parameters"])]
     assert {each["kind"] for each in parameters} == {"number", "list"}
     assert all(set(each) == PARAMETER_FIELDS for each in parameters)
     assert all(isinstance(each["default"], list) == (each["kind"] == "list") for each in parameters)
@@ -539,6 +545,6 @@ def test_the_orders_of_a_flow_still_waiting_are_those_of_the_api() -> None:
     state = flows.read("read_flow_state", {"flow_id": flows.flow_id})
 
     assert state == flows.shown(f"/flows/{flows.flow_id}/state")
-    assert [(order["asset"], order["side"], order["kind"]) for order in state["waiting_orders"]] == [
+    assert [(order["asset"], order["side"], order["kind"]) for order in json_objects(state["waiting_orders"])] == [
         ("ETH", "vendita", "apertura")
     ]

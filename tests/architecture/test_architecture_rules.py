@@ -14,7 +14,8 @@ from tests.support.architecture import (
 )
 
 # The rule on the tests reads files of the whole repository, the other rules the modules of src/autotrading.
-REPOSITORY_FOLDERS = ("tests/", "specs/", "dashboard/", ".github/")
+# NO_ANY reads tests/ and tools/ too (ADR nessun-any-nei-test-e-negli-script).
+REPOSITORY_FOLDERS = ("tests/", "tools/", "specs/", "dashboard/", ".github/")
 PIPELINE_TEST_RUN = ".github/actions/pytest-run/action.yml"
 PLAYWRIGHT_CONFIG = "dashboard/playwright.config.ts"
 STORY = "specs/E0-x/F0.1-x/R0.1.2-x"
@@ -163,6 +164,9 @@ VIOLATING = [
     Case(Rule.NO_GENERIC_FOLDERS, "adapters/outbound/utils/x.py", "X = 1\n"),
     Case(Rule.NO_ANY, "adapters/outbound/telegram/x.py", "from typing import Any\n"),
     Case(Rule.NO_ANY, "domain/x.py", "import typing\nX: typing.Any = 1\n"),
+    # ADR nessun-any-nei-test-e-negli-script: the rule covers the tests and the scripts of the pipeline.
+    Case(Rule.NO_ANY, "tests/unit/x/test_a.py", "from typing import Any\ndef test_a(x: Any) -> None: ...\n"),
+    Case(Rule.NO_ANY, "tools/x.py", "import typing\ndef read() -> typing.Any: ...\n"),
     Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "adapters/outbound/apscheduler/x.py", "x = datetime.now(UTC)\n"),
     Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "domain/flows/x.py", "import datetime\nx = datetime.datetime.utcnow()\n"),
     Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "application/flows/x.py", "x = date.today()\n"),
@@ -330,6 +334,8 @@ CLEAN = [
     ),
     Case(Rule.NO_GENERIC_FOLDERS, "domain/flows/flow.py", "X = 1\n"),
     Case(Rule.NO_ANY, "domain/x.py", "from typing import Protocol\nX: object = 1\n"),
+    Case(Rule.NO_ANY, "tests/unit/x/test_a.py", "def test_a(x: object) -> None:\n    assert isinstance(x, dict)\n"),
+    Case(Rule.NO_ANY, "tools/x.py", "from typing import TypedDict\nclass Report(TypedDict):\n    name: str\n"),
     Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "adapters/outbound/system_clock/clock.py", "x = datetime.now(zone)\n"),
     Case(
         Rule.CURRENT_TIME_FROM_THE_CLOCK,
@@ -476,6 +482,13 @@ def test_a_source_module_read_from_the_root_keeps_its_rules() -> None:
     caught = violations_of_file(f"{SOURCE_PREFIX}bootstrap.py", "def wire(x):\n    return x or 0\n")
 
     assert [violation.rule for violation in caught] == [Rule.BOOTSTRAP_WITHOUT_DECISIONS]
+
+
+def test_any_outside_the_source_names_its_path_from_the_root() -> None:
+    """ADR nessun-any-nei-test-e-negli-script."""
+    (violation,) = violations_of_file("tools/x.py", "from typing import Any\n")
+
+    assert violation.describe().startswith("tools/x.py:1 [nessun-any] typing.Any -> ")
 
 
 def test_a_file_no_rule_reads_has_no_violation() -> None:

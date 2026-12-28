@@ -30,6 +30,7 @@ from autotrading.domain.flows.trade_side import TradeSide
 from tests.support.activity import an_activity
 from tests.support.flow_cycles import FlowCycles
 from tests.support.flows import OPENROUTER_MODEL
+from tests.support.json_values import json_objects
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.platform import HYPERLIQUID
 from tests.support.steps import quoted
@@ -361,7 +362,7 @@ def mcp_turns_on(exposure: AccountExposureSteps, user: str, flow: str) -> None:
 def mcp_reads_accounts(exposure: AccountExposureSteps, user: str) -> None:
     result = exposure.mcp().call_as(user, "list_accounts", {})
     assert not result.is_error, body_of(result)
-    exposure.read_accounts = body_of(result)["accounts"]
+    exposure.read_accounts = json_objects(body_of(result)["accounts"])
 
 
 # Then

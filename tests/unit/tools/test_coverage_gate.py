@@ -3,10 +3,19 @@ from pathlib import Path
 
 import pytest
 
-from tools.coverage_gate import Coverage, coverage_by_scope, dashboard_coverage, main, violations
+from tools.coverage_gate import (
+    Coverage,
+    CoverageReport,
+    DashboardSummary,
+    FileReport,
+    coverage_by_scope,
+    dashboard_coverage,
+    main,
+    violations,
+)
 
 
-def summary(covered: int, total: int) -> dict[str, dict[str, int]]:
+def summary(covered: int, total: int) -> FileReport:
     return {"summary": {"covered_lines": covered, "num_statements": total, "covered_branches": 0, "num_branches": 0}}
 
 
@@ -15,7 +24,7 @@ def test_coverage_of_nothing_is_complete() -> None:
 
 
 def test_branches_count_together_with_lines() -> None:
-    report = {
+    report: CoverageReport = {
         "files": {
             "src/autotrading/domain/a.py": {
                 "summary": {"covered_lines": 8, "num_statements": 10, "covered_branches": 1, "num_branches": 2}
@@ -27,7 +36,7 @@ def test_branches_count_together_with_lines() -> None:
 
 
 def test_files_are_grouped_by_layer_whatever_the_separator() -> None:
-    report = {
+    report: CoverageReport = {
         "files": {
             "src\\autotrading\\domain\\a.py": summary(9, 10),
             "src/autotrading/application/b.py": summary(5, 10),
@@ -64,7 +73,7 @@ def test_main_accepts_full_coverage(tmp_path: Path) -> None:
 
 
 def test_pipeline_tools_stay_out_of_the_service_scopes() -> None:
-    report = {
+    report: CoverageReport = {
         "files": {
             "src/autotrading/bootstrap.py": summary(10, 10),
             "tools/release_version.py": summary(0, 10),
@@ -78,7 +87,7 @@ def test_pipeline_tools_stay_out_of_the_service_scopes() -> None:
     assert scopes["domain"] == Coverage(0, 0)
 
 
-def dashboard_summary(lines: tuple[int, int], branches: tuple[int, int]) -> dict[str, object]:
+def dashboard_summary(lines: tuple[int, int], branches: tuple[int, int]) -> DashboardSummary:
     return {
         "total": {
             "lines": {"covered": lines[0], "total": lines[1]},
