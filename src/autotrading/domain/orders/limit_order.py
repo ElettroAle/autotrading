@@ -43,14 +43,16 @@ class LimitOrderState:
 @dataclass(frozen=True, slots=True)
 class LimitPlacement:
     """What a flow puts on the book before its price is read: an opening, measured by its value, or the closing of a
-    whole position, measured by its size. The order comes from the market read at the moment it is sent, and again
-    when it is put back (R1.5.6).
+    position, whole or a part of it, measured by its size. The order comes from the market read at the moment it is
+    sent, and again when it is put back (R1.5.6). A closing of a part says so: its rest closes only the part (Bug 869,
+    ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte).
     """
 
     coin: str
     direction: Direction
     amount: Decimal
     reduce_only: bool
+    closes_part: bool = False
 
     @classmethod
     def opening(cls, coin: str, direction: Direction, value: Decimal) -> LimitPlacement:
@@ -60,7 +62,9 @@ class LimitPlacement:
     def closing(cls, position: HeldPosition, size: Decimal | None = None) -> LimitPlacement:
         """The position, whole unless a smaller size is given, reduce only: the order can never open the opposite side
         (R5.4.1)."""
-        return cls(position.coin, position.direction, position.size if size is None else size, reduce_only=True)
+        if size is None:
+            return cls(position.coin, position.direction, position.size, reduce_only=True)
+        return cls(position.coin, position.direction, size, reduce_only=True, closes_part=position.takes_part(size))
 
     def order_on(self, market: Market) -> LimitOrder:
         """The order at the best price of its own side of the book; an opening is sized on that price."""

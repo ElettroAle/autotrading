@@ -26,14 +26,33 @@ class HeldPosition:
         """
         if fraction >= 1:
             return self.size
-        size = (self.size * fraction).quantize(market.size_step, rounding=ROUND_DOWN)
-        if market.below_minimum(self.size - size):
-            return self.size
+        size = self._part_or_whole((self.size * fraction).quantize(market.size_step, rounding=ROUND_DOWN), market)
+        if not self.takes_part(size):
+            return size
         if size <= 0:
             raise OrderSizeBelowStepError(self.coin, market.size_step)
         if market.below_minimum(size):
             raise ClosingBelowMinimumError(self.coin, market.min_order_value)
         return size
+
+    def rest_of_part(self, missing: Decimal, market: Market) -> Decimal | None:
+        """What goes to the market of a close of a part the book did not execute in full: what is missing of the part,
+        rounded down to the step of the exchange, or the whole position when what it would leave is worth less than the
+        exchange minimum; nothing when that is worth less than the minimum (Bug 869, ADR
+        chiusura-parziale-a-limite-seguita-per-la-sola-parte).
+        """
+        size = self._part_or_whole(min(missing, self.size).quantize(market.size_step, rounding=ROUND_DOWN), market)
+        if size <= 0 or market.below_minimum(size):
+            return None
+        return size
+
+    def takes_part(self, size: Decimal) -> bool:
+        """Whether a close of the size leaves a part of the position open."""
+        return size < self.size
+
+    def _part_or_whole(self, size: Decimal, market: Market) -> Decimal:
+        """The size, or the whole position when what the size leaves is worth less than the exchange minimum."""
+        return self.size if market.below_minimum(self.size - size) else size
 
     def closing_order(self, slippage: Slippage, size: Decimal | None = None) -> MarketOrder:
         """The position closed at the market price, whole unless a smaller size is given: reduce only, so it can never
