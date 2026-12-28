@@ -68,3 +68,41 @@ def test_the_closing_order_of_a_part_takes_the_size_given() -> None:
     order = HELD.closing_order(Slippage.default(), Decimal("0.04"))
 
     assert (order.size, order.reduce_only) == (Decimal("0.04"), True)
+
+
+def test_a_size_smaller_than_the_position_takes_a_part_of_it() -> None:
+    assert HELD.takes_part(Decimal("0.04"))
+    assert not HELD.takes_part(Decimal("0.1"))
+
+
+# Bug 869, ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte: what goes to the market of a part not executed.
+
+
+def test_the_rest_of_a_part_is_what_is_missing_of_it() -> None:
+    assert HELD.rest_of_part(Decimal("0.02"), BTC) == Decimal("0.020")
+
+
+def test_the_rest_of_a_part_is_rounded_down_to_the_step_of_the_exchange() -> None:
+    assert HELD.rest_of_part(Decimal("0.0209"), BTC) == Decimal("0.020")
+
+
+def test_the_rest_of_a_part_takes_the_whole_position_when_what_it_leaves_is_worth_less_than_the_minimum() -> None:
+    market = replace(BTC, min_order_value=Decimal(5000))
+
+    assert HELD.rest_of_part(Decimal("0.02"), market) == Decimal("0.1")
+
+
+def test_the_rest_of_a_part_never_takes_more_than_the_position() -> None:
+    assert HELD.rest_of_part(Decimal("0.3"), BTC) == Decimal("0.1")
+
+
+def test_the_rest_of_a_part_worth_less_than_the_minimum_goes_nowhere() -> None:
+    market = replace(BTC, min_order_value=Decimal(1000))
+
+    assert HELD.rest_of_part(Decimal("0.01"), market) is None
+
+
+def test_the_rest_of_a_part_smaller_than_the_step_goes_nowhere() -> None:
+    market = replace(BTC, min_order_value=Decimal(0))
+
+    assert HELD.rest_of_part(Decimal("0.0004"), market) is None

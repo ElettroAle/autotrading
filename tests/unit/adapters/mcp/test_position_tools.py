@@ -16,6 +16,7 @@ from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.orders.rejection import RejectionReason
 from autotrading.domain.orders.trading_access import TradingAccess
 from tests.support.api_session import ApiSession
+from tests.support.json_values import json_text
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.platform import HYPERLIQUID, Platform, registration
 from tests.support.simulated_exchange_steps import book_of, open_long, register_simulated
@@ -58,7 +59,7 @@ def test_the_tool_closes_the_percentage_of_the_position_asked(platform: Platform
     result = McpSession(platform).call_as("anna", TOOL, closing_of(platform) | {"percent": 50})
 
     assert not result.is_error, body_of(result)
-    assert Decimal(body_of(result)["filled_size"]) == Decimal("0.001")
+    assert Decimal(json_text(body_of(result)["filled_size"])) == Decimal("0.001")
     position = book_of(platform, "anna").account.position_of("BTC")
     assert position is not None
     assert position.size == Decimal("0.001")
@@ -105,7 +106,7 @@ def test_the_position_is_closed_for_the_person_of_the_token_and_the_outcome_is_t
     assert execution is not None
     assert (outcome["average_price"], outcome["fee"]) == (str(execution.average_price), str(execution.fee))
     assert outcome["realized_pnl"] == str(execution.realized_pnl)
-    assert outcome["executed_at"].endswith("Z")
+    assert json_text(outcome["executed_at"]).endswith("Z")
     assert (outcome["reason"], outcome["exchange_message"]) == (None, None)
     assert (order.request.source.origin, order.request.source.user_id) == (
         OrderOrigin.MANUAL,

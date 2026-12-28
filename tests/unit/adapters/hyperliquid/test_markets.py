@@ -1,7 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
-from typing import Any
 
 import pytest
 import requests
@@ -30,12 +29,12 @@ MIDS = {"BTC": "60123.5", "ETH": "3100.0", "MATIC": "0.4"}
 class FakeSdk(HyperliquidSdkAdapter):
     """Stands in for the official SDK: it answers the metadata the test decides, or fails as the test decides."""
 
-    meta_answer: Any = field(default_factory=lambda: META)
-    mids_answer: Any = field(default_factory=lambda: MIDS)
+    meta_answer: object = field(default_factory=lambda: META)
+    mids_answer: object = field(default_factory=lambda: MIDS)
     failure: Exception | None = None
     mids_failure: Exception | None = None
-    calls: list[tuple[str, Any]] = field(default_factory=list)
-    candles: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    calls: list[tuple[str, tuple[object, ...]]] = field(default_factory=list)
+    candles: dict[str, list[dict[str, object]]] = field(default_factory=dict)
     candles_failure: Exception | None = None
 
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
@@ -46,18 +45,18 @@ class FakeSdk(HyperliquidSdkAdapter):
         self.calls.append(("info", (base_url, timeout)))
         return self
 
-    def meta(self) -> Any:
+    def meta(self) -> object:
         if self.failure is not None:
             raise self.failure
         return self.meta_answer
 
-    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> Any:
+    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> object:
         self.calls.append(("candles_snapshot", (name, interval, start, end)))
         if self.candles_failure is not None:
             raise self.candles_failure
         return self.candles.get(name, [])
 
-    def all_mids(self) -> Any:
+    def all_mids(self) -> object:
         self.calls.append(("all_mids", ()))
         if self.mids_failure is not None:
             raise self.mids_failure
@@ -90,7 +89,7 @@ def test_an_exchange_that_does_not_answer_is_unavailable(failure: Exception) -> 
 
 
 @pytest.mark.parametrize("meta", [{}, {"universe": [{"szDecimals": 5}]}, {"universe": [None]}, None])
-def test_metadata_of_unexpected_shape_are_unavailable(meta: Any) -> None:
+def test_metadata_of_unexpected_shape_are_unavailable(meta: object) -> None:
     with pytest.raises(FlowExchangeUnavailableError):
         HyperliquidMarketsAdapter(TESTNET_API_URL, FakeSdk(meta_answer=meta)).tradable_assets()
 
@@ -111,7 +110,7 @@ def test_the_limits_come_from_one_reading_of_the_market() -> None:
 
 
 @pytest.mark.parametrize("mids", [{}, {"BTC": None}, {"BTC": "many"}, {"BTC": "0"}, {"BTC": "-1"}, None])
-def test_a_market_price_of_unexpected_shape_is_unavailable(mids: Any) -> None:
+def test_a_market_price_of_unexpected_shape_is_unavailable(mids: object) -> None:
     adapter = HyperliquidMarketsAdapter(TESTNET_API_URL, FakeSdk(mids_answer=mids))
 
     with pytest.raises(FlowExchangeUnavailableError):
@@ -151,7 +150,7 @@ def test_limits_of_an_exchange_that_does_not_answer_are_unavailable() -> None:
 TODAY = date(2025, 12, 22)
 
 
-def daily(day: date, close: str, volume: str) -> dict[str, Any]:
+def daily(day: date, close: str, volume: str) -> dict[str, object]:
     opened = int(datetime.combine(day, time(), UTC).timestamp() * 1000)
     return {
         "t": opened,

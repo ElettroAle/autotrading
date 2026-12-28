@@ -1,7 +1,7 @@
 import json
 import sys
 from collections import Counter
-from typing import Any
+from typing import NotRequired, TypedDict, cast
 
 from tools.feature_catalog import ExpectedScenario, expected_scenarios, scenario_file
 from tools.workspace import workspace_path
@@ -13,7 +13,29 @@ PYTEST = "pytest-bdd"
 PLAYWRIGHT = "Playwright"
 
 
-def passed_runs(report: list[dict[str, Any]]) -> Counter[tuple[str, str]]:
+class StepResult(TypedDict):
+    status: str
+
+
+class Step(TypedDict):
+    result: StepResult
+
+
+class Element(TypedDict):
+    """A scenario run in the cucumber JSON report of pytest-bdd and Playwright."""
+
+    name: str
+    steps: NotRequired[list[Step]]
+
+
+class FeatureReport(TypedDict):
+    """A feature in the cucumber JSON report, in the part the coverage reads."""
+
+    uri: str
+    elements: NotRequired[list[Element]]
+
+
+def passed_runs(report: list[FeatureReport]) -> Counter[tuple[str, str]]:
     return Counter(
         (scenario_file(feature["uri"]), element["name"])
         for feature in report
@@ -38,13 +60,13 @@ def uncovered_scenarios(
     return uncovered
 
 
-def _passed(element: dict[str, Any]) -> bool:
+def _passed(element: Element) -> bool:
     steps = element.get("steps", [])
     return bool(steps) and all(step["result"]["status"] == "passed" for step in steps)
 
 
 def _passed_in(report: str) -> Counter[tuple[str, str]]:
-    return passed_runs(json.loads(workspace_path(report).read_text(encoding="utf-8")))
+    return passed_runs(cast(list[FeatureReport], json.loads(workspace_path(report).read_text(encoding="utf-8"))))
 
 
 def main(arguments: list[str]) -> int:

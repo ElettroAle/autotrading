@@ -4,13 +4,13 @@
 from collections.abc import Mapping
 from dataclasses import replace
 from decimal import Decimal
-from typing import Any
 
 import pytest
 
 from autotrading.domain.flows.asset_universe import AssetUniverse
 from tests.support.api_session import ApiSession
 from tests.support.flow_cycles import FlowCycles
+from tests.support.json_values import json_objects
 from tests.support.mcp_session import McpSession, body_of
 
 
@@ -30,12 +30,12 @@ class Universes:
         self.beta = str(self.cycles.flow("beta").id.value)
         self.account_id = str(self.cycles.flow("beta").account_id)
 
-    def read(self, tool: str, arguments: Mapping[str, object]) -> dict[str, Any]:
+    def read(self, tool: str, arguments: Mapping[str, object]) -> dict[str, object]:
         result = self.mcp.call_as("anna", tool, arguments)
         assert not result.is_error, body_of(result)
         return body_of(result)
 
-    def shown(self, path: str) -> Any:
+    def shown(self, path: str) -> object:
         answer = self.api.get_as("anna", path)
         assert answer.status_code == 200, answer.text
         return answer.json()
@@ -72,7 +72,7 @@ def test_a_flow_with_the_list_has_a_universe_without_parameters(universes: Unive
 def test_the_list_of_today_is_the_one_of_the_api(universes: Universes) -> None:
     arguments = {"account_id": universes.account_id, "parameters": {"size": 3, "volume_days": 7}}
 
-    entries = universes.read("preview_asset_universe", arguments)["entries"]
+    entries = json_objects(universes.read("preview_asset_universe", arguments)["entries"])
 
     assert entries == universes.shown(f"/accounts/{universes.account_id}/asset-universe?size=3&volume_days=7")
     assert [entry["asset"] for entry in entries] == ["SOL"]
@@ -81,7 +81,7 @@ def test_the_list_of_today_is_the_one_of_the_api(universes: Universes) -> None:
 def test_the_list_of_today_of_the_flow_being_modified_keeps_its_assets(universes: Universes) -> None:
     arguments = {"account_id": universes.account_id, "flow_id": universes.beta}
 
-    entries = universes.read("preview_asset_universe", arguments)["entries"]
+    entries = json_objects(universes.read("preview_asset_universe", arguments)["entries"])
 
     assert [entry["asset"] for entry in entries] == ["BTC", "ETH", "SOL"]
 

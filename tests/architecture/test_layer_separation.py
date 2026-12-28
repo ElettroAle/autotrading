@@ -11,10 +11,12 @@ from tests.support.architecture import (
     TRANSPORT_LIBRARIES,
     Rule,
     Violation,
+    adapters_without_integration_tests,
     folders_named_after_a_transport,
     folders_without_a_rule,
     indexed_technology_rules,
     paths_of_rule,
+    repository_integration_tests,
     repository_test_violations,
     source_modules,
     technology_folders,
@@ -29,7 +31,8 @@ RULES = SOURCE_ROOT.parents[1] / ".claude" / "rules"
 @pytest.fixture(scope="module")
 def violations() -> list[Violation]:
     sources = [violation for module in source_modules() for violation in violations_of(module)]
-    return [*sources, *repository_test_violations()]
+    integration = adapters_without_integration_tests(technology_folders(), repository_integration_tests())
+    return [*sources, *repository_test_violations(), *integration]
 
 
 def _independent_modules() -> set[str]:

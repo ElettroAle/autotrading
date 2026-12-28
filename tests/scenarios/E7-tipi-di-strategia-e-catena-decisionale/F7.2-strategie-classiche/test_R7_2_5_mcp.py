@@ -5,7 +5,6 @@ adapters, on the platform the worker ran the cycle on (ADR tipo-di-strategia-e-f
 
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -19,6 +18,7 @@ from tests.support.classic_strategy_flows import (
     quoted_names,
 )
 from tests.support.flow_cycles import FlowCycles
+from tests.support.json_values import json_at, json_objects
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.steps import quoted
 
@@ -44,7 +44,7 @@ class Session:
     user: str = ""
     capital: Decimal = Decimal(0)
     parameters: dict[str, str | None] = field(default_factory=dict)
-    cycle: dict[str, Any] = field(default_factory=dict)
+    cycle: dict[str, object] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.classic = ClassicStrategyFlows(self.cycles)
@@ -100,8 +100,9 @@ def read_cycle(session: Session, user: str) -> None:
 
 @then("la risposta riporta per ogni asset posto, valore, categoria, azione e motivo")
 def ranking_in_the_answer(session: Session) -> None:
-    [document] = [each for each in session.cycle["documents"] if each["step"] == CycleStep.AGENT_DECISION.value]
-    ranked = document["content"]["decisione_della_strategia"]["asset"]
+    documents = json_objects(session.cycle["documents"])
+    [document] = [each for each in documents if each["step"] == CycleStep.AGENT_DECISION.value]
+    ranked = json_objects(json_at(document, "content", "decisione_della_strategia", "asset"))
     assert [
         (each["asset"], each["posto"], each["valore"], each["categoria"], each["azione"]) for each in ranked
     ] == RANKED

@@ -8,7 +8,6 @@ memoria-del-flusso-con-motivo-lunghezza-e-scelta-delle-decisioni).
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any
 
 import pytest
 from pytest_bdd import given, then, when
@@ -32,6 +31,7 @@ from autotrading.domain.orders.slippage import Slippage
 from tests.support.api_session import ApiSession
 from tests.support.flow_cycles import at
 from tests.support.flows import OPENROUTER_MODEL
+from tests.support.json_values import json_objects
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.orders import EXECUTION
 from tests.support.steps import quoted
@@ -74,7 +74,7 @@ class MemoryImprovements:
     read: Flow | None = None
     refused: AutotradingError | None = None
     version_before: int = 0
-    mcp_body: dict[str, Any] = field(default_factory=dict)
+    mcp_body: dict[str, object] = field(default_factory=dict)
 
     @property
     def remembered(self) -> tuple[AssetMemory, ...] | None:
@@ -368,8 +368,8 @@ def read_as_received(improvements: MemoryImprovements, asset: str) -> None:
 
 @then(quoted('riceve per "{asset}" le voci come le riceve l\'agente'))
 def mcp_entries_as_received(improvements: MemoryImprovements, asset: str) -> None:
-    [remembered] = [each for each in improvements.mcp_body["assets"] if each["asset"] == asset]
-    [entry] = remembered["entries"]
+    [remembered] = [each for each in json_objects(improvements.mcp_body["assets"]) if each["asset"] == asset]
+    [entry] = json_objects(remembered["entries"])
     assert (entry["motive"], entry["invalidation"]) == (MOTIVE, INVALIDATION)
     assert entry["outcome"] == {
         "pnl": str(STOP_LOSS_PNL),

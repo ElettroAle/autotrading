@@ -20,6 +20,7 @@ from autotrading.domain.orders.protection_order import ProtectionOrder
 from tests.fakes.protection_exchange import Resting
 from tests.support.activity import an_activity
 from tests.support.flow_cycles import FlowCycles
+from tests.support.json_values import json_objects, json_optional_text, json_text
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.steps import quoted
 from tests.support.steps_r3_1_2 import Protection, plan_of
@@ -194,7 +195,10 @@ def mcp_client_reads_the_state(stops: StopInForce, user: str, flow: str) -> None
     flow_id = str(stops.flow_cycles.flow(flow).id.value)
     session = McpSession(stops.flow_cycles.platform)
     body = body_of(session.call_as(user, "read_flow_state", {"flow_id": flow_id}))
-    stops.read_stops = {position["asset"]: position["stop_price"] for position in body["positions"]}
+    stops.read_stops = {
+        json_text(position["asset"]): json_optional_text(position["stop_price"])
+        for position in json_objects(body["positions"])
+    }
 
 
 def _text_of(price: Decimal | None) -> str | None:

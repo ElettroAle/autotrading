@@ -152,11 +152,22 @@ class _Run:
 
 
 @dataclass(frozen=True, slots=True)
+class _Rest:
+    """What is left of an order sent to the market, and whether it takes the whole position it closes."""
+
+    order: MarketOrder
+    closes_position: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class _Parts:
-    """What the exchange executed of a concluded order at its price, and the order that sent the rest to the market."""
+    """What the exchange executed of a concluded order at its price, the order that sent the rest to the market and
+    whether that rest took the whole position.
+    """
 
     at_limit: Execution | None
     rest: Order | None = None
+    rest_closes_position: bool = False
 
     @property
     def at_market(self) -> Execution | None:
@@ -171,9 +182,12 @@ class _Parts:
         return () if self.rest is None or self.rest.rejection is None else (self.rest,)
 
     def closes(self, order: WaitingOrder) -> bool:
-        """The position is closed when the book took the whole closing, or the market the whole of what was left."""
-        at_market = self.rest is not None and self.rest.status is OrderStatus.FILLED
-        return order.left_after(self.at_limit) <= 0 or at_market
+        """The position is closed when the book took the whole closing of it, or the market the whole of what was left
+        of it; a closing of a part leaves it open unless its rest took the whole position (ADR
+        chiusura-parziale-a-limite-seguita-per-la-sola-parte).
+        """
+        at_market = self.rest is not None and self.rest.status is OrderStatus.FILLED and self.rest_closes_position
+        return at_market or (not order.closes_part and order.left_after(self.at_limit) <= 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,8 +207,12 @@ class FollowWaitingOrdersUseCase:
     with its notice, the closing in the history, leaving no protection behind. Once its wait is over the order is
     cancelled, what it executed is read again and what is left goes to the market under a new identifier of the same
     flow: what is left of an opening worth less than the minimum of the exchange is not sent, what is left of a closing
-    closes the whole position. A closing whose position is gone, by a stop loss, a take profit or a liquidation, is
-    cancelled and concluded with nothing else: the reconciliation records that closing with its reason. The closing of
+    closes the whole position. A closing of a part never closes the position by itself and leaves its protections:
+    only what is missing of the part goes to the market, the whole position when what it would leave is worth less
+    than the minimum of the exchange, nothing when what is missing is (Bug 869, ADR
+    chiusura-parziale-a-limite-seguita-per-la-sola-parte). A closing whose position is gone, by a stop loss, a take
+    profit or a liquidation, is cancelled and concluded with nothing else: the reconciliation records that closing with
+    its reason. The closing of
     a reversal is followed by its opening, at limit until the same instant when the book took the whole closing in
     time, at the market price otherwise.
 
@@ -299,36 +317,46 @@ class FollowWaitingOrdersUseCase:
         """
         run.cancel(order)
         at_limit = run.executed(order)
-        rest = None
+        parts = _Parts(at_limit)
         if run.sends_rest(order) and order.left_after(at_limit) > 0:
-            rest = self._rest_at_market(run, order, at_limit)
-        self._conclude(run, order, _Parts(at_limit, rest), told=told, protection=protection)
+            parts = self._rest_at_market(run, order, at_limit)
+        self._conclude(run, order, parts, told=told, protection=protection)
 
-    def _rest_at_market(self, run: _Run, order: WaitingOrder, at_limit: Execution | None) -> Order | None:
+    def _rest_at_market(self, run: _Run, order: WaitingOrder, at_limit: Execution | None) -> _Parts:
         coin = order.order.coin
         market = run.calls.run(coin, lambda: run.exchange.market.order_market(coin))
-        market_order = self._rest_order(run, order, at_limit, market)
-        if market_order is None:
-            return None
-        request = OrderRequest(order.account_id, order.source, order.leverage, market_order)
+        rest = (
+            self._opening_rest(order, at_limit, market)
+            if order.is_opening
+            else self._closing_rest(run, order, at_limit, market)
+        )
+        if rest is None:
+            return _Parts(at_limit)
+        request = OrderRequest(order.account_id, order.source, order.leverage, rest.order)
         sent = run.sending.run(coin, OrderSending(run.exchange.account, run.access, request, market).attempt)
         self._records.orders.add(sent)
-        return sent
+        return _Parts(at_limit, sent, rest.closes_position)
 
-    def _rest_order(
-        self, run: _Run, order: WaitingOrder, at_limit: Execution | None, market: Market
-    ) -> MarketOrder | None:
-        """What is left of an opening, unless the exchange would refuse so little; the whole position left by a
-        closing, whatever it is worth.
+    def _opening_rest(self, order: WaitingOrder, at_limit: Execution | None, market: Market) -> _Rest | None:
+        """What is left of an opening, unless the exchange would refuse so little."""
+        limit, left = order.order, order.left_after(at_limit)
+        if market.below_minimum(left):
+            return None
+        return _Rest(MarketOrder.opening(limit.coin, limit.direction, left, self._slippage))
+
+    def _closing_rest(self, run: _Run, order: WaitingOrder, at_limit: Execution | None, market: Market) -> _Rest | None:
+        """The whole position left by a closing of the position, whatever it is worth; what is missing of a closing of
+        a part, by the rule of the part (ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte).
         """
-        limit = order.order
-        if order.is_opening:
-            left = order.left_after(at_limit)
-            if market.below_minimum(left):
-                return None
-            return MarketOrder.opening(limit.coin, limit.direction, left, self._slippage)
-        position = run.position(limit.coin)
-        return None if position is None else position.closing_order(self._slippage)
+        position = run.position(order.order.coin)
+        if position is None:
+            return None
+        if not order.closes_part:
+            return _Rest(position.closing_order(self._slippage), closes_position=True)
+        size = position.rest_of_part(order.left_after(at_limit), market)
+        if size is None:
+            return None
+        return _Rest(position.closing_order(self._slippage, size), closes_position=not position.takes_part(size))
 
     def _conclude(
         self,

@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
 
 import pytest
 import requests
@@ -8,6 +7,7 @@ from eth_account import Account as EthereumAccount
 from eth_account.signers.local import LocalAccount
 from hyperliquid.utils.constants import MAINNET_API_URL, TESTNET_API_URL
 from hyperliquid.utils.error import ClientError
+from hyperliquid.utils.signing import OrderRequest
 
 from autotrading.adapters.outbound.hyperliquid.exchange import TIMEOUT_SECONDS, HyperliquidSdkAdapter
 from autotrading.adapters.outbound.hyperliquid.protections import HyperliquidProtectionExchangeAdapter
@@ -51,7 +51,7 @@ OPEN_ORDERS = [
 ]
 
 
-def answer(statuses: list[Any]) -> Any:
+def answer(statuses: list[object]) -> object:
     return {"status": "ok", "response": {"type": "order", "data": {"statuses": statuses}}}
 
 
@@ -59,13 +59,13 @@ def answer(statuses: list[Any]) -> Any:
 class FakeSdk(HyperliquidSdkAdapter):
     """Stands in for the official SDK: it records the calls and answers what the test decides."""
 
-    order_answer: Any = field(default_factory=lambda: answer([{"resting": {"oid": 4242}}]))
-    cancel_answer: Any = field(default_factory=lambda: answer(["success"]))
-    open_orders: Any = field(default_factory=lambda: OPEN_ORDERS)
-    state: Any = field(default_factory=lambda: STATE)
-    order_status: Any = field(default_factory=lambda: {"status": "order", "order": {"order": {"oid": 5151}}})
+    order_answer: object = field(default_factory=lambda: answer([{"resting": {"oid": 4242}}]))
+    cancel_answer: object = field(default_factory=lambda: answer(["success"]))
+    open_orders: object = field(default_factory=lambda: OPEN_ORDERS)
+    state: object = field(default_factory=lambda: STATE)
+    order_status: object = field(default_factory=lambda: {"status": "order", "order": {"order": {"oid": 5151}}})
     failure: Exception | None = None
-    calls: list[tuple[str, Any]] = field(default_factory=list)
+    calls: list[tuple[str, object]] = field(default_factory=list)
 
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
         self.calls.append(("exchange", (wallet.address, base_url, account_address, timeout)))
@@ -75,31 +75,31 @@ class FakeSdk(HyperliquidSdkAdapter):
         self.calls.append(("info", (base_url, timeout)))
         return self
 
-    def _answer(self, name: str, arguments: Any, value: Any) -> Any:
+    def _answer(self, name: str, arguments: object, value: object) -> object:
         self.calls.append((name, arguments))
         if self.failure is not None:
             raise self.failure
         return value
 
-    def meta(self) -> Any:
+    def meta(self) -> object:
         return self._answer("meta", (), META)
 
-    def all_mids(self) -> Any:
+    def all_mids(self) -> object:
         return self._answer("all_mids", (), MIDS)
 
-    def user_state(self, address: str) -> Any:
+    def user_state(self, address: str) -> object:
         return self._answer("user_state", address, self.state)
 
-    def bulk_orders(self, requests: list[Any], grouping: str) -> Any:
+    def bulk_orders(self, requests: list[OrderRequest], grouping: str) -> object:
         return self._answer("bulk_orders", (requests, grouping), self.order_answer)
 
-    def cancel(self, coin: str, oid: int) -> Any:
+    def cancel(self, coin: str, oid: int) -> object:
         return self._answer("cancel", (coin, oid), self.cancel_answer)
 
-    def frontend_open_orders(self, address: str) -> Any:
+    def frontend_open_orders(self, address: str) -> object:
         return self._answer("frontend_open_orders", address, self.open_orders)
 
-    def query_order_by_cloid(self, address: str, cloid: object) -> Any:
+    def query_order_by_cloid(self, address: str, cloid: object) -> object:
         return self._answer("query_order_by_cloid", (address, str(cloid)), self.order_status)
 
 
@@ -107,8 +107,10 @@ def adapter(sdk: FakeSdk) -> HyperliquidProtectionExchangeAdapter:
     return HyperliquidProtectionExchangeAdapter(BASE_URL, sdk)
 
 
-def sent(sdk: FakeSdk) -> tuple[dict[str, Any], str]:
-    [(requests_sent, grouping)] = [arguments for name, arguments in sdk.calls if name == "bulk_orders"]
+def sent(sdk: FakeSdk) -> tuple[OrderRequest, object]:
+    [arguments] = [arguments for name, arguments in sdk.calls if name == "bulk_orders"]
+    assert isinstance(arguments, tuple)
+    requests_sent, grouping = arguments
     [request] = requests_sent
     return request, grouping
 
@@ -178,7 +180,7 @@ def test_without_a_position_nothing_is_sent() -> None:
         {"status": "ok", "response": {"type": "order", "data": {"statuses": []}}},
     ],
 )
-def test_an_answer_of_unexpected_shape_is_an_exchange_not_available_or_a_lookup(answer_of_the_exchange: Any) -> None:
+def test_an_answer_of_unexpected_shape_is_an_exchange_not_available_or_a_lookup(answer_of_the_exchange: object) -> None:
     sdk = FakeSdk(order_answer=answer_of_the_exchange, order_status={"status": "unknownOid"})
 
     with pytest.raises(OrderExchangeUnavailableError):

@@ -17,6 +17,7 @@ from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedD
 from autotrading.domain.flows.trade_side import TradeSide
 from tests.support.flows import a_flow
 from tests.support.identity_provider import IdentityProvider
+from tests.support.json_values import json_text
 from tests.support.platform import Platform
 from tests.support.problems import reason_of
 
@@ -215,7 +216,7 @@ def test_an_unknown_value_of_the_history_is_a_bad_request(
 
     assert response.status_code == 400
     assert response.headers["content-type"] == "application/problem+json"
-    assert detail in reason_of(response)["detail"]
+    assert detail in json_text(reason_of(response)["detail"])
 
 
 def test_the_history_of_a_flow_of_another_tenant_is_not_found(client_of: Client, platform: Platform) -> None:

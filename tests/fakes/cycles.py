@@ -637,7 +637,7 @@ class InMemoryCycleEquityAdapter:
         self.recorded.append((flow_id, planned_at, state))
 
 
-class RecordedCycleFailuresAdapter:
+class FakeCycleFailuresAdapter:
     """The failed cycles told to the user, flow and reason."""
 
     def __init__(self) -> None:
@@ -647,10 +647,10 @@ class RecordedCycleFailuresAdapter:
         self.told.append((flow_id, reason))
 
 
-class RecordedConsecutiveFailurePausesAdapter:
+class FakeConsecutiveFailurePausesAdapter:
     """The failed cycles that asked for the pause after consecutive failures, with the failures told by then."""
 
-    def __init__(self, notices: RecordedCycleFailuresAdapter) -> None:
+    def __init__(self, notices: FakeCycleFailuresAdapter) -> None:
         self.asked: list[tuple[UUID, AutotradingError]] = []
         self.told_before: list[list[tuple[UUID, str]]] = []
         self._notices = notices

@@ -35,6 +35,7 @@ from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapte
 from tests.support.activity import a_fill, an_activity
 from tests.support.flow_cycles import FlowCycles, at
 from tests.support.flows import OPENROUTER_MODEL
+from tests.support.json_values import json_objects, json_optional_text, json_text
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.steps_r3_1_2 import Protection, plan_of
 from tests.support.steps_r5_5_3 import StopInForce
@@ -495,7 +496,10 @@ def mcp_sets_distance(trailing: TrailingStops, user: str, flow: str, value: str)
 def mcp_reads_state(trailing: TrailingStops, user: str, flow: str) -> None:
     flow_id = str(trailing.flow_cycles.flow(flow).id.value)
     body = body_of(trailing.mcp().call_as(user, "read_flow_state", {"flow_id": flow_id}))
-    trailing.read_profits = {position["asset"]: position["max_profit_reached"] for position in body["positions"]}
+    positions = json_objects(body["positions"])
+    trailing.read_profits = {
+        json_text(position["asset"]): json_optional_text(position["max_profit_reached"]) for position in positions
+    }
 
 
 # Then
