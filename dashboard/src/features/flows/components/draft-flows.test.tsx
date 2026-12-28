@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { GO_COMMAND } from '@/components/ui/commands';
-import { fakePlatform } from '@/testing/mocks/platform';
+import { REAL_EXCHANGE, fakePlatform } from '@/testing/mocks/platform';
 import { server } from '@/testing/mocks/server';
 import { renderApp } from '@/testing/test-utils';
 
@@ -115,7 +115,7 @@ describe('Draft flows', () => {
   });
 
   it('starts a draft on an account that trades real money only once the user confirms it', async () => {
-    fakePlatform.configureExchangeNetwork('real');
+    fakePlatform.addAccountOn('anna', 'secondario', REAL_EXCHANGE);
     const anna = fakePlatform.user('anna');
     const copy = fakePlatform.duplicate(anna, 'flow-alfa');
     fakePlatform.changeFlow(copy.name, { accountId: 'account-secondario', assets: ['BTC'] });
@@ -131,7 +131,7 @@ describe('Draft flows', () => {
   });
 
   it('keeps the draft when the user does not confirm the start on real money', async () => {
-    fakePlatform.configureExchangeNetwork('real');
+    fakePlatform.addAccountOn('anna', 'secondario', REAL_EXCHANGE);
     const anna = fakePlatform.user('anna');
     const copy = fakePlatform.duplicate(anna, 'flow-alfa');
     fakePlatform.changeFlow(copy.name, { accountId: 'account-secondario', assets: ['BTC'] });

@@ -1,6 +1,6 @@
 import { expect, type Locator } from '@playwright/test';
 
-import { fakePlatform, versionsWith } from '@/testing/mocks/platform';
+import { TEST_EXCHANGE, fakePlatform, versionsWith } from '@/testing/mocks/platform';
 
 import { colourOf, isRed, isWhite } from '../../../support/colours';
 import type { DashboardPages } from '../../../support/dashboard-pages';
@@ -238,7 +238,11 @@ Then("l'impaginazione su più colonne resta", async ({ dashboard }) => {
 Given(
   'che il flusso {string} è su un conto della rete di test {string}',
   ({ memory }, flow: string, networkName: string) => {
-    fakePlatform.configureExchangeNetwork('test', networkName);
+    // The flow is on an account of the exchange of the test network, which names it (Bug 874).
+    expect(fakePlatform.networkOfExchange(TEST_EXCHANGE)).toEqual({
+      network: 'test',
+      name: networkName,
+    });
     flowOfScenario(memory, flow);
   },
 );

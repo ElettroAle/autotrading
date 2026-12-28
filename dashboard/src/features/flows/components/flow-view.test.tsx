@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 
 import { RELATIVE_STRENGTH_PRESET } from '@/testing/mocks/classic-strategies';
 import { aCompletedCycle } from '@/testing/mocks/cycles';
-import { fakePlatform } from '@/testing/mocks/platform';
+import { REAL_EXCHANGE, fakePlatform } from '@/testing/mocks/platform';
 import { fakeReconciliation } from '@/testing/mocks/reconciliation';
 import { server } from '@/testing/mocks/server';
 import { renderApp } from '@/testing/test-utils';
@@ -64,16 +64,15 @@ describe('FlowView', () => {
   });
 
   it('warns that a flow on the test network trades no real money', async () => {
-    fakePlatform.configureExchangeNetwork('test', 'sandbox');
     await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
 
     expect(await screen.findByRole('note')).toHaveTextContent(
-      'Il flusso opererà sulla rete di test "sandbox", senza denaro reale',
+      'Il flusso opererà sulla rete di test "testnet", senza denaro reale',
     );
   });
 
   it('shows no warning of the test network for a flow on real money', async () => {
-    fakePlatform.configureExchangeNetwork('real');
+    fakePlatform.addAccountOn('anna', 'principale', REAL_EXCHANGE);
     await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'alfa' })).toBeInTheDocument();
@@ -148,7 +147,6 @@ describe('FlowView', () => {
   });
 
   it('shows name, status with its commands and the warning of the network, then period, tabs and tab', async () => {
-    fakePlatform.configureExchangeNetwork('test', 'sandbox');
     await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
 
     const name = await screen.findByRole('heading', { level: 1, name: 'alfa' });
@@ -222,13 +220,12 @@ describe('FlowView', () => {
   });
 
   it('keeps the badge of a draft apart from the notice of the test network, with the standard gap', async () => {
-    fakePlatform.configureExchangeNetwork('test', 'sandbox');
     fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
     await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
 
     const status = await screen.findByRole('group', { name: 'Stato del flusso' });
     const badge = within(status).getByText('Bozza');
-    const notice = await within(status).findByText(/rete di test "sandbox"/);
+    const notice = await within(status).findByText(/rete di test "testnet"/);
     expect(status).toHaveClass(...STATUS_AND_NETWORK);
     expect(badge.className).not.toMatch(/\bm[trblxy]?-/);
     expect(notice.className).not.toMatch(/\bm[trblxy]?-/);
