@@ -10,6 +10,7 @@ from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
+from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.trading_access import TradingAccess
 from tests.support.activity import an_activity
@@ -46,8 +47,10 @@ class MirroredAccount:
     def held(self, asset: str) -> HeldPosition | None:
         return self.flow_cycles.platform.order_exchange.positions.get((self.address, asset))
 
-    def followed(self, access: TradingAccess, order: MarketOrder, execution: Execution) -> None:
-        """What the exchange shows of the address after the order: its execution, its positions and its balance."""
+    def followed(self, access: TradingAccess, order: MarketOrder | LimitOrder, execution: Execution) -> None:
+        """What the exchange shows of the address after the order, at the market price or taken from the book: its
+        execution, its positions and its balance.
+        """
         platform = self.flow_cycles.platform
         flow = self.flow_cycles.flow(self.flow)
         address = access.value("account_address")

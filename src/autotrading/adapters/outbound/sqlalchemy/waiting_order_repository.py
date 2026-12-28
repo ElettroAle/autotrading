@@ -48,6 +48,7 @@ class _WaitingOrderRow(TypedDict):
     default_take_profit_percent: Decimal | None
     following_value: Decimal | None
     following_leverage: int | None
+    closes_part: bool
 
 
 class SqlAlchemyWaitingOrderRepositoryAdapter:
@@ -143,6 +144,7 @@ def row_of(order: WaitingOrder, tenant_id: TenantId) -> dict[str, object]:
         "expires_at": order.expires_at,
         **protection_columns(order.protection),
         **following_columns(order.following),
+        "closes_part": order.closes_part,
     }
 
 
@@ -165,6 +167,7 @@ def waiting_order_of(row: _WaitingOrderRow) -> WaitingOrder:
         None if following is not None else _protection_of(row),
         row["filled_size"],
         following,
+        closes_part=row["closes_part"],
     )
 
 
