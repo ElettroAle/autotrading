@@ -1,6 +1,7 @@
 # ADR 0024 — Procedura di verifica nel worker, nel contesto verification
 
-- Stato: accettata (10 novembre 2026)
+- Stato: accettata (10 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  l'importo fisso di 12 USDC sostituito dall'ADR 0079 (13 novembre 2026)
 - Requisiti: R0.4.1
 
 ## Contesto

@@ -10,13 +10,16 @@ Funzionalità: R1.8.2 Notifiche essenziali su Telegram
   del conto non si notifica: si registra e si consulta nel conto (R1.6.2, R3.3.1).
   Ogni notifica nomina il flusso (o il conto) e l'evento, con i valori essenziali uno per riga (R3.5.4): per
   un'apertura asset, direzione, leva e valore; per una chiusura asset e PnL; per un errore il messaggio originale.
-  Una notifica non contiene mai credenziali. Le notifiche vanno solo alla chat collegata al tenant (R1.8.1).
+  Una notifica non contiene mai credenziali. Le notifiche vanno solo ai canali del tenant scelti per quel tipo di
+  evento (R3.5.3), la chat collegata (R1.8.1) e l'email (R3.5.2); la campanella della dashboard le riceve sempre
+  (R6.2.1).
   Un invio che fallisce si registra e non fa fallire il ciclo.
   Ogni chiusura di una posizione di un flusso si notifica una volta, qualunque ne sia il motivo (decisione
   dell'agente, stop del flusso, rimozione del conto, comando manuale, chiusura fuori dalla piattaforma), con lo
   stesso PnL che entra nello storico delle posizioni chiuse: quello che l'exchange riporta.
 
-  Fuori ambito: la scelta degli eventi e dei canali, l'email, i riepiloghi periodici.
+  Fuori ambito: la scelta dei canali per evento (R3.5.3), l'email (R3.5.2), gli altri eventi (R3.5.1), i riepiloghi
+  periodici.
 
   Contesto:
     Dato che "anna" ha la chat "chat-anna" collegata e il flusso "alfa"

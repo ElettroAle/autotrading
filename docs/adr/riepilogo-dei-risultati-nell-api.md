@@ -1,6 +1,7 @@
 # ADR riepilogo-dei-risultati-nell-api — Guadagno nel periodo, posizioni aperte e cicli falliti nell'API
 
-- Stato: proposta (16 novembre 2026)
+- Stato: proposta (16 novembre 2026); il guadagno nel periodo dalle sole equity registrate sostituito dall'ADR
+  periodo-chiuso-sul-valore-attuale-del-flusso (23 dicembre 2026)
 - Requisiti: R6.4.2 (418), Task T6.4.2.1 (419)
 - Collegate: R2.2.2 (stato e riepilogo dei flussi), R2.2.8 (periodo), R2.2.6 (statistiche)
 

@@ -1,6 +1,7 @@
 # ADR 0103 — Catalogo dei modelli descritto dal proxy LiteLLM
 
-- Stato: accettata (13 novembre 2026), decisione del proprietario; gli scostamenti elencati sotto sono di dettaglio
+- Stato: accettata (13 novembre 2026), decisione del proprietario; gli scostamenti elencati sotto sono di dettaglio; le
+  parti sul proxy sostituite dall'ADR 0148 (14 novembre 2026)
 - Requisiti: R1.4.2, R1.4.6, R1.1.1; Bug B1.4.2 (181)
 - Supera: ADR 0030 (catalogo scritto a mano in `adapters/outbound/json/models.json`)
 - Collegate: ADR 0101 (chiamata ai modelli tramite il proxy LiteLLM), ADR 0029 (chiavi dei fornitori dell'utente)

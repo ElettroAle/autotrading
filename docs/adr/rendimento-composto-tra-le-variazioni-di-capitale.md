@@ -2,6 +2,8 @@
 
 - Stato: proposta (16 novembre 2026)
 - Requisiti: R3.4.3 (466), Task T3.4.3.1 (490)
+- Sostituisce: ADR 0127 nel rendimento sul capitale iniziale; ADR 0135 nel rendimento del periodo come ultimo punto su
+  primo punto
 - Collegate: ADR 0127 (riepilogo con capitale iniziale), ADR incasso-dei-profitti, ADR
   capitale-libero-al-netto-del-valore-dei-flussi, ADR cicli-falliti-sull-equity-curve, ADR 0121 (grafici con Recharts)
 

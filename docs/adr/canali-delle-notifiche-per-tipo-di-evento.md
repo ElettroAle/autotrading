@@ -1,6 +1,7 @@
 # ADR canali-delle-notifiche-per-tipo-di-evento — Canali delle notifiche per tipo di evento ed eccezioni per flusso
 
-- Stato: proposta (16 novembre 2026)
+- Stato: proposta (16 novembre 2026); la scelta come combinazione (Telegram, email, entrambi, nessuno) sostituita
+  dall'ADR canali-delle-notifiche-come-insieme (17 novembre 2026)
 - Requisiti: R3.5.3 (469), Task T3.5.3.1 (494); RF-24.04
 - Collegate: ADR eventi-notificabili-di-rischio-e-capitale, ADR canale-email-delle-notifiche-con-smtp
 

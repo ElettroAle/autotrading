@@ -2,8 +2,11 @@
 
 - Stato: proposta (22 novembre 2026)
 - Requisiti: Bug 643 (Task 703)
-- Collegate: sostituisce la parte «test con ordini sulla testnet in attesa del segreto (marker `testnet_credentials`)» di
-  ADR nessun-test-escluso-o-saltato; `.claude/rules/tests.md`, `.claude/rules/ci.md`, `.claude/rules/tech-hyperliquid.md`
+- Sostituisce: la parte «test con ordini sulla testnet in attesa del segreto (marker `testnet_credentials`)» di ADR
+  nessun-test-escluso-o-saltato; il test di integrazione delle protezioni sulla testnet di ADR
+  ordini-di-protezione-sull-exchange
+- Collegate: ADR nessun-test-escluso-o-saltato, ADR ordini-di-protezione-sull-exchange; `.claude/rules/tests.md`,
+  `.claude/rules/ci.md`, `.claude/rules/tech-hyperliquid.md`
 - Verifica: prova
 
 ## Contesto e problema

@@ -15,8 +15,11 @@ Contiene le regole di business: entità, value object, invarianti, calcoli. È i
 - Le regole che valgono a prescindere da come si arriva al sistema e da dove si salvano i dati
   (es. leva entro il massimo dell'asset, arrotondamento della dimensione al passo ammesso).
 - Gli errori di dominio del contesto in `domain/<contesto>/errors.py`, sottoclassi di `DomainError`.
-- `domain/errors.py`: la radice `AutotradingError` (con `status_code`, `permanent`, `details`, ADR 0027) e
-  `DomainError`. Nient'altro.
+- `domain/errors.py`: la radice `AutotradingError` (con `status_code`, `details`, `scope` e `permanent`, ADR 0027,
+  ADR 0082), il calcolo della permanenza dal codice del sistema esterno conservato nella causa (codici bloccanti, 429,
+  5xx; ADR permanenza-decisa-dall-errore-base), `ErrorScope` e `DomainError`.
+- `domain/italian_text.py`: la resa dei numeri e degli importi in italiano (`number_text`, `signed_text`,
+  `money_text`, ADR 0077), condivisa dai motivi dei contesti; non è un contesto.
 
 ## Cosa non ci sta
 

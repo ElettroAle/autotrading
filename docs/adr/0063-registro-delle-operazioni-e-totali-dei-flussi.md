@@ -1,6 +1,9 @@
 # ADR 0063 — Registro delle operazioni e totali correnti dei flussi
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la finestra di rilettura sostituita dall'ADR 0076 (12 novembre 2026); il punto
+  «senza flusso (comando manuale, stop) il flusso che ha l'asset» sostituito dall'ADR
+  chiusure-dei-flussi-con-il-flusso-nell-ordine (21 novembre 2026); la regola su quando si scrive il registro sostituita
+  dall'ADR riconciliazione-periodica-dei-conti-con-posizioni-aperte (28 novembre 2026)
 - Requisiti: R1.6.1, R1.6.2, RF-02.02, RF-02.04, RF-13.01; Bug 154
 - Collegate: sostituisce ADR 0044 (stato del flusso dall'exchange); ADR 0045 (riconciliazione), ADR 0062 (stato
   attribuito nel ciclo), ADR 0067 (un solo margine)

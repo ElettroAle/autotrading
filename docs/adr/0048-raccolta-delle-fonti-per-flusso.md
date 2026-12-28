@@ -1,6 +1,8 @@
 # ADR 0048 — Raccolta delle fonti attive di un flusso, con pesi e parametri
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  il nome `ReadSourceCommand` sostituito dall'ADR 0091 (13 novembre 2026); il lettore per fonte scelto per nome
+  sostituito dall'ADR fonti-con-adapter-dichiarati (19 novembre 2026)
 - Requisiti: R1.3.2 (Task T1.3.2.1)
 
 ## Contesto

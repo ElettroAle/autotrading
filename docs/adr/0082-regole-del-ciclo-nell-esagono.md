@@ -1,6 +1,7 @@
 # ADR 0082 — Regole del ciclo nell'esagono e porte dei cicli tipizzate
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026); i
+  tipi del ciclo fuori dall'application e il caso d'uso del ciclo generico sostituiti dall'ADR 0094 (13 novembre 2026)
 - Requisiti: R1.2.4, R1.3.7, R1.6.1, R1.6.2, R1.7.3, R0.4.1; Bug 170
 - Collegate: ADR 0042 (integrazione dei cicli nel worker, di cui supera la parte "porte opache"), ADR 0041 (ciclo
   dietro porte), ADR 0062 (stato attribuito al flusso), ADR 0064 e 0075 (pausa per differenza confermata), ADR 0069

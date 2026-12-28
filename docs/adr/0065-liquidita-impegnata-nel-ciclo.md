@@ -1,6 +1,8 @@
 # ADR 0065 — Liquidità impegnata dalle aperture dello stesso ciclo
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  la regola «le chiusure non liberano liquidità prima dell'esecuzione» sostituita dall'ADR
+  aperture-controllate-dopo-le-chiusure-del-ciclo (26 dicembre 2026)
 - Requisiti: R1.5.3, Bug 156 (B1.5.1)
 
 ## Contesto

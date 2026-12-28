@@ -1,6 +1,6 @@
 # ADR 0051 — Opzione "porta al minimo" nella configurazione del flusso
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026)
 - Requisiti: R1.5.4 (Task T1.5.4.1)
 
 ## Contesto

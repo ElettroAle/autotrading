@@ -1,6 +1,6 @@
 # ADR 0056 — Notifiche e chiusure registrate dal ciclo
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026)
 - Requisiti: R1.6.2, R1.7.2, R1.8.2
 - Collegate: ADR 0042 (integrazione dei cicli nel worker), 0045 (non attribuibili), 0047 (storico delle posizioni
   chiuse), 0055 (stop di un flusso)

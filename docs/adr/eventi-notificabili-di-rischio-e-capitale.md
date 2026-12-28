@@ -1,6 +1,7 @@
 # ADR eventi-notificabili-di-rischio-e-capitale — Eventi notificabili di rischio e capitale
 
-- Stato: proposta (16 novembre 2026)
+- Stato: proposta (16 novembre 2026); l'avviso `opening_blocked` per un'apertura con quota 0 sostituito dall'ADR
+  apertura-con-quota-zero-senza-ordine (26 dicembre 2026)
 - Requisiti: R3.5.1 (467), Task T3.5.1.1 (491); RF-24.03
 - Collegate: ADR 0092 (notifiche come passi dei casi d'uso), ADR 0070 (ogni chiusura notificata con il PnL
   dell'exchange), ADR canale-email-delle-notifiche-con-smtp

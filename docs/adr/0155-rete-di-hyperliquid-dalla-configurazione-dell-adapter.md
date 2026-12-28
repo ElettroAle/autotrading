@@ -1,6 +1,7 @@
 # ADR 0155 — Rete di Hyperliquid dalla configurazione dell'adapter
 
-- Stato: accettata (14 novembre 2026), decisione del proprietario
+- Stato: accettata (14 novembre 2026), decisione del proprietario; la rete scelta con `HYPERLIQUID_NETWORK` sostituita
+  dall'ADR hyperliquid-testnet-come-adapter-dedicato (15 novembre 2026)
 - Requisiti: Bug 277 (Task 278), R0.2.1
 - Collegate: ADR 0126 (ne sostituisce la regola di rete: `ExchangeNetwork.of_installation`), ADR 0087, ADR 0015
 

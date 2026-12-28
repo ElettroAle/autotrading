@@ -1,6 +1,7 @@
 # ADR protezioni-ritentate-nel-ciclo — Protezioni e accesso al conto ritentati nel ciclo
 
-- Stato: proposta (23 novembre 2026)
+- Stato: proposta (23 novembre 2026); le attese dei tentativi sostituite dall'ADR
+  ritentativo-del-ciclo-entro-meta-dell-intervallo (23 novembre 2026)
 - Requisiti: Bug 720, Task 722; R1.2.3, R3.1.x (stop loss e take profit)
 - Collegate: completa ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo; ADR ordini-di-protezione-sull-exchange,
   ADR permanenza-decisa-dall-errore-base

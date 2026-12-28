@@ -33,15 +33,18 @@ più, quindi l'ADR 0038 si sostituisce per intero con questa.
 - **Formato della risposta**: un oggetto JSON `{"decisioni": [...]}`, una voce per asset con `asset`, `azione`,
   `direzione` (`long`, `short`), `quota` (frazione del capitale da 0 a 1, estremi inclusi), `leva` (intero da 1) e
   `ragionamento`. Le chiavi sono quelle dei motivi di scarto: il motivo nomina il campo come il modello l'ha ricevuto.
-  Le azioni ammesse e gli altri campi aggiunti dopo l'ADR 0038 restano quelli delle loro ADR (piano di uscita,
-  inversione).
+  Le azioni e i campi aggiunti dopo l'ADR 0038 restano quelli delle loro ADR: piano di uscita (ADR
+  piano-di-uscita-nella-decisione-dell-agente), `aggiorna` (ADR
+  aggiornamento-del-piano-di-uscita-di-una-posizione-aperta), `confidenza` (ADR confidenza-nella-decisione-e-confidenza-minima), `motivo` (ADR
+  memoria-del-flusso-con-motivo-lunghezza-e-scelta-delle-decisioni) e `inverti` (ADR inversione-in-due-passi-nel-ciclo).
 - **Chiusura**:
   - con l'opzione «Chiusura parziale» spenta, la chiusura è totale. Una percentuale diversa da 100 è non conforme con
     «chiusura parziale non attiva nel flusso»;
   - con l'opzione accesa, `chiudi` accetta il campo facoltativo `percentuale`, intero da 1 a 100. Nessuna percentuale
     vale 100. Fuori intervallo la decisione è non conforme con «percentuale di chiusura da 1 a 100».
 - **Lettura** in `AgentResponse.read(testo, asset del flusso)` nel domain di `agent`:
-  - controlli nell'ordine asset, azione, ragionamento, poi per `apri` direzione, quota e leva, e per `chiudi` la
+  - controlli nell'ordine asset, azione, ragionamento, confidenza e motivo, poi per `apri` direzione, quota, leva e
+    piano di uscita, per `aggiorna` il cambio del piano, per `inverti` quota, leva e piano di uscita, e per `chiudi` la
     percentuale; il primo che fallisce dà il motivo;
   - gli altri campi operativi di `chiudi` e `mantieni` si ignorano;
   - l'asset si legge in maiuscolo. Due decisioni sullo stesso asset sono ambigue e si scartano entrambe («decisione
@@ -56,8 +59,11 @@ più, quindi l'ADR 0038 si sostituisce per intero con questa.
   - il messaggio di sistema è il system prompt del flusso (ADR system-prompt-del-flusso-come-modello-con-segnaposti).
     Le regole operative del predefinito dicono «chiusura totale» con l'opzione spenta e descrivono la percentuale con
     l'opzione accesa;
-  - il messaggio utente è un documento JSON con l'ora corrente, il tempo dall'avvio detto a parole, lo stato del solo
-    flusso, le fonti con i pesi e i dati mancanti. Il contesto non ha campi per il saldo del conto o per altri flussi.
+  - il messaggio utente è un documento JSON con l'ora corrente, il tempo dall'avvio detto a parole, lo stato del
+    flusso, le fonti con i pesi e i dati mancanti. Con l'opzione R5.5.5 accesa lo stato del flusso porta anche
+    l'esposizione aggregata long e short degli altri flussi del conto (ADR
+    esposizione-degli-altri-flussi-nel-contesto-dell-agente); le altre righe dello stato aggiunte dopo l'ADR 0038
+    restano quelle delle loro ADR. Nessun saldo del conto.
 - **Costo** in `ModelUsage.cost_usd(prezzi)`: il costo riportato dal fornitore, altrimenti token per prezzo del
   catalogo per milione, altrimenti non disponibile.
 

@@ -2,6 +2,7 @@
 
 - Stato: proposta (26 dicembre 2026)
 - Requisiti: US 833 R1.1.9, Task 861; R1.2.1, R1.1.3, R1.2.4
+- Sostituisce: ADR 0041 nella pianificazione da `anchor + k·interval`, quando il flusso ha un orario di partenza
 - Collegate: ADR 0094 (ciclo in `flows`), ADR 0104 (grafo del ciclo); `.claude/rules/context-flows.md`,
   `.claude/rules/tech-apscheduler.md`, `.claude/rules/tech-dashboard.md`, `.claude/rules/tech-mcp.md`
 - Verifica: prova

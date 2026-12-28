@@ -1,6 +1,8 @@
 # ADR 0086 — Storico, notifiche e valuta fuori dai ponti di bootstrap
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  la notifica delle chiusure e la traduzione degli eventi degli ordini in `bootstrap.py` sostituite dall'ADR 0092
+  (13 novembre 2026)
 - Requisiti: R1.1.5, R1.6.2, R1.7.2, R1.8.2, R0.4.1; Bug 171
 - Collegate: ADR 0056 (notifiche e chiusure registrate dal ciclo, di cui supera la parte "ponti"), ADR 0061 (chiusura
   manuale nello storico), ADR 0070 (ogni chiusura notificata una volta), ADR 0055 (ponti dello stop), ADR 0082 (regole

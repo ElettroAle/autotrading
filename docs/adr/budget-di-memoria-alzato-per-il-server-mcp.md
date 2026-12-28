@@ -2,8 +2,9 @@
 
 - Stato: proposta (24 novembre 2026)
 - Requisiti: US 527 R6.6.1 (Task 529)
-- Collegate: sostituisce, per la sola somma dei limiti, ADR 0165 (limiti di memoria dei servizi); ADR
-  server-mcp-in-un-container-proprio-con-accesso-entra; ADR 0144 (tipo d'istanza `d2-4`, 4 GiB)
+- Sostituisce: ADR 0165 nella sola somma dei limiti di memoria dei servizi
+- Collegate: ADR 0165 (limiti di memoria dei servizi); ADR server-mcp-in-un-container-proprio-con-accesso-entra; ADR
+  0144 (tipo d'istanza `d2-4`, 4 GiB)
 - Verifica: prova
 
 ## Contesto e problema

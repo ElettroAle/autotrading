@@ -1,6 +1,7 @@
 # ADR 0019 — Sostituzione delle credenziali con impronta del conto dell'exchange
 
-- Stato: accettata (10 novembre 2026)
+- Stato: accettata (10 novembre 2026); la parte che non conserva il conto in chiaro sostituita dall'ADR
+  campi-pubblici-del-conto-conservati-in-chiaro (15 novembre 2026)
 - Requisiti: R0.2.4
 
 ## Contesto

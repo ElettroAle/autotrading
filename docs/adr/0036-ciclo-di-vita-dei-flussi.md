@@ -1,6 +1,7 @@
 # ADR 0036 — Ciclo di vita dei flussi: stati e versioni nel domain, schema di 0008 invariato
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); l'archiviazione solo da fermo e il conflitto sugli asset senza la bozza
+  sostituiti dall'ADR 0124 (14 novembre 2026)
 - Requisiti: R1.1.2 (Task T1.1.2.1), R1.1.3 (Task T1.1.3.1), R1.1.4 (Task T1.1.4.1), R1.1.6 (Task T1.1.6.1)
 
 ## Contesto

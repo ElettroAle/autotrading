@@ -2,6 +2,8 @@
 
 - Stato: proposta (17 novembre 2026)
 - Requisiti: Bug 560, Task 561; R2.3.3, R3.2.3, R6.4.3
+- Sostituisce: ADR zona-di-emergenza-in-fondo-alla-pagina nella zona di emergenza in fondo alla pagina del flusso; ADR
+  viste-e-comandi-della-pagina-del-flusso in Modifica e Archivia tra i comandi del flusso
 - Collegate: ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune, ADR zona-di-emergenza-in-fondo-alla-pagina, ADR
   assegnazione-della-bozza-nel-form-di-configurazione, ADR voce-generale-con-la-zona-pericolosa,
   `.claude/rules/tech-dashboard.md` §Pagine di impostazioni

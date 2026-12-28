@@ -1,6 +1,7 @@
 # ADR orizzonti-lunghi-del-forecast — Orizzonti di 1 giorno e 1 settimana del forecast
 
-- Stato: proposta (19 novembre 2026)
+- Stato: proposta (19 novembre 2026); gli orizzonti brevi fissi e l'orizzonte lungo a scelta sostituiti dall'ADR
+  parametri-delle-fonti-come-liste-libere (22 novembre 2026)
 - Requisiti: US 349 R5.1.5, Task 350
 - Collegate: ADR 0043, ADR 0107 (Prophet nel container forecaster), ADR fonti-con-adapter-dichiarati, ADR 0131;
   `.claude/rules/context-sources.md`, `.claude/rules/tech-forecaster.md`

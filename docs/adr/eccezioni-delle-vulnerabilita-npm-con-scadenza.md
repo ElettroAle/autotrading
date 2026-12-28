@@ -2,6 +2,7 @@
 
 - Stato: proposta (17 novembre 2026)
 - Requisiti: Bug 590, Task 591; F0.5 (integrazione e rilascio)
+- Sostituisce: ADR 0004 nel blocco di ogni vulnerabilità npm senza correzione
 - Collegate: `.claude/rules/ci.md`, `.github/actions/npm-audit/action.yml`
 - Verifica: prova
 

@@ -1,6 +1,7 @@
 # ADR 0077 — Formato italiano degli importi e dei numeri nei messaggi
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); il punto «tutte quelle significative oltre la seconda» di `money_text` sostituito
+  dall'ADR importi-ai-centesimi-nei-messaggi (16 dicembre 2026)
 - Requisiti: R1.1.7, R1.5.1-R1.5.4, R1.6.2; Bug 162
 - Collegate: ADR 0018 (importi nell'API come stringhe con il punto decimale), che resta valida per l'API
 

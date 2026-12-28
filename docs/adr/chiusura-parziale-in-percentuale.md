@@ -2,6 +2,11 @@
 
 - Stato: proposta (26 dicembre 2026)
 - Requisiti: US 365 R5.4.1, Task 366; R1.4.4, R1.5.4, R0.3.2, R3.1.2
+- Sostituisce: ADR 0023 nella chiusura sempre per l'intera dimensione; ADR 0061 nella regola che porta nello storico
+  ogni chiusura manuale; ADR ordini-di-protezione-sull-exchange nella cancellazione delle protezioni dopo ogni chiusura;
+  il fattore «un flusso apre e chiude una posizione per intero» di ADR
+  apertura-del-flusso-come-somma-degli-ordini-dello-stesso-ciclo e la conseguenza omonima di ADR
+  riparazione-delle-chiusure-doppie-fuori-dalla-piattaforma
 - Collegate: ADR 0023 e 0024 (chiusura nel worker), ADR 0063 (registro dalla riconciliazione del conto), ADR 0070 (PnL
   della chiusura dall'exchange), ADR ordini-di-protezione-sull-exchange, ADR inversione-in-due-passi-nel-ciclo, ADR
   aperture-controllate-dopo-le-chiusure-del-ciclo; `.claude/rules/context-flows.md`, `.claude/rules/context-orders.md`,

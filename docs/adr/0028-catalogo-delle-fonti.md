@@ -1,6 +1,7 @@
 # ADR 0028 — Catalogo delle fonti: definizioni nel domain, composizione in bootstrap
 
-- Stato: accettata (11 novembre 2026)
+- Stato: accettata (11 novembre 2026); la composizione in `bootstrap.py` e le due fonti sentiment sostituite dall'ADR
+  fonti-con-adapter-dichiarati (19 novembre 2026)
 - Requisiti: R1.3.1 (Task T1.3.1.1)
 
 ## Contesto

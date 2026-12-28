@@ -1,6 +1,8 @@
 # ADR canale-email-delle-notifiche-con-smtp — Canale email delle notifiche con SMTP
 
-- Stato: proposta (16 novembre 2026)
+- Stato: proposta (16 novembre 2026); il servizio di posta dell'installazione sostituito dall'ADR
+  server-di-posta-per-tenant (17 novembre 2026); l'invio dal servizio dell'installazione sostituito dall'ADR
+  invio-dal-server-di-posta-del-tenant (17 novembre 2026)
 - Requisiti: R3.5.2 (468), Task T3.5.2.1 (492); RF-24.02
 - Collegate: ADR outbox-delle-integrazioni-esterne-con-procrastinate, ADR ritentativi-dell-outbox-in-circa-sei-ore,
   ADR permanenza-decisa-dall-errore-base, ADR 0092 (notifiche come passi dei casi d'uso), ADR 0134 (prova delle

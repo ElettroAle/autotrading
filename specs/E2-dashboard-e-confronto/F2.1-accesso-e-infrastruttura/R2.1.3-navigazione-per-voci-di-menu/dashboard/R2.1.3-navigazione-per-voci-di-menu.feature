@@ -5,8 +5,9 @@ Funzionalità: R2.1.3 Navigazione per voci di menu
   Voglio raggiungere ogni area della dashboard dal menu, raggruppata per uso
   Perché trovi subito ciò che cerco senza scorrere la pagina dei flussi
 
-  Il menu ha le voci Flussi, Conti, Storico e, nel gruppo Impostazioni, Chiavi e Notifiche. La voce dell'area in
-  cui si trova l'utente è evidenziata, anche nelle sue sotto-pagine. Le azioni sui flussi (nuovo flusso,
+  Il menu ha le voci Flussi, Conti, Storico, Avvisi (R6.2.3) e Fonti (R6.3.1) e, nel gruppo Impostazioni, Generale
+  (R3.2.3), Chiavi e Notifiche. La voce dell'area in cui si trova l'utente è evidenziata, anche nelle sue
+  sotto-pagine. Le azioni sui flussi (nuovo flusso,
   importazione, classifica) stanno nella pagina dei flussi. Sul telefono il menu resta nel pannello ripiegato
   (R2.1.2).
 

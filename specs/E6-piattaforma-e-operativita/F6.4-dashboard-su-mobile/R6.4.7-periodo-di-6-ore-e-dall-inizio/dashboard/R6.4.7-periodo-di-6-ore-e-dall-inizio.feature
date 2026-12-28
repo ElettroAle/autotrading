@@ -32,4 +32,4 @@ Funzionalità: R6.4.7 Periodo di 6 ore e «Dall'inizio»
   Scenario: Un indirizzo salvato con il periodo dall'inizio continua ad aprirsi
     Quando "anna" apre la pagina del flusso "alfa" da un indirizzo salvato con il periodo "all"
     Allora il periodo scelto è "Dall'inizio"
-    E il guadagno nel periodo vale dal primo ciclo del flusso
+    E il riepilogo mostra solo il guadagno attuale, che vale dal primo ciclo del flusso

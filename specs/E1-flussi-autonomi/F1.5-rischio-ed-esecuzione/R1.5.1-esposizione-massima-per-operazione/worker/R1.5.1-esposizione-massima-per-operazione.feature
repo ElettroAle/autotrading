@@ -5,8 +5,8 @@ Funzionalità: R1.5.1 Esposizione massima per operazione
   Voglio limitare quanto un'apertura può impegnare dei soldi del flusso
   Perché un errore dell'agente non metta a rischio una parte eccessiva dei soldi del flusso
 
-  Quote e limiti percentuali si misurano sui soldi del flusso: capitale allocato più PnL realizzato, meno
-  commissioni, più funding. Dopo le perdite le aperture si riducono, dopo i guadagni crescono.
+  Quote e limiti percentuali si misurano sui soldi del flusso: capitale allocato più PnL realizzato e funding, meno
+  commissioni e profitti incassati (R3.4.1). Dopo le perdite le aperture si riducono, dopo i guadagni crescono.
   Il flusso ha due limiti di esposizione per operazione, entrambi in percentuale dei soldi del flusso:
   sul margine impegnato (prima della leva) e sul valore della posizione (con la leva). Almeno uno dei due è
   configurato; se lo sono entrambi, vale quello che porta alla posizione più piccola.

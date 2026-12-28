@@ -1,6 +1,13 @@
 # ADR 0042 — Integrazione dei cicli nel worker
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); il calcolo provvisorio di `CycleFlow` sostituito dall'ADR 0062
+  (12 novembre 2026); le porte opache sostituite dall'ADR 0082 (13 novembre 2026); i ponti in `bootstrap.py` sostituiti
+  dall'ADR 0088 (13 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026); il
+  `FlowDirectory` che ritrova il tenant di ogni flusso sostituito dall'ADR 0096 (13 novembre 2026); la lettura dello
+  stato del flusso con `ReadExchangeStateUseCase` sostituita dall'ADR 0097 (13 novembre 2026); gli ordini approvati
+  attraverso `OrdersFromOrders` sostituiti dall'ADR 0098 (13 novembre 2026); contesto dell'agente, decisione, rischio e
+  registro del ciclo in `bootstrap.py` sostituiti dall'ADR 0099 (13 novembre 2026); il lancio dei cicli con un thread
+  per ciclo sostituito dall'ADR 0112 (13 novembre 2026)
 - Requisiti: R1.2.1-R1.2.5, R1.3.5-R1.3.8, R1.4.3, R1.5.5, R1.8.2 (Feature F1.2)
 - Collegate: ADR 0041 (pianificazione ed esecuzione del ciclo), 0046 (registrazione dei cicli), 0043 (previsione), 0048 e 0049 (fonti e valori
   raccolti), 0050 (esecuzione delle decisioni del flusso), 0007 (chiave privata solo nel worker)

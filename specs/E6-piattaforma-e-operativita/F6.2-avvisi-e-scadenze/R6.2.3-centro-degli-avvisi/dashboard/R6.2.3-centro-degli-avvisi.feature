@@ -24,8 +24,8 @@ Funzionalità: R6.2.3 Centro degli avvisi
   per stato (predefinito: aperti), gravità, tipo di risorsa e periodo usano il componente condiviso. Il dettaglio di
   un avviso mostra che cosa è successo con i valori letti, che cosa fare con i comandi che lo risolvono (conferma del
   saldo, ripresa del flusso, rinnovo della chiave) e il collegamento alla risorsa. La pagina Allarmi del conto di oggi
-  confluisce negli avvisi filtrati per quel conto; la soglia e lo stato della riconciliazione restano nel riquadro
-  del conto, in Conti. Il collegamento nella notifica di un avviso porta al suo dettaglio (R3.5.6).
+  confluisce negli avvisi filtrati per quel conto; la soglia e lo stato della riconciliazione restano nella scheda
+  Riconciliazione della pagina del conto. Il collegamento nella notifica di un avviso porta al suo dettaglio (R3.5.6).
   Gli avvisi appartengono al tenant e si conservano 90 giorni dopo la risoluzione.
 
   Fuori ambito: lo stato «preso in carico» (piattaforma personale, un utente per tenant); regole di avviso

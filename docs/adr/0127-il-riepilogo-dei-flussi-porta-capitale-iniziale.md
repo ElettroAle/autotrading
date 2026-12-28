@@ -1,6 +1,7 @@
 # ADR 0127 — Il riepilogo dei flussi porta capitale iniziale, capitale attuale, rendimento ed esiti recenti
 
-- Stato: proposta (14 novembre 2026)
+- Stato: proposta (14 novembre 2026); il rendimento sul capitale iniziale sostituito dall'ADR
+  rendimento-composto-tra-le-variazioni-di-capitale (16 novembre 2026)
 - Requisiti: R2.2.2 (Task T2.2.2.1)
 - Collegate: R1.7.3 (`GET /flows/overview`), R1.6.1 (stato attribuito del flusso), ADR 0018 (numeri come
   stringhe), ADR 0116, ADR 0119, ADR 0120 (equity per ciclo)

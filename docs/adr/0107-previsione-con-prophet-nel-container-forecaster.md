@@ -1,7 +1,8 @@
 # ADR 0107 — Previsione dei prezzi con Prophet nel container `forecaster`
 
-- Stato: accettata (13 novembre 2026) per la parte conforme a `docs/architecture.md`; gli scostamenti elencati
-  sotto attendono la conferma del proprietario
+- Stato: accettata (13 novembre 2026) per la parte conforme a `docs/architecture.md`; gli scostamenti elencati sotto
+  attendono la conferma del proprietario; lo scostamento 2 («La macchina resta `d2-2`») sostituito dall'ADR 0144
+  (14 novembre 2026)
 - Requisiti: R1.3.5 (RF-08.01-RF-08.04); Bug B1.3.5 (186)
 - Supera: ADR 0043 (smorzamento di Holt nel domain)
 - Collegate: ADR 0006 (immagini Chainguard), ADR 0015 (segreti come file), ADR 0042 (fonti del ciclo)
