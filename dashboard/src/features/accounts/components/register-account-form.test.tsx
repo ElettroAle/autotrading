@@ -5,9 +5,10 @@ import { http, HttpResponse } from 'msw';
 
 import {
   EXCHANGE_REFUSAL,
-  FAKE_EXCHANGE,
+  REAL_EXCHANGE,
   REJECTED_SECRET_KEY,
   SIMULATED_EXCHANGE,
+  TEST_EXCHANGE,
   fakePlatform,
 } from '@/testing/mocks/platform';
 import { server } from '@/testing/mocks/server';
@@ -20,15 +21,19 @@ const SECRET_LABEL = "Chiave dell'API wallet";
 
 const form = () => screen.getByRole('region', { name: 'Nuovo conto' });
 
-const chooseExchange = async (region: HTMLElement) => {
-  await within(region).findByRole('option', { name: FAKE_EXCHANGE });
-  await userEvent.selectOptions(within(region).getByLabelText('Exchange'), FAKE_EXCHANGE);
+const chooseExchange = async (region: HTMLElement, exchange = TEST_EXCHANGE) => {
+  await within(region).findByRole('option', { name: exchange });
+  await userEvent.selectOptions(within(region).getByLabelText('Exchange'), exchange);
 };
 
-const fillAndSend = async ({ name = 'principale', secretKey = SECRET_KEY } = {}) => {
+const fillAndSend = async ({
+  name = 'principale',
+  secretKey = SECRET_KEY,
+  exchange = TEST_EXCHANGE,
+} = {}) => {
   const region = await screen.findByRole('region', { name: 'Nuovo conto' });
   await userEvent.type(within(region).getByLabelText('Nome'), name);
-  await chooseExchange(region);
+  await chooseExchange(region, exchange);
   await userEvent.type(within(region).getByLabelText('Indirizzo del conto'), ADDRESS);
   await userEvent.type(within(region).getByLabelText(SECRET_LABEL), secretKey);
   await userEvent.click(within(region).getByRole('button', { name: 'Registra il conto' }));
@@ -53,17 +58,30 @@ describe('RegisterAccountForm', () => {
     expect(within(form()).queryByLabelText(SECRET_LABEL)).not.toBeInTheDocument();
   });
 
+  it.each([
+    [REAL_EXCHANGE, 'REALE · mainnet'],
+    [TEST_EXCHANGE, 'TEST · testnet'],
+  ])('registers the account on %s, whose network the account shows', async (exchange, network) => {
+    await renderApp({ account: 'anna', url: ACCOUNTS });
+
+    await fillAndSend({ exchange });
+
+    const account = await screen.findByRole('article', { name: 'principale' });
+    expect(await within(account).findByText(network)).toBeInTheDocument();
+    expect(fakePlatform.user('anna').accounts[0]?.exchange).toBe(exchange);
+  });
+
   it('offers only the exchanges the API supports, none chosen at first', async () => {
     await renderApp({ account: 'anna', url: ACCOUNTS });
     const region = await screen.findByRole('region', { name: 'Nuovo conto' });
 
     const exchange = within(region).getByRole('combobox', { name: 'Exchange' });
-    expect(await within(exchange).findByRole('option', { name: FAKE_EXCHANGE })).toBeEnabled();
+    expect(await within(exchange).findByRole('option', { name: TEST_EXCHANGE })).toBeEnabled();
     expect(
       within(exchange)
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['Scegli un exchange', FAKE_EXCHANGE]);
+    ).toEqual(['Scegli un exchange', REAL_EXCHANGE, TEST_EXCHANGE]);
     expect(exchange).toHaveValue('');
   });
 
@@ -136,7 +154,7 @@ describe('RegisterAccountForm', () => {
     server.use(http.post('*/accounts', sent));
     await renderApp({ account: 'anna', url: ACCOUNTS });
     const region = await screen.findByRole('region', { name: 'Nuovo conto' });
-    await within(region).findByRole('option', { name: FAKE_EXCHANGE });
+    await within(region).findByRole('option', { name: TEST_EXCHANGE });
 
     await userEvent.click(within(region).getByRole('button', { name: 'Registra il conto' }));
 
@@ -149,12 +167,11 @@ describe('RegisterAccountForm', () => {
   });
 
   it('offers the exchanges the API lists and warns when the chosen one trades real money', async () => {
-    fakePlatform.configureExchangeNetwork('real');
     await renderApp({ account: 'anna', url: ACCOUNTS });
     const region = await screen.findByRole('region', { name: 'Nuovo conto' });
 
     expect(within(region).queryByRole('note')).not.toBeInTheDocument();
-    await chooseExchange(region);
+    await chooseExchange(region, REAL_EXCHANGE);
 
     expect(within(region).getByRole('note')).toHaveTextContent('Il conto opererà con denaro reale');
   });
@@ -191,14 +208,13 @@ describe('RegisterAccountForm', () => {
   });
 
   it('warns that the chosen exchange trades on the test network the API names, without real money', async () => {
-    fakePlatform.configureExchangeNetwork('test', 'sandbox');
     await renderApp({ account: 'anna', url: ACCOUNTS });
     const region = await screen.findByRole('region', { name: 'Nuovo conto' });
 
     await chooseExchange(region);
 
     expect(within(region).getByRole('note')).toHaveTextContent(
-      'Il conto opererà sulla rete di test "sandbox", senza denaro reale',
+      'Il conto opererà sulla rete di test "testnet", senza denaro reale',
     );
   });
 
@@ -257,13 +273,13 @@ describe('RegisterAccountForm', () => {
       const region = await chooseSimulated();
       await userEvent.type(within(region).getByLabelText('Saldo virtuale'), '1000');
 
-      await userEvent.selectOptions(within(region).getByLabelText('Exchange'), FAKE_EXCHANGE);
+      await userEvent.selectOptions(within(region).getByLabelText('Exchange'), TEST_EXCHANGE);
       await userEvent.type(within(region).getByLabelText('Indirizzo del conto'), ADDRESS);
       await userEvent.type(within(region).getByLabelText(SECRET_LABEL), SECRET_KEY);
       await userEvent.click(within(region).getByRole('button', { name: 'Registra il conto' }));
 
       expect(await within(region).findByRole('status')).toHaveTextContent('Conto prova registrato');
-      expect(fakePlatform.user('anna').accounts[0]?.exchange).toBeUndefined();
+      expect(fakePlatform.user('anna').accounts[0]?.exchange).toBe(TEST_EXCHANGE);
     });
   });
 });

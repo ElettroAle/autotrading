@@ -299,8 +299,8 @@ export type FakeAccount = {
   /** What the account holds; an account of the simulated exchange holds its virtual balance (R6.3.2). */
   balance: number;
   publicFields: Record<string, string>;
-  /** The exchange of the account: the one the fake platform supports unless it is the simulated one (R6.3.2). */
-  exchange?: string;
+  /** The exchange of the account, which decides its network: the test one unless a test says otherwise (Bug 874). */
+  exchange: string;
   /** The currency the account settles in, which the results of its flows are written in (R6.4.2). */
   currency: string;
   /** The expiry of its credentials, read by the exchange or entered; none when unknown (R6.2.2). */
@@ -466,7 +466,10 @@ export type FakeProviderKey = {
   expiry?: FakeKeyExpiry;
 };
 
-export const FAKE_EXCHANGE = 'Hyperliquid';
+/** The exchange on the real network, as the API names it (ADR hyperliquid-testnet-come-adapter-dedicato). */
+export const REAL_EXCHANGE = 'Hyperliquid';
+/** The exchange on the test network: the one of an account unless a test says otherwise. */
+export const TEST_EXCHANGE = 'Hyperliquid Testnet';
 
 /** The currency an account settles in unless a test says otherwise. */
 export const SETTLEMENT_CURRENCY = 'USDC';
@@ -475,13 +478,25 @@ export const FAKE_ACCOUNT_ADDRESS = '0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2'
 const registeredPublicFields = (): Record<string, string> => ({
   account_address: FAKE_ACCOUNT_ADDRESS,
 });
-/** The exchanges the fake platform supports, as the API lists them (ADR 0152). */
-export const FAKE_SUPPORTED_EXCHANGES: readonly string[] = [FAKE_EXCHANGE];
+/** The exchanges with credentials the fake platform supports, as the API lists them (ADR 0152). */
+export const FAKE_SUPPORTED_EXCHANGES: readonly string[] = [REAL_EXCHANGE, TEST_EXCHANGE];
 /** The exchange that executes on the real market with a virtual balance, without credentials (R6.3.2). */
 export const SIMULATED_EXCHANGE = 'simulato';
 
-/** The networks the API names: the one the exchange is configured on, never deduced (Bug 277). */
+/** The networks the API names: the one of the exchange of the account, never deduced (Bug 277, Bug 874). */
 export type FakeNetwork = 'test' | 'real';
+
+/** The network an exchange trades on and the name its adapter gives it (R2.3.10). */
+export type FakeExchangeNetwork = { readonly network: FakeNetwork; readonly name: string };
+
+// Each exchange declares its own network: no network is set on an exchange (ADR
+// exchange-della-rete-nella-piattaforma-finta-della-dashboard). The simulated exchange names its own (R6.3.2).
+const EXCHANGE_NETWORKS: Readonly<Record<string, FakeExchangeNetwork>> = {
+  [REAL_EXCHANGE]: { network: 'real', name: 'mainnet' },
+  [TEST_EXCHANGE]: { network: 'test', name: 'testnet' },
+  [SIMULATED_EXCHANGE]: { network: 'test', name: SIMULATED_EXCHANGE },
+};
+
 /** The secret key the exchange refuses, with the message it answers. */
 export const REJECTED_SECRET_KEY = '0xrifiutata';
 export const EXCHANGE_REFUSAL = 'User or API Wallet does not exist';
@@ -659,8 +674,6 @@ const state = {
   refreshTokensExpired: false,
   exchangeReachable: true,
   exchangesListed: true,
-  exchangeNetwork: 'test' as FakeNetwork,
-  exchangeNetworkName: 'testnet',
   exchangeReadsExpiry: true,
   simulatedExchangeOffered: false,
   tradableAssets: FAKE_TRADABLE_ASSETS,
@@ -700,6 +713,7 @@ const accountOf = (user: FakeUser, name: string): FakeAccount => {
     name,
     balance: 1000,
     publicFields: registeredPublicFields(),
+    exchange: TEST_EXCHANGE,
     currency: SETTLEMENT_CURRENCY,
   };
   user.accounts.push(account);
@@ -875,8 +889,6 @@ export const fakePlatform = {
     state.refreshTokensExpired = false;
     state.exchangeReachable = true;
     state.exchangesListed = true;
-    state.exchangeNetwork = 'test';
-    state.exchangeNetworkName = 'testnet';
     state.exchangeReadsExpiry = true;
     state.simulatedExchangeOffered = false;
     state.tradableAssets = FAKE_TRADABLE_ASSETS;
@@ -937,6 +949,13 @@ export const fakePlatform = {
 
   addAccount(account: string, name: string): FakeAccount {
     return accountOf(userNamed(account), name);
+  },
+
+  /** The account of the user with the name, on the exchange given: its network is the one of the exchange (Bug 874). */
+  addAccountOn(account: string, name: string, exchange: string): FakeAccount {
+    const added = accountOf(userNamed(account), name);
+    added.exchange = exchange;
+    return added;
   },
 
   addFlow(account: string, name: string, options: FlowOptions = {}): FakeFlow {
@@ -1008,6 +1027,7 @@ export const fakePlatform = {
       name,
       balance,
       publicFields: registeredPublicFields(),
+      exchange: TEST_EXCHANGE,
       currency: SETTLEMENT_CURRENCY,
     };
     userNamed(account).accounts.push(created);
@@ -1050,19 +1070,13 @@ export const fakePlatform = {
     return state.exchangesListed;
   },
 
-  /** From now on the exchange is configured on this network, as the installation declares it (Bug 277). */
-  configureExchangeNetwork(network: FakeNetwork, name?: string): void {
-    state.exchangeNetwork = network;
-    state.exchangeNetworkName = name ?? (network === 'real' ? 'mainnet' : 'testnet');
-  },
-
-  exchangeNetwork(): FakeNetwork {
-    return state.exchangeNetwork;
-  },
-
-  /** The name the adapter of the exchange gives its network (R2.3.10). */
-  exchangeNetworkName(): string {
-    return state.exchangeNetworkName;
+  /** The network the exchange with the name trades on, as its adapter declares it (R2.3.10, Bug 874). */
+  networkOfExchange(exchange: string): FakeExchangeNetwork {
+    const network = EXCHANGE_NETWORKS[exchange];
+    if (network === undefined) {
+      throw new Error(`unknown fake exchange ${exchange}`);
+    }
+    return network;
   },
 
   /** Whether the exchange reads the expiry of the credentials, as Hyperliquid does; the user gives it otherwise (R6.2.2). */
@@ -1096,8 +1110,7 @@ export const fakePlatform = {
   /** An account of the user on the simulated exchange, with the virtual balance given and no credentials (R6.3.2). */
   addSimulatedAccount(account: string, name: string, balance: number): FakeAccount {
     state.simulatedExchangeOffered = true;
-    const added = accountOf(userNamed(account), name);
-    added.exchange = SIMULATED_EXCHANGE;
+    const added = this.addAccountOn(account, name, SIMULATED_EXCHANGE);
     added.balance = balance;
     added.publicFields = {};
     return added;
