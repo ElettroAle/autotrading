@@ -22,8 +22,10 @@ from tests.fakes.cycles import (
     Failures,
     FakeAgentAdapter,
     FakeClockAdapter,
+    FakeConsecutiveFailurePausesAdapter,
     FakeContextAdapter,
     FakeCycleEndAdapter,
+    FakeCycleFailuresAdapter,
     FakeCycleJournalAdapter,
     FakeCycleSchedulerAdapter,
     FakeCycleStartAdapter,
@@ -39,8 +41,6 @@ from tests.fakes.cycles import (
     InMemoryCycleEquityAdapter,
     InMemoryCycleRepositoryAdapter,
     InMemoryFlowLockAdapter,
-    RecordedConsecutiveFailurePausesAdapter,
-    RecordedCycleFailuresAdapter,
 )
 from tests.fakes.pause import FakePauseAdapter
 
@@ -74,8 +74,8 @@ class Cycles:
         self.checkpoints = InMemoryCycleCheckpointsAdapter()
         # The waits before a step is retried, asked and never waited, but passed on the clock of the cycle.
         self.waits = FakePauseAdapter(clock=self.clock)
-        self.failure_notices = RecordedCycleFailuresAdapter()
-        self.consecutive_failures = RecordedConsecutiveFailurePausesAdapter(self.failure_notices)
+        self.failure_notices = FakeCycleFailuresAdapter()
+        self.consecutive_failures = FakeConsecutiveFailurePausesAdapter(self.failure_notices)
         self.equity = InMemoryCycleEquityAdapter()
         # What the cycle had done when it released its notices: recorded cycles, equities, failures told, flows paused.
         self.notices = FakeCycleNoticesAdapter(self.done)
