@@ -45,6 +45,7 @@ class Rule(StrEnum):
     BOOTSTRAP_CONFIGURES_THROUGH_COMPOSITIONS = "bootstrap-configura-solo-con-composizioni"
     NO_EXCLUDED_TESTS = "nessun-test-escluso"
     SCENARIOS_BY_SYSTEM = "scenari-per-sistema"
+    CURRENT_TIME_FROM_THE_CLOCK = "ora-solo-dall-orologio"
     FAKE_ADAPTER_NAMES = "nomi-degli-adapter-finti"
 
 
@@ -123,6 +124,11 @@ REMEDIES = {
         "un .feature sta in specs/E<n>-<slug>/F<n>.<m>-<slug>/R<n>.<m>.<k>-<slug>/<sistema>/"
         "R<n>.<m>.<k>-<slug>.feature, con <sistema> il container che realizza il comportamento: api, worker, "
         "dashboard o forecaster (ADR scenari-per-sistema-sotto-la-user-story)"
+    ),
+    Rule.CURRENT_TIME_FROM_THE_CLOCK: (
+        "l'istante corrente si legge solo in adapters/outbound/system_clock/: il caso d'uso lo chiede alla porta "
+        "dell'orologio, un adapter lo riceve come parametro o lo lascia calcolare alla sua libreria (ADR "
+        "primo-avvio-dei-controlli-senza-leggere-l-ora)"
     ),
     Rule.FAKE_ADAPTER_NAMES: (
         "un adapter finto di tests/fakes/ si chiama Fake<Ruolo>Adapter o InMemory<Ruolo>Adapter; una classe di "
@@ -293,6 +299,8 @@ PIPELINE_ONLY_TAGS = "not @pipeline"
 SPECS_FOLDER = "specs/"
 # mcp: the server of the tools of the flows (ADR server-mcp-in-un-container-proprio-con-accesso-entra).
 SYSTEMS = ("api", "worker", "dashboard", "forecaster", "mcp")
+CLOCK_FOLDER = "adapters/outbound/system_clock/"
+CURRENT_TIME_READERS = frozenset({("datetime", "now"), ("datetime", "utcnow"), ("date", "today"), ("time", "time")})
 FEATURE_PATH = re.compile(
     r"specs/E(?P<epic>\d+)-[a-z0-9-]+/F(?P=epic)\.(?P<feature>\d+)-[a-z0-9-]+/"
     r"(?P<story>R(?P=epic)\.(?P=feature)\.\d+-[a-z0-9-]+)/(?:" + "|".join(SYSTEMS) + r")/(?P=story)\.feature"
@@ -857,6 +865,25 @@ def _configuration_in_bootstrap(module: SourceModule) -> Iterator[Violation]:
             yield _violation(Rule.BOOTSTRAP_CONFIGURES_THROUGH_COMPOSITIONS, module, scoped, detail)
 
 
+def _reads_current_time(node: ast.AST) -> str | None:
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        return None
+    owner = node.func.value
+    owner_name = owner.id if isinstance(owner, ast.Name) else owner.attr if isinstance(owner, ast.Attribute) else ""
+    reader = (owner_name, node.func.attr)
+    return f"{owner_name}.{node.func.attr}" if reader in CURRENT_TIME_READERS else None
+
+
+def _current_time_outside_the_clock(module: SourceModule) -> Iterator[Violation]:
+    """ADR primo-avvio-dei-controlli-senza-leggere-l-ora: the current instant has one source, the system clock."""
+    if module.path.startswith(CLOCK_FOLDER):
+        return
+    for scoped in _scoped_nodes(module):
+        reader = _reads_current_time(scoped.node)
+        if reader:
+            yield _violation(Rule.CURRENT_TIME_FROM_THE_CLOCK, module, scoped, f"istante corrente letto con {reader}")
+
+
 CHECKS: tuple[Callable[[SourceModule], Iterator[Violation]], ...] = (
     _ports_outside_ports_modules,
     _port_names,
@@ -880,6 +907,7 @@ CHECKS: tuple[Callable[[SourceModule], Iterator[Violation]], ...] = (
     _configuration_outside_source,
     _settings_outside_their_folder,
     _configuration_in_bootstrap,
+    _current_time_outside_the_clock,
 )
 
 
