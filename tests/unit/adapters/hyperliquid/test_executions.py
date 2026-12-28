@@ -1,7 +1,7 @@
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
 from uuid import UUID
 
 import pytest
@@ -20,7 +20,7 @@ from autotrading.adapters.outbound.hyperliquid.executions import (
 )
 from autotrading.application.flows.errors import FlowCredentialsFieldMissingError, FlowExchangeUnavailableError
 from autotrading.domain.flows.account_reference import AccountReference
-from autotrading.domain.flows.ledger import BalanceMovement, Execution, FundingPayment
+from autotrading.domain.flows.ledger import BalanceMovement, Execution, ExecutionsWindow, FundingPayment
 
 ADDRESS = "0x00000000000000000000000000000000000000Aa"
 OTHER = "0x00000000000000000000000000000000000000bb"
@@ -29,7 +29,7 @@ SINCE = datetime(2025, 11, 12, 9, 0, tzinfo=UTC)
 SINCE_MS = 1762938000000
 
 
-def a_fill(tid: int, time: int, **changes: Any) -> dict[str, Any]:
+def a_fill(tid: int, time: int, **changes: object) -> dict[str, object]:
     fill = {
         "tid": tid,
         "oid": 900 + tid,
@@ -46,21 +46,21 @@ def a_fill(tid: int, time: int, **changes: Any) -> dict[str, Any]:
     return {**fill, **changes}
 
 
-def a_payment(time: int, coin: str = "BTC", usdc: str = "-0.3") -> dict[str, Any]:
+def a_payment(time: int, coin: str = "BTC", usdc: str = "-0.3") -> dict[str, object]:
     return {"time": time, "hash": "0x0", "delta": {"type": "funding", "coin": coin, "usdc": usdc, "szi": "0.002"}}
 
 
-def an_update(time: int, delta: dict[str, Any], hash_: str = "0xfeed") -> dict[str, Any]:
+def an_update(time: int, delta: Mapping[str, object], hash_: str = "0xfeed") -> dict[str, object]:
     return {"time": time, "hash": hash_, "delta": delta}
 
 
 @dataclass
 class FakeSdk(HyperliquidSdkAdapter):
-    fill_pages: list[list[dict[str, Any]]] = field(default_factory=lambda: [[a_fill(7, 1762941500000)]])
-    funding_pages: list[list[dict[str, Any]]] = field(default_factory=lambda: [[a_payment(1762941600000)]])
-    ledger_pages: list[Any] = field(default_factory=lambda: [[]])
+    fill_pages: list[list[dict[str, object]]] = field(default_factory=lambda: [[a_fill(7, 1762941500000)]])
+    funding_pages: list[list[dict[str, object]]] = field(default_factory=lambda: [[a_payment(1762941600000)]])
+    ledger_pages: list[object] = field(default_factory=lambda: [[]])
     failure: Exception | None = None
-    calls: list[tuple[str, Any]] = field(default_factory=list)
+    calls: list[tuple[str, tuple[object, ...]]] = field(default_factory=list)
 
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
         self.calls.append(("exchange", (wallet.address, base_url, account_address, timeout)))
@@ -70,13 +70,13 @@ class FakeSdk(HyperliquidSdkAdapter):
         self.calls.append(("info", (base_url, timeout)))
         return self
 
-    def user_fills_by_time(self, address: str, start_time: int) -> Any:
+    def user_fills_by_time(self, address: str, start_time: int) -> object:
         if self.failure is not None:
             raise self.failure
         self.calls.append(("user_fills_by_time", (address, start_time)))
         return self.fill_pages.pop(0)
 
-    def user_funding_history(self, user: str, startTime: int) -> Any:  # noqa: N803 - the SDK names it
+    def user_funding_history(self, user: str, startTime: int) -> object:  # noqa: N803 - the SDK names it
         self.calls.append(("user_funding_history", (user, startTime)))
         return self.funding_pages.pop(0)
 
@@ -85,16 +85,16 @@ class FakeSdk(HyperliquidSdkAdapter):
         user: str,
         startTime: int,  # noqa: N803 - the SDK names it
         endTime: int | None = None,  # noqa: N803 - the SDK names it
-    ) -> Any:
+    ) -> object:
         self.calls.append(("user_non_funding_ledger_updates", (user, startTime, endTime)))
         return self.ledger_pages.pop(0)
 
 
-def read(sdk: FakeSdk, since: datetime | None = SINCE) -> Any:
+def read(sdk: FakeSdk, since: datetime | None = SINCE) -> ExecutionsWindow:
     return read_reference(sdk, AccountReference({"account_address": ADDRESS}), since)
 
 
-def read_reference(sdk: FakeSdk, reference: AccountReference, since: datetime | None = SINCE) -> Any:
+def read_reference(sdk: FakeSdk, reference: AccountReference, since: datetime | None = SINCE) -> ExecutionsWindow:
     return HyperliquidAccountExecutionsAdapter("https://exchange.invalid", sdk, 3.0).since(reference, since)
 
 
@@ -212,7 +212,7 @@ def test_the_movements_are_read_page_after_page() -> None:
         ({"type": "accountClassTransfer", "usdc": "3", "toPerp": False}, Decimal(-3)),
     ],
 )
-def test_the_movements_of_the_balance_carry_their_sign(delta: dict[str, Any], amount: Decimal) -> None:
+def test_the_movements_of_the_balance_carry_their_sign(delta: dict[str, object], amount: Decimal) -> None:
     (movement,) = read(FakeSdk(ledger_pages=[[an_update(1762941000000, delta)]])).movements
 
     assert movement == BalanceMovement("0xfeed", amount, datetime(2025, 11, 12, 9, 50, tzinfo=UTC))

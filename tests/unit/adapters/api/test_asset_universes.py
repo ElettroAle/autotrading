@@ -3,7 +3,6 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -53,7 +52,7 @@ def client_of(platform: Platform) -> Client:
     return client
 
 
-def a_request(platform: Platform, user: str, **changes: Any) -> dict[str, Any]:
+def a_request(platform: Platform, user: str, **changes: object) -> dict[str, object]:
     return {
         "name": "universo",
         "account_id": str(account_id_of(platform, user)),

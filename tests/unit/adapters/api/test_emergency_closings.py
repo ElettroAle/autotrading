@@ -1,5 +1,4 @@
 from collections.abc import Callable
-from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -44,7 +43,7 @@ def client_of(platform: Platform) -> Client:
 
 
 def active_flow(client: TestClient, platform: Platform, user: str, name: str, assets: list[str]) -> str:
-    request: dict[str, Any] = {
+    request: dict[str, object] = {
         "name": name,
         "account_id": str(account_id_of(platform, user)),
         "assets": assets,

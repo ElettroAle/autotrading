@@ -26,6 +26,7 @@ from tests.support.activity import an_activity
 from tests.support.closings import a_closing
 from tests.support.flow_cycles import FlowCycles, at
 from tests.support.flows import OPENROUTER_MODEL
+from tests.support.json_values import json_objects, json_text
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.platform import HYPERLIQUID
 from tests.support.steps import quoted
@@ -376,7 +377,7 @@ def mcp_reads_state(blocks: ReopeningBlocks, user: str, flow: str) -> None:
     flow_id = str(blocks.flow_cycles.flow(flow).id.value)
     result = blocks.mcp().call_as(user, "read_flow_state", {"flow_id": flow_id})
     assert not result.is_error, body_of(result)
-    blocks.read_blocks = [block["text"] for block in body_of(result)["reopening_blocks"]]
+    blocks.read_blocks = [json_text(block["text"]) for block in json_objects(body_of(result)["reopening_blocks"])]
 
 
 # Then

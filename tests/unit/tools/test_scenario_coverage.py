@@ -5,19 +5,19 @@ from pathlib import Path
 import pytest
 
 from tools.feature_catalog import ExpectedScenario
-from tools.scenario_coverage import main, passed_runs, uncovered_scenarios
+from tools.scenario_coverage import Element, FeatureReport, main, passed_runs, uncovered_scenarios
 
 STORY = "E9-prova/F9.9-prova/R9.9.9-prova"
 FEATURE = "# language: it\nFunzionalità: R9.9.9 Prova\n  Scenario: {name}\n    Quando a\n    Allora b\n"
 NONE = Counter[tuple[str, str]]()
 
 
-def element(name: str, *statuses: str) -> dict[str, object]:
+def element(name: str, *statuses: str) -> Element:
     return {"name": name, "steps": [{"result": {"status": status}} for status in statuses]}
 
 
-def feature(uri: str, *elements: dict[str, object]) -> dict[str, object]:
-    return {"name": "R9.9.9 Prova", "uri": uri, "elements": list(elements)}
+def feature(uri: str, *elements: Element) -> FeatureReport:
+    return {"uri": uri, "elements": list(elements)}
 
 
 def write_feature(specs: Path, system: str, scenario: str) -> None:
@@ -26,7 +26,7 @@ def write_feature(specs: Path, system: str, scenario: str) -> None:
     (folder / "R9.9.9-prova.feature").write_text(FEATURE.format(name=scenario), encoding="utf-8")
 
 
-def write_report(path: Path, *features: dict[str, object]) -> str:
+def write_report(path: Path, *features: FeatureReport) -> str:
     path.write_text(json.dumps(list(features)), encoding="utf-8")
     return str(path)
 

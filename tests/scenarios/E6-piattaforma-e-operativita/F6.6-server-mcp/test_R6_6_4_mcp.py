@@ -7,7 +7,6 @@ strumenti-mcp-per-conti-operazioni-fonti-e-chiusura).
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from decimal import Decimal
-from typing import Any
 
 import httpx2
 import pytest
@@ -20,6 +19,7 @@ from autotrading.domain.flows.flow import Flow
 from tests.fakes.sources import FakeSentimentAdapter
 from tests.support.api_session import ApiSession
 from tests.support.flows import a_configuration, a_flow
+from tests.support.json_values import json_array, json_at, json_object, json_objects, json_text
 from tests.support.ledger_rows import NOON, an_execution, record
 from tests.support.mcp_session import McpSession, body_of, credential_exposures
 from tests.support.platform import Platform
@@ -60,12 +60,12 @@ class Session:
         self.results.append(self.mcp.call_as(user, tool, arguments))
         return self.results[-1]
 
-    def body(self) -> dict[str, Any]:
+    def body(self) -> dict[str, object]:
         result = self.results[-1]
         assert not result.is_error, body_of(result)
         return body_of(result)
 
-    def problem(self) -> dict[str, Any]:
+    def problem(self) -> dict[str, object]:
         result = self.results[-1]
         assert result.is_error, body_of(result)
         return body_of(result)
@@ -237,8 +237,8 @@ def agent_without_role(session: Session, tool: str) -> None:
 def answered_with_the_state(session: Session) -> None:
     state = session.body()
 
-    assert set(state["balance"]) == set(state["available_margin"]) == {"amount", "currency"}
-    assert state["read_at"].endswith("Z")
+    assert set(json_object(state["balance"])) == set(json_object(state["available_margin"])) == {"amount", "currency"}
+    assert json_text(state["read_at"]).endswith("Z")
 
 
 @then(
@@ -248,22 +248,22 @@ def answered_with_the_state(session: Session) -> None:
     )
 )
 def positions_hold(session: Session, coin: str) -> None:
-    [position] = [each for each in session.body()["positions"] if each["coin"] == coin]
+    [position] = [each for each in json_objects(session.body()["positions"]) if each["coin"] == coin]
 
     assert (position["side"], position["size"], position["leverage"]) == ("long", "0.002", 1)
-    assert Decimal(position["entry_price"]) > 0
-    assert Decimal(position["mark_price"]) > 0
+    assert Decimal(json_text(position["entry_price"])) > 0
+    assert Decimal(json_text(position["mark_price"])) > 0
     assert "unrealized_pnl" in position
 
 
 @then("gli importi sono testi decimali")
 def amounts_are_decimal_texts(session: Session) -> None:
     state = session.body()
-    amounts = [state["balance"]["amount"], state["available_margin"]["amount"]]
-    amounts += [position[name] for position in state["positions"] for name in POSITION_AMOUNTS]
+    amounts = [json_at(state, "balance", "amount"), json_at(state, "available_margin", "amount")]
+    amounts += [position[name] for position in json_objects(state["positions"]) for name in POSITION_AMOUNTS]
 
     assert all(isinstance(amount, str) for amount in amounts)
-    assert all(Decimal(amount).is_finite() for amount in amounts)
+    assert all(Decimal(json_text(amount)).is_finite() for amount in amounts)
 
 
 @then(
@@ -271,10 +271,10 @@ def amounts_are_decimal_texts(session: Session) -> None:
     "prezzo, commissione e PnL realizzato"
 )
 def answered_with_two_executions(session: Session) -> None:
-    newer, older = session.body()["operations"]
+    newer, older = json_objects(session.body()["operations"])
 
     assert (newer["side"], older["side"]) == ("vendita", "acquisto")
-    assert newer["occurred_at"] > older["occurred_at"]
+    assert json_text(newer["occurred_at"]) > json_text(older["occurred_at"])
     assert all(row[name] is not None for row in (newer, older) for name in EXECUTION_FIELDS)
 
 
@@ -285,19 +285,19 @@ def totals_with_amounts(session: Session, count: int) -> None:
 
 @then(quoted('lo strumento risponde con la sola esecuzione su "{asset}"'))
 def answered_with_the_one_on(session: Session, asset: str) -> None:
-    assert [row["asset"] for row in session.body()["operations"]] == [asset]
+    assert [row["asset"] for row in json_objects(session.body()["operations"])] == [asset]
 
 
 @then(parsers.parse("i totali riportano {count:d} operazione"))
 def totals_count(session: Session, count: int) -> None:
-    assert session.body()["totals"]["count"] == count
+    assert json_at(session.body(), "totals", "count") == count
 
 
 @then(parsers.parse("lo strumento risponde con {count:d} esecuzioni e il riferimento della pagina successiva"))
 def answered_with_a_full_page(session: Session, count: int) -> None:
     page = session.body()
 
-    assert len(page["operations"]) == count
+    assert len(json_array(page["operations"])) == count
     assert page["next"]
 
 
@@ -309,8 +309,10 @@ def next_page_is_the_last(session: Session) -> None:
     session.call_as("anna", OPERATIONS, {"flow_id": flow_id, "after": first["next"]})
 
     page = session.body()
-    assert (len(page["operations"]), page["next"]) == (1, None)
-    assert page["operations"][0]["occurred_at"] < first["operations"][-1]["occurred_at"]
+    assert (len(json_array(page["operations"])), page["next"]) == (1, None)
+    assert json_text(json_at(page, "operations", 0, "occurred_at")) < json_text(
+        json_at(first, "operations", -1, "occurred_at")
+    )
 
 
 @then(parsers.re(r'^lo strumento risponde con un errore (?P<status>\d+) col motivo "(?P<reason>[^"]+)"$'))
@@ -322,25 +324,26 @@ def refused_with_the_reason(session: Session, status: str, reason: str) -> None:
 
 @then("lo strumento risponde con la fonte, la sua descrizione, i suoi parametri e i due adapter")
 def answered_with_the_source(session: Session) -> None:
-    [source] = session.body()["sources"][3:4]
+    [source] = json_objects(session.body()["sources"])[3:4]
 
     assert (source["name"], bool(source["description"])) == (SOURCE, True)
     assert isinstance(source["parameters"], list)
-    assert [adapter["name"] for adapter in source["adapters"]] == [FREE_ADAPTER, PAID_ADAPTER]
+    assert [adapter["name"] for adapter in json_objects(source["adapters"])] == [FREE_ADAPTER, PAID_ADAPTER]
 
 
 @then("ogni parametro ha nome, tipo, predefinito, minimo, massimo e descrizione")
 def parameters_are_whole(session: Session) -> None:
-    sources = session.body()["sources"]
-    parameters = [each for source in sources for each in source["parameters"]]
-    parameters += [each for source in sources for adapter in source["adapters"] for each in adapter["parameters"]]
+    sources = json_objects(session.body()["sources"])
+    adapters = [adapter for source in sources for adapter in json_objects(source["adapters"])]
+    parameters = [each for source in sources for each in json_objects(source["parameters"])]
+    parameters += [each for adapter in adapters for each in json_objects(adapter["parameters"])]
 
     assert parameters
     assert all(each[name] is not None and each[name] != "" for each in parameters for name in PARAMETER_FIELDS)
 
 
-def adapter_named(session: Session, name: str) -> dict[str, Any]:
-    adapters: list[dict[str, Any]] = [each for source in session.body()["sources"] for each in source["adapters"]]
+def adapter_named(session: Session, name: str) -> dict[str, object]:
+    adapters = [each for source in json_objects(session.body()["sources"]) for each in json_objects(source["adapters"])]
     [found] = [adapter for adapter in adapters if adapter["name"] == name]
     return found
 
@@ -357,7 +360,7 @@ def paid_adapter_unavailable(session: Session) -> None:
     adapter = adapter_named(session, PAID_ADAPTER)
 
     assert adapter["available"] is False
-    assert PAID_ADAPTER in adapter["unavailable_reason"]
+    assert PAID_ADAPTER in json_text(adapter["unavailable_reason"])
 
 
 @then("la risposta non contiene campi di configurazione né loro valori")
@@ -381,8 +384,8 @@ def answered_with_the_filled_order(session: Session, coin: str) -> None:
     outcome = session.body()
 
     assert (outcome["status"], outcome["coin"], outcome["filled_size"]) == ("eseguito", coin, "0.002")
-    assert Decimal(outcome["average_price"]) > 0
-    assert Decimal(outcome["fee"]) >= 0
+    assert Decimal(json_text(outcome["average_price"])) > 0
+    assert Decimal(json_text(outcome["fee"])) >= 0
 
 
 @then(quoted('il conto "{account}" non ha più una posizione su "{coin}"'))
@@ -400,9 +403,9 @@ def operations_hold_the_closing(session: Session, tool: str, flow: str) -> None:
 
     session.call_as("anna", tool, {"flow_id": str(found.id.value)})
 
-    [sale] = [row for row in session.body()["operations"] if row["side"] == "vendita"]
+    [sale] = [row for row in json_objects(session.body()["operations"]) if row["side"] == "vendita"]
     assert (sale["flow"], sale["asset"], sale["size"]) == (flow, closing["coin"], closing["filled_size"])
-    assert Decimal(sale["price"]) == Decimal(closing["average_price"])
+    assert Decimal(json_text(sale["price"])) == Decimal(json_text(closing["average_price"]))
 
 
 @then(
