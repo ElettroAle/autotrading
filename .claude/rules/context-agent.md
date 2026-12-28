@@ -21,7 +21,8 @@ L'agente IA: chiavi dei fornitori, modelli, contesto, decisione e costo.
   `AgentContext` non ha testo di sistema cablato: lo scrive `flows`; `agent` dichiara solo le azioni ammesse
   (`ListAgentActionsUseCase`) che il prompt nomina.
 - **Decision**: per ogni asset del flusso, `open` (long o short, quota dei soldi del flusso da 0 a 1, leva),
-  `close` (sempre totale) o `hold`, con il ragionamento (R1.4.4).
+  `close` (totale; con la chiusura parziale attiva nel flusso, la percentuale da 1 a 100, R5.4.1) o `hold`, con il
+  ragionamento (R1.4.4).
 - **Non-conforming decision**: campo mancante, valore fuori tipo o intervallo, azione non ammessa, asset
   non del flusso; si scarta con il motivo. Un asset senza decisione vale `hold`, registrato come mancante
   (R1.4.5).
