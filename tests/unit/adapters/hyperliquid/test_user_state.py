@@ -1,6 +1,5 @@
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
 
 import pytest
 
@@ -83,7 +82,7 @@ def test_a_position_missing_a_field_is_refused(missing: str) -> None:
 
 
 def test_a_number_keeps_every_digit_the_exchange_sends() -> None:
-    value: Any = 0.1
+    value: object = 0.1
 
     assert decimal_of(value) == Decimal("0.1")
 
@@ -163,6 +162,6 @@ def test_adr_saldo_unified_the_balance_is_the_usdc_total_without_adding_the_open
 @pytest.mark.parametrize(
     "spot", [{}, {"balances": [{"coin": "USDC"}]}, {"balances": [{"coin": "USDC", "total": "x", "hold": "0"}]}]
 )
-def test_a_spot_state_of_unexpected_shape_is_refused(spot: Any) -> None:
+def test_a_spot_state_of_unexpected_shape_is_refused(spot: object) -> None:
     with pytest.raises((KeyError, TypeError, ValueError, ArithmeticError)):
         in_account_mode(user_state_of(UNIFIED_PERPS), "unifiedAccount", spot)

@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, cast
+from typing import TypedDict, cast
 from uuid import UUID
 
 from autotrading.adapters.outbound.json.cycle_journal import JsonCycleJournalAdapter
@@ -417,11 +417,24 @@ WAITING_OPENING = WaitingOrder(
 )
 
 
+class RecordedOrder(TypedDict):
+    coin: str
+    price: str
+
+
+class RecordedWaitingOrder(TypedDict):
+    """An order left on the book as the record of the cycle carries it, in the part the tests read."""
+
+    stato: str
+    expires_at: str
+    order: RecordedOrder
+
+
 def test_an_order_left_on_the_book_is_recorded_waiting_with_its_price_and_its_expiry() -> None:
     """R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma."""
     document = journal().describe(CycleStep.ORDER_EXECUTION, (WAITING_OPENING,))
 
-    (recorded,) = cast("list[dict[str, Any]]", document["risultato"])
+    (recorded,) = cast("list[RecordedWaitingOrder]", document["risultato"])
     assert recorded["stato"] == "in attesa"
     assert recorded["expires_at"] == "2026-12-11T14:15:00+00:00"
     assert (recorded["order"]["coin"], recorded["order"]["price"]) == ("BTC", "90000")
@@ -430,5 +443,5 @@ def test_an_order_left_on_the_book_is_recorded_waiting_with_its_price_and_its_ex
 def test_an_order_left_on_the_book_by_a_cycle_with_reversals_is_recorded_waiting_too() -> None:
     document = journal().describe(CycleStep.ORDER_EXECUTION, ExecutionsAfterCloses((WAITING_OPENING,), ()))
 
-    (recorded,) = cast("list[dict[str, Any]]", document["risultato"])
+    (recorded,) = cast("list[RecordedWaitingOrder]", document["risultato"])
     assert recorded["stato"] == "in attesa"

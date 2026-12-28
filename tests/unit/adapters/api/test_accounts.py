@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Any
+from typing import TypedDict
 
 import httpx2
 import pytest
@@ -35,12 +35,20 @@ def client(platform: Platform) -> TestClient:
     return TestClient(api, headers={"Authorization": f"Bearer {token}"})
 
 
-def register(client: TestClient, **body: Any) -> httpx2.Response:
+def register(client: TestClient, **body: object) -> httpx2.Response:
     response: httpx2.Response = client.post("/accounts", json=body)
     return response
 
 
-def accepted_body(platform: Platform, name: str = "test-1") -> dict[str, Any]:
+class AccountBody(TypedDict):
+    """The body of the registration of an account."""
+
+    name: str
+    exchange: str
+    credentials: dict[str, str]
+
+
+def accepted_body(platform: Platform, name: str = "test-1") -> AccountBody:
     credentials = platform.accepted_credentials()
     return {
         "name": name,
@@ -117,7 +125,7 @@ def test_an_unreachable_exchange_asks_to_retry(client: TestClient, platform: Pla
     [("name", "nome obbligatorio"), ("exchange", "exchange obbligatorio"), ("credentials", "credenziali obbligatorio")],
 )
 def test_missing_data_is_named(client: TestClient, platform: Platform, missing: str, reason: str) -> None:
-    body = accepted_body(platform)
+    body: dict[str, object] = dict(accepted_body(platform))
     del body[missing]
 
     response = register(client, **body)

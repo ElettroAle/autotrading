@@ -3,10 +3,8 @@ lists its orders still waiting, reached by the client of the SDK over Streamable
 with the fake adapters (ADR esecuzione-a-limite-nella-dashboard).
 """
 
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any
 
 import pytest
 from pytest_bdd import scenarios, then, when
@@ -18,6 +16,7 @@ from autotrading.domain.orders.order import OrderOrigin, OrderSource
 from autotrading.domain.orders.waiting_order import WaitingOrder
 from tests.support.flow_cycles import FlowCycles, at
 from tests.support.flows import OPENROUTER_MODEL
+from tests.support.json_values import json_object
 from tests.support.mcp_session import McpSession, body_of
 
 scenarios(
@@ -29,9 +28,9 @@ AT_CREATION = {"mode": "limit", "limit_wait_minutes": 5}
 AT_MODIFICATION = {"mode": "limit", "limit_wait_minutes": 10}
 
 
-def given_parts(execution: Mapping[str, object]) -> dict[str, object]:
+def given_parts(execution: object) -> dict[str, object]:
     """The parts of the execution a client gives; the answer adds the default wait, which no client gives."""
-    return {name: execution[name] for name in AT_CREATION}
+    return {name: json_object(execution)[name] for name in AT_CREATION}
 
 
 @dataclass
@@ -40,7 +39,7 @@ class Session:
     the client got from each tool."""
 
     cycles: FlowCycles = field(default_factory=FlowCycles)
-    answers: dict[str, dict[str, Any]] = field(default_factory=dict)
+    answers: dict[str, dict[str, object]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.alfa = self.cycles.add_flow(USER, "alfa", assets=("BTC",))
@@ -52,7 +51,7 @@ class Session:
         )
         self.cycles.platform.waiting_orders.orders.append((self.alfa.tenant_id, waiting))
 
-    def call(self, tool: str, arguments: dict[str, object]) -> dict[str, Any]:
+    def call(self, tool: str, arguments: dict[str, object]) -> dict[str, object]:
         result = self.mcp.call_as(USER, tool, arguments)
         assert not result.is_error, body_of(result)
         self.answers[tool] = body_of(result)

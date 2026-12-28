@@ -14,6 +14,7 @@ from pytest_bdd import given, scenarios, then, when
 from autotrading.domain.tenancy.user_id import UserId
 from tests.support.entra_login import EXPIRED_AT
 from tests.support.flow_cycles import FlowCycles
+from tests.support.json_values import json_objects
 from tests.support.mcp_session import (
     AUTHORIZATION_METADATA_URL,
     CLIENT_REDIRECT,
@@ -117,7 +118,7 @@ def flows_received(session: Session, name: str) -> None:
     result = session.mcp.call_with(session.token(), "list_flows")
 
     assert not result.is_error, body_of(result)
-    assert [flow["name"] for flow in body_of(result)["flows"]] == [name]
+    assert [flow["name"] for flow in json_objects(body_of(result)["flows"])] == [name]
 
 
 @then("il client non riceve alcun token")

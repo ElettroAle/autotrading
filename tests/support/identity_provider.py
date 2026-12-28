@@ -3,7 +3,6 @@
 import json
 import time
 from collections.abc import Mapping
-from typing import Any
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -61,7 +60,7 @@ class IdentityProvider:
 
     def token_for(self, person: Person, **overrides: object) -> str:
         now = int(time.time())
-        claims: dict[str, Any] = {
+        claims: dict[str, object] = {
             "iss": ISSUER,
             "aud": AUDIENCE,
             "iat": now,
@@ -78,7 +77,7 @@ class IdentityProvider:
             headers={"kid": self.key_id},
         )
 
-    def _public_jwk(self) -> dict[str, Any]:
-        jwk: dict[str, Any] = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(self.private_key.public_key()))
+    def _public_jwk(self) -> dict[str, object]:
+        jwk: dict[str, object] = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(self.private_key.public_key()))
         jwk.update({"kid": self.key_id, "use": "sig", "alg": "RS256"})
         return jwk

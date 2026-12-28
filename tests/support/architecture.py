@@ -10,7 +10,7 @@ import builtins
 import re
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 
@@ -281,6 +281,9 @@ CONFIGURATION_NAME = re.compile(r"[A-Z][A-Z0-9]*(_[A-Z0-9]+)+")
 TYPE_IGNORE = re.compile(r"#\s*type:\s*ignore(?P<code>\[[^\]]+\])?(?P<rest>.*)")
 # The rule on the tests (ADR nessun-test-escluso-o-saltato): the files it reads, from the root of the repository.
 TESTS_FOLDER = "tests/"
+# typing.Any is banned in the tests and in the scripts of the pipeline as in the source (ADR
+# nessun-any-nei-test-e-negli-script).
+TOOLS_FOLDER = "tools/"
 FAKES_FOLDER = "tests/fakes/"
 FAKE_ADAPTER_SUFFIX = "Adapter"
 FAKE_ADAPTER_PREFIXES = ("Fake", "InMemory")
@@ -765,6 +768,11 @@ def _any_uses(module: SourceModule) -> Iterator[Violation]:
             yield _violation(Rule.NO_ANY, module, ScopedNode("typing.Any", node), "typing.Any")
 
 
+def _any_uses_from_the_root(module: SourceModule) -> Iterator[Violation]:
+    for violation in _any_uses(module):
+        yield replace(violation, root="")
+
+
 def _unexplained_type_ignores(module: SourceModule) -> Iterator[Violation]:
     lines = module.text.splitlines()
     for number, line in enumerate(lines, start=1):
@@ -931,13 +939,8 @@ def violations_of_file(path: str, text: str, excluded_markers: frozenset[str] = 
     pipeline leaves out."""
     if path.startswith(SOURCE_PREFIX) and path.endswith(".py"):
         return violations_of(SourceModule.parse(path.removeprefix(SOURCE_PREFIX), text))
-    if path.startswith(TESTS_FOLDER) and path.endswith(".py"):
-        module = SourceModule.parse(path, text)
-        return [
-            *_skipped_python_tests(module),
-            *_tests_with_excluded_markers(module, excluded_markers),
-            *_misnamed_fake_adapters(module),
-        ]
+    if path.startswith((TESTS_FOLDER, TOOLS_FOLDER)) and path.endswith(".py"):
+        return _python_violations_outside_the_source(SourceModule.parse(path, text), excluded_markers)
     if path.endswith(".feature"):
         return [*_work_in_progress_tags(path, text), *_misplaced_feature(path)]
     runner_configurations = {PIPELINE_TEST_RUN: _pipeline_exclusions, PLAYWRIGHT_CONFIG: _playwright_exclusions}
@@ -948,8 +951,22 @@ def violations_of_file(path: str, text: str, excluded_markers: frozenset[str] = 
     return []
 
 
+def _python_violations_outside_the_source(module: SourceModule, excluded_markers: frozenset[str]) -> list[Violation]:
+    any_uses = list(_any_uses_from_the_root(module))
+    if not module.path.startswith(TESTS_FOLDER):
+        return any_uses
+    return [
+        *_skipped_python_tests(module),
+        *_tests_with_excluded_markers(module, excluded_markers),
+        *_misnamed_fake_adapters(module),
+        *any_uses,
+    ]
+
+
 def repository_test_violations(root: Path = REPOSITORY_ROOT) -> list[Violation]:
-    """The violations of the rule on the tests in the whole repository (ADR nessun-test-escluso-o-saltato)."""
+    """The violations of the rules on the files outside the source in the whole repository: the rule on the tests (ADR
+    nessun-test-escluso-o-saltato) and typing.Any in the tests and in the scripts of the pipeline (ADR
+    nessun-any-nei-test-e-negli-script)."""
     excluded = pipeline_excluded_markers((root / PIPELINE_TEST_RUN).read_text(encoding="utf-8"))
     return [
         violation
@@ -971,6 +988,7 @@ def _test_files(root: Path) -> Iterator[Path]:
     yield root / PIPELINE_TEST_RUN
     yield root / PLAYWRIGHT_CONFIG
     yield from sorted((root / TESTS_FOLDER).rglob("*.py"))
+    yield from sorted((root / TOOLS_FOLDER).rglob("*.py"))
     yield from sorted((root / "specs").rglob("*.feature"))
     for folder in DASHBOARD_TEST_FOLDERS:
         yield from sorted(path for path in (root / folder).rglob("*") if path.suffix in DASHBOARD_TEST_SUFFIXES)

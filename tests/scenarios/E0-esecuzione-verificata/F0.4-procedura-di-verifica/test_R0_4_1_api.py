@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
-from typing import Any
 
 import httpx2
 import pytest
@@ -20,6 +19,7 @@ from autotrading.domain.orders.trading_access import TradingAccess
 from autotrading.domain.verification.verification_run import VerificationRun
 from tests.support.flows import a_configuration, a_flow
 from tests.support.identity_provider import IdentityProvider
+from tests.support.json_values import json_at, json_object, json_objects, json_text
 from tests.support.opening_steps import *  # noqa: F403 - the steps of the register of the openings, shared by the features
 from tests.support.platform import HYPERLIQUID, STARTED_AT, Platform, registration
 from tests.support.steps import quoted
@@ -51,15 +51,14 @@ class Session:
         headers = {"Authorization": f"Bearer {token}"}
         self.response = TestClient(self.api()).post(path, headers=headers, json=body)
 
-    def answer(self, status: int) -> dict[str, Any]:
+    def answer(self, status: int) -> dict[str, object]:
         assert self.response is not None, "no request was made"
         assert self.response.status_code == status, self.response.text
-        body: dict[str, Any] = self.response.json()
+        body: dict[str, object] = self.response.json()
         return body
 
-    def step(self, name: str) -> dict[str, Any]:
-        steps: list[dict[str, Any]] = [step for step in self.answer(200)["steps"] if step["step"] == name]
-        (step,) = steps
+    def step(self, name: str) -> dict[str, object]:
+        (step,) = [step for step in json_objects(self.answer(200)["steps"]) if step["step"] == name]
         return step
 
     def access_of(self, account: str) -> TradingAccess:
@@ -186,7 +185,9 @@ def step_succeeded(session: Session, name: str) -> None:
 def step_reads_long(session: Session, name: str, coin: str) -> None:
     step = session.step(name)
     assert step["succeeded"], step
-    positions = [position for position in step["reading"]["positions"] if position["coin"] == coin]
+    positions = [
+        position for position in json_objects(json_at(step, "reading", "positions")) if position["coin"] == coin
+    ]
     assert [(position["side"], position["leverage"]) for position in positions] == [("long", 2)]
 
 
@@ -194,7 +195,9 @@ def step_reads_long(session: Session, name: str, coin: str) -> None:
 def step_reads_no_position(session: Session, name: str, coin: str) -> None:
     step = session.step(name)
     assert step["succeeded"], step
-    assert [position for position in step["reading"]["positions"] if position["coin"] == coin] == []
+    assert [
+        position for position in json_objects(json_at(step, "reading", "positions")) if position["coin"] == coin
+    ] == []
 
 
 @then(quoted('l\'esito complessivo della procedura è "{outcome}"'))
@@ -206,8 +209,10 @@ def overall_outcome(session: Session, outcome: str) -> None:
 def outcome_reports_totals(session: Session) -> None:
     executions = session.platform.order_exchange.executions.values()
     body = session.answer(200)
-    assert Decimal(body["total_fee"]) == sum((execution.fee for execution in executions), Decimal(0))
-    assert Decimal(body["realized_pnl"]) == sum((execution.realized_pnl for execution in executions), Decimal(0))
+    assert Decimal(json_text(body["total_fee"])) == sum((execution.fee for execution in executions), Decimal(0))
+    assert Decimal(json_text(body["realized_pnl"])) == sum(
+        (execution.realized_pnl for execution in executions), Decimal(0)
+    )
 
 
 @then(
@@ -218,14 +223,16 @@ def outcome_reports_totals(session: Session) -> None:
 )
 def readings_match_exchange(session: Session, account: str) -> None:
     shown = session.platform.hyperliquid.shown[session.credentials[account]]
-    readings = [step["reading"] for step in session.answer(200)["steps"] if step["reading"] is not None]
+    steps = json_objects(session.answer(200)["steps"])
+    readings = [json_object(step["reading"]) for step in steps if step["reading"] is not None]
     # The readings of the steps are the last ones the exchange showed: before them came the check at the
     # registration of the account and the one before the procedure starts.
     assert len(readings) == 2
     for reading, state in zip(readings, shown[-2:], strict=True):
-        assert Decimal(reading["balance"]) == state.balance.amount
-        assert Decimal(reading["available_margin"]) == state.available_margin.amount
-        assert [(p["coin"], p["side"], Decimal(p["size"]), p["leverage"]) for p in reading["positions"]] == [
+        assert Decimal(json_text(reading["balance"])) == state.balance.amount
+        assert Decimal(json_text(reading["available_margin"])) == state.available_margin.amount
+        positions = json_objects(reading["positions"])
+        assert [(p["coin"], p["side"], Decimal(json_text(p["size"])), p["leverage"]) for p in positions] == [
             (p.coin, p.side.value, p.size, p.leverage) for p in state.positions
         ]
 
@@ -267,7 +274,7 @@ def outcome_reports_exchange_message(session: Session) -> None:
 
 @then("i passi successivi non sono eseguiti")
 def later_steps_not_run(session: Session) -> None:
-    assert [step["step"] for step in session.answer(200)["steps"]] == ["apertura long BTC leva 2"]
+    assert [step["step"] for step in json_objects(session.answer(200)["steps"])] == ["apertura long BTC leva 2"]
     assert len(session.platform.order_exchange.sent) == 1
 
 
@@ -294,7 +301,7 @@ def verification_recorded(session: Session, user: str, account: str) -> None:
     assert (run.user_id, run.account_id) == (person.object_id, session.platform.account_named(user, account).id.value)
     assert (run.environment, run.started_at) == ("dev", STARTED_AT)
     assert [(step.step.value, step.succeeded) for step in run.steps] == [
-        (step["step"], step["succeeded"]) for step in body["steps"]
+        (step["step"], step["succeeded"]) for step in json_objects(body["steps"])
     ]
     assert run.outcome == body["outcome"] == "superata"
     sources = {order.request.source for order in session.platform.orders_of(session.platform.tenant_of(user)).orders}

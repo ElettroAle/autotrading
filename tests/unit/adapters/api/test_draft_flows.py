@@ -1,5 +1,4 @@
 from collections.abc import Callable
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -41,7 +40,7 @@ def client_of(platform: Platform) -> Client:
     return client
 
 
-def an_original(client: TestClient, platform: Platform, user: str) -> dict[str, Any]:
+def an_original(client: TestClient, platform: Platform, user: str) -> dict[str, object]:
     request = {
         "name": "alfa",
         "account_id": str(account_id_of(platform, user)),
@@ -54,7 +53,7 @@ def an_original(client: TestClient, platform: Platform, user: str) -> dict[str, 
     }
     response = client.post("/flows", json=request)
     assert response.status_code == 201
-    created: dict[str, Any] = response.json()
+    created: dict[str, object] = response.json()
     return created
 
 
