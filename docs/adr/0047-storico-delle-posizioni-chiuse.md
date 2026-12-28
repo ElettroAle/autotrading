@@ -1,6 +1,7 @@
 # ADR 0047 — Storico delle posizioni chiuse
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); il PnL calcolato come margine × leva × variazione sostituito dall'ADR 0070
+  (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026)
 - Requisiti: R1.7.2 (Task T1.7.2.1)
 
 ## Contesto

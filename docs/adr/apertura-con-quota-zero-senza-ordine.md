@@ -2,6 +2,8 @@
 
 - Stato: proposta (26 dicembre 2026)
 - Requisiti: Bug 777, Task 860; R1.5.4, R1.4.10
+- Sostituisce: ADR 0040 nel «porta al minimo» applicato a un'apertura con quota 0; ADR
+  eventi-notificabili-di-rischio-e-capitale nell'avviso `opening_blocked` per un'apertura con quota 0
 - Collegate: ADR 0065 (ordine del controllo del rischio), ADR inversione-in-due-passi-nel-ciclo;
   `.claude/rules/context-flows.md`
 - Verifica: prova

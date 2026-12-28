@@ -2,10 +2,11 @@
 
 - Stato: proposta (22 novembre 2026)
 - Requisiti: Bug 706 (Task 707, 708, 709, 710, 711, 712, 713), sotto US 701 R5.1.6
-- Collegate: sostituisce, per i parametri nominati sotto, ADR tendenza-lunga-sulle-candele-giornaliere (flag e orizzonti
-  fissi), ADR indicatori-estesi-nel-domain (flag `fibonacci`, `gann`, `ciclo` e `candele_estese`), ADR
+- Sostituisce: per i parametri nominati sotto, ADR tendenza-lunga-sulle-candele-giornaliere (flag e orizzonti fissi),
+  ADR indicatori-estesi-nel-domain (flag `fibonacci`, `gann`, `ciclo` e `candele_estese`), ADR
   orizzonti-lunghi-del-forecast (orizzonti brevi fissi e orizzonte lungo a scelta) e i periodi fissi delle medie e
-  dell'RSI di ADR 0057; R1.1.3 (configurazione versionata); `.claude/rules/context-sources.md`
+  dell'RSI di ADR 0057
+- Collegate: R1.1.3 (configurazione versionata); `.claude/rules/context-sources.md`
 - Verifica: prova
 
 ## Contesto e problema

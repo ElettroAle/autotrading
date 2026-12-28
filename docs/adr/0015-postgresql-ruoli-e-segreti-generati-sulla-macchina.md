@@ -1,6 +1,8 @@
 # ADR 0015 — PostgreSQL nel compose, due ruoli, segreti generati sulla macchina
 
-- Stato: accettata (10 novembre 2026)
+- Stato: accettata (10 novembre 2026); la generazione sulla macchina, per i segreti creati fuori dalla macchina
+  sostituita dall'ADR 0071 (12 novembre 2026); la lettura di variabili e file dei segreti in `bootstrap.py` sostituita
+  dall'ADR 0100 (13 novembre 2026)
 - Requisiti: R0.1.2, R0.1.3
 
 ## Contesto

@@ -1,6 +1,7 @@
 # ADR 0033 — Indici sentiment dagli endpoint pubblici, un adapter per fornitore
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la divisione del sentiment in due fonti sostituita dall'ADR
+  fonti-con-adapter-dichiarati (19 novembre 2026)
 - Requisiti: R1.3.6 (Task T1.3.6.1)
 
 ## Contesto

@@ -19,6 +19,9 @@ paths:
   creati dalla composition; un errore della lettura non si salva (ADR
   metadati-di-mercato-hyperliquid-riusati-dal-client-unico).
 - Il prezzo di mercato di una posizione è `positionValue / |szi|` del `clearinghouseState` (R1.4.7).
+- `HyperliquidMarketsAdapter` realizza anche `UniverseMarketsPort`: le candele giornaliere chiuse prima di oggi di ogni
+  asset negoziato ora, una richiesta per asset, per l'universo automatico; un errore è
+  `UniverseVolumesUnavailableError` (R7.2.4, ADR universo-automatico-degli-asset-per-volume).
 - Ogni ordine porta il `cloid` assegnato dalla piattaforma.
 - Ordini a mercato con lo scostamento massimo ricevuto dal caso d'uso.
 - Il mercato letto per inviare un ordine a mercato (`order_market`) porta il libro ordini pubblico dell'asset

@@ -33,8 +33,3 @@ Funzionalità: R6.6.6 Collegamento di qualunque client MCP
   Scenario: Token non valido
     Quando un client chiede l'elenco dei flussi con un token scaduto o alterato
     Allora la richiesta è rifiutata come non autenticata e il client è rimandato al login
-
-  @pipeline
-  Scenario: Collegamento a dev da internet
-    Quando un client MCP si registra da solo all'indirizzo pubblico di dev
-    Allora riceve il proprio identificativo e l'indirizzo di login

@@ -1,6 +1,7 @@
 # ADR 0054 — Rimozione di un conto con flussi
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  il ponte della rimozione del conto sostituito dall'ADR 0090 (13 novembre 2026)
 - Requisiti: R1.1.8 (Task T1.1.8.1), estende R0.2.5 (ADR 0025)
 
 ## Contesto

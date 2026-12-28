@@ -1,6 +1,8 @@
 # ADR ordini-di-protezione-sull-exchange — Stop loss e take profit come ordini di protezione sull'exchange
 
-- Stato: proposta (16 novembre 2026)
+- Stato: proposta (16 novembre 2026); il test di integrazione delle protezioni sulla testnet sostituito dall'ADR
+  test-testnet-con-ordini-cancellati (22 novembre 2026); la cancellazione delle protezioni dopo ogni chiusura, ora solo
+  dopo una chiusura totale, sostituita dall'ADR chiusura-parziale-in-percentuale (26 dicembre 2026)
 - Requisiti: R3.1.2 (455), Task T3.1.2.1 (473)
 - Collegate: ADR piano-di-uscita-nella-decisione-dell-agente, ADR stop-loss-e-take-profit-predefiniti-del-flusso,
   ADR chiusure-per-protezione-nello-storico, ADR permanenza-decisa-dall-errore-base, ADR

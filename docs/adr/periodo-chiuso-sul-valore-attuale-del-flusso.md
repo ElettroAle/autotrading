@@ -3,7 +3,8 @@
 - Stato: proposta (23 dicembre 2026)
 - Requisiti: Bug 849, Task 850; R6.4.2, R2.2.6, R2.4.2, R3.4.3
 - Sostituisce: nell'ADR nomi-e-istanti-dei-guadagni, «Il calcolo resta: il proprietario lo ha confermato ritirando il
-  Bug 603» (guadagno nel periodo fino all'ultimo ciclo)
+  Bug 603» (guadagno nel periodo fino all'ultimo ciclo); nell'ADR riepilogo-dei-risultati-nell-api, il guadagno nel
+  periodo dalle sole equity registrate; nell'ADR 0135, la fine del periodo sull'ultima equity registrata
 - Collegate: ADR rendimento-del-periodo-nelle-statistiche, ADR 0120 (equity per ciclo), ADR 0135 (classifica), ADR
   riepilogo-dei-risultati-nell-api, ADR cache-delle-letture-del-conto-come-decorator-in-memoria
 - Verifica: prova

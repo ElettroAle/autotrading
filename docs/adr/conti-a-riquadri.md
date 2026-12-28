@@ -1,6 +1,6 @@
 # ADR conti-a-riquadri — Un riquadro per conto con la sezione Riconciliazione
 
-- Stato: proposta (17 novembre 2026)
+- Stato: superata da ADR elenco-dei-conti-e-pagina-del-conto (18 novembre 2026)
 - Requisiti: Bug 565, Task 566; F3.3 (riconciliazione)
 - Collegate: `.claude/rules/tech-dashboard.md` §Pagine di impostazioni, ADR 0119
 - Verifica: prova

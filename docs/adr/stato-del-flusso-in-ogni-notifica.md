@@ -1,6 +1,7 @@
 # ADR stato-del-flusso-in-ogni-notifica — Stato del flusso in ogni notifica di un flusso
 
-- Stato: proposta (17 novembre 2026)
+- Stato: proposta (17 novembre 2026); lo stato dell'ultimo ciclo concluso nelle notifiche nate dentro un ciclo
+  sostituito dall'ADR notifiche-del-ciclo-dopo-lo-stato-registrato (23 novembre 2026)
 - Requisiti: R3.5.4 (533), Task T3.5.4.2 (535)
 - Collegate: ADR notifica-strutturata-con-icona-titolo-e-valori, ADR 0120 (l'equity di ogni ciclo si registra), ADR
   rendimento-composto-tra-le-variazioni-di-capitale, ADR incasso-dei-profitti, ADR 0092

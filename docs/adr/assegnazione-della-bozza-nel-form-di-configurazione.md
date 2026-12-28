@@ -2,6 +2,7 @@
 
 - Stato: proposta (17 novembre 2026)
 - Requisiti: Bug 555, Task 557
+- Sostituisce: ADR 0125 nel form di assegnazione della bozza
 - Collegate: ADR bozza-configurata-dall-editor-e-duplica-con-conto, `.claude/rules/tech-dashboard.md` §Pagine di
   impostazioni, ADR 0119 (struttura bulletproof-react)
 - Verifica: prova

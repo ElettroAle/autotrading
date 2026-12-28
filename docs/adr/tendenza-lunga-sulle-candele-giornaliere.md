@@ -1,6 +1,7 @@
 # ADR tendenza-lunga-sulle-candele-giornaliere — Variazioni a più giorni e canale giornaliero nella fonte indicatori
 
-- Stato: proposta (21 novembre 2026)
+- Stato: proposta (21 novembre 2026); i flag e gli orizzonti fissi sostituiti dall'ADR
+  parametri-delle-fonti-come-liste-libere (22 novembre 2026)
 - Requisiti: US 701 R5.1.6 (Task 702)
 - Collegate: ADR 0032 (calcoli in Decimal nel domain), ADR 0057 (dati di mercato e lettura degli indicatori), ADR
   indicatori-estesi-nel-domain; `.claude/rules/context-sources.md`

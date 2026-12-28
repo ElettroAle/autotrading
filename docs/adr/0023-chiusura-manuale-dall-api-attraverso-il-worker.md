@@ -1,6 +1,7 @@
 # ADR 0023 — Chiusura manuale delle posizioni dall'API attraverso il worker
 
-- Stato: accettata (10 novembre 2026)
+- Stato: accettata (10 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  la chiusura sempre per l'intera dimensione sostituita dall'ADR chiusura-parziale-in-percentuale (26 dicembre 2026)
 - Requisiti: R0.3.2
 
 ## Contesto

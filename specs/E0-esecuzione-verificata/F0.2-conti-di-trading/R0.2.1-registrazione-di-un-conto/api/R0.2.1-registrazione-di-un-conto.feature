@@ -7,9 +7,10 @@ Funzionalità: R0.2.1 Registrazione di un conto di trading
 
   Le credenziali sono quelle che l'exchange richiede (per Hyperliquid: indirizzo del conto e chiave dell'API wallet).
   L'utente le crea sull'exchange e le inserisce; la piattaforma non le genera.
-  Quale rete dell'exchange si usa (test o reale) la dichiara la configurazione dell'exchange nell'installazione, non il conto.
+  La rete (test o reale) la dice l'exchange scelto alla registrazione: "Hyperliquid" o "Hyperliquid Testnet" (R2.3.11).
+  L'exchange simulato non chiede credenziali (R6.3.2).
 
-  Fuori ambito: generazione delle chiavi da parte della piattaforma, controllo della facoltà di prelievo delle credenziali, più exchange oltre Hyperliquid.
+  Fuori ambito: generazione delle chiavi da parte della piattaforma, controllo della facoltà di prelievo delle credenziali, exchange oltre Hyperliquid, Hyperliquid Testnet e quello simulato.
 
   Contesto:
     Dato che "anna" ha il ruolo "Utente"

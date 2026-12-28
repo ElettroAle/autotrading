@@ -1,6 +1,7 @@
 # ADR indicatori-estesi-nel-domain — Fibonacci, Gann e ciclo dominante nel domain
 
-- Stato: proposta (19 novembre 2026)
+- Stato: proposta (19 novembre 2026); i flag `fibonacci`, `gann`, `ciclo` e `candele_estese` sostituiti dall'ADR
+  parametri-delle-fonti-come-liste-libere (22 novembre 2026)
 - Requisiti: US 347 R5.1.4, Task 348
 - Collegate: ADR 0032 (calcoli in Decimal nel domain), ADR 0057, ADR 0058, ADR fonti-con-adapter-dichiarati;
   `.claude/rules/context-sources.md`

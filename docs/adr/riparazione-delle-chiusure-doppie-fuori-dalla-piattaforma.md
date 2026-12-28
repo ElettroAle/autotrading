@@ -2,7 +2,8 @@
 
 ## Stato
 
-proposta
+proposta; la conseguenza «un flusso chiude una posizione per intero» sostituita dall'ADR
+chiusura-parziale-in-percentuale (26 dicembre 2026)
 
 ## Requisiti
 

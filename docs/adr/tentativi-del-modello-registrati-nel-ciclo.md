@@ -2,9 +2,9 @@
 
 - Stato: proposta (18 novembre 2026)
 - Requisiti: US 530 R1.4.9, Task 531 e 532; R1.2.3, R1.4.6
-- Collegate: sostituisce in parte ADR ritentativo-del-modello-nel-ciclo (numero dei tentativi e attese); ADR
-  permanenza-decisa-dall-errore-base; ADR 0099 (registro del ciclo); `.claude/rules/tech-openrouter.md`,
-  `.claude/rules/tech-litellm.md`, `.claude/rules/context-agent.md`
+- Sostituisce: ADR ritentativo-del-modello-nel-ciclo nel numero dei tentativi e nelle attese
+- Collegate: ADR ritentativo-del-modello-nel-ciclo; ADR permanenza-decisa-dall-errore-base; ADR 0099 (registro del
+  ciclo); `.claude/rules/tech-openrouter.md`, `.claude/rules/tech-litellm.md`, `.claude/rules/context-agent.md`
 - Verifica: prova
 
 ## Contesto e problema

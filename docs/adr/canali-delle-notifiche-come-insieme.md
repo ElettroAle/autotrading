@@ -2,6 +2,8 @@
 
 - Stato: proposta (17 novembre 2026)
 - Requisiti: Bug 578, Task 579; R3.5.3 (scelta dei canali)
+- Sostituisce: ADR canali-delle-notifiche-per-tipo-di-evento nella scelta come combinazione (Telegram, email, entrambi,
+  nessuno)
 - Collegate: ADR scelta-dei-canali-nella-dashboard, ADR invio-dal-server-di-posta-del-tenant
 - Verifica: prova
 

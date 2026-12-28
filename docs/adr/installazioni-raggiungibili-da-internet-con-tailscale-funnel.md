@@ -1,6 +1,7 @@
 # ADR installazioni-raggiungibili-da-internet-con-tailscale-funnel — API, dashboard e server MCP raggiungibili da internet con Tailscale Funnel
 
-- Stato: accettata (19 dicembre 2026)
+- Stato: accettata (19 dicembre 2026); la prova con gli scenari `@pipeline` di R6.6.5 e R6.6.5 come motivo sostituiti
+  dall'ADR raggiungibilita-delle-installazioni-affidata-a-tailscale (28 dicembre 2026)
 - Requisiti: US 840 R6.6.5 (Task 841)
 - Collegate: sostituisce la decisione «non accettano connessioni da Internet, si raggiungono solo dal tailnet» per
   l'HTTPS e l'alternativa scartata «Tailscale Funnel» dell'ADR 0013, e l'alternativa scartata «Esposizione su

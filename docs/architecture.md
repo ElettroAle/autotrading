@@ -41,17 +41,20 @@ Questo documento traduce i requisiti funzionali in scelte tecniche. Le decisioni
                  └───────────────────────────────────────────────────────────┘
                     worker ──▶ Fornitori IA (libreria LiteLLM) · Hyperliquid (testnet/mainnet) · fonti esterne
                                · Telegram · SMTP
+  Client MCP ──OAuth──▶ mcp (FastMCP) ──▶ postgres · worker   (stessi casi d'uso dell'api)
 ```
 
-Cinque container, tutti sostituibili e tutti senza dipendenze da un cloud specifico:
+Sei container sempre attivi, più `migrate` che applica le migrazioni a ogni rilascio, tutti sostituibili e tutti senza
+dipendenze da un cloud specifico:
 
 | Container | Ruolo | Epica |
 |-----------|-------|------|
 | `postgres` | Unico stato persistente. | E0 |
-| `api` | Interfaccia programmatica (RF-21): autenticazione OIDC, tenancy, configurazione versionata, comandi, consultazione. Serve anche la dashboard statica in E2. | E0 |
+| `api` | Interfaccia programmatica (RF-21): autenticazione OIDC, tenancy, configurazione versionata, comandi, consultazione. | E0 |
 | `worker` | Pianificatore e ciclo decisionale dei flussi (RF-04), esecuzione ordini, contabilità virtuale, riconciliazione, notifiche; chiamata ai modelli IA con la libreria LiteLLM e catalogo dei suoi modelli per l'`api` (ADR 0148, ADR 0149). | E1 |
 | `forecaster` | Servizio interno per le previsioni Prophet (RF-08), isolato perché pesante (cmdstan) e condivisibile tra flussi. | E1 |
-| `dashboard` | Build statica React, servita da `api` o da un server statico. | E2 |
+| `dashboard` | Build statica React in un container proprio, servita sul percorso `/dashboard` dello stesso nome HTTPS di `api` (ADR 0117, ADR installazioni-raggiungibili-da-internet-con-tailscale-funnel). | E2 |
+| `mcp` | Server MCP degli strumenti dei flussi (FastMCP), con accesso Entra attraverso il proxy OAuth di FastMCP, sui casi d'uso dell'`api` (ADR server-mcp-in-un-container-proprio-con-accesso-entra). | E6 |
 
 `api` e `worker` sono lo stesso pacchetto Python avviato con comandi diversi: condividono modello di dominio, repository e adapter.
 
@@ -69,10 +72,11 @@ autotrading/
 │   ├── adapters/
 │   │   ├── configuration/          # ConfigurationSource: valori e segreti da file montati
 │   │   ├── inbound/api/            # FastAPI (api e API interna del worker)
-│   │   └── outbound/               # un sistema integrato per cartella: hyperliquid/, litellm/, sqlalchemy/,
-│   │                               #   libsodium/, oidc/, telegram/, worker/, rss/, alternative_me/,
-│   │                               #   coinmarketcap/, json/, threads/, system_clock/, openrouter/
+│   │   ├── inbound/mcp/            # server MCP (FastMCP)
+│   │   └── outbound/               # un sistema integrato per cartella (elenco in CLAUDE.md)
 │   └── bootstrap.py                # composition root
+├── forecaster/                     # servizio Prophet, fuori dall'esagono
+├── dashboard/                      # dashboard React + TypeScript, fuori dall'esagono
 ├── migrations/                     # Alembic
 ├── tests/                          # unit, scenari, integrazione, architettura
 ├── specs/                          # scenari Gherkin
@@ -81,8 +85,6 @@ autotrading/
 ├── docs/                           # requisiti, architettura, adr/
 └── .github/                        # workflow e action della pipeline
 ```
-
-I container `forecaster` e `dashboard` della sezione 2 non sono ancora presenti.
 
 ---
 
@@ -140,7 +142,7 @@ START ─▶ load_state ─▶ ┌ source:indicators ┐
 
 ### 5.1 Pianificazione ed esecuzione nel worker
 
-- Un processo `worker` con loop asyncio; per ogni flusso attivo un job con l'intervallo configurato (APScheduler, job store in PostgreSQL).
+- Un processo `worker` con APScheduler 3 (`BackgroundScheduler`, ogni ciclo in un thread del pool); per ogni flusso attivo un job agli istanti della sua pianificazione. Job store in memoria: i job si ricostruiscono dai flussi attivi, che stanno in PostgreSQL (ADR 0112).
 - **Nessuna sovrapposizione** (RF-04.07): advisory lock PostgreSQL per flusso; se il lock è occupato il ciclo viene saltato e registrato.
 - Più repliche del worker sono possibili senza coordinamento aggiuntivo grazie al lock: scalabilità orizzontale gratuita.
 - Modifica di configurazione: il job legge la versione corrente all'inizio di ogni ciclo (RF-21.04).
@@ -225,7 +227,7 @@ Decisioni dell'8 novembre 2026; gli scenari di riferimento sono in `specs/E0-ese
 
   La verifica delle credenziali alla registrazione e alla sostituzione (R0.2.1, R0.2.4) usa le credenziali presenti nella richiesta prima di cifrarle, quindi l'API non ha bisogno di decifrarle. Le funzioni che usano credenziali salvate (stato del conto R0.2.2, ordini R0.3) le esegue il `worker`, che l'API chiama via HTTP sulla rete interna dell'installazione con un token generato sulla macchina (ADR 0021).
 - **Chiavi**: generate dalla pipeline direttamente sul server al primo deploy, se assenti; la privata è un file leggibile solo dall'utente dell'immagine (65532), montato in sola lettura nel solo container `worker` (ADR 0021). Non passano mai da GitHub né da una persona. Rotazione periodica e su richiesta dalla pipeline: requisito futuro R0.2.6; la versione della chiave nel formato salvato la rende possibile senza migrazioni.
-- **Segreti dei servizi** (password del database, token del bot Telegram): segreti degli environment GitHub, consegnati dalla pipeline come file montati in sola lettura, leggibili solo dall'utente del container.
+- **Segreti dei servizi**: quelli generabili (password del database, token tra `api` e `worker`, chiave del server di autorizzazione MCP) li genera la pipeline sulla macchina stessa, senza che una persona o un log di GitHub li veda (ADR 0015); quelli creati fuori dalla macchina dal proprietario (token del bot Telegram, token di Grafana Cloud) arrivano dai segreti degli environment GitHub (ADR 0071). Tutti sono file montati in sola lettura, leggibili solo dall'utente del container.
 - **Mai variabili d'ambiente per i segreti** (visibili con `docker inspect` e da `/proc`): solo file montati.
 - **Registro delle decifrature**: ogni decifratura registra conto e momento, mai il contenuto.
 - **LiteLLM**: nessuna chiave dei fornitori della piattaforma; la chiave IA dell'utente, cifrata nel database, la decifra il `worker` e la passa solo nella chiamata del suo flusso alla libreria (RF-01.05, ADR 0148). Messaggi e risposte mai nei log della libreria, nessuna callback.
@@ -269,9 +271,9 @@ Decisioni dell'8 novembre 2026; gli scenari di riferimento sono in `specs/E0-ese
 
 ### 12.1 Decisione per E0-E1 (8 novembre 2026)
 
-**Hosting: OVH Public Cloud** (decisione del 9 novembre 2026, ADR 0008; sostituisce la VPS Hetzner, i cui piani condivisi non sono più disponibili). Per ora solo l'installazione `dev`, istanza `d2-2` (1 vCPU, 2 GB, circa €5,71/mese, prezzi di novembre 2026 da verificare all'ordine) in regione `SBG5` (ADR 0013; `GRA11` era senza capacità per `d2-2`), Ubuntu 24.04, Docker Engine, `docker compose`, PostgreSQL in container. Si passa a `d2-4` (2 vCPU, 4 GB, circa €11,44/mese) cambiando una variabile quando arrivano worker e forecaster. Creazione della macchina dalla pipeline con la CLI OpenStack e un service account IAM.
+**Hosting: OVH Public Cloud** (decisione del 9 novembre 2026, ADR 0008; sostituisce la VPS Hetzner, i cui piani condivisi non sono più disponibili). Per ora solo l'installazione `dev`, in regione `SBG5` (ADR 0013; `GRA11` era senza capacità per `d2-2`), Ubuntu 24.04, Docker Engine, `docker compose`, PostgreSQL in container. Nata su `d2-2` (1 vCPU, 2 GB, circa €5,71/mese), è passata a `d2-4` (2 vCPU, 4 GB, circa €11,44/mese) con la variabile `OVH_FLAVOR` quando `d2-2` si è rivelata insufficiente; il rilascio allinea la macchina esistente al tipo dichiarato (ADR 0144). Creazione della macchina dalla pipeline con la CLI OpenStack e un service account IAM.
 
-Motivi: canone fisso minimo, sempre acceso, nessun compromesso sull'architettura (cinque container sempre attivi), nessun prerequisito sulla macchina del proprietario.
+Motivi: canone fisso minimo, sempre acceso, nessun compromesso sull'architettura (tutti i container sempre attivi), nessun prerequisito sulla macchina del proprietario.
 
 Alternative scartate e perché:
 
@@ -286,7 +288,7 @@ Configurazione del nodo (E0):
 1. Ubuntu LTS, utente non root, nessuna connessione accettata da Internet: accesso solo dal tailnet Tailscale del proprietario con Tailscale SSH (nessuna chiave SSH, `sshd` spento), `ufw` aperto solo sull'interfaccia `tailscale0`; aggiornamenti automatici di sicurezza (ADR 0013).
 2. Docker Engine + plugin compose; immagini da GHCR.
 3. Tailscale Funnel davanti ad `api`, `dashboard` e `mcp` (in ascolto solo su `127.0.0.1`, ADR installazioni-raggiungibili-da-internet-con-tailscale-funnel), con TLS automatico sul nome `autotrading-<ambiente>.<tailnet>.ts.net`; `postgres`, `forecaster` su rete interna del compose, mai esposti.
-4. Segreti secondo la sezione 8.2: segreti dei servizi come file montati dalla pipeline; coppia di chiavi delle credenziali generata sul server, privata leggibile solo da root.
+4. Segreti secondo la sezione 8.2: segreti dei servizi come file montati dalla pipeline; coppia di chiavi delle credenziali generata sul server, privata leggibile solo dall'utente dell'immagine (65532) e montata nel solo `worker` (ADR 0021).
 5. Entra ID: redirect URI sul nome `.ts.net` dell'installazione (e `http://localhost` per lo sviluppo).
 
 **Ambienti e deploy.** Due installazioni identiche, `dev` (reti di test degli exchange) e `prod`, ciascuna sulla propria VPS con la propria coppia di chiavi delle credenziali. Il deploy passa **sempre** dalla pipeline GitHub Actions, con runner ospitati da GitHub: build e pubblicazione delle immagini su GHCR, poi aggiornamento via Tailscale SSH: il job entra nel tailnet con la propria identità OIDC, senza chiavi né segreti. Environment GitHub `dev` e `prod` con segreti separati; `prod` richiede approvazione. Action di terzi fissate per hash di commit; ramo `main` protetto.
@@ -307,7 +309,7 @@ Configurazione del nodo (E0):
 | # | Punto | Mitigazione / decisione da prendere |
 |---|-------|--------------------------------------|
 | T1 | Hyperliquid testnet: faucet, disponibilità ordini trigger, liquidità dei mercati. | Verificare in E0 con la procedura RF-19.05. |
-| T2 | LangGraph e LangChain evolvono velocemente (versioni major frequenti). | Fissare le versioni; isolare l'uso in `graph/`; il dominio non importa LangChain. |
+| T2 | LangGraph e LangChain evolvono velocemente (versioni major frequenti). | Fissare le versioni; `langgraph` si importa solo in `application/flows/cycle_graph.py` e `adapters/outbound/sqlalchemy/cycle_checkpoints.py` (ADR 0104); il dominio non importa LangChain. |
 | T3 | Prophet: immagine pesante (cmdstan), addestramento lento con storici lunghi. | Servizio separato, cache dei modelli, riaddestramento a intervalli, non a ogni ciclo. |
 | T4 | Costo LLM con più flussi e comitato. | Costo di ogni chiamata registrato nel ciclo del flusso (R1.4.6); stima prima del salvataggio della configurazione (RF-28.08). |
 | T5 | Entra ID per utenti esterni self-service. | Entra ID workforce con inviti finché bastano; External ID o altro IdP OIDC dopo, senza cambi nell'app. |

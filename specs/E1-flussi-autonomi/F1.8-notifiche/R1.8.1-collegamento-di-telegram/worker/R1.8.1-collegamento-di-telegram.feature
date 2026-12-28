@@ -8,8 +8,9 @@ Funzionalità: R1.8.1 Collegamento di Telegram
   La piattaforma ha un solo bot Telegram. L'utente chiede un codice di collegamento, valido 15 minuti e usabile
   una sola volta, e lo invia al bot dalla propria chat: da quel momento la chat riceve le notifiche del suo
   tenant. Un tenant ha al massimo una chat collegata; un nuovo collegamento sostituisce il precedente.
-  L'utente può scollegare la chat. Senza chat collegata le notifiche non si inviano e i flussi operano
-  normalmente.
+  L'utente può scollegare la chat. Senza chat collegata nulla si invia su Telegram e i flussi operano
+  normalmente; le notifiche arrivano comunque nella campanella della dashboard (R6.2.1) e, se scelta, via email
+  (R3.5.2).
   Un messaggio al bot con un codice scaduto, già usato o inesistente non collega nulla e riceve una risposta
   che non rivela se il codice è esistito.
   Il codice si può inviare da solo o dopo il comando di avvio del bot, come fa il link t.me/<bot>?start=<codice>
@@ -19,7 +20,7 @@ Funzionalità: R1.8.1 Collegamento di Telegram
   Un messaggio senza codice, come il solo comando di avvio o un altro comando, riceve le istruzioni per il
   collegamento.
 
-  Fuori ambito: email, scelta dei canali per evento, più chat per tenant.
+  Fuori ambito: email (R3.5.2), scelta dei canali per evento (R3.5.3), più chat per tenant.
 
   Contesto:
     Dato che "anna" non ha una chat Telegram collegata

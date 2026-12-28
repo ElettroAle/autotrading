@@ -1,7 +1,11 @@
 # ADR 0124 — Il flusso in bozza: strategia senza conto, capitale né asset, avviabile dopo l'assegnazione
 
-- Stato: proposta (14 novembre 2026)
+- Stato: proposta (14 novembre 2026); il capitale libero sostituito dall'ADR
+  capitale-libero-al-netto-del-valore-dei-flussi (16 novembre 2026); la copia senza conto e l'assegnazione con `PUT
+  /flows/{flow_id}/assignment` sostituite dall'ADR bozza-configurata-dall-editor-e-duplica-con-conto (17 novembre 2026)
 - Requisiti: R2.4.1 (Task T2.4.1.1); base di R2.5.2
+- Sostituisce: ADR 0036 nell'archiviazione solo da fermo e nel conflitto sugli asset fra i flussi non archiviati, bozza
+  compresa
 - Collegate: R1.1.1 (creazione del flusso con conto), R1.1.2 (avvio e RF-02.05), ADR del ciclo di vita dei flussi
   (E1), CLAUDE.md «Struttura» (contesto `flows`)
 

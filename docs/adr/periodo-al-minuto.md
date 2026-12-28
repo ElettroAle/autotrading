@@ -2,8 +2,10 @@
 
 - Stato: proposta (16 novembre 2026)
 - Requisiti: Bug 500, Task 501 e 502
-- Collegate: ADR intervallo-trascinando-sull-equity-curve e ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune
-  (superate solo nella granularità a giorni interi), ADR filtri-dei-cicli-e-delle-posizioni-chiuse-nell-api, R2.2.8
+- Sostituisce: ADR intervallo-trascinando-sull-equity-curve e ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune
+  nella sola granularità a giorni interi
+- Collegate: ADR intervallo-trascinando-sull-equity-curve, ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune, ADR
+  filtri-dei-cicli-e-delle-posizioni-chiuse-nell-api, R2.2.8
 
 ## Contesto e problema
 

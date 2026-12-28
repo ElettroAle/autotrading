@@ -1,6 +1,9 @@
 # ADR zona-di-emergenza-in-fondo-alla-pagina — Chiusura di emergenza da sola in una zona di emergenza in fondo alla pagina
 
-- Stato: proposta (17 novembre 2026)
+- Stato: proposta (17 novembre 2026); la zona nella home sostituita dall'ADR voce-generale-con-la-zona-pericolosa
+  (17 novembre 2026); la zona nella pagina del flusso sostituita dall'ADR impostazioni-del-flusso-dall-ingranaggio
+  (17 novembre 2026); la zona nella pagina dei conti sostituita dall'ADR zona-di-emergenza-nella-pagina-del-conto
+  (22 novembre 2026)
 - Requisiti: Bug 545, R3.2.3 (460)
 - Collegate: ADR chiusura-di-emergenza-nella-dashboard (il comando e la conferma, che restano), ADR
   viste-e-comandi-della-pagina-del-flusso, ADR icone-con-lucide-react-e-comandi-condivisi (R6.5.3, non ancora in

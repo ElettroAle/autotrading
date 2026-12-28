@@ -1,6 +1,7 @@
 # ADR 0025 — Rimozione di un conto: credenziali cancellate, riga conservata per lo storico
 
-- Stato: accettata (10 novembre 2026)
+- Stato: accettata (10 novembre 2026); `RemoveAccountUseCase` e `AccountRepositoryPort.remove` sostituiti dall'ADR 0090
+  (13 novembre 2026)
 - Requisiti: R0.2.5
 
 ## Contesto

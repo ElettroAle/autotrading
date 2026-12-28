@@ -5,7 +5,7 @@ Funzionalità: R1.1.6 Archiviazione di un flusso
   Voglio archiviare un flusso che non uso più
   Perché non compaia tra i flussi in uso ma il suo storico resti consultabile
 
-  Si archivia solo un flusso fermo. L'archiviazione è definitiva: un flusso archiviato non si avvia e non si
+  Si archivia solo un flusso fermo o in bozza. L'archiviazione è definitiva: un flusso archiviato non si avvia e non si
   modifica. Il suo capitale allocato torna capitale libero del conto e i suoi asset tornano disponibili per gli
   altri flussi del conto. Cicli, versioni della configurazione e posizioni chiuse restano consultabili.
 

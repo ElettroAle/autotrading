@@ -2,8 +2,8 @@
 
 - Stato: proposta (16 dicembre 2026)
 - Requisiti: Bug 836; R3.5.4, R1.1.7
-- Collegate: sostituisce in parte ADR 0077 (punto «tutte quelle significative oltre la seconda» di `money_text`);
-  ADR stato-del-flusso-in-ogni-notifica, ADR resa-della-notifica-per-telegram-ed-email
+- Sostituisce: ADR 0077 nel punto «tutte quelle significative oltre la seconda» di `money_text`
+- Collegate: ADR 0077; ADR stato-del-flusso-in-ogni-notifica, ADR resa-della-notifica-per-telegram-ed-email
 - Verifica: prova
 
 ## Contesto e problema

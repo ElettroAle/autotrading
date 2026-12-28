@@ -1,6 +1,6 @@
 # ADR 0088 — Ponti fra contesti: porte del consumatore, adapter della tecnologia, sequenza nel caso d'uso
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); il contesto `cycles` sostituito dall'ADR 0094 (13 novembre 2026)
 - Requisiti: R0.1.3, R0.2.3, R1.6.1, R1.6.2, R1.7.1; Bug 170
 - Collegate: ADR 0082 (regole del ciclo nell'esagono), ADR 0042 (ponti in bootstrap, di cui supera la parte "ponti"),
   ADR 0023 (credenziali aperte solo nel worker), ADR 0007 (chiave privata solo nel worker)

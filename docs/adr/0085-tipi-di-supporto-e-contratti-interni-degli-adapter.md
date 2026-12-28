@@ -1,6 +1,7 @@
 # ADR 0085 — Tipi di supporto e contratti interni degli adapter
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  il contesto `cycles` sostituito dall'ADR 0094 (13 novembre 2026)
 - Requisiti: Bug 175 (B0.0.2); Task T0.0.1 (test di architettura)
 - Collegate: ADR 0018 (SDK ufficiale di Hyperliquid), ADR 0042 (pianificazione dei cicli)
 

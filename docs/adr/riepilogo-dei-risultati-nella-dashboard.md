@@ -1,6 +1,7 @@
 # ADR riepilogo-dei-risultati-nella-dashboard — Riepilogo dei risultati nella pagina del flusso e nell'elenco
 
-- Stato: proposta (16 novembre 2026)
+- Stato: proposta (16 novembre 2026); il guadagno nel periodo mostrato anche con «Dall'inizio» sostituito dall'ADR
+  riepilogo-senza-guadagno-nel-periodo-dall-inizio (23 dicembre 2026)
 - Requisiti: R6.4.2 (418), Task T6.4.2.2 (420)
 - Collegate: ADR riepilogo-dei-risultati-nell-api, ADR ritocchi-delle-pagine-della-dashboard (legenda degli esiti)
 

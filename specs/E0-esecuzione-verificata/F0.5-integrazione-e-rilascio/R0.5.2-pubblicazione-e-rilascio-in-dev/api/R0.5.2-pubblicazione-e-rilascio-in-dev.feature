@@ -5,7 +5,10 @@ Funzionalità: R0.5.2 Pubblicazione dell'artefatto e rilascio automatico in dev
   Voglio che ogni modifica integrata nel ramo principale venga pubblicata una sola volta e rilasciata subito in dev
   Perché ogni modifica sia provata nell'installazione dev con l'artefatto che potrà andare in prod
 
-  L'artefatto è l'immagine del servizio, costruita una sola volta per ogni integrazione.
+  L'artefatto sono le immagini del servizio, del servizio di previsione e della dashboard, costruite una sola volta per
+  ogni integrazione con la stessa versione.
+  Una vulnerabilità nota in un'immagine ne blocca la pubblicazione a qualunque severità, salvo un'eccezione scritta con
+  motivo e scadenza di al più 14 giorni.
   La versione dell'artefatto in dev è una pre-release della prossima versione: "<prossima versione>-dev.<numero dell'esecuzione>".
   La prossima versione si calcola dai Conventional Commits successivi all'ultimo rilascio; senza rilasci precedenti parte da 0.1.0.
 

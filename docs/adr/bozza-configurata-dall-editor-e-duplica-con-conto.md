@@ -2,8 +2,9 @@
 
 - Stato: proposta (17 novembre 2026)
 - Requisiti: Bug 555, Task 556; R2.4.1, R1.1.2 (RF-02.05)
-- Collegate: ADR 0124 (sostituita in parte: la copia porta conto e capitale; l'assegnazione passa dall'editor), ADR
-  nome-del-flusso-modificabile
+- Sostituisce: ADR 0124 nella copia senza conto e nell'assegnazione con `PUT /flows/{flow_id}/assignment`: la copia
+  porta conto e capitale, l'assegnazione passa dall'editor
+- Collegate: ADR 0124 (flusso in bozza), ADR nome-del-flusso-modificabile
 - Verifica: prova
 
 ## Contesto e problema

@@ -407,11 +407,11 @@ def operations_hold_the_closing(session: Session, tool: str, flow: str) -> None:
 
 @then(
     parsers.re(
-        r'^lo strumento risponde con un errore (?P<status>\d+) col motivo "(?P<reason>[^"]+)", come la chiusura dalla '
-        r"dashboard$"
+        r'^lo strumento risponde con un errore (?P<status>\d+) col motivo "(?P<reason>[^"]+)", come la chiusura '
+        r"dell'API$"
     )
 )
-def refused_as_the_dashboard(session: Session, status: str, reason: str) -> None:
+def refused_as_the_api(session: Session, status: str, reason: str) -> None:
     problem = session.problem()
     [account] = session.platform.accounts_of("anna")
     coin = reason.rsplit(" ", 1)[-1]

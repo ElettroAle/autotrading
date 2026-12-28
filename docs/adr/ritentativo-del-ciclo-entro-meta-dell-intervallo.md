@@ -2,8 +2,9 @@
 
 - Stato: proposta (23 novembre 2026)
 - Requisiti: Bug 724, Task 725; R1.2.3
-- Collegate: modifica le attese di ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo e di ADR
-  protezioni-ritentate-nel-ciclo; ADR ritentativo-del-modello-nel-ciclo resta com'è
+- Sostituisce: le attese dei tentativi di ADR errori-temporanei-ritentati-in-ogni-passo-del-ciclo e di ADR
+  protezioni-ritentate-nel-ciclo
+- Collegate: ADR ritentativo-del-modello-nel-ciclo resta com'è
 - Verifica: prova
 
 ## Contesto e problema

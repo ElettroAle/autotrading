@@ -2,8 +2,9 @@
 
 - Stato: proposta (14 novembre 2026)
 - Requisiti: Bug: la macchina dev si blocca al rilascio (RNF di disponibilità dell'installazione dev)
-- Collegate: ADR 0008 (installazioni OVH dalla pipeline), ADR 0013 (accesso solo Tailscale; questa ADR ne sostituisce il
-  punto «rilascio senza credenziali OVH»), ADR 0107 (forecaster);
+- Sostituisce: il punto «rilascio senza credenziali OVH» di ADR 0013; lo scostamento 2 («La macchina resta `d2-2`») di
+  ADR 0107
+- Collegate: ADR 0008 (installazioni OVH dalla pipeline), ADR 0013 (accesso solo Tailscale), ADR 0107 (forecaster);
   decisione del proprietario all'avvio di E1: passaggio a d2-4 pre-approvato se la misura mostra che d2-2 non basta
 
 ## Contesto e problema
