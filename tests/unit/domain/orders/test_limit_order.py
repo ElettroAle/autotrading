@@ -65,6 +65,25 @@ def test_the_closing_of_a_long_sells_the_whole_position_at_the_best_ask_and_only
     assert (order.price, order.size, order.reduce_only, order.is_buy) == (Decimal(90010), Decimal("0.5"), True, False)
 
 
+def test_the_closing_of_the_whole_position_does_not_close_a_part() -> None:
+    held = HeldPosition("BTC", Direction.LONG, Decimal("0.5"), 3, Decimal(80000))
+
+    assert not LimitPlacement.closing(held).closes_part
+    assert not LimitPlacement.closing(held, Decimal("0.5")).closes_part
+
+
+def test_the_closing_of_a_smaller_size_closes_a_part_of_the_position() -> None:
+    held = HeldPosition("BTC", Direction.LONG, Decimal("0.5"), 3, Decimal(80000))
+
+    placement = LimitPlacement.closing(held, Decimal("0.2"))
+
+    assert (placement.amount, placement.closes_part) == (Decimal("0.2"), True)
+
+
+def test_an_opening_closes_no_part() -> None:
+    assert not LimitPlacement.opening("BTC", Direction.LONG, Decimal(200)).closes_part
+
+
 def test_the_closing_of_a_short_buys_at_the_best_bid() -> None:
     held = HeldPosition("BTC", Direction.SHORT, Decimal("0.5"), 3, Decimal(80000))
 

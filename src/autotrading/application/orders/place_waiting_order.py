@@ -65,7 +65,8 @@ class PlaceWaitingOrderUseCase:
     errori-temporanei-ritentati-in-ogni-passo-del-ciclo).
 
     The opening of a reversal whose closing still waits on the book is not sent: the closing carries it, and it goes
-    once the position is closed (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    once the position is closed (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti); a closing of a part
+    never carries it (ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte).
     """
 
     def __init__(
@@ -109,7 +110,10 @@ class PlaceWaitingOrderUseCase:
         closings = (
             order
             for order in self._waiting.of_account(command.account_id)
-            if order.source.flow_id == flow_id and not order.is_opening and order.order.coin == opening.asset
+            if order.source.flow_id == flow_id
+            and not order.is_opening
+            and not order.closes_part
+            and order.order.coin == opening.asset
         )
         closing = next(closings, None)
         if closing is None:
@@ -131,6 +135,7 @@ class PlaceWaitingOrderUseCase:
             placement.order_on(market),
             command.expires_at or self._clock.now() + timedelta(minutes=command.wait_minutes),
             command.protection,
+            closes_part=placement.closes_part,
         )
         return order, market
 

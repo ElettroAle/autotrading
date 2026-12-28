@@ -38,3 +38,25 @@ Funzionalità: R5.4.1 Chiusura parziale
     Quando l'agente decide di chiudere il 40% della posizione su "BTC"
     Allora la decisione è non conforme con il motivo "chiusura parziale non attiva nel flusso"
     E resta aperta una posizione di 0,1 "BTC" a 60000
+
+  Scenario: Il resto di una chiusura parziale a limite va a mercato per la sola parte chiesta
+    Dato che il flusso "alfa" esegue a limite con la chiusura parziale attiva e ha un long di 10 ETH
+    E che sul book c'è la chiusura a limite del 30%, 3 ETH, di cui l'exchange ha eseguito 1 ETH
+    Quando l'ordine scade
+    Allora va a mercato la chiusura di 2 ETH
+    E la posizione resta aperta con 7 ETH e le sue protezioni
+
+  Scenario: Una chiusura parziale a limite eseguita sul book lascia aperta la posizione
+    Dato che il flusso "alfa" esegue a limite con la chiusura parziale attiva e ha un long di 10 ETH
+    E che sul book c'è la chiusura a limite del 30%, 3 ETH
+    Quando l'exchange esegue tutta la chiusura
+    Allora la posizione resta aperta con 7 ETH e le sue protezioni
+    E nello storico delle posizioni chiuse non entra nulla
+
+  Scenario: Alla scadenza il resto della posizione varrebbe meno del minimo dell'exchange
+    Dato che il flusso "alfa" esegue a limite con la chiusura parziale attiva e ha un long di 10 ETH
+    E che sul book c'è la chiusura a limite del 30%, 3 ETH, di cui l'exchange ha eseguito 1 ETH
+    E che 7 ETH varrebbero ora meno dell'importo minimo dell'exchange
+    Quando l'ordine scade
+    Allora va a mercato la chiusura di 9 ETH
+    E la posizione è chiusa ed entra nello storico
