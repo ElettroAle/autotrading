@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any, override
+from typing import override
 
 import pytest
 import requests
@@ -27,7 +27,7 @@ FIFTEEN = Timeframe(15)
 BTC_CONTEXT = {"markPx": "74572.0", "midPx": "74697.0", "openInterest": "59.76604", "funding": "0.0005882896"}
 
 
-def candle(open_ms: int, close: str, minutes: int = 15, **values: str) -> dict[str, Any]:
+def candle(open_ms: int, close: str, minutes: int = 15, **values: str) -> dict[str, object]:
     candle = {"t": open_ms, "T": open_ms + minutes * MINUTE_MS - 1, "c": close, "v": "2.5", "h": "110", "l": "90"}
     return {**candle, "s": "BTC", **values}
 
@@ -36,10 +36,12 @@ def candle(open_ms: int, close: str, minutes: int = 15, **values: str) -> dict[s
 class FakeSdk(HyperliquidSdkAdapter):
     """Stands in for the info client of the official SDK: it answers the candles and contexts the test decides."""
 
-    page: list[Any] = field(default_factory=list)
-    contexts: Any = field(default_factory=lambda: [{"universe": [{"name": "ETH"}, {"name": "BTC"}]}, [{}, BTC_CONTEXT]])
+    page: list[object] = field(default_factory=list)
+    contexts: object = field(
+        default_factory=lambda: [{"universe": [{"name": "ETH"}, {"name": "BTC"}]}, [{}, BTC_CONTEXT]]
+    )
     failure: Exception | None = None
-    calls: list[tuple[str, Any]] = field(default_factory=list)
+    calls: list[tuple[str, tuple[object, ...]]] = field(default_factory=list)
     context_requests: int = 0
 
     @override
@@ -52,11 +54,11 @@ class FakeSdk(HyperliquidSdkAdapter):
             raise self.failure
         return self
 
-    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> list[Any]:
+    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> list[object]:
         self.calls.append(("candles_snapshot", (name, interval, start, end)))
         return self.page
 
-    def meta_and_asset_ctxs(self) -> Any:
+    def meta_and_asset_ctxs(self) -> object:
         self.context_requests += 1
         return self.contexts
 
@@ -167,7 +169,7 @@ def test_the_snapshots_read_the_current_values_of_every_asset_in_one_request() -
 
 @pytest.mark.parametrize("without_values", [{**BTC_CONTEXT, "midPx": None}, {}, {**BTC_CONTEXT, "markPx": None}])
 def test_an_asset_the_exchange_lists_without_its_current_values_is_left_out_of_the_snapshots(
-    without_values: dict[str, Any],
+    without_values: dict[str, object],
 ) -> None:
     sdk = FakeSdk(contexts=[{"universe": [{"name": "MATIC"}, {"name": "BTC"}]}, [without_values, BTC_CONTEXT]])
 
@@ -198,7 +200,7 @@ def test_an_asset_the_exchange_does_not_list_makes_the_source_unavailable() -> N
         None,
     ],
 )
-def test_contexts_in_another_shape_make_the_snapshots_unavailable(contexts: Any) -> None:
+def test_contexts_in_another_shape_make_the_snapshots_unavailable(contexts: object) -> None:
     with pytest.raises(SourceUnavailableError) as raised:
         adapter(FakeSdk(contexts=contexts)).snapshots()
 
@@ -237,7 +239,7 @@ def test_an_exchange_that_does_not_answer_makes_the_source_unavailable(failure: 
         ["x"],
     ],
 )
-def test_candles_in_another_shape_make_the_source_unavailable(page: list[Any]) -> None:
+def test_candles_in_another_shape_make_the_source_unavailable(page: list[object]) -> None:
     with pytest.raises(SourceUnavailableError):
         adapter(FakeSdk(page=page)).candles("BTC", FIFTEEN, 1, NOW)
 
@@ -252,7 +254,7 @@ def test_candles_in_another_shape_make_the_source_unavailable(page: list[Any]) -
         None,
     ],
 )
-def test_a_missing_or_malformed_context_makes_the_source_unavailable(contexts: Any) -> None:
+def test_a_missing_or_malformed_context_makes_the_source_unavailable(contexts: object) -> None:
     with pytest.raises(SourceUnavailableError):
         adapter(FakeSdk(contexts=contexts)).snapshot("BTC")
 

@@ -9,8 +9,8 @@ import ast
 import builtins
 import re
 import sys
-from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 
@@ -45,7 +45,14 @@ class Rule(StrEnum):
     BOOTSTRAP_CONFIGURES_THROUGH_COMPOSITIONS = "bootstrap-configura-solo-con-composizioni"
     NO_EXCLUDED_TESTS = "nessun-test-escluso"
     SCENARIOS_BY_SYSTEM = "scenari-per-sistema"
+    INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS = "test-di-integrazione-dei-sistemi-esterni"
+    CURRENT_TIME_FROM_THE_CLOCK = "ora-solo-dall-orologio"
+    FAKE_ADAPTER_NAMES = "nomi-degli-adapter-finti"
 
+
+# The adapters that work only inside the process: no external system to test them against (ADR
+# test-di-integrazione-degli-adapter-di-sistemi-esterni).
+IN_PROCESS_ADAPTERS = frozenset({"json", "threads", "process_memory", "system_clock", "dashboard"})
 
 REMEDIES = {
     Rule.PORTS_IN_PORTS_MODULES: "una porta (Protocol o *Port) vive solo in application/<contesto>/ports.py",
@@ -122,6 +129,21 @@ REMEDIES = {
         "un .feature sta in specs/E<n>-<slug>/F<n>.<m>-<slug>/R<n>.<m>.<k>-<slug>/<sistema>/"
         "R<n>.<m>.<k>-<slug>.feature, con <sistema> il container che realizza il comportamento: api, worker, "
         "dashboard o forecaster (ADR scenari-per-sistema-sotto-la-user-story)"
+    ),
+    Rule.INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS: (
+        "ogni cartella di adapters/outbound che parla con un sistema esterno ha test con il marker integration contro "
+        "la tecnologia vera in tests/integration/<tecnologia>/; ne sono esenti solo gli adapter che lavorano nel "
+        "processo: " + ", ".join(sorted(IN_PROCESS_ADAPTERS)) + " (ADR test-di-integrazione-degli-adapter-di-sistemi-"
+        "esterni)"
+    ),
+    Rule.CURRENT_TIME_FROM_THE_CLOCK: (
+        "l'istante corrente si legge solo in adapters/outbound/system_clock/: il caso d'uso lo chiede alla porta "
+        "dell'orologio, un adapter lo riceve come parametro o lo lascia calcolare alla sua libreria (ADR "
+        "primo-avvio-dei-controlli-senza-leggere-l-ora)"
+    ),
+    Rule.FAKE_ADAPTER_NAMES: (
+        "un adapter finto di tests/fakes/ si chiama Fake<Ruolo>Adapter o InMemory<Ruolo>Adapter; una classe di "
+        "supporto che non è un adapter non finisce in Adapter (ADR nomi-degli-adapter-finti-verificati)"
     ),
 }
 
@@ -259,6 +281,12 @@ CONFIGURATION_NAME = re.compile(r"[A-Z][A-Z0-9]*(_[A-Z0-9]+)+")
 TYPE_IGNORE = re.compile(r"#\s*type:\s*ignore(?P<code>\[[^\]]+\])?(?P<rest>.*)")
 # The rule on the tests (ADR nessun-test-escluso-o-saltato): the files it reads, from the root of the repository.
 TESTS_FOLDER = "tests/"
+# typing.Any is banned in the tests and in the scripts of the pipeline as in the source (ADR
+# nessun-any-nei-test-e-negli-script).
+TOOLS_FOLDER = "tools/"
+FAKES_FOLDER = "tests/fakes/"
+FAKE_ADAPTER_SUFFIX = "Adapter"
+FAKE_ADAPTER_PREFIXES = ("Fake", "InMemory")
 PIPELINE_TEST_RUN = ".github/actions/pytest-run/action.yml"
 DASHBOARD_TEST_FOLDERS = ("dashboard/src", "dashboard/e2e", "dashboard/architecture", "dashboard/server")
 DASHBOARD_TEST_SUFFIXES = frozenset({".ts", ".tsx"})
@@ -283,8 +311,14 @@ PLAYWRIGHT_EXCLUDING_OPTION = re.compile(r"\b(grep|grepInvert|testIgnore)\s*:")
 FAILING_MISSING_STEPS = "fail-on-gen"
 PIPELINE_ONLY_TAGS = "not @pipeline"
 SPECS_FOLDER = "specs/"
+INTEGRATION_TESTS_FOLDER = "tests/integration/"
+INTEGRATION_MARKER = "integration"
+OUTBOUND_FOLDER = "adapters/outbound/"
+OUTBOUND_PACKAGE = "autotrading.adapters.outbound."
 # mcp: the server of the tools of the flows (ADR server-mcp-in-un-container-proprio-con-accesso-entra).
 SYSTEMS = ("api", "worker", "dashboard", "forecaster", "mcp")
+CLOCK_FOLDER = "adapters/outbound/system_clock/"
+CURRENT_TIME_READERS = frozenset({("datetime", "now"), ("datetime", "utcnow"), ("date", "today"), ("time", "time")})
 FEATURE_PATH = re.compile(
     r"specs/E(?P<epic>\d+)-[a-z0-9-]+/F(?P=epic)\.(?P<feature>\d+)-[a-z0-9-]+/"
     r"(?P<story>R(?P=epic)\.(?P=feature)\.\d+-[a-z0-9-]+)/(?:" + "|".join(SYSTEMS) + r")/(?P=story)\.feature"
@@ -734,6 +768,11 @@ def _any_uses(module: SourceModule) -> Iterator[Violation]:
             yield _violation(Rule.NO_ANY, module, ScopedNode("typing.Any", node), "typing.Any")
 
 
+def _any_uses_from_the_root(module: SourceModule) -> Iterator[Violation]:
+    for violation in _any_uses(module):
+        yield replace(violation, root="")
+
+
 def _unexplained_type_ignores(module: SourceModule) -> Iterator[Violation]:
     lines = module.text.splitlines()
     for number, line in enumerate(lines, start=1):
@@ -849,6 +888,25 @@ def _configuration_in_bootstrap(module: SourceModule) -> Iterator[Violation]:
             yield _violation(Rule.BOOTSTRAP_CONFIGURES_THROUGH_COMPOSITIONS, module, scoped, detail)
 
 
+def _reads_current_time(node: ast.AST) -> str | None:
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        return None
+    owner = node.func.value
+    owner_name = owner.id if isinstance(owner, ast.Name) else owner.attr if isinstance(owner, ast.Attribute) else ""
+    reader = (owner_name, node.func.attr)
+    return f"{owner_name}.{node.func.attr}" if reader in CURRENT_TIME_READERS else None
+
+
+def _current_time_outside_the_clock(module: SourceModule) -> Iterator[Violation]:
+    """ADR primo-avvio-dei-controlli-senza-leggere-l-ora: the current instant has one source, the system clock."""
+    if module.path.startswith(CLOCK_FOLDER):
+        return
+    for scoped in _scoped_nodes(module):
+        reader = _reads_current_time(scoped.node)
+        if reader:
+            yield _violation(Rule.CURRENT_TIME_FROM_THE_CLOCK, module, scoped, f"istante corrente letto con {reader}")
+
+
 CHECKS: tuple[Callable[[SourceModule], Iterator[Violation]], ...] = (
     _ports_outside_ports_modules,
     _port_names,
@@ -872,6 +930,7 @@ CHECKS: tuple[Callable[[SourceModule], Iterator[Violation]], ...] = (
     _configuration_outside_source,
     _settings_outside_their_folder,
     _configuration_in_bootstrap,
+    _current_time_outside_the_clock,
 )
 
 
@@ -880,9 +939,8 @@ def violations_of_file(path: str, text: str, excluded_markers: frozenset[str] = 
     pipeline leaves out."""
     if path.startswith(SOURCE_PREFIX) and path.endswith(".py"):
         return violations_of(SourceModule.parse(path.removeprefix(SOURCE_PREFIX), text))
-    if path.startswith(TESTS_FOLDER) and path.endswith(".py"):
-        module = SourceModule.parse(path, text)
-        return [*_skipped_python_tests(module), *_tests_with_excluded_markers(module, excluded_markers)]
+    if path.startswith((TESTS_FOLDER, TOOLS_FOLDER)) and path.endswith(".py"):
+        return _python_violations_outside_the_source(SourceModule.parse(path, text), excluded_markers)
     if path.endswith(".feature"):
         return [*_work_in_progress_tags(path, text), *_misplaced_feature(path)]
     runner_configurations = {PIPELINE_TEST_RUN: _pipeline_exclusions, PLAYWRIGHT_CONFIG: _playwright_exclusions}
@@ -893,8 +951,22 @@ def violations_of_file(path: str, text: str, excluded_markers: frozenset[str] = 
     return []
 
 
+def _python_violations_outside_the_source(module: SourceModule, excluded_markers: frozenset[str]) -> list[Violation]:
+    any_uses = list(_any_uses_from_the_root(module))
+    if not module.path.startswith(TESTS_FOLDER):
+        return any_uses
+    return [
+        *_skipped_python_tests(module),
+        *_tests_with_excluded_markers(module, excluded_markers),
+        *_misnamed_fake_adapters(module),
+        *any_uses,
+    ]
+
+
 def repository_test_violations(root: Path = REPOSITORY_ROOT) -> list[Violation]:
-    """The violations of the rule on the tests in the whole repository (ADR nessun-test-escluso-o-saltato)."""
+    """The violations of the rules on the files outside the source in the whole repository: the rule on the tests (ADR
+    nessun-test-escluso-o-saltato) and typing.Any in the tests and in the scripts of the pipeline (ADR
+    nessun-any-nei-test-e-negli-script)."""
     excluded = pipeline_excluded_markers((root / PIPELINE_TEST_RUN).read_text(encoding="utf-8"))
     return [
         violation
@@ -916,6 +988,7 @@ def _test_files(root: Path) -> Iterator[Path]:
     yield root / PIPELINE_TEST_RUN
     yield root / PLAYWRIGHT_CONFIG
     yield from sorted((root / TESTS_FOLDER).rglob("*.py"))
+    yield from sorted((root / TOOLS_FOLDER).rglob("*.py"))
     yield from sorted((root / "specs").rglob("*.feature"))
     for folder in DASHBOARD_TEST_FOLDERS:
         yield from sorted(path for path in (root / folder).rglob("*") if path.suffix in DASHBOARD_TEST_SUFFIXES)
@@ -1024,3 +1097,76 @@ def _skipped_dashboard_tests(path: str, text: str) -> Iterator[Violation]:
     for number, line in enumerate(text.splitlines(), start=1):
         for skipping in DASHBOARD_SKIP.findall(line):
             yield _test_violation(path, f"riga {number}", number, f".{skipping} alla riga {number}")
+
+
+def repository_integration_tests(root: Path = REPOSITORY_ROOT) -> dict[str, str]:
+    """The test modules of tests/integration, by their path from the root."""
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted((root / INTEGRATION_TESTS_FOLDER).rglob(f"{TEST_PREFIX}_*.py"))
+    }
+
+
+def adapters_without_integration_tests(folders: Iterable[str], tests: Mapping[str, str]) -> list[Violation]:
+    """The outbound folders of an external system no integration test proves against the real technology (ADR
+    test-di-integrazione-degli-adapter-di-sistemi-esterni).
+
+    A test proves the technology of its folder in tests/integration; a test of a folder no technology owns (sources,
+    providers) proves each technology it imports.
+    """
+    external = sorted(
+        folder.removeprefix(OUTBOUND_FOLDER)
+        for folder in folders
+        if folder.startswith(OUTBOUND_FOLDER) and folder.removeprefix(OUTBOUND_FOLDER) not in IN_PROCESS_ADAPTERS
+    )
+    tested = {
+        technology
+        for path, text in tests.items()
+        for technology in _technologies_proved_by(path, text, frozenset(external))
+    }
+    return [
+        Violation(
+            Rule.INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS,
+            f"{OUTBOUND_FOLDER}{technology}",
+            "test di integrazione",
+            1,
+            f"{OUTBOUND_FOLDER}{technology} senza test di integrazione in {INTEGRATION_TESTS_FOLDER}{technology}/",
+        )
+        for technology in external
+        if technology not in tested
+    ]
+
+
+def _technologies_proved_by(path: str, text: str, technologies: frozenset[str]) -> frozenset[str]:
+    if not path.startswith(INTEGRATION_TESTS_FOLDER) or not Path(path).name.startswith(f"{TEST_PREFIX}_"):
+        return frozenset()
+    module = SourceModule.parse(path, text)
+    if not _has_integration_tests(module):
+        return frozenset()
+    folder = path.removeprefix(INTEGRATION_TESTS_FOLDER).split("/", 1)[0]
+    if f"{OUTBOUND_FOLDER}{folder}" in TECHNOLOGY_LIBRARIES:
+        return frozenset({folder}) & technologies
+    return frozenset(
+        technology
+        for _, imported in _imports(module)
+        if imported.startswith(OUTBOUND_PACKAGE)
+        and (technology := imported.removeprefix(OUTBOUND_PACKAGE).split(".", 1)[0]) in technologies
+    )
+
+
+def _has_integration_tests(module: SourceModule) -> bool:
+    module_markers = _assigned_markers(module.tree.body)
+    return any(
+        INTEGRATION_MARKER in module_markers | inherited | _markers_in(test.decorator_list)
+        for _, test, inherited in _test_functions(module.tree)
+    )
+
+
+def _misnamed_fake_adapters(module: SourceModule) -> Iterator[Violation]:
+    """ADR nomi-degli-adapter-finti-verificati: a fake adapter is named after the naming table of CLAUDE.md."""
+    if not module.path.startswith(FAKES_FOLDER):
+        return
+    for scoped, node in _classes(module):
+        if node.name.endswith(FAKE_ADAPTER_SUFFIX) and not node.name.startswith(FAKE_ADAPTER_PREFIXES):
+            detail = f"adapter finto {node.name}"
+            yield Violation(Rule.FAKE_ADAPTER_NAMES, module.path, scoped.symbol, node.lineno, detail, root="")

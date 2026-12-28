@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from textwrap import dedent
 
@@ -8,13 +9,15 @@ from tests.support.architecture import (
     Rule,
     SourceModule,
     Violation,
+    adapters_without_integration_tests,
     pipeline_excluded_markers,
     violations_of,
     violations_of_file,
 )
 
 # The rule on the tests reads files of the whole repository, the other rules the modules of src/autotrading.
-REPOSITORY_FOLDERS = ("tests/", "specs/", "dashboard/", ".github/")
+# NO_ANY reads tests/ and tools/ too (ADR nessun-any-nei-test-e-negli-script).
+REPOSITORY_FOLDERS = ("tests/", "tools/", "specs/", "dashboard/", ".github/")
 PIPELINE_TEST_RUN = ".github/actions/pytest-run/action.yml"
 PLAYWRIGHT_CONFIG = "dashboard/playwright.config.ts"
 STORY = "specs/E0-x/F0.1-x/R0.1.2-x"
@@ -27,6 +30,8 @@ class Case:
     path: str
     source: str
     excluded_markers: frozenset[str] = frozenset()
+    # The rule on the integration tests reads an adapter folder against the integration tests of the repository.
+    integration_tests: Mapping[str, str] | None = None
 
     @property
     def module(self) -> SourceModule:
@@ -34,6 +39,8 @@ class Case:
 
     @property
     def violations(self) -> list[Violation]:
+        if self.integration_tests is not None:
+            return adapters_without_integration_tests([self.path], self.integration_tests)
         if self.path.startswith(REPOSITORY_FOLDERS):
             return violations_of_file(self.path, dedent(self.source), self.excluded_markers)
         return violations_of(self.module)
@@ -57,6 +64,10 @@ DECORATOR = (
     "class HttpxRetryingExchangeAdapter(ExchangePort):\n    def __init__(self, inner: ExchangePort) -> None: ...\n"
 )
 UNDECLARED_DECORATOR = "class HttpxRetryingAdapter:\n    def __init__(self, inner: ExchangePort) -> None: ...\n"
+INTEGRATION = Rule.INTEGRATION_TESTS_OF_EXTERNAL_SYSTEMS
+TELEGRAM = "adapters/outbound/telegram"
+MARKED_TEST = "pytestmark = pytest.mark.integration\ndef test_a(): ...\n"
+TELEGRAM_IMPORT = "from autotrading.adapters.outbound.telegram.bot_api import TelegramMessengerAdapter\n"
 CONFIGURATION_READER = "def _required(c, n):\n    if not c.get(n):\n        raise MissingConfigurationError(n)\n"
 SOURCE_IN_A_CONSTRUCTOR = (
     "class SqlAlchemyDatabaseAdapter:\n    def __init__(self, source: ConfigurationSource) -> None: ...\n"
@@ -163,6 +174,13 @@ VIOLATING = [
     Case(Rule.NO_GENERIC_FOLDERS, "adapters/outbound/utils/x.py", "X = 1\n"),
     Case(Rule.NO_ANY, "adapters/outbound/telegram/x.py", "from typing import Any\n"),
     Case(Rule.NO_ANY, "domain/x.py", "import typing\nX: typing.Any = 1\n"),
+    # ADR nessun-any-nei-test-e-negli-script: the rule covers the tests and the scripts of the pipeline.
+    Case(Rule.NO_ANY, "tests/unit/x/test_a.py", "from typing import Any\ndef test_a(x: Any) -> None: ...\n"),
+    Case(Rule.NO_ANY, "tools/x.py", "import typing\ndef read() -> typing.Any: ...\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "adapters/outbound/apscheduler/x.py", "x = datetime.now(UTC)\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "domain/flows/x.py", "import datetime\nx = datetime.datetime.utcnow()\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "application/flows/x.py", "x = date.today()\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "adapters/inbound/api/x.py", "import time\nx = time.time()\n"),
     Case(Rule.TYPE_IGNORE_EXPLAINED, "adapters/inbound/api/app.py", "api.openapi = openapi  # type: ignore\n"),
     Case(
         Rule.TYPE_IGNORE_EXPLAINED,
@@ -269,6 +287,19 @@ VIOLATING = [
     Case(Rule.SCENARIOS_BY_SYSTEM, f"{STORY}/api/pagina/R0.1.2-x.feature", "Funzionalità: X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E0-x/F0.2-x/R0.1.2-x/api/R0.1.2-x.feature", "Funzionalità: X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E1-x/F0.1-x/R0.1.2-x/api/R0.1.2-x.feature", "Funzionalità: X\n"),
+    Case(INTEGRATION, TELEGRAM, "", integration_tests={}),
+    Case(INTEGRATION, TELEGRAM, "", integration_tests={"tests/integration/telegram/test_a.py": "def test_a(): ...\n"}),
+    Case(INTEGRATION, TELEGRAM, "", integration_tests={"tests/unit/adapters/telegram/test_a.py": MARKED_TEST}),
+    Case(
+        INTEGRATION,
+        TELEGRAM,
+        "",
+        integration_tests={"tests/integration/sqlalchemy/test_a.py": TELEGRAM_IMPORT + MARKED_TEST},
+    ),
+    # ADR nomi-degli-adapter-finti-verificati
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/cycles.py", "class RecordedCycleFailuresAdapter: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/codes.py", "class RacedCodesAdapter(InMemoryCodesAdapter): ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/x.py", "def make():\n    class RecordingAdapter: ...\n"),
 ]
 
 CLEAN = [
@@ -322,6 +353,14 @@ CLEAN = [
     ),
     Case(Rule.NO_GENERIC_FOLDERS, "domain/flows/flow.py", "X = 1\n"),
     Case(Rule.NO_ANY, "domain/x.py", "from typing import Protocol\nX: object = 1\n"),
+    Case(Rule.NO_ANY, "tests/unit/x/test_a.py", "def test_a(x: object) -> None:\n    assert isinstance(x, dict)\n"),
+    Case(Rule.NO_ANY, "tools/x.py", "from typing import TypedDict\nclass Report(TypedDict):\n    name: str\n"),
+    Case(Rule.CURRENT_TIME_FROM_THE_CLOCK, "adapters/outbound/system_clock/clock.py", "x = datetime.now(zone)\n"),
+    Case(
+        Rule.CURRENT_TIME_FROM_THE_CLOCK,
+        "adapters/outbound/apscheduler/x.py",
+        "x = self._clock.now()\ny = datetime.fromisoformat(z)\nw = time.monotonic()\n",
+    ),
     Case(
         Rule.TYPE_IGNORE_EXPLAINED,
         "adapters/inbound/api/app.py",
@@ -388,6 +427,22 @@ CLEAN = [
     Case(Rule.SCENARIOS_BY_SYSTEM, f"{STORY}/dashboard/R0.1.2-x.feature", "Funzionalità: X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E10-y/F10.12-y/R10.12.3-y-2/forecaster/R10.12.3-y-2.feature", "X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E0-x/F0.1-x/R0.1.2-x/worker/R0.1.2-x.feature", "X\n"),
+    Case(INTEGRATION, TELEGRAM, "", integration_tests={"tests/integration/telegram/test_a.py": MARKED_TEST}),
+    Case(
+        INTEGRATION,
+        TELEGRAM,
+        "",
+        integration_tests={
+            "tests/integration/sources/test_a.py": TELEGRAM_IMPORT + "@pytest.mark.integration\ndef test_a(): ...\n"
+        },
+    ),
+    Case(INTEGRATION, "adapters/outbound/json", "", integration_tests={}),
+    Case(INTEGRATION, "adapters/inbound/api", "", integration_tests={}),
+    # ADR nomi-degli-adapter-finti-verificati
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/cycles.py", "class FakeCycleFailuresAdapter: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/accounts.py", "class InMemoryAccountRepositoryAdapter: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/cycles.py", "@dataclass(frozen=True)\nclass RecordedFill: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/support/cycles.py", "class RecordedCycleFailuresAdapter: ...\n"),
 ]
 
 
@@ -457,6 +512,13 @@ def test_a_source_module_read_from_the_root_keeps_its_rules() -> None:
     caught = violations_of_file(f"{SOURCE_PREFIX}bootstrap.py", "def wire(x):\n    return x or 0\n")
 
     assert [violation.rule for violation in caught] == [Rule.BOOTSTRAP_WITHOUT_DECISIONS]
+
+
+def test_any_outside_the_source_names_its_path_from_the_root() -> None:
+    """ADR nessun-any-nei-test-e-negli-script."""
+    (violation,) = violations_of_file("tools/x.py", "from typing import Any\n")
+
+    assert violation.describe().startswith("tools/x.py:1 [nessun-any] typing.Any -> ")
 
 
 def test_a_file_no_rule_reads_has_no_violation() -> None:

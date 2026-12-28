@@ -25,6 +25,14 @@ def waiting(*, reduce_only: bool = False, filled: Decimal = Decimal(0)) -> Waiti
     )
 
 
+def test_a_waiting_order_closes_no_part_unless_it_says_so() -> None:
+    closing = waiting(reduce_only=True)
+
+    assert not waiting().closes_part
+    assert not closing.closes_part
+    assert WaitingOrder(closing.account_id, SOURCE, 2, closing.order, closing.expires_at, closes_part=True).closes_part
+
+
 def test_a_waiting_order_is_told_as_waiting() -> None:
     assert WAITING == "in attesa"
 

@@ -40,7 +40,7 @@ class InMemoryLinkCodeLookupAdapter:
         return None if link is None else link.tenant_id
 
 
-class RacedLinkCodeRepositoryAdapter(InMemoryLinkCodeRepositoryAdapter):
+class FakeRacedLinkCodeRepositoryAdapter(InMemoryLinkCodeRepositoryAdapter):
     """Another chat redeems the code between the read and the use: the read still shows it unused."""
 
     def use(self, digest: bytes) -> bool:

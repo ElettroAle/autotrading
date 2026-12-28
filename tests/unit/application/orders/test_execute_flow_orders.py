@@ -884,6 +884,7 @@ def test_a_closing_at_limit_waits_reduce_only_and_leaves_the_protections_on_the_
     assert (waiting_order.order.reduce_only, waiting_order.order.size) == (True, held.size)
     assert (waiting_order.order.price, waiting_order.order.is_buy) == (Decimal(4001), False)
     assert (waiting_order.leverage, waiting_order.protection) == (held.leverage, None)
+    assert not waiting_order.closes_part
     assert [order.reduce_only for order in exchange.sent] == [False]
     assert protection_exchange.cancelled == []
     assert len(protections.placed(account_id, "ETH")) == 1
@@ -1036,3 +1037,4 @@ def test_a_closing_of_a_part_at_limit_waits_for_that_part_of_the_position(
 
     (waiting_order,) = outcome.waiting
     assert (waiting_order.order.reduce_only, waiting_order.order.size) == (True, Decimal("0.2"))
+    assert waiting_order.closes_part

@@ -38,13 +38,13 @@ Funzionalità: R2.3.4 Comandi dei flussi dalla dashboard
     Allora la dashboard mostra il motivo del rifiuto
 
   Scenario: Avvio su rete reale con avviso
-    Dato che il flusso "delta" è assegnato a un conto su un exchange configurato sulla rete reale
+    Dato che il flusso "delta" è assegnato a un conto su un exchange della rete reale
     Quando "anna" avvia il flusso "delta"
     Allora la conferma avvisa che il flusso opererà con denaro reale
     E dopo la conferma il flusso "delta" è nello stato "attivo"
 
   Scenario: Avvio su rete di test senza avviso
-    Dato che il flusso "epsilon" è assegnato a un conto su un exchange configurato sulla rete di test
+    Dato che il flusso "epsilon" è assegnato a un conto su un exchange della rete di test
     Quando "anna" avvia il flusso "epsilon"
     Allora il flusso "epsilon" è nello stato "attivo" senza conferma
 

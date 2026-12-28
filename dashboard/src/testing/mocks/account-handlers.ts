@@ -3,7 +3,6 @@ import { http, HttpResponse } from 'msw';
 import { enteredExpiryOf, keyExpiryResponse, type FakeKeyExpiry } from './key-expiry';
 import {
   EXCHANGE_REFUSAL,
-  FAKE_EXCHANGE,
   FAKE_SUPPORTED_EXCHANGES,
   REJECTED_SECRET_KEY,
   SIMULATED_EXCHANGE,
@@ -25,23 +24,21 @@ const CREDENTIAL_FIELDS = [
   { name: 'secret_key', label: "Chiave dell'API wallet", secret: true },
 ] as const;
 
-// The simulated exchange trades no money and names its own network (R6.3.2).
-const SIMULATED_NETWORK = { network: 'test', network_name: SIMULATED_EXCHANGE } as const;
-
 const isSimulated = (account: FakeAccount): boolean => account.exchange === SIMULATED_EXCHANGE;
 
-const networkOf = (account: FakeAccount) =>
-  isSimulated(account)
-    ? SIMULATED_NETWORK
-    : { network: fakePlatform.exchangeNetwork(), network_name: fakePlatform.exchangeNetworkName() };
+// The network of an exchange is the one its adapter declares, never one set on it (Bug 874).
+const networkOf = (exchange: string) => {
+  const { network, name } = fakePlatform.networkOfExchange(exchange);
+  return { network, network_name: name };
+};
 
 const accountResponse = (user: FakeUser, account: FakeAccount) => ({
   id: account.id,
   name: account.name,
-  exchange: account.exchange ?? FAKE_EXCHANGE,
+  exchange: account.exchange,
   has_credentials: !isSimulated(account),
   public_fields: account.publicFields,
-  ...networkOf(account),
+  ...networkOf(account.exchange),
   allocated_capital: String(fakePlatform.allocatedCapitalOf(user, account)),
   currency: CURRENCY,
   // The exchange of the fake platform reads the expiry of the credentials, unless a test says otherwise (R6.2.2).
@@ -108,7 +105,7 @@ const virtualBalanceOf = (text: string | undefined): number | Response => {
 
 const simulatedExchange = () => ({
   name: SIMULATED_EXCHANGE,
-  ...SIMULATED_NETWORK,
+  ...networkOf(SIMULATED_EXCHANGE),
   fields: [],
   expiry_editable: false,
   virtual_balance: true,
@@ -228,9 +225,9 @@ const refusalOfRegistration = (
   if (exchange === '') {
     return problem(422, 'Unprocessable Content', 'exchange obbligatorio');
   }
-  if (exchange !== FAKE_EXCHANGE) {
+  if (!FAKE_SUPPORTED_EXCHANGES.includes(exchange)) {
     return problem(422, 'Unprocessable Content', 'exchange non supportato', {
-      supported: [FAKE_EXCHANGE],
+      supported: FAKE_SUPPORTED_EXCHANGES,
     });
   }
   if (givesVirtualBalance(fields)) {
@@ -250,7 +247,7 @@ const registered = (account: FakeAccount) =>
     {
       id: account.id,
       name: account.name,
-      exchange: account.exchange ?? FAKE_EXCHANGE,
+      exchange: account.exchange,
       balance: amountOf(String(account.balance)),
     },
     { status: 201 },
@@ -303,8 +300,7 @@ export const accountHandlers = [
         ? HttpResponse.json([
             ...FAKE_SUPPORTED_EXCHANGES.map((name) => ({
               name,
-              network: fakePlatform.exchangeNetwork(),
-              network_name: fakePlatform.exchangeNetworkName(),
+              ...networkOf(name),
               fields: CREDENTIAL_FIELDS,
               expiry_editable: !fakePlatform.exchangeReadsExpiry(),
               virtual_balance: false,
@@ -346,7 +342,11 @@ export const accountHandlers = [
       if (refusal !== undefined) {
         return refusal;
       }
-      const account = fakePlatform.addAccount(user.account, (fields.name ?? '').trim());
+      const account = fakePlatform.addAccountOn(
+        user.account,
+        (fields.name ?? '').trim(),
+        (fields.exchange ?? '').trim(),
+      );
       account.publicFields = publicFieldsOf(within);
       account.expiryEditable = !fakePlatform.exchangeReadsExpiry();
       account.expiry = enteredExpiryOf(fields.expires_on);

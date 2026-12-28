@@ -154,8 +154,19 @@ def test_a_closing_waits_for_the_whole_position_and_leaves_its_leverage_alone(be
 
     assert isinstance(placed, WaitingOrder)
     assert (placed.order.price, placed.order.size, placed.order.reduce_only) == (Decimal(90010), Decimal("0.5"), True)
-    assert (placed.leverage, placed.protection, placed.is_opening) == (4, None, False)
+    assert (placed.leverage, placed.protection, placed.is_opening, placed.closes_part) == (4, None, False, False)
     assert bench.exchange.leverages == {}
+
+
+def test_a_closing_of_a_part_is_remembered_as_closing_a_part(bench: Bench) -> None:
+    """Bug 869, ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte: its rest closes only the part."""
+    held = HeldPosition("BTC", Direction.LONG, Decimal("0.5"), 4, Decimal(80000))
+
+    placed = bench.use_case.execute(bench.command(LimitPlacement.closing(held, Decimal("0.2")), leverage=4))
+
+    assert isinstance(placed, WaitingOrder)
+    assert (placed.order.size, placed.closes_part) == (Decimal("0.2"), True)
+    assert bench.waiting() == [placed]
 
 
 def test_an_order_refused_because_it_would_cross_the_book_is_put_back_once_at_the_price_read_again(
@@ -281,6 +292,19 @@ def test_an_opening_on_another_asset_is_sent_whatever_closing_waits(bench: Bench
     placed = bench.use_case.execute(bench.command(LimitPlacement.opening("ETH", Direction.LONG, Decimal(200))))
 
     assert isinstance(placed, WaitingOrder)
+    assert bench.waiting() == [closing, placed]
+
+
+def test_the_opening_of_a_reversal_is_never_handed_to_a_closing_of_a_part(bench: Bench) -> None:
+    """ADR-chiusura-parziale-a-limite-seguita-per-la-sola-parte: a reversal never uses a closing of a part."""
+    bench.exchange.hold(ACCESS, HeldPosition("BTC", Direction.LONG, Decimal("0.002"), 2, Decimal(90000)))
+    held = bench.exchange.positions[ACCESS.value("account_address"), "BTC"]
+    closing = bench.use_case.execute(bench.command(LimitPlacement.closing(held, Decimal("0.001"))))
+
+    placed = bench.use_case.execute(bench.command(SHORT, leverage=3))
+
+    assert isinstance(placed, WaitingOrder)
+    assert placed.is_opening
     assert bench.waiting() == [closing, placed]
 
 

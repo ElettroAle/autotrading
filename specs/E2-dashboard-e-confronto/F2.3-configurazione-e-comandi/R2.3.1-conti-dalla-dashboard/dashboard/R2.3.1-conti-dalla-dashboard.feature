@@ -23,7 +23,7 @@ Funzionalità: R2.3.1 Gestione dei conti dalla dashboard
     E la chiave non è visibile in alcuna pagina
 
   Scenario: La registrazione mostra che l'exchange opera su rete reale
-    Dato che l'exchange "Hyperliquid" è configurato sulla rete reale
+    Dato che l'exchange "Hyperliquid" è sulla rete reale
     Quando "anna" sceglie l'exchange "Hyperliquid" per registrare un conto
     Allora la registrazione avvisa che il conto opererà con denaro reale
 

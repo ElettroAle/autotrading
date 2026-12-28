@@ -121,6 +121,20 @@ class Bench:
         order = LimitOrder("BTC", Direction.LONG, SIZE, Decimal(90010), reduce_only=True)
         return self._waiting(WaitingOrder(ACCOUNT, SOURCE, 2, order, EXPIRES_AT, following=following))
 
+    def held_with_stop(self, size: Decimal) -> None:
+        """A long of the size the flow opened at limit, with the stop loss of its plan on the exchange."""
+        self.fill(self.opening(size=size), size)
+        self.follow()
+        assert (self.position_size(), self.stops()) == (size, [Decimal(81000)])
+
+    def partial_closing(self, size: Decimal) -> WaitingOrder:
+        """The closing of a part of the long the account holds, of the size."""
+        order = LimitOrder("BTC", Direction.LONG, size, Decimal(90010), reduce_only=True)
+        return self._waiting(WaitingOrder(ACCOUNT, SOURCE, 2, order, EXPIRES_AT, closes_part=True))
+
+    def minimum_at(self, value: Decimal) -> None:
+        self.exchange.markets["BTC"] = replace(self.exchange.markets["BTC"], min_order_value=value)
+
     def _waiting(self, order: WaitingOrder) -> WaitingOrder:
         self.waiting_orders.add(order)
         self.exchange.resting[order.id] = order.order
@@ -427,6 +441,94 @@ def test_at_the_expiry_of_a_closing_the_market_closes_the_whole_position_left(be
     assert closing.fill.realized_pnl == REALIZED_ON_CLOSE * 2
     assert closing.shares is not None
     assert closing.shares[1:] == (Decimal("0.00195"), Decimal("0.00005"))
+
+
+# Bug 869, ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte: a closing of a part never closes the position by
+# itself, and its rest goes to the market only for what is missing of the part.
+HELD = Decimal("0.004")
+PART_LEFT = HELD - SIZE
+
+
+def test_a_closing_of_a_part_executed_on_the_book_leaves_the_position_open_with_its_protections(bench: Bench) -> None:
+    bench.held_with_stop(HELD)
+    order = bench.partial_closing(SIZE)
+    bench.fill(order, SIZE)
+
+    bench.follow()
+
+    assert bench.recorded(order).status is OrderStatus.FILLED
+    assert bench.waiting() == []
+    assert bench.position_size() == PART_LEFT
+    assert bench.stops() == [Decimal(81000)]
+    assert bench.closings.closings == []
+    assert bench.exchange.sent == []
+
+
+def test_at_the_expiry_of_a_closing_of_a_part_the_market_takes_only_what_is_missing_of_the_part(bench: Bench) -> None:
+    bench.held_with_stop(HELD)
+    order = bench.partial_closing(SIZE)
+    bench.fill(order, HALF)
+    bench.expire()
+
+    bench.follow()
+
+    assert bench.exchange.limit_cancelled == [order.id]
+    (rest,) = bench.exchange.sent
+    assert (rest.coin, rest.size, rest.reduce_only, rest.is_buy) == ("BTC", HALF, True, False)
+    assert bench.orders.get(rest.id).status is OrderStatus.FILLED
+    assert bench.position_size() == PART_LEFT
+    assert bench.stops() == [Decimal(81000)]
+    assert bench.closings.closings == []
+    assert bench.waiting() == []
+
+
+def test_a_closing_of_a_part_concluded_by_a_cycle_sends_the_part_to_the_market(bench: Bench) -> None:
+    bench.held_with_stop(HELD)
+    bench.partial_closing(SIZE)
+
+    bench.follow(WaitingEnd.AT_MARKET)
+
+    (rest,) = bench.exchange.sent
+    assert (rest.size, rest.reduce_only) == (SIZE, True)
+    assert bench.position_size() == PART_LEFT
+    assert bench.closings.closings == []
+
+
+def test_the_rest_of_a_part_closes_the_whole_position_when_what_it_leaves_is_below_the_minimum(bench: Bench) -> None:
+    bench.held_with_stop(HELD)
+    order = bench.partial_closing(SIZE)
+    bench.fill(order, HALF)
+    # What the rest would leave, 0.002 BTC, is worth 180 USDC; the whole position, 0.003 BTC, 270.
+    bench.minimum_at(Decimal(200))
+    bench.expire()
+
+    bench.follow()
+
+    (rest,) = bench.exchange.sent
+    assert (rest.size, rest.reduce_only) == (HELD - HALF, True)
+    assert bench.position_size() is None
+    assert bench.protection_exchange.of(bench.address, "BTC") == ()
+    (closing,) = bench.closings.closings
+    assert closing.shares is not None
+    assert closing.shares[1:] == (HALF, HELD - HALF)
+
+
+def test_the_rest_of_a_part_worth_less_than_the_minimum_is_not_sent(bench: Bench) -> None:
+    bench.held_with_stop(HELD)
+    order = bench.partial_closing(SIZE)
+    bench.fill(order, HALF)
+    # What is missing of the part, 0.001 BTC, is worth 90 USDC; what it would leave, 0.002 BTC, 180.
+    bench.minimum_at(Decimal(100))
+    bench.expire()
+
+    bench.follow()
+
+    assert bench.exchange.limit_cancelled == [order.id]
+    assert bench.exchange.sent == []
+    assert bench.recorded(order).status is OrderStatus.PARTIALLY_FILLED
+    assert bench.position_size() == HELD - HALF
+    assert bench.stops() == [Decimal(81000)]
+    assert bench.closings.closings == []
 
 
 def test_a_closing_whose_position_is_gone_is_cancelled_and_concluded_with_nothing_else(bench: Bench) -> None:
