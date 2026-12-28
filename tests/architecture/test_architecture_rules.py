@@ -273,6 +273,10 @@ VIOLATING = [
     Case(Rule.SCENARIOS_BY_SYSTEM, f"{STORY}/api/pagina/R0.1.2-x.feature", "Funzionalità: X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E0-x/F0.2-x/R0.1.2-x/api/R0.1.2-x.feature", "Funzionalità: X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E1-x/F0.1-x/R0.1.2-x/api/R0.1.2-x.feature", "Funzionalità: X\n"),
+    # ADR nomi-degli-adapter-finti-verificati
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/cycles.py", "class RecordedCycleFailuresAdapter: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/codes.py", "class RacedCodesAdapter(InMemoryCodesAdapter): ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/x.py", "def make():\n    class RecordingAdapter: ...\n"),
 ]
 
 CLEAN = [
@@ -398,6 +402,11 @@ CLEAN = [
     Case(Rule.SCENARIOS_BY_SYSTEM, f"{STORY}/dashboard/R0.1.2-x.feature", "Funzionalità: X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E10-y/F10.12-y/R10.12.3-y-2/forecaster/R10.12.3-y-2.feature", "X\n"),
     Case(Rule.SCENARIOS_BY_SYSTEM, "specs/E0-x/F0.1-x/R0.1.2-x/worker/R0.1.2-x.feature", "X\n"),
+    # ADR nomi-degli-adapter-finti-verificati
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/cycles.py", "class FakeCycleFailuresAdapter: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/accounts.py", "class InMemoryAccountRepositoryAdapter: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/fakes/cycles.py", "@dataclass(frozen=True)\nclass RecordedFill: ...\n"),
+    Case(Rule.FAKE_ADAPTER_NAMES, "tests/support/cycles.py", "class RecordedCycleFailuresAdapter: ...\n"),
 ]
 
 
