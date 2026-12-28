@@ -186,8 +186,10 @@ regola ha eccezioni per nome**.
 - Un caso d'uso per modulo, con il solo metodo pubblico `execute`, nel modulo che porta il suo nome;
   un `*Command` è una dataclass frozen nel modulo del caso d'uso omonimo.
 - Una classe pubblica di `adapters/outbound/<tecnologia>/` è un `*Adapter` o un `*Error`.
-- Nessuna cartella `common`/`utils`/`shared`; nessun `typing.Any`; un `type: ignore` nomina il codice
-  e ha un commento col motivo.
+- Nessuna cartella `common`/`utils`/`shared`; nessun `typing.Any`, neanche in `tests/` e `tools/` (ADR
+  nessun-any-nei-test-e-negli-script); un `type: ignore` nomina il codice e ha un commento col motivo.
+- L'istante corrente (`datetime.now`, `datetime.utcnow`, `date.today`, `time.time`) si legge solo in
+  `adapters/outbound/system_clock/` (ADR primo-avvio-dei-controlli-senza-leggere-l-ora).
 - Configurazione: `os.environ`, `os.getenv` e le librerie di file di configurazione solo in
   `adapters/configuration/`; il `configuration.py` di una cartella lo importa solo il suo
   `composition.py`; `adapters/configuration` lo importano solo `configuration.py`, `composition.py` e
@@ -198,6 +200,10 @@ regola ha eccezioni per nome**.
   Python, nessun `.skip`, `.todo`, `.fixme` né `.only` nei test della dashboard, nessun `@wip` nei `.feature`; la
   pipeline esclude solo il marker `pipeline` e un test con un marker che la pipeline esclude è una violazione
   (ADR nessun-test-escluso-o-saltato).
+- Test: un adapter finto di `tests/fakes/` si chiama `Fake<Ruolo>Adapter` o `InMemory<Ruolo>Adapter` (ADR
+  nomi-degli-adapter-finti-verificati); ogni cartella di `adapters/outbound/` che parla con un sistema esterno ha test
+  `integration` in `tests/integration/<tecnologia>/`, esenti solo `json`, `threads`, `process_memory`, `system_clock` e
+  `dashboard` (ADR test-di-integrazione-degli-adapter-di-sistemi-esterni).
 
 Ogni regola ha un esempio che la viola e uno conforme. Le violazioni esistenti sono elencate per nome in
 `tests/architecture/known_violations.py`, ciascuna con il Bug che la elimina. L'elenco può solo

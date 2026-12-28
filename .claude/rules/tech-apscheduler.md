@@ -13,8 +13,10 @@ paths:
   sulla griglia dell'orario di partenza (R1.1.9, ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca). `_CycleTrigger`
   usa `CycleSchedule.next_after`, mai `IntervalTrigger`, che dopo la prima esecuzione deriva dall'àncora. I job non più
   dati si tolgono; un job già noto non si riaggiunge.
-- I controlli del `worker` hanno scheduler propri, con la base comune `_CheckScheduler` (un job per controllo, subito
-  e poi col suo trigger, mai due esecuzioni insieme): `ApSchedulerPeriodicCheckSchedulerAdapter` ogni intervallo con
+- I controlli del `worker` hanno scheduler propri, con la base comune `_CheckScheduler` (per ogni controllo un job
+  senza trigger che APScheduler esegue subito, in uno store a parte e con lo stesso id, e il job col suo trigger, senza
+  `next_run_time`: l'adapter non legge l'ora, ADR primo-avvio-dei-controlli-senza-leggere-l-ora; con `max_instances=1`
+  mai due esecuzioni insieme): `ApSchedulerPeriodicCheckSchedulerAdapter` ogni intervallo con
   `IntervalTrigger` (riconciliazione periodica dei conti, sorveglianza del prezzo, ADR
   sorveglianza-del-prezzo-per-lo-stop-che-segue) e `ApSchedulerDailyCheckSchedulerAdapter` una volta al giorno con
   `CronTrigger` (ADR controllo-giornaliero-delle-scadenze). Un errore di un controllo si registra nel log e il giro
