@@ -8,7 +8,7 @@ import {
   SECONDARY_COMMAND,
   STOP_COMMAND,
 } from '@/components/ui/commands';
-import { fakePlatform, type FakeFlow } from '@/testing/mocks/platform';
+import { REAL_EXCHANGE, fakePlatform, type FakeFlow } from '@/testing/mocks/platform';
 import { anOpenPosition } from '@/testing/mocks/positions';
 import { server } from '@/testing/mocks/server';
 import { renderApp } from '@/testing/test-utils';
@@ -149,7 +149,7 @@ describe('FlowCommands', () => {
   });
 
   it('starts a stopped flow on real money only once the user confirms it', async () => {
-    fakePlatform.configureExchangeNetwork('real');
+    fakePlatform.addAccountOn('anna', 'principale', REAL_EXCHANGE);
     alfa.status = 'fermo';
     await renderApp({ account: 'anna', url: FLOW_PAGE });
 

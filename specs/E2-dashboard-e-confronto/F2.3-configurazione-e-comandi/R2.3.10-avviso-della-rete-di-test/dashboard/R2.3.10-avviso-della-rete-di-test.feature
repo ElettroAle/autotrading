@@ -14,17 +14,17 @@ Funzionalità: R2.3.10 Avviso della rete di test
     Dato che "anna" è nella pagina dei conti
 
   Scenario: La registrazione mostra che l'exchange opera sulla rete di test
-    Dato che l'exchange "Hyperliquid" è configurato sulla rete di test "testnet"
-    Quando "anna" sceglie l'exchange "Hyperliquid" per registrare un conto
+    Dato che l'exchange "Hyperliquid Testnet" è sulla rete di test "testnet"
+    Quando "anna" sceglie l'exchange "Hyperliquid Testnet" per registrare un conto
     Allora la registrazione avvisa che il conto opererà sulla rete di test "testnet" senza denaro reale
 
   Scenario: Il conto dichiara la sua rete nell'elenco e nel dettaglio
-    Dato che "anna" ha il conto "test-1" su un exchange configurato sulla rete di test "testnet"
+    Dato che "anna" ha il conto "test-1" sull'exchange "Hyperliquid Testnet"
     Quando "anna" apre i suoi conti
     Allora il conto "test-1" è segnato come rete di test "testnet"
 
   Scenario: Il conto su rete reale è segnato come reale
-    Dato che "anna" ha il conto "vero-1" su un exchange configurato sulla rete reale
+    Dato che "anna" ha il conto "vero-1" su un exchange della rete reale
     Quando "anna" apre i suoi conti
     Allora il conto "vero-1" è segnato come rete reale
 
@@ -39,11 +39,11 @@ Funzionalità: R2.3.10 Avviso della rete di test
     Allora la pagina non mostra l'avviso della rete di test
 
   Scenario: L'avviso della rete di test è giallo
-    Dato che "anna" ha il conto "test-1" su un exchange configurato sulla rete di test "testnet"
+    Dato che "anna" ha il conto "test-1" sull'exchange "Hyperliquid Testnet"
     Quando "anna" apre i suoi conti
     Allora il segno della rete del conto "test-1" è giallo
 
   Scenario: L'avviso della rete reale è rosso
-    Dato che "anna" ha il conto "vero-1" su un exchange configurato sulla rete reale
+    Dato che "anna" ha il conto "vero-1" su un exchange della rete reale
     Quando "anna" apre i suoi conti
     Allora il segno della rete del conto "vero-1" è rosso
