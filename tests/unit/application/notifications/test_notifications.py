@@ -38,10 +38,10 @@ from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.bot_identity import FakeBotIdentityAdapter
 from tests.fakes.bot_inbox import FakeBotInboxAdapter
 from tests.fakes.link_code_repository import (
+    FakeRacedLinkCodeRepositoryAdapter,
     InMemoryLinkCodeLookupAdapter,
     InMemoryLinkCodeRepositoryAdapter,
     LinkCodeStore,
-    RacedLinkCodeRepositoryAdapter,
 )
 from tests.fakes.linked_chat_repository import (
     InMemoryLinkedChatLookupAdapter,
@@ -265,7 +265,8 @@ def test_an_unknown_code_opens_the_stores_of_no_tenant(telegram: Telegram) -> No
 def test_a_code_redeemed_meanwhile_by_another_chat_links_nothing(telegram: Telegram) -> None:
     code = telegram.request_code(ANNA)
     raced = LinkStores(
-        RacedLinkCodeRepositoryAdapter(telegram.codes, ANNA), InMemoryLinkedChatRepositoryAdapter(telegram.chats, ANNA)
+        FakeRacedLinkCodeRepositoryAdapter(telegram.codes, ANNA),
+        InMemoryLinkedChatRepositoryAdapter(telegram.chats, ANNA),
     )
     link_chat = LinkChatUseCase(
         InMemoryLinkCodeLookupAdapter(telegram.codes), lambda _: raced, telegram.messenger, lambda: NOW
