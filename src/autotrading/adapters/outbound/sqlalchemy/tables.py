@@ -670,6 +670,9 @@ waiting_orders = Table(
     # which a closing does not use for itself (ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     Column("following_value", Numeric),
     Column("following_leverage", Integer),
+    # A closing of a part of the position never closes it by itself (ADR
+    # chiusura-parziale-a-limite-seguita-per-la-sola-parte).
+    Column("closes_part", Boolean, nullable=False, server_default=text("false")),
     Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     ForeignKeyConstraint(["account_id", "tenant_id"], ["accounts.id", "accounts.tenant_id"]),
     ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),

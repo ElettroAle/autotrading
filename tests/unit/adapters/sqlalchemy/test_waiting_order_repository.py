@@ -73,6 +73,7 @@ def test_an_opening_of_a_cycle_is_saved_with_who_sent_it_and_what_the_exchange_d
         "default_take_profit_percent": Decimal(9),
         "following_value": None,
         "following_leverage": None,
+        "closes_part": False,
     }
 
 
@@ -96,6 +97,17 @@ def test_a_closing_reads_back_as_one_that_only_reduces_the_position() -> None:
 
     assert waiting_order_of(read_back(closing, TenantId.new())) == closing
     assert not waiting_order_of(read_back(closing, TenantId.new())).is_opening
+
+
+def test_a_closing_of_a_part_is_saved_and_reads_back_as_closing_a_part() -> None:
+    """ADR-chiusura-parziale-a-limite-seguita-per-la-sola-parte (Bug 869)."""
+    limit = LimitOrder("ETH", Direction.LONG, Decimal("0.2"), Decimal(3000), reduce_only=True)
+    part = WaitingOrder(uuid4(), OF_A_CYCLE, 3, limit, EXPIRES_AT, closes_part=True)
+
+    row = read_back(part, TenantId.new())
+
+    assert row["closes_part"]
+    assert waiting_order_of(row) == part
 
 
 def a_reversing_closing() -> WaitingOrder:

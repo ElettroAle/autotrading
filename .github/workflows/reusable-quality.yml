@@ -101,7 +101,8 @@ jobs:
   test:
     name: test
     runs-on: ubuntu-24.04
-    # Integration tests run against a real PostgreSQL and a real forecaster container (rule tests.md).
+    # Integration tests run against a real PostgreSQL, a real mail server and a real forecaster container (rule
+    # tests.md, ADR test-di-integrazione-degli-adapter-di-sistemi-esterni).
     services:
       postgres:
         image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
@@ -111,11 +112,31 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready --username postgres" --health-interval 5s --health-timeout 5s --health-retries 12
+      # STARTTLS with a certificate it makes for localhost and a login, as the mail server of a tenant; its API shows
+      # what it received.
+      mailpit:
+        image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+        env:
+          MP_SMTP_TLS_CERT: sans:localhost
+          MP_SMTP_TLS_KEY: sans:localhost
+          MP_SMTP_REQUIRE_STARTTLS: "true"
+          MP_SMTP_AUTH: autotrading:integration-only
+          MP_DISABLE_VERSION_CHECK: "true"
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd "/mailpit readyz" --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       TEST_DATABASE_HOST: localhost
       TEST_DATABASE_PORT: "5432"
       TEST_DATABASE_ADMIN: postgres
       TEST_DATABASE_ADMIN_PASSWORD: postgres
+      TEST_MAIL_SERVER_HOST: localhost
+      TEST_MAIL_SERVER_PORT: "1025"
+      TEST_MAIL_SERVER_API_PORT: "8025"
+      TEST_MAIL_SERVER_USER: autotrading
+      TEST_MAIL_SERVER_PASSWORD: integration-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/python-setup

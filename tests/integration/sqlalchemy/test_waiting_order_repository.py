@@ -209,6 +209,24 @@ def test_the_closing_of_a_reversal_carries_the_opening_that_follows_it(database:
     assert waiting.waiting_of_flow(flow_id.value) == (closing.followed_by(opening),)
 
 
+def test_a_closing_of_a_part_reads_back_as_closing_a_part(database: Engine) -> None:
+    """ADR-chiusura-parziale-a-limite-seguita-per-la-sola-parte (Bug 869)."""
+    tenant_id, account_id, flow_id = new_flow(database)
+    waiting = SqlAlchemyWaitingOrderRepositoryAdapter(database, tenant_id)
+    source = OrderSource(OrderOrigin.FLOW, flow=FlowLink(flow_id.value, PLANNED_AT, "BTC"))
+    limit = LimitOrder("BTC", Direction.LONG, Decimal("0.002"), Decimal(90010), reduce_only=True)
+    part, whole = (
+        WaitingOrder(account_id, source, 2, limit, EXPIRES_AT, closes_part=True),
+        an_opening(account_id, flow_id),
+    )
+
+    waiting.add(part)
+    waiting.add(whole)
+
+    assert waiting.waiting_of_flow(flow_id.value) == (part, whole)
+    assert [order.closes_part for order in waiting.of_account(account_id)] == [True, False]
+
+
 def test_the_opening_that_follows_is_untouchable_for_another_tenant(database: Engine) -> None:
     tenant_id, account_id, flow_id = new_flow(database)
     other_tenant, _, _ = new_flow(database)

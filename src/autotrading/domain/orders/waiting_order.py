@@ -24,7 +24,8 @@ class WaitingOrder:
     What the exchange does not keep stays here: who sent it, the leverage, when its wait expires, what it executed so
     far and, for an opening, the protection its executions get. The closing of a reversal carries the opening on the
     opposite side that follows it once the position is closed (ADR
-    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
+    ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti). A closing of a part of the position says so: it never
+    closes the position by itself (Bug 869, ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte).
     """
 
     account_id: UUID
@@ -35,6 +36,7 @@ class WaitingOrder:
     protection: ProtectionRequest | None = None
     filled_size: Decimal = Decimal(0)
     following: FlowOpening | None = None
+    closes_part: bool = False
 
     @property
     def id(self) -> ClientOrderId:

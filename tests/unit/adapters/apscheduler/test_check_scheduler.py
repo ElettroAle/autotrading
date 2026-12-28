@@ -2,11 +2,17 @@
 sorveglianza-del-prezzo-per-lo-stop-che-segue)."""
 
 import logging
-from datetime import timedelta, timezone
+import threading
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from autotrading.adapters.outbound.apscheduler.check_scheduler import _check_background_scheduler, _run_check
+from autotrading.adapters.outbound.apscheduler.check_scheduler import (
+    _FIRST_RUNS,
+    _check_background_scheduler,
+    _run_check,
+)
+from autotrading.adapters.outbound.apscheduler.periodic_check_scheduler import ApSchedulerPeriodicCheckSchedulerAdapter
 from autotrading.domain.errors import AutotradingError
 
 OPERATIONS = logging.getLogger("autotrading.tests.checks")
@@ -49,3 +55,42 @@ def test_the_scheduler_of_the_checks_waits_for_its_first_check_in_the_zone_given
 
     assert not scheduler.running
     assert scheduler.timezone == ROME_IN_WINTER
+
+
+def test_the_first_run_of_a_check_is_due_at_once_and_left_out_of_the_next_instants() -> None:
+    scheduler = _check_background_scheduler(1, UTC)
+    scheduler.start(paused=True)
+    checks = ApSchedulerPeriodicCheckSchedulerAdapter(scheduler)
+    try:
+        checks.keep_every("stop", timedelta(minutes=1), lambda: None)
+
+        [first] = scheduler.get_jobs(jobstore=_FIRST_RUNS)
+        assert first.next_run_time <= datetime.now(UTC)
+        assert checks.next_instants()["stop"] - datetime.now(UTC) > timedelta(seconds=30)
+    finally:
+        checks.stop()
+
+
+def test_the_first_run_of_a_check_never_runs_beside_its_periodic_run() -> None:
+    scheduler = _check_background_scheduler(2, UTC)
+    checks = ApSchedulerPeriodicCheckSchedulerAdapter(scheduler)
+    running, most_running, runs = [0], [0], threading.Semaphore(0)
+    guard = threading.Lock()
+
+    def check() -> None:
+        with guard:
+            running[0] += 1
+            most_running[0] = max(most_running[0], running[0])
+        threading.Event().wait(0.3)
+        with guard:
+            running[0] -= 1
+        runs.release()
+
+    try:
+        checks.keep_every("stop", timedelta(milliseconds=20), check)
+
+        assert runs.acquire(timeout=5.0)
+        assert runs.acquire(timeout=5.0)
+        assert most_running[0] == 1
+    finally:
+        checks.stop()

@@ -1,7 +1,6 @@
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -55,7 +54,7 @@ def client_of(platform: Platform) -> Client:
     return client
 
 
-def a_request(platform: Platform, user: str, **changes: Any) -> dict[str, Any]:
+def a_request(platform: Platform, user: str, **changes: object) -> dict[str, object]:
     return {
         "name": "alfa",
         "account_id": str(account_id_of(platform, user)),
@@ -604,7 +603,7 @@ def test_the_flows_of_the_tenant_are_listed_and_the_free_capital_shrinks(client_
     ],
 )
 def test_an_invalid_configuration_answers_with_the_reason_and_the_field_it_concerns(
-    client_of: Client, platform: Platform, changes: dict[str, Any], status: int, reason: dict[str, str]
+    client_of: Client, platform: Platform, changes: dict[str, object], status: int, reason: dict[str, str]
 ) -> None:
     anna = client_of("anna")
 
@@ -769,7 +768,7 @@ def test_the_fixed_readings_of_the_flows_are_not_taken_for_a_flow_read_alone(cli
     ],
 )
 def test_an_invalid_change_answers_with_the_reason_and_the_field_it_concerns(
-    client_of: Client, platform: Platform, changes: dict[str, Any], reason: str, field: str
+    client_of: Client, platform: Platform, changes: dict[str, object], reason: str, field: str
 ) -> None:
     anna = client_of("anna")
     flow_id = anna.post("/flows", json=a_request(platform, "anna")).json()["id"]

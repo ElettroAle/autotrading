@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 
-import { FAKE_EXCHANGE, fakePlatform } from '@/testing/mocks/platform';
+import { REAL_EXCHANGE, TEST_EXCHANGE, fakePlatform } from '@/testing/mocks/platform';
 
 import type { DashboardPages } from '../../../support/dashboard-pages';
 import { Given, Then, When, type ScenarioMemory } from '../../../support/fixtures';
@@ -15,35 +15,33 @@ const expectSignedIn = (memory: ScenarioMemory, account: string): void => {
 const testNetworkNotice = (subject: string, networkName: string): string =>
   `${subject} opererà sulla rete di test "${networkName}", senza denaro reale`;
 
-// An account of the user on the exchange, once the exchange is configured on the network the scenario names.
+// The network of an account is the one of its exchange, never one set on the exchange (Bug 874).
 const accountOn = async (
   dashboard: DashboardPages,
   account: string,
   name: string,
-  network: 'test' | 'real',
-  networkName?: string,
+  exchange: string,
 ): Promise<void> => {
-  fakePlatform.configureExchangeNetwork(network, networkName);
-  fakePlatform.addAccount(account, name);
+  fakePlatform.addAccountOn(account, name, exchange);
   await dashboard.openAccounts();
 };
 
-// A flow of the user on an account of the exchange configured on the network the scenario names.
-const flowOn = (
-  memory: ScenarioMemory,
-  flow: string,
-  network: 'test' | 'real',
-  networkName?: string,
-): void => {
-  fakePlatform.configureExchangeNetwork(network, networkName);
-  fakePlatform.giveFlowTo(memory.account, flow);
+// The test network the scenario names is the one the exchange of the test network declares.
+const expectTestNetwork = (exchange: string, networkName: string): void => {
+  expect(fakePlatform.networkOfExchange(exchange)).toEqual({ network: 'test', name: networkName });
+};
+
+// A flow of the user on an account of its own on the exchange given.
+const flowOn = (memory: ScenarioMemory, flow: string, exchange: string): void => {
+  const accountName = `conto-${flow}`;
+  fakePlatform.addAccountOn(memory.account, accountName, exchange);
+  fakePlatform.addFlow(memory.account, flow, { accountName });
 };
 
 Given(
-  "che l'exchange {string} è configurato sulla rete di test {string}",
+  "che l'exchange {string} è sulla rete di test {string}",
   async ({ dashboard }, exchange: string, networkName: string) => {
-    expect(exchange).toBe(FAKE_EXCHANGE);
-    fakePlatform.configureExchangeNetwork('test', networkName);
+    expectTestNetwork(exchange, networkName);
     await dashboard.openAccounts();
   },
 );
@@ -57,16 +55,16 @@ Then(
 );
 
 Given(
-  'che {string} ha il conto {string} su un exchange configurato sulla rete di test {string}',
-  async ({ dashboard }, account: string, name: string, networkName: string) => {
-    await accountOn(dashboard, account, name, 'test', networkName);
+  "che {string} ha il conto {string} sull'exchange {string}",
+  async ({ dashboard }, account: string, name: string, exchange: string) => {
+    await accountOn(dashboard, account, name, exchange);
   },
 );
 
 Given(
-  'che {string} ha il conto {string} su un exchange configurato sulla rete reale',
+  'che {string} ha il conto {string} su un exchange della rete reale',
   async ({ dashboard }, account: string, name: string) => {
-    await accountOn(dashboard, account, name, 'real');
+    await accountOn(dashboard, account, name, REAL_EXCHANGE);
   },
 );
 
@@ -98,14 +96,15 @@ Then('il conto {string} è segnato come rete reale', async ({ dashboard }, name:
 Given(
   'che il flusso {string} è assegnato a un conto sulla rete di test {string}',
   ({ memory }, flow: string, networkName: string) => {
-    flowOn(memory, flow, 'test', networkName);
+    expectTestNetwork(TEST_EXCHANGE, networkName);
+    flowOn(memory, flow, TEST_EXCHANGE);
   },
 );
 
 Given(
   'che il flusso {string} è assegnato a un conto sulla rete reale',
   ({ memory }, flow: string) => {
-    flowOn(memory, flow, 'real');
+    flowOn(memory, flow, REAL_EXCHANGE);
   },
 );
 
