@@ -2,9 +2,12 @@
 
 - Stato: proposta (19 novembre 2026)
 - Requisiti: US 310 R4.1.1, Task 311
-- Collegate: ADR 0028 (catalogo delle fonti), ADR 0033 (sentiment: sostituita solo per la divisione in due fonti),
-  ADR 0048, ADR 0049, ADR 0105, ADR 0140, ADR 0158, ADR peso-delle-fonti-nel-system-prompt;
-  `.claude/rules/context-sources.md`, `.claude/rules/context-flows.md`, `.claude/rules/context-agent.md`
+- Sostituisce: ADR 0028 nella composizione del catalogo in `bootstrap.py` e nelle due fonti sentiment; ADR 0033 nella
+  divisione del sentiment in due fonti; ADR 0048 nel lettore per fonte scelto per nome; ADR 0105 nel compito `source`
+  per fonte attiva, ora per coppia fonte-adapter
+- Collegate: ADR 0028 (catalogo delle fonti), ADR 0033 (sentiment), ADR 0048, ADR 0049, ADR 0105, ADR 0140, ADR 0158,
+  ADR peso-delle-fonti-nel-system-prompt; `.claude/rules/context-sources.md`, `.claude/rules/context-flows.md`,
+  `.claude/rules/context-agent.md`
 - Verifica: prova
 
 ## Contesto e problema

@@ -1,10 +1,11 @@
 # ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune — Pagina del flusso a schede sotto un periodo comune
 
-- Stato: proposta (16 novembre 2026)
+- Stato: proposta (16 novembre 2026); la granularità a giorni interi sostituita dall'ADR periodo-al-minuto
+  (16 novembre 2026)
 - Requisiti: R6.4.3 (421), Task T6.4.3.1 (422); Bug 439, Task 440
-- Collegate: ADR viste-e-comandi-della-pagina-del-flusso (sostituita in parte per l'ordine e le viste), ADR
-  schede-con-aspetto-e-ruolo-di-schede, ADR riepilogo-dei-risultati-nella-dashboard, ADR
-  tabella-condivisa-senza-sforamento-e-con-filtri
+- Sostituisce: ADR viste-e-comandi-della-pagina-del-flusso nell'ordine e nelle viste
+- Collegate: ADR viste-e-comandi-della-pagina-del-flusso, ADR schede-con-aspetto-e-ruolo-di-schede, ADR
+  riepilogo-dei-risultati-nella-dashboard, ADR tabella-condivisa-senza-sforamento-e-con-filtri
 
 ## Contesto e problema
 

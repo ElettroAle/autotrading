@@ -1,6 +1,7 @@
 # ADR ritentativo-del-modello-nel-ciclo — Errori temporanei del modello ritentati nello stesso ciclo
 
-- Stato: proposta (17 novembre 2026)
+- Stato: proposta (17 novembre 2026); il numero dei tentativi e le attese sostituiti dall'ADR
+  tentativi-del-modello-registrati-nel-ciclo (18 novembre 2026)
 - Requisiti: Bug 583, Task 584; R1.2.3, R1.2.4, R1.4.6 (costo delle chiamate)
 - Collegate: ADR 0109 (fabbriche della chiamata al modello), ADR 0148 (LiteLLM), ADR permanenza-decisa-dall-errore-base;
   sostituisce in parte `.claude/rules/tech-openrouter.md` («Il nuovo tentativo è il ciclo successivo») e il

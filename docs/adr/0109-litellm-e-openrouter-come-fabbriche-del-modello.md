@@ -1,6 +1,7 @@
 # ADR 0109 — LiteLLM e OpenRouter come due fabbriche della chiamata al modello
 
-- Stato: accettata (13 novembre 2026), decisione del proprietario
+- Stato: accettata (13 novembre 2026), decisione del proprietario; le parti sul proxy sostituite dall'ADR 0148
+  (14 novembre 2026)
 - Requisiti: R1.4.1, R1.4.2, R1.4.3, R1.4.6, R1.2.3, R1.2.4, RF-01.05; Bug B1.0.6 (187), Bug B1.4.2 (181)
 - Supera: le parti dell'ADR 0101 sui campi per fornitore della richiesta (`OWN_EFFORT_FIELDS`, `JSON_PROVIDERS`) e
   sull'instradamento di OpenRouter nel proxy; le parti dell'ADR 0103 sugli intervalli di temperatura per fornitore e

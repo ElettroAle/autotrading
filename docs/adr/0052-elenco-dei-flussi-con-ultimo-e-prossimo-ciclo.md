@@ -1,6 +1,7 @@
 # ADR 0052 — Elenco dei flussi con ultimo e prossimo ciclo
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  il caso d'uso nel contesto `cycles` sostituito dall'ADR 0094 (13 novembre 2026)
 - Requisiti: R1.7.3 (scenario "Elenco dei flussi")
 - Collegate: ADR 0042 (integrazione dei cicli nel worker), 0046 (registrazione dei cicli)
 

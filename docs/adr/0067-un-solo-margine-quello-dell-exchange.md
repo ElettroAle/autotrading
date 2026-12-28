@@ -1,6 +1,7 @@
 # ADR 0067 — Un solo margine: quello dichiarato dall'exchange
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  il contesto e le conseguenze legate al margine cross sostituiti dall'ADR 0095 (13 novembre 2026)
 - Requisiti: Bug 157 (B1.6.4), R1.6.1, R1.1.3, R1.1.7
 - Collegate: ADR 0044 (stato del flusso dall'exchange), 0047 (storico delle posizioni chiuse), 0053 (capitale
   allocato), 0062 (stato attribuito nel ciclo)

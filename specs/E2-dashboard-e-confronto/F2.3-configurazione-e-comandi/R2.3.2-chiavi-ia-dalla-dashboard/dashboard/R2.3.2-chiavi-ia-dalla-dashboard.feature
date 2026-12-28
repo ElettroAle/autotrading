@@ -7,7 +7,7 @@ Funzionalità: R2.3.2 Chiavi dei fornitori IA dalla dashboard
 
   Dalla dashboard l'utente registra, sostituisce e rimuove la chiave di un fornitore IA, con le regole di
   R1.4.1 (nessuna verifica alla registrazione). La chiave non è mai mostrata dopo l'invio: l'elenco mostra
-  solo il fornitore e la data di registrazione.
+  solo il fornitore, la data di registrazione e la scadenza della chiave (R6.2.2).
 
   Fuori ambito: la verifica della chiave alla registrazione.
 

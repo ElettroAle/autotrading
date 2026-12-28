@@ -9,7 +9,7 @@ Funzionalità: R0.4.1 Procedura di verifica dell'esecuzione
   Il valore della posizione è l'importo scelto dall'utente; se non lo indica vale il minimo dell'exchange del conto.
   Il minimo e le regole dell'ordine arrivano dall'exchange, mai cablati: cambiano da un exchange all'altro.
   Va lanciata prima di collegare un flusso e dopo ogni modifica all'esecuzione degli ordini.
-  Nell'ambiente "prod" la procedura opera con fondi reali.
+  Su un conto della rete reale la procedura opera con fondi reali, in qualunque installazione (R2.3.11).
   La procedura non parte su un conto in cui BTC è un asset di un flusso attivo o in pausa: le sue esecuzioni
   cambierebbero la posizione che il flusso si aspetta e lo metterebbero in pausa (R1.6.2). I suoi ordini non
   appartengono a nessun flusso.

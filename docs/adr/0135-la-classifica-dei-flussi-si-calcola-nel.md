@@ -1,6 +1,8 @@
 # ADR 0135 — La classifica dei flussi si calcola nel dominio da equity per ciclo e statistiche
 
-- Stato: proposta (14 novembre 2026)
+- Stato: proposta (14 novembre 2026); il rendimento del periodo come ultimo punto su primo punto sostituito dall'ADR
+  rendimento-composto-tra-le-variazioni-di-capitale (16 novembre 2026); la fine del periodo sull'ultima equity
+  registrata sostituita dall'ADR periodo-chiuso-sul-valore-attuale-del-flusso (23 dicembre 2026)
 - Requisiti: R2.4.2 (Task T2.4.2.1)
 - Collegate: ADR 0120 (equity per ciclo in `equity_snapshots`), ADR 0122 (`FlowStatistics`, `StatisticsPeriod`),
   ADR 0124 (bozze escluse), ADR 0018 (numeri come stringhe); RF-01.06, RF-03.06

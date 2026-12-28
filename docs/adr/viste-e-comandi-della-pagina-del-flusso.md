@@ -1,6 +1,8 @@
 # ADR viste-e-comandi-della-pagina-del-flusso — Viste e comandi riconoscibili nella pagina del flusso
 
-- Stato: proposta (15 novembre 2026)
+- Stato: proposta (15 novembre 2026); l'ordine e le viste sostituiti dall'ADR
+  pagina-del-flusso-a-schede-sotto-un-periodo-comune (16 novembre 2026); Modifica e Archivia tra i comandi del flusso
+  sostituiti dall'ADR impostazioni-del-flusso-dall-ingranaggio (17 novembre 2026)
 - Requisiti: R6.4.1 (412), Task T6.4.1.2 (414)
 - Collegate: ADR 0116 (struttura della dashboard), R2.3.10 (avviso della rete di test), R2.3.4 (comandi del flusso)
 

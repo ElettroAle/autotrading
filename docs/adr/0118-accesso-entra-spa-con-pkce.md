@@ -1,6 +1,7 @@
 # ADR 0118 — Accesso alla dashboard con Entra: SPA con PKCE tramite MSAL e token verso l'API
 
-- Stato: proposta (14 novembre 2026)
+- Stato: proposta (14 novembre 2026); la cache dei token in `sessionStorage` sostituita dall'ADR
+  accesso-persistente-con-cache-msal-in-localstorage (16 novembre 2026)
 - Requisiti: R2.1.1 (Task T2.1.1.3)
 - Collegate: docs/architecture.md §1 (identità OIDC generica, primo IdP Entra ID), R0.1.1 (accesso solo con il
   ruolo Utente), ADR 0116, ADR 0117

@@ -1,6 +1,9 @@
 # ADR 0113 — Revisione AI obbligatoria delle pull request
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); il punto sulle modifiche alle regole e alla revisione sostituito dall'ADR 0114
+  (13 novembre 2026); l'opzione scartata 4 sostituita dall'ADR revisione-che-fallisce-con-thread-aperti
+  (15 novembre 2026); l'integrazione a mano delle pull request di Dependabot ammesse sostituita dall'ADR
+  integrazione-automatica-degli-aggiornamenti-compatibili-di-dependabot (26 dicembre 2026)
 - Requisiti: R0.5.1 (Task T0.5.6)
 - Collegate: ADR 0004 (controlli di qualità bloccanti), ADR 0084 (collegamento delle PR ai work item)
 

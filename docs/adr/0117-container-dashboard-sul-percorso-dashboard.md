@@ -1,6 +1,7 @@
 # ADR 0117 — La dashboard è un container statico servito sul percorso `/dashboard` dello stesso nome Tailscale
 
-- Stato: proposta (14 novembre 2026)
+- Stato: proposta (14 novembre 2026); Tailscale Serve e la dashboard raggiungibile dalla sola tailnet sostituiti
+  dall'ADR installazioni-raggiungibili-da-internet-con-tailscale-funnel (19 dicembre 2026)
 - Requisiti: R2.1.1 (Task T2.1.1.2)
 - Collegate: docs/architecture.md §2 (container `dashboard`, build statica), ADR 0013 (accesso solo dalla tailnet
   con Tailscale Serve), ADR 0111 (rilascio riuscito solo con tutti i servizi sani), ADR 0116 (regole della dashboard)

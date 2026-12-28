@@ -6,8 +6,8 @@ Funzionalità: R1.1.5 Stop di un flusso
   Perché nessuna posizione resti sull'exchange senza un flusso che la gestisca
 
   Lo stop vale per un flusso attivo o in pausa. Il flusso smette di eseguire cicli e tutte le sue posizioni
-  aperte vengono chiuse subito: finché sull'exchange non ci sono stop loss e take profit, una posizione lasciata
-  aperta non è protetta da nulla. Se lo stop arriva durante un ciclo, il ciclo in corso si conclude prima della
+  aperte vengono chiuse subito, anche se hanno stop loss e take profit sull'exchange: nessuna posizione resta senza
+  un flusso che la gestisca. Se lo stop arriva durante un ciclo, il ciclo in corso si conclude prima della
   chiusura delle posizioni.
   Se la chiusura di una posizione fallisce, il flusso è comunque fermo e l'esito dello stop riporta la posizione
   rimasta aperta con il motivo dell'exchange.
@@ -15,7 +15,7 @@ Funzionalità: R1.1.5 Stop di un flusso
   Le esecuzioni delle chiusure dello stop appartengono al flusso fermato, anche se il suo asset passa a un altro flusso
   prima che il registro delle operazioni le legga (Bug 684).
 
-  Fuori ambito: la scelta di lasciare aperte le posizioni allo stop, che arriva con le protezioni sull'exchange.
+  Fuori ambito: la scelta di lasciare aperte le posizioni allo stop.
 
   Contesto:
     Dato che "anna" ha il flusso "alfa" attivo con posizioni aperte su "BTC" e "ETH"

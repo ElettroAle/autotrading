@@ -1,6 +1,6 @@
 # ADR 0075 — Pausa solo per una differenza confermata e procedura di verifica fuori dai flussi
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026)
 - Requisiti: R1.6.2, R0.4.1; Bug 165
 - Collegate: ADR 0064 (blocco su posizione diversa), ADR 0063 (registro delle operazioni), ADR 0024 (procedura di
   verifica nel worker)

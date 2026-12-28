@@ -2,6 +2,8 @@
 
 - Stato: proposta (22 novembre 2026)
 - Requisiti: Bug 632 (Task 705)
+- Sostituisce: ADR zona-di-emergenza-in-fondo-alla-pagina nella zona di emergenza in fondo alla pagina dei conti; ADR
+  elenco-dei-conti-e-pagina-del-conto nella Zona di emergenza che resta nella pagina Conti
 - Collegate: ADR zona-di-emergenza-in-fondo-alla-pagina, ADR elenco-dei-conti-e-pagina-del-conto, ADR
   chiusura-di-emergenza-nella-dashboard, ADR 0116 (bulletproof-react); Bug 545, Bug 563
 - Verifica: prova

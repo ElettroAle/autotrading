@@ -1,6 +1,8 @@
 # ADR 0017 — Registrazione del conto verificata dall'exchange prima della cifratura
 
-- Stato: accettata (10 novembre 2026)
+- Stato: accettata (10 novembre 2026); `Credentials` come indirizzo e chiave sostituito dall'ADR 0158
+  (14 novembre 2026); il conto che porta solo `SealedCredentials` sostituito dall'ADR
+  campi-pubblici-del-conto-conservati-in-chiaro (15 novembre 2026)
 - Requisiti: R0.2.1, R0.2.3
 
 ## Contesto

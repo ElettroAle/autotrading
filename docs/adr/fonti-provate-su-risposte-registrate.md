@@ -2,9 +2,10 @@
 
 - Stato: proposta (21 novembre 2026)
 - Requisiti: Bug 699 (Task 700)
-- Collegate: sostituisce, per le sole fonti, la parte «le fonti girano contro i servizi veri» di ADR
-  nessun-test-escluso-o-saltato; estende ADR risposte-http-registrate-per-i-fornitori-a-chiave;
-  `.claude/rules/tests.md`, `.claude/rules/ci.md`, `CLAUDE.md` (Test)
+- Sostituisce: per le sole fonti, la parte «le fonti girano contro i servizi veri» di ADR nessun-test-escluso-o-saltato;
+  il test `live` con la chiave vera fuori dalla suite di ADR risposte-http-registrate-per-i-fornitori-a-chiave
+- Collegate: estende ADR risposte-http-registrate-per-i-fornitori-a-chiave; `.claude/rules/tests.md`,
+  `.claude/rules/ci.md`, `CLAUDE.md` (Test)
 - Verifica: prova
 
 ## Contesto e problema

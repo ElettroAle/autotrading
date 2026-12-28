@@ -1,6 +1,7 @@
 # ADR intervallo-trascinando-sull-equity-curve — Intervallo scelto trascinando sull'equity curve
 
-- Stato: proposta (16 novembre 2026)
+- Stato: proposta (16 novembre 2026); la granularità a giorni interi sostituita dall'ADR periodo-al-minuto
+  (16 novembre 2026)
 - Requisiti: R6.4.3 (421), Task T6.4.3.2 (423)
 - Collegate: ADR 0121 (grafici con Recharts), ADR pagina-del-flusso-a-schede-sotto-un-periodo-comune
 

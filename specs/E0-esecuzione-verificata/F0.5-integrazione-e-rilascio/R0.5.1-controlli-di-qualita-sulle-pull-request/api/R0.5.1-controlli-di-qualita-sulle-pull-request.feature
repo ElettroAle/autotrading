@@ -7,13 +7,16 @@ Funzionalità: R0.5.1 Controlli di qualità obbligatori sulle pull request
 
   Il ramo principale accetta solo pull request integrate in un unico commit, il cui messaggio è il titolo della pull request.
   I controlli sono tutti bloccanti.
-  Soglie di copertura del codice dagli unit test: 90% sul livello domain e sul livello application, 80% sul totale.
+  Soglie di copertura del codice dagli unit test: 90% sul livello domain, sul livello application e sulla dashboard,
+  80% sul totale.
+  Una vulnerabilità nota blocca a qualunque severità, salvo un'eccezione scritta con motivo e scadenza di al più 14
+  giorni, dopo la quale torna bloccante.
 
   Ogni pull request riceve una revisione AI che verifica le regole del repository: CLAUDE.md e le rule che coprono i file modificati.
   Le regole valutate sono quelle che la pull request porta; una modifica alle regole non è una violazione.
   Ogni violazione apre un thread sulla riga che la contiene; un thread aperto blocca l'integrazione.
 
-  Fuori ambito: revisione obbligatoria da parte di un'altra persona, test di integrazione contro servizi (entrano con il primo adapter), rilievi di stile, design o gusto che non violano una regola scritta.
+  Fuori ambito: revisione obbligatoria da parte di un'altra persona, rilievi di stile, design o gusto che non violano una regola scritta.
 
   @pipeline
   Scenario: Un push diretto sul ramo principale è rifiutato

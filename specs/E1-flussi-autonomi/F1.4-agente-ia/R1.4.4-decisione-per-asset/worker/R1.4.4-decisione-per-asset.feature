@@ -10,11 +10,11 @@ Funzionalità: R1.4.4 Decisione dell'agente per ogni asset
   R1.4.10). Ogni decisione contiene il ragionamento dell'agente, conservato anche per "mantieni".
   Un'apertura contiene in più: direzione, quota dei soldi del flusso da impegnare come margine (frazione da
   0 a 1, R1.5.1) e leva. Per "mantieni" e "chiudi" i campi operativi presenti si ignorano.
-  La chiusura è sempre totale.
+  La chiusura è totale, salvo nei flussi con la chiusura parziale attiva (R5.4.1).
   Ogni apertura della chiave del fornitore IA per chiamare il modello si registra con tenant, fornitore, versione della
   chiave, esito e istante, mai con la chiave (Bug 179).
 
-  Fuori ambito: exit plan, confidenza, chiusure parziali; la risposta non conforme (R1.4.5).
+  Fuori ambito: exit plan, confidenza, chiusure parziali (R5.4.1); la risposta non conforme (R1.4.5).
 
   Contesto:
     Dato che "anna" ha il flusso "alfa" con asset "BTC, ETH, SOL"

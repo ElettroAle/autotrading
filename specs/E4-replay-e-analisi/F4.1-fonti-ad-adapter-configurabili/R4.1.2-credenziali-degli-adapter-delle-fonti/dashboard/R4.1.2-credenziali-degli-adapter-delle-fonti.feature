@@ -11,9 +11,7 @@ Funzionalità: R4.1.2 Credenziali degli adapter delle fonti
   configurazione e non ce l'ha resta nell'elenco del flusso ma non è attivabile, con il motivo. Se nel ciclo il
   fornitore rifiuta la credenziale, quell'adapter è una fonte assente (R1.2.5) e l'utente è avvisato una volta.
 
-  Questo lavoro lega anche lo scenario «Scadenza sconosciuta» di R6.2.2
-  (specs/E6-piattaforma-e-operativita/F6.2-avvisi-e-scadenze/R6.2.2-avviso-di-scadenza-delle-chiavi.feature),
-  oggi @wip perché richiede le credenziali delle fonti: va definito il suo passo e tolto @wip.
+  Lo scenario «Scadenza sconosciuta» di R6.2.2 si prova sulle credenziali delle fonti di questo requisito.
 
   Fuori ambito: limiti di spesa sui fornitori a pagamento.
 

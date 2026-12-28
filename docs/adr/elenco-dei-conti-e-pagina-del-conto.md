@@ -1,7 +1,9 @@
 # ADR elenco-dei-conti-e-pagina-del-conto — Elenco compatto dei conti e pagina del conto con schede
 
-- Stato: proposta (18 novembre 2026)
+- Stato: proposta (18 novembre 2026); la Zona di emergenza nella pagina Conti sostituita dall'ADR
+  zona-di-emergenza-nella-pagina-del-conto (22 novembre 2026)
 - Requisiti: Bug 616, Task 617; R2.3.1, R2.2.1, R3.3.2, R3.2.3, R6.2.3
+- Sostituisce: ADR conti-a-riquadri, per intero
 - Collegate: `.claude/rules/tech-dashboard.md`; ADR reusable components (`ViewTabs`, `DangerZone`, `CommandButton`,
   `ConfirmationDialog`, `details-list`); ADR scomposizione-del-saldo-nel-riquadro-del-conto,
   movimenti-non-spiegati-nel-riquadro-del-conto, pagina-avvisi-nella-dashboard

@@ -1,6 +1,7 @@
 # ADR 0078 — Quota e limiti percentuali del rischio sui soldi del flusso
 
-- Stato: accettata (13 novembre 2026)
+- Stato: accettata (13 novembre 2026); i soldi del flusso senza i profitti incassati sostituiti dall'ADR
+  capitale-libero-al-netto-del-valore-dei-flussi (16 novembre 2026)
 - Requisiti: R1.5.1, R1.4.3, R1.4.4, R1.6.1
 - Collegate: ADR 0040 (controllo del rischio), di cui cambia la base della quota e dei limiti; ADR 0063 (totali
   del registro), da cui vengono PnL realizzato, commissioni e funding; ADR 0065 (liquidità impegnata per apertura)

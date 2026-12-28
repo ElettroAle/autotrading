@@ -1,6 +1,6 @@
 # ADR 0055 — Stop di un flusso
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026)
 - Requisiti: R1.1.5 (Task T1.1.5.1), R1.7.2 per i motivi "stop del flusso" e "rimozione del conto"
 
 ## Contesto

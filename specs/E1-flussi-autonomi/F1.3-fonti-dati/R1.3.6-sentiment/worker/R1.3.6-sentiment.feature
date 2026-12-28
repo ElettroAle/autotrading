@@ -5,16 +5,16 @@ Funzionalità: R1.3.6 Fonti sentiment di mercato
   Voglio che l'agente riceva l'indice Fear & Greed del mercato cripto
   Perché tenga conto dell'umore generale del mercato
 
-  Due fonti distinte, selezionabili una indipendentemente dall'altra, perché sono due indici diversi con lo
-  stesso nome e metodologie proprie:
-  - "sentiment-alternative-me": il Crypto Fear & Greed Index di alternative.me, senza chiave;
-  - "sentiment-coinmarketcap": il CMC Crypto Fear and Greed Index di CoinMarketCap, dall'endpoint pubblico senza
-    chiave.
-  A ogni ciclo ogni fonte attiva rileva il proprio indice corrente: valore da 0 a 100, classificazione testuale
+  Una fonte "sentiment" con due adapter, selezionabili uno indipendentemente dall'altro e ciascuno col suo peso, perché
+  sono due indici diversi con lo stesso nome e metodologie proprie (R4.1.1):
+  - alternative.me: il Crypto Fear & Greed Index, senza chiave;
+  - CoinMarketCap: il CMC Crypto Fear and Greed Index, dall'endpoint pubblico senza chiave.
+  Negli scenari "sentiment-alternative-me" e "sentiment-coinmarketcap" indicano la fonte con l'uno o l'altro adapter.
+  A ogni ciclo ogni adapter scelto rileva il proprio indice corrente: valore da 0 a 100, classificazione testuale
   e istante di aggiornamento dell'indice. L'indice riguarda l'intero mercato cripto: compare una sola volta nel
   contesto, non per asset.
 
-  Fuori ambito: sentiment per singolo asset, sentiment dai social.
+  Fuori ambito: sentiment per singolo asset, sentiment dai social (R5.1.3).
 
   Schema dello scenario: Indice nel contesto
     Dato che "anna" ha il flusso "alfa" con asset "BTC, ETH" e la fonte "<fonte>" attiva

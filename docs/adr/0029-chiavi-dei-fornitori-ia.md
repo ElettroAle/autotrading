@@ -1,6 +1,7 @@
 # ADR 0029 — Chiavi dei fornitori IA: verificate dall'API, sigillate come le credenziali dei conti
 
-- Stato: accettata (11 novembre 2026)
+- Stato: accettata (11 novembre 2026); la parte «ponte» in `bootstrap.py` sostituita dall'ADR 0089 (13 novembre 2026);
+  la verifica della chiave alla registrazione e alla sostituzione sostituita dall'ADR 0108 (13 novembre 2026)
 - Requisiti: R1.4.1 (Task T1.4.1.1)
 
 ## Contesto

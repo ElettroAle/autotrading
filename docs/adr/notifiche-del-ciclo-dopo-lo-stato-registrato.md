@@ -2,9 +2,10 @@
 
 - Stato: proposta (23 novembre 2026)
 - Requisiti: Bug 729, Task 730; R3.5.4, R1.8.2
-- Collegate: supera la conseguenza «una notifica emessa tra due cicli mostra lo stato dell'ultimo ciclo concluso» di ADR
-  stato-del-flusso-in-ogni-notifica per le notifiche nate dentro un ciclo; ADR 0120 (equity registrata a ogni ciclo);
-  ADR cache-delle-letture-del-conto-come-decorator-in-memoria (decorator in memoria in `process_memory/`); ADR
+- Sostituisce: la conseguenza «una notifica emessa tra due cicli mostra lo stato dell'ultimo ciclo concluso» di ADR
+  stato-del-flusso-in-ogni-notifica per le notifiche nate dentro un ciclo
+- Collegate: ADR stato-del-flusso-in-ogni-notifica; ADR 0120 (equity registrata a ogni ciclo); ADR
+  cache-delle-letture-del-conto-come-decorator-in-memoria (decorator in memoria in `process_memory/`); ADR
   outbox-delle-integrazioni-esterne-con-procrastinate
 - Verifica: prova
 

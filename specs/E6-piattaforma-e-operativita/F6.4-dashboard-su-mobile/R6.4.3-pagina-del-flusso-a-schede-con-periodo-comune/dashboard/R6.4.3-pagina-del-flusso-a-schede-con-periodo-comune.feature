@@ -6,9 +6,9 @@ Funzionalità: R6.4.3 Pagina del flusso a schede con periodo comune
   Perché nessun filtro agisce di nascosto su una parte che non sto guardando
 
   La pagina del flusso ha, in quest'ordine: nome, stato con i comandi di stato (Avvia, Pausa, Riprendi, Stop) e
-  avviso della rete; il periodo; le schede Panoramica, Posizioni chiuse, Cicli e Decisioni; il contenuto della scheda
-  scelta. Il periodo sta sopra le schede e vale per tutte: Panoramica (riepilogo R6.4.2, equity curve, statistiche,
-  posizioni aperte attuali), Posizioni chiuse, Cicli e Decisioni (R6.5.5). Le posizioni aperte sono quelle attuali e
+  avviso della rete; il periodo; le schede Panoramica, Posizioni chiuse, Cicli, Decisioni e Capitale; il contenuto
+  della scheda scelta. Il periodo sta sopra le schede e vale per tutte: Panoramica (riepilogo R6.4.2, equity curve,
+  statistiche, posizioni aperte attuali), Posizioni chiuse, Cicli, Decisioni (R6.5.5) e Capitale (R3.4.2). Le posizioni aperte sono quelle attuali e
   lo dicono. Il
   periodo si sceglie dal menu (R2.2.8) oppure trascinando sull'equity curve da un istante a un altro, anche col
   dito, al minuto; un intervallo scelto così compare come etichetta "… – …" con data e ora di inizio e fine e il
@@ -16,7 +16,7 @@ Funzionalità: R6.4.3 Pagina del flusso a schede con periodo comune
   intervallo e scheda stanno nell'indirizzo della pagina: ricaricare o tornare indietro li conserva. Ogni ciclo
   fallito compare sull'equity curve come un segno rosso riconoscibile, che porta al dettaglio del ciclo; i cicli
   conclusi non hanno segni. L'elenco dei cicli recenti nella pagina è tolto. La pagina del flusso contiene solo
-  lettura e comandi d'esercizio (Avvia, Pausa, Riprendi, Stop, Esegui ora). Un ingranaggio in alto a destra apre la
+  lettura e comandi d'esercizio (Avvia, Pausa, Riprendi, Stop, Esegui ora, Incassa i profitti). Un ingranaggio in alto a destra apre la
   pagina Impostazioni del flusso, non una scheda, per non mescolare lettura e scrittura: configurazione con Modifica,
   Duplica ed Esporta, versioni e, in fondo, il riquadro "Zona pericolosa" con la chiusura di emergenza del flusso e
   Archivia (Bug 560).

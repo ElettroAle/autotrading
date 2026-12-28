@@ -5,11 +5,14 @@ Funzionalità: R1.3.2 Selezione, pesi e parametri delle fonti per flusso
   Voglio scegliere per ogni flusso quali fonti attivare, con quale peso e con quali parametri
   Perché ogni flusso ragioni sui dati che ritengo utili, nell'importanza che ritengo giusta
 
-  Una fonte attiva si interroga per ogni asset del flusso; una fonte non attiva non si interroga e non compare
-  nel contesto. Il peso è un numero intero da 1 a 10; senza indicazione tutte le fonti attive hanno peso 5.
+  Una fonte attiva per asset (indicatori, pivot, forecast) si interroga per ogni asset del flusso, una di mercato
+  (sentiment, notizie) una volta per ciclo; una fonte non attiva non si interroga e non compare nel contesto.
+  Il peso è un numero intero da 1 a 10 per ogni adapter scelto di una fonte attiva (R4.1.1); senza indicazione vale 5.
+  Negli scenari "sentiment-alternative-me" indica la fonte sentiment con l'adapter di alternative.me.
   I parametri non indicati assumono il valore predefinito del catalogo (R1.3.1); un parametro fuori dai valori
   ammessi rende la configurazione non valida.
-  Selezione, pesi e parametri fanno parte della configurazione versionata del flusso (R1.1.3).
+  Selezione, pesi e parametri fanno parte della configurazione versionata del flusso (R1.1.3). In un flusso di tipo
+  classico le fonti le dichiara la strategia, in sola lettura (R7.2.5).
   L'agente tiene conto dei pesi nel ragionamento (RF-14.02): il segnaposto {source_weights} del system prompt (R1.4.8),
   presente nel predefinito, spiega il peso e riporta i pesi delle fonti attive. Quando le fonti sono in disaccordo
   prevale quella col peso più alto, non il numero dei segnali; i valori di una stessa fonte contano come una fonte

@@ -1,6 +1,7 @@
 # ADR 0165 — Limiti di memoria di ogni servizio dal consumo misurato
 
-- Stato: proposta (15 novembre 2026)
+- Stato: proposta (15 novembre 2026); la somma dei limiti sostituita dall'ADR budget-di-memoria-alzato-per-il-server-mcp
+  (24 novembre 2026)
 - Requisiti: Bug 252 (Task 254)
 - Collegate: ADR 0162 (misura a ogni rilascio), ADR 0107 (`mem_limit: 768m` del forecaster), ADR 0144 (tipo
   d'istanza `d2-4`), ADR 0148 (LiteLLM come libreria nel worker), Bug 250 (macchina bloccata al rilascio)

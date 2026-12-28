@@ -8,6 +8,10 @@ proposta
 
 Bug 810, Task 811; F0.5 (integrazione e rilascio).
 
+## Sostituisce
+
+ADR 0004 nel blocco di ogni vulnerabilità Python senza correzione.
+
 ## Contesto
 
 Il job `quality / vulnerabilità` esegue `pip-audit --strict` sulle dipendenze bloccate: qualunque vulnerabilità blocca. Fra l'8 e il 10 dicembre 2026 sono state pubblicate quattro vulnerabilità di orjson (PYSEC-2026-4403, 4404, 4405, 4406) che valgono fino alla 3.13.0, l'ultima versione pubblicata: nessuna correzione esiste. orjson è una dipendenza di `langgraph-checkpoint-postgres`, `langgraph-sdk` e `langsmith`, quindi del ciclo decisionale (ADR 0104), e non si può togliere né sostituire. Il controllo blocca ogni PR.

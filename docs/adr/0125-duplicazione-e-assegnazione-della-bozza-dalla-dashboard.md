@@ -1,6 +1,7 @@
 # ADR 0125 — Duplicazione e assegnazione della bozza dalla dashboard
 
-- Stato: proposta (14 novembre 2026)
+- Stato: proposta (14 novembre 2026); il form di assegnazione nella bozza sostituito dall'ADR
+  assegnazione-della-bozza-nel-form-di-configurazione (17 novembre 2026)
 - Requisiti: R2.4.1 (Task T2.4.1.2)
 - Collegate: ADR 0116, ADR 0119, ADR 0124 (flusso in bozza e API)
 

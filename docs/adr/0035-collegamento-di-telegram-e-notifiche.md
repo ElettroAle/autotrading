@@ -1,6 +1,6 @@
 # ADR 0035 — Bot Telegram nel worker, codici come digest letti per digest, notifiche che non fermano nulla
 
-- Stato: accettata (12 novembre 2026)
+- Stato: accettata (12 novembre 2026); la scrittura a mano del token sostituita dall'ADR 0071 (12 novembre 2026)
 - Requisiti: R1.8.1 (Task T1.8.1.1), R1.8.2 (Task T1.8.2.1)
 
 ## Contesto
