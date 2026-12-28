@@ -15,11 +15,13 @@ const openNewFlowAs = async (
   memory: ScenarioMemory,
   account: string,
 ): Promise<void> => {
-  await dashboard.openNewFlow();
+  await dashboard.openNewFlowChoice();
   if (memory.account !== account) {
     memory.account = account;
     await dashboard.signInAs(account);
   }
+  // The rest of the form follows the choice of how the flow decides (R7.1.1).
+  await dashboard.page.getByRole('radio', { name: 'Discrezionale', exact: true }).click();
   await expect(dashboard.field('Modello')).toBeVisible();
 };
 

@@ -198,6 +198,9 @@ def file_without_account_capital_assets_or_keys(platform: Platform, lifecycle: L
         "execution",
         # The start time of the cycles travels with the strategy (ADR orario-fisso-dei-cicli-sulla-griglia-dall-epoca).
         "cycle_start_time",
+        # How the flow decides travels with the strategy (ADR tipo-di-strategia-e-forza-relativa-deterministica).
+        "strategy_kind",
+        "classic_strategy",
     }
 
 

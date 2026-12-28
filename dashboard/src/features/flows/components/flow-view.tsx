@@ -9,6 +9,7 @@ import { Loading } from '@/components/ui/loading';
 import { isRealMoney, TestNetworkNotice } from '@/components/ui/network-notice';
 import { paths } from '@/config/paths';
 import { ApiError } from '@/lib/api-client';
+import { deciderLabel } from '@/utils/strategy-kind';
 
 import { useAccounts } from '../api/get-accounts';
 import { useFlow } from '../api/get-flow';
@@ -26,6 +27,18 @@ const FlowStatus = ({ flow }: { flow: Flow }) => {
   }
   return <p className="text-slate-600">Stato: {flow.status}</p>;
 };
+
+// The kind of the flow and, for a classic one, its strategy and preset, beside its status (R7.1.1).
+const FlowDecider = ({ flow }: { flow: Flow }) => (
+  <p aria-label="Tipo di strategia" className="text-slate-600">
+    {deciderLabel({
+      kind: flow.strategy_kind,
+      strategy: flow.classic_strategy?.name,
+      preset: flow.classic_strategy?.preset,
+      modified: flow.classic_strategy?.modified,
+    })}
+  </p>
+);
 
 const NOT_FOUND = 404;
 
@@ -65,7 +78,7 @@ type FlowViewProps = {
 };
 
 /**
- * The head of the page of the flow: its status with the commands of the status, the warning of the network and the
+ * The head of the page of the flow: its status and how it decides (R7.1.1) with the commands of the status, the warning of the network and the
  * openings suspended (R3.3.2), with a gear at the top right that opens the settings of the flow, a page and not a tab,
  * so reading and writing do not mix (ADR impostazioni-del-flusso-dall-ingranaggio). The flow is read alone, so an
  * archived one opens too, in read only: no command and no gear (ADR pagina-del-flusso-archiviato-in-sola-lettura).
@@ -99,6 +112,7 @@ export const FlowView = ({ flowId, renderCommands, children }: FlowViewProps) =>
             className="flex flex-wrap items-center gap-2"
           >
             <FlowStatus flow={flow} />
+            <FlowDecider flow={flow} />
             {account !== undefined && !realMoney ? (
               <TestNetworkNotice subject="Il flusso" networkName={account.network_name} />
             ) : null}

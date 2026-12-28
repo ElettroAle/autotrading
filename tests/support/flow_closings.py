@@ -79,13 +79,13 @@ class FlowClosings:
             use_cases.stop_flow.execute(StopFlowCommand(flow.id, self.platform.user_id_of(user)))
         use_cases.archive_flow.execute(ArchiveFlowCommand(flow.id))
         receiving = self.flow(other)
-        self.cycles.register_key(receiving.tenant_id, receiving.configuration.model.name.partition("/")[0])
+        self.cycles.register_key(receiving.tenant_id, receiving.configuration.assigned_model.name.partition("/")[0])
         assets = (*receiving.configuration.assets, asset)
         use_cases.modify_flow.execute(ModifyFlowCommand(receiving.id, assets=assets))
 
     def run_cycle(self, name: str) -> None:
         flow = self.flow(name)
-        self.cycles.register_key(flow.tenant_id, flow.configuration.model.name.partition("/")[0])
+        self.cycles.register_key(flow.tenant_id, flow.configuration.assigned_model.name.partition("/")[0])
         self.cycles.run(name)
         assert self.cycles.last_record(name).flow_id == flow.id.value
 

@@ -7,6 +7,7 @@ import { paths } from '@/config/paths';
 import { formatAmount } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 import { gainTone } from '@/utils/gain-tone';
+import { strategyKindLabel } from '@/utils/strategy-kind';
 
 import type { FlowOverview } from '../api/get-flow-overviews';
 import { formatReturn } from '../utils/flow-figures';
@@ -75,7 +76,11 @@ export const FlowOverviewCard = ({ flow }: { flow: FlowOverview }) => (
       className="grid gap-x-6 gap-y-1 text-xs text-slate-600 sm:grid-cols-2"
     >
       <Fact term="Conto">{flow.account}</Fact>
-      <Fact term="Modello">{flow.model}</Fact>
+      <Fact term="Tipo">{strategyKindLabel(flow.strategy_kind)}</Fact>
+      {/* Where the model stood, the strategy of a classic flow (R7.1.1). */}
+      <Fact term={flow.strategy_kind === 'discrezionale' ? 'Modello' : 'Strategia'}>
+        {flow.model}
+      </Fact>
       <Fact term="Asset">{assetsOf(flow)}</Fact>
       <Fact term="Versione">{flow.version}</Fact>
       <Fact term="Ultima esecuzione">{lastCycleOf(flow)}</Fact>

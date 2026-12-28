@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from autotrading.adapters.inbound.api.amounts import amount_text
+from autotrading.adapters.inbound.api.asset_universes import AssetUniverseResponse
 from autotrading.adapters.inbound.api.cycles import CycleSummaryResponse
 from autotrading.adapters.inbound.api.source_parameters import ParameterBody, parameters_body, parameters_of
 from autotrading.adapters.inbound.api.strategy_document import StrategyDocument, attachment_of
@@ -19,11 +20,13 @@ from autotrading.application.flows.change_allocated_capital import ChangeAllocat
 from autotrading.application.flows.change_flow_status import ChangeFlowStatusCommand
 from autotrading.application.flows.compare_flow_versions import CompareFlowVersionsCommand
 from autotrading.application.flows.create_flow import (
+    AssetUniverseRequest,
     ConsecutiveLossLimitRequest,
     CreateFlowCommand,
     ExecutionRequest,
     MemoryRequest,
     SourceRequest,
+    StrategyRequest,
     TrailingStopRequest,
 )
 from autotrading.application.flows.duplicate_flow import DuplicateFlowCommand
@@ -33,6 +36,7 @@ from autotrading.application.flows.get_flow_version import GetFlowVersionCommand
 from autotrading.application.flows.list_flow_versions import ListFlowVersionsCommand
 from autotrading.application.flows.modify_flow import ModifyFlowCommand
 from autotrading.application.flows.ports import AdapterRequest, FlowVersion
+from autotrading.application.flows.preview_classic_strategy import PreviewClassicStrategyCommand, StrategyPreview
 from autotrading.application.flows.read_default_system_prompt import DefaultSystemPrompt
 from autotrading.application.flows.read_flow_memory import FlowMemoryReading, ReadFlowMemoryCommand
 from autotrading.application.flows.read_free_capital import ReadFreeCapitalCommand
@@ -40,6 +44,9 @@ from autotrading.application.flows.request_on_demand_cycle import RequestOnDeman
 from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsCommand
 from autotrading.application.flows.stop_flow import StopFlowCommand
 from autotrading.domain.flows.cash_out import CashOutOutcome
+from autotrading.domain.flows.classic_strategy import ClassicStrategy
+from autotrading.domain.flows.classic_strategy_overview import ClassicStrategyOverview
+from autotrading.domain.flows.classic_strategy_setup import ExposureCaps
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
 from autotrading.domain.flows.cycle_start_time import text_of
@@ -53,8 +60,16 @@ from autotrading.domain.flows.free_capital import FreeCapital
 from autotrading.domain.flows.minimum_confidence import MinimumConfidence
 from autotrading.domain.flows.openings_resume import OpeningsResume
 from autotrading.domain.flows.risk_limits import RiskLimits
-from autotrading.domain.flows.selections import SourceSelection
+from autotrading.domain.flows.selections import ModelSelection, SourceSelection
 from autotrading.domain.flows.stop_outcome import PositionLeftOpen, StopOutcome
+from autotrading.domain.flows.strategy_kind import StrategyKind
+from autotrading.domain.flows.strategy_parameter import (
+    StrategyParameter,
+    WrittenParameter,
+    value_text,
+    values_text,
+    written_parameters,
+)
 from autotrading.domain.flows.system_prompt import PromptPlaceholder
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from autotrading.domain.tenancy.user_id import UserId
@@ -129,6 +144,15 @@ class FlowCreationRequest(BaseModel):
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
     # HH:MM UTC; null or missing: the cycles start from the start of the flow (R1.1.9).
     cycle_start_time: str | None = None
+    # Missing: the list of assets; `active` true or a parameter given: the automatic universe, defaults where not given
+    # (R7.2.4).
+    asset_universe: AssetUniverseRequest = Field(default_factory=AssetUniverseRequest)
+    # Missing: discretionary, the agent decides. «classica» names the strategy of the catalog, its parameters and the
+    # preset it starts from; a classic flow has no model and activates the sources of its strategy (R7.1.1).
+    strategy_kind: str | None = None
+    classic_strategy: str | None = None
+    strategy_parameters: dict[str, WrittenParameter] = Field(default_factory=dict)
+    strategy_preset: str | None = None
 
     def command(self) -> CreateFlowCommand:
         return CreateFlowCommand(
@@ -163,6 +187,13 @@ class FlowCreationRequest(BaseModel):
             partial_close=self.partial_close,
             execution=self.execution,
             cycle_start_time=self.cycle_start_time,
+            asset_universe=self.asset_universe,
+            strategy=StrategyRequest(
+                self.strategy_kind,
+                self.classic_strategy,
+                written_parameters(self.strategy_parameters),
+                self.strategy_preset,
+            ),
         )
 
 
@@ -218,6 +249,15 @@ class FlowModificationRequest(BaseModel):
     execution: ExecutionRequest = Field(default_factory=ExecutionRequest)
     # A null sent on purpose takes the start time away; a missing one keeps the version in force (R1.1.9).
     cycle_start_time: str | None = None
+    # Missing keeps the choice of the assets; `active` false goes back to the list, a parameter sent changes it
+    # (R7.2.4).
+    asset_universe: AssetUniverseRequest = Field(default_factory=AssetUniverseRequest)
+    # Missing keeps how the flow decides; sent, the kind or the strategy changes from the next cycle. Parameters sent
+    # alone go over those in force of the same strategy, a preset sent starts from it again (R7.1.1).
+    strategy_kind: str | None = None
+    classic_strategy: str | None = None
+    strategy_parameters: dict[str, WrittenParameter] | None = None
+    strategy_preset: str | None = None
 
     def command(self, flow_id: UUID) -> ModifyFlowCommand:
         return ModifyFlowCommand(
@@ -264,6 +304,19 @@ class FlowModificationRequest(BaseModel):
             execution=self.execution,
             cycle_start_time=self.cycle_start_time,
             remove_cycle_start_time=self._sent_as_null("cycle_start_time"),
+            asset_universe=self.asset_universe,
+            strategy=self._strategy(),
+        )
+
+    def _strategy(self) -> StrategyRequest | None:
+        sent = {"strategy_kind", "classic_strategy", "strategy_parameters", "strategy_preset"} & self.model_fields_set
+        if not sent:
+            return None
+        return StrategyRequest(
+            self.strategy_kind,
+            self.classic_strategy,
+            written_parameters(self.strategy_parameters or {}),
+            self.strategy_preset,
         )
 
     def _sent_as_null(self, field: str) -> bool:
@@ -274,6 +327,43 @@ class ModelSelectionResponse(BaseModel):
     name: str
     # Numbers travel as strings, so no precision is lost on the way (ADR 0018).
     parameters: dict[str, str]
+
+    @classmethod
+    def of(cls, model: ModelSelection | None) -> ModelSelectionResponse | None:
+        """None for a flow that decides without a model (R7.1.1)."""
+        if model is None:
+            return None
+        return cls(name=model.name, parameters={key: str(value) for key, value in model.parameters.items()})
+
+
+class ClassicStrategyResponse(BaseModel):
+    """The classic strategy of a version: the strategy of the catalog, the value of every parameter, the preset it
+    started from and whether its values differ from it, the sentence that sums it up and the warnings of coherence with
+    the risk limits (R7.1.1).
+    """
+
+    strategy: str
+    name: str
+    parameters: dict[str, str | None]
+    preset: str | None
+    modified: bool
+    summary: str
+    warnings: list[str]
+
+    @classmethod
+    def of(cls, configuration: FlowConfiguration) -> ClassicStrategyResponse | None:
+        overview = ClassicStrategyOverview.of(configuration)
+        if overview is None:
+            return None
+        return cls(
+            strategy=overview.strategy,
+            name=overview.name,
+            parameters=dict(overview.parameters),
+            preset=overview.preset,
+            modified=overview.modified,
+            summary=overview.summary,
+            warnings=list(overview.warnings),
+        )
 
 
 class AdapterSelectionResponse(BaseModel):
@@ -409,7 +499,8 @@ class ConfigurationResponse(BaseModel):
     version: int
     assets: list[str]
     cycle_minutes: int
-    model: ModelSelectionResponse
+    # Null for a flow that decides without a model (R7.1.1).
+    model: ModelSelectionResponse | None
     sources: list[SourceSelectionResponse]
     instructions: str
     risk_limits: RiskLimitsResponse
@@ -438,17 +529,19 @@ class ConfigurationResponse(BaseModel):
     execution: ExecutionResponse
     # HH:MM UTC, null without a start time (R1.1.9).
     cycle_start_time: str | None
+    # Null for a version with the list of assets (R7.2.4).
+    asset_universe: AssetUniverseResponse | None
+    # How the flow decides, with its classic strategy, null for another kind (R7.1.1).
+    strategy_kind: StrategyKind
+    classic_strategy: ClassicStrategyResponse | None
 
     @classmethod
     def of(cls, configuration: FlowConfiguration) -> ConfigurationResponse:
-        model = configuration.model
         return cls(
             version=configuration.version,
             assets=list(configuration.assets),
             cycle_minutes=configuration.cycle_interval.minutes,
-            model=ModelSelectionResponse(
-                name=model.name, parameters={key: str(value) for key, value in model.parameters.items()}
-            ),
+            model=ModelSelectionResponse.of(configuration.model),
             sources=[SourceSelectionResponse.of(source) for source in configuration.sources],
             instructions=configuration.instructions,
             risk_limits=RiskLimitsResponse.of(configuration.risk_limits),
@@ -472,6 +565,9 @@ class ConfigurationResponse(BaseModel):
             partial_close=configuration.partial_close,
             execution=ExecutionResponse.of(configuration),
             cycle_start_time=text_of(configuration.cycle_start_time),
+            asset_universe=AssetUniverseResponse.of(configuration.asset_universe),
+            strategy_kind=configuration.strategy_kind,
+            classic_strategy=ClassicStrategyResponse.of(configuration),
         )
 
 
@@ -506,7 +602,8 @@ class FlowResponse(BaseModel):
     version: int
     assets: list[str]
     cycle_minutes: int
-    model: ModelSelectionResponse
+    # Null for a flow that decides without a model (R7.1.1).
+    model: ModelSelectionResponse | None
     sources: list[SourceSelectionResponse]
     instructions: str
     risk_limits: RiskLimitsResponse
@@ -532,12 +629,16 @@ class FlowResponse(BaseModel):
     execution: ExecutionResponse
     # HH:MM UTC, null without a start time (R1.1.9).
     cycle_start_time: str | None
+    # Null for a version with the list of assets (R7.2.4).
+    asset_universe: AssetUniverseResponse | None
+    # How the flow decides, with its classic strategy, null for another kind (R7.1.1).
+    strategy_kind: StrategyKind
+    classic_strategy: ClassicStrategyResponse | None
     missing: list[str]
 
     @classmethod
     def of(cls, flow: Flow) -> FlowResponse:
         configuration = flow.configuration
-        model = configuration.model
         return cls(
             id=flow.id.value,
             name=flow.name.value,
@@ -546,9 +647,7 @@ class FlowResponse(BaseModel):
             version=configuration.version,
             assets=list(configuration.assets),
             cycle_minutes=configuration.cycle_interval.minutes,
-            model=ModelSelectionResponse(
-                name=model.name, parameters={key: str(value) for key, value in model.parameters.items()}
-            ),
+            model=ModelSelectionResponse.of(configuration.model),
             sources=[SourceSelectionResponse.of(source) for source in configuration.sources],
             instructions=configuration.instructions,
             risk_limits=RiskLimitsResponse.of(configuration.risk_limits),
@@ -572,6 +671,9 @@ class FlowResponse(BaseModel):
             partial_close=configuration.partial_close,
             execution=ExecutionResponse.of(configuration),
             cycle_start_time=text_of(configuration.cycle_start_time),
+            asset_universe=AssetUniverseResponse.of(configuration.asset_universe),
+            strategy_kind=configuration.strategy_kind,
+            classic_strategy=ClassicStrategyResponse.of(configuration),
             missing=list(flow.missing_before_start),
         )
 
@@ -650,6 +752,125 @@ class CapitalChangeRequest(BaseModel):
     allocated_capital: Decimal
 
 
+class StrategyParameterResponse(BaseModel):
+    """A parameter of a classic strategy as the panel shows it: group, info, default and values admitted (R7.1.1)."""
+
+    key: str
+    label: str
+    group: str
+    info: str
+    kind: str
+    default: str | None
+    allowed: str
+    choices: list[str]
+    optional: bool
+
+    @classmethod
+    def of(cls, parameter: StrategyParameter) -> StrategyParameterResponse:
+        return cls(
+            key=parameter.key,
+            label=parameter.label,
+            group=parameter.group,
+            info=parameter.info,
+            kind=parameter.kind.value,
+            default=value_text(parameter.default),
+            allowed=parameter.catalog_allowed,
+            choices=list(parameter.choices),
+            optional=parameter.optional,
+        )
+
+
+class StrategyPresetResponse(BaseModel):
+    name: str
+    parameters: dict[str, str | None]
+
+
+class ClassicStrategyDefinitionResponse(BaseModel):
+    """A strategy of the catalog: the card of the form and the panel of its parameters (R7.1.1)."""
+
+    key: str
+    name: str
+    description: str
+    labels: list[str]
+    parameters: list[StrategyParameterResponse]
+    presets: list[StrategyPresetResponse]
+
+    @classmethod
+    def of(cls, strategy: ClassicStrategy) -> ClassicStrategyDefinitionResponse:
+        return cls(
+            key=strategy.key,
+            name=strategy.name,
+            description=strategy.description,
+            labels=list(strategy.labels),
+            parameters=[StrategyParameterResponse.of(parameter) for parameter in strategy.parameters],
+            presets=[
+                StrategyPresetResponse(name=preset.name, parameters=values_text(preset.values))
+                for preset in strategy.presets
+            ],
+        )
+
+
+class StrategyPreviewRequest(BaseModel):
+    """The classic strategy as the form has it while being filled, with the risk limits, the number of assets and the
+    interval of the flow (R7.1.1).
+    """
+
+    classic_strategy: str
+    strategy_parameters: dict[str, WrittenParameter] = Field(default_factory=dict)
+    strategy_preset: str | None = None
+    max_leverage: int | None = None
+    max_margin_exposure_percent: Decimal | None = None
+    max_value_exposure_percent: Decimal | None = None
+    max_total_margin_exposure_percent: Decimal | None = None
+    max_total_value_exposure_percent: Decimal | None = None
+    assets: int = 0
+    cycle_minutes: int | None = None
+
+    def command(self) -> PreviewClassicStrategyCommand:
+        return PreviewClassicStrategyCommand(
+            strategy=self.classic_strategy,
+            parameters=written_parameters(self.strategy_parameters),
+            preset=self.strategy_preset,
+            max_leverage=self.max_leverage,
+            caps=ExposureCaps(
+                self.max_margin_exposure_percent,
+                self.max_value_exposure_percent,
+                self.max_total_margin_exposure_percent,
+                self.max_total_value_exposure_percent,
+            ),
+            assets=self.assets,
+            cycle_minutes=self.cycle_minutes,
+        )
+
+
+class ParameterRefusalResponse(BaseModel):
+    parameter: str
+    reason: str
+
+
+class StrategyPreviewResponse(BaseModel):
+    """The sentence that sums the strategy up, the refusals of its parameters and the warnings of coherence with the
+    risk limits, which never refuse (R7.1.1)."""
+
+    summary: str | None
+    refusals: list[ParameterRefusalResponse]
+    warnings: list[str]
+    # The sources the strategy activates with their parameters, read-only in the form (R7.1.1).
+    sources: list[SourceSelectionResponse]
+
+    @classmethod
+    def of(cls, preview: StrategyPreview) -> StrategyPreviewResponse:
+        return cls(
+            summary=preview.summary,
+            refusals=[
+                ParameterRefusalResponse(parameter=refusal.parameter, reason=refusal.reason)
+                for refusal in preview.refusals
+            ],
+            warnings=list(preview.warnings),
+            sources=[SourceSelectionResponse.of(source) for source in preview.sources],
+        )
+
+
 def flows_router(
     use_cases_of_request: Callable[..., TenantUseCases], user_of_request: Callable[..., UserId]
 ) -> APIRouter:
@@ -670,6 +891,20 @@ def flows_router(
         """A draft named as asked, with the strategy of the file sent as it is (R2.5.2, ADR 0140)."""
         return FlowResponse.of(use_cases.import_flow_strategy.execute(document.command(name)))
 
+    @router.get("/classic-strategies")
+    def list_classic_strategies(
+        use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
+    ) -> list[ClassicStrategyDefinitionResponse]:
+        """The catalog of the classic strategies a flow may decide with (R7.1.1)."""
+        return [ClassicStrategyDefinitionResponse.of(each) for each in use_cases.list_classic_strategies.execute()]
+
+    @router.post("/classic-strategies/preview")
+    def preview_classic_strategy(
+        request: StrategyPreviewRequest, use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)]
+    ) -> StrategyPreviewResponse:
+        """What the form shows of a classic strategy before saving: sentence, refusals and warnings (R7.1.1)."""
+        return StrategyPreviewResponse.of(use_cases.preview_classic_strategy.execute(request.command()))
+
     @router.get("/flows/system-prompt")
     def read_default_system_prompt(
         use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
@@ -678,9 +913,13 @@ def flows_router(
 
     @router.get("/flows")
     def list_flows(
-        use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)], archived: bool = False
+        use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
+        archived: bool = False,
+        strategy_kind: StrategyKind | None = None,
     ) -> list[FlowResponse]:
-        return [FlowResponse.of(flow) for flow in use_cases.list_flows.execute(archived=archived)]
+        """The flows in use or archived, only those of a kind of strategy when one is asked for (R7.1.1)."""
+        flows = use_cases.list_flows.execute(archived=archived, kind=strategy_kind)
+        return [FlowResponse.of(flow) for flow in flows]
 
     @router.get("/flows/{flow_id}")
     def get_flow(flow_id: UUID, use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)]) -> FlowResponse:

@@ -29,10 +29,14 @@ class FlowRankingResponse(BaseModel):
     operations: int
     model_cost_usd: str
     model_calls_without_cost: int
+    # How the flow decides: the kind, the model or the strategy, the preset of the strategy (R7.1.1).
+    strategy_kind: str | None
+    decider: str | None
+    strategy_preset: str | None
 
     @classmethod
     def of(cls, ranking: FlowRanking) -> FlowRankingResponse:
-        statistics = ranking.statistics
+        statistics, decider = ranking.statistics, ranking.decider
         return cls(
             flow_id=str(ranking.flow_id),
             flow_name=ranking.flow_name,
@@ -44,6 +48,9 @@ class FlowRankingResponse(BaseModel):
             operations=statistics.operations,
             model_cost_usd=amount_text(statistics.model_cost_usd),
             model_calls_without_cost=statistics.model_calls_without_cost,
+            strategy_kind=None if decider is None else decider.kind.value,
+            decider=None if decider is None else decider.name,
+            strategy_preset=None if decider is None else decider.preset,
         )
 
 

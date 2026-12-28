@@ -11,9 +11,17 @@ from autotrading.application.flows.check_risk import CheckRiskUseCase
 from autotrading.application.flows.compose_cycle_context import ComposeCycleContextUseCase
 from autotrading.application.flows.decide_cycle import DecideCycleUseCase
 from autotrading.application.flows.errors import FlowExchangeUnavailableError
-from autotrading.application.flows.ports import CycleContext, CycleDecisions, FlowSnapshot, SourceReading
+from autotrading.application.flows.ports import (
+    CycleContext,
+    CycleDecisions,
+    FlowSnapshot,
+    SourceReading,
+    StrategyContext,
+    StrategyDecisions,
+)
 from autotrading.application.flows.remembered_decisions import MemoryReadings
 from autotrading.application.flows.review_cycle_risk import ReviewCycleRiskUseCase
+from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
 from autotrading.domain.flows.cycle_flow import CycleFlow
@@ -37,6 +45,8 @@ from autotrading.domain.flows.risk_outcome import (
 from autotrading.domain.flows.round_trip_cost import RoundTripCost
 from autotrading.domain.flows.selections import ActiveSource
 from autotrading.domain.flows.source_data import SourceData
+from autotrading.domain.flows.strategy_decision import RankCategory
+from autotrading.domain.flows.strategy_kind import StrategyKind
 from autotrading.domain.flows.trade_intent import OpenIntent
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -247,7 +257,9 @@ def a_context(
     closings = InMemoryClosedPositionRepositoryAdapter(closed or ClosedPositionStore(), TENANT)
     memory = MemoryReadings(decisions or no_past_decisions(), closings)
     compose = ComposeCycleContextUseCase(Composer(), Actions(), aggregates or Aggregates(), Clock(), memory)
-    return compose.execute(FLOW.id.value, snapshot, readings, [AbsentSource("pivots", "fonte non disponibile")])
+    context = compose.execute(FLOW.id.value, snapshot, readings, [AbsentSource("pivots", "fonte non disponibile")])
+    assert isinstance(context, CycleContext)
+    return context
 
 
 def remembering(memory: FlowMemory, *positions: CyclePosition) -> FlowSnapshot[CycleFlow]:
@@ -314,8 +326,8 @@ def test_the_question_of_the_cycle_carries_the_flow_alone_its_sources_and_the_mi
     configuration = FLOW.configuration
 
     assert a_context().question == CycleQuestion(
-        model=configuration.model.name,
-        settings=configuration.model.parameters,
+        model=configuration.assigned_model.name,
+        settings=configuration.assigned_model.parameters,
         system_prompt=configuration.rendered_system_prompt(("apri", "chiudi")),
         assets=configuration.assets,
         started_at=CYCLE_FLOW.started_at,
@@ -583,3 +595,62 @@ def test_a_close_of_a_part_of_the_position_reaches_the_risk_check_with_its_perce
     review = review_of(check).execute(FLOW.id.value, SNAPSHOT, decisions)
 
     assert [order.outcome for order in review.orders] == [ApprovedClose("BTC", fraction=Decimal("0.4"))]
+
+
+# R7.1.1: a flow with a classic strategy decides on the data of its sources, without a model.
+CLASSIC_FLOW = a_flow(
+    TENANT,
+    configuration=replace(
+        a_configuration(),
+        assets=("BTC", "ETH"),
+        model=None,
+        strategy_kind=StrategyKind.CLASSIC,
+        classic_strategy=ClassicStrategySetup.of("forza_relativa", {"forti": "1", "deboli": "1"}, None),
+    ),
+)
+CLASSIC_CYCLE_FLOW = replace(CYCLE_FLOW, flow=CLASSIC_FLOW)
+CHANGES = (
+    SourceData("indicatori", "Hyperliquid", 5, "BTC", {"tendenza.variazione_336h": "4"}),
+    SourceData("indicatori", "Hyperliquid", 5, "ETH", {"tendenza.variazione_336h": "-2"}),
+)
+
+
+def a_strategy_context() -> StrategyContext:
+    memory = MemoryReadings(no_past_decisions(), InMemoryClosedPositionRepositoryAdapter(ClosedPositionStore(), TENANT))
+    compose = ComposeCycleContextUseCase(Composer(), Actions(), Aggregates(), Clock(), memory)
+    snapshot = FlowSnapshot((ActiveSource("indicatori", "Hyperliquid"),), CLASSIC_CYCLE_FLOW)
+    context = compose.execute(CLASSIC_FLOW.id.value, snapshot, [SourceReading("indicatori", CHANGES)], [])
+    assert isinstance(context, StrategyContext)
+    return context
+
+
+def test_the_context_of_a_classic_flow_is_the_data_of_its_sources_alone() -> None:
+    context = a_strategy_context()
+
+    assert (context.flow, context.data) == (CLASSIC_CYCLE_FLOW, CHANGES)
+    assert context.strategy == CLASSIC_FLOW.configuration.assigned_classic_strategy
+
+
+def test_the_classic_strategy_decides_without_asking_the_agent() -> None:
+    agent = Agent()
+
+    decisions = DecideCycleUseCase(agent).execute(CLASSIC_FLOW.id.value, a_strategy_context())
+
+    assert agent.questions == []
+    assert isinstance(decisions, StrategyDecisions)
+    assert [(each.asset, each.category) for each in decisions.decision.assets] == [
+        ("BTC", RankCategory.STRONG),
+        ("ETH", RankCategory.WEAK),
+    ]
+
+
+def test_the_decisions_of_a_classic_strategy_go_through_the_risk_check() -> None:
+    decisions = DecideCycleUseCase(Agent()).execute(CLASSIC_FLOW.id.value, a_strategy_context())
+    check = CheckRiskUseCase({"Hyperliquid": FakeExchangeLimitsAdapter(frozenset({"BTC", "ETH"}))})
+    snapshot = FlowSnapshot((), CLASSIC_CYCLE_FLOW)
+
+    review = review_of(check).execute(CLASSIC_FLOW.id.value, snapshot, decisions)
+
+    outcomes = review.outcomes
+    assert isinstance(outcomes, tuple)
+    assert [type(outcome) for outcome in outcomes] == [ApprovedOpening, ApprovedOpening]

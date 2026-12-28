@@ -181,6 +181,8 @@ def test_the_document_carries_format_version_and_the_strategy_with_numbers_as_st
             "partial_close": False,
             "execution": {"mode": "market", "limit_wait_minutes": None},
             "cycle_start_time": None,
+            "strategy_kind": "discrezionale",
+            "classic_strategy": None,
         },
     }
 

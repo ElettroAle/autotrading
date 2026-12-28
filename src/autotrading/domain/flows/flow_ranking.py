@@ -6,6 +6,7 @@ from uuid import UUID
 from autotrading.domain.flows.capital_change import CapitalChange
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.errors import RankingWithoutEquityError
+from autotrading.domain.flows.flow_decider import FlowDecider
 from autotrading.domain.flows.flow_return import FlowReturn
 from autotrading.domain.flows.flow_statistics import FlowStatistics
 
@@ -28,6 +29,8 @@ class FlowRanking:
     return_percent: Decimal | None
     max_drawdown_percent: Decimal
     statistics: FlowStatistics
+    # How the flow decides, as the ranking shows it beside its name (R7.1.1); None where nobody asked for it.
+    decider: FlowDecider | None = None
 
     @classmethod
     def of(

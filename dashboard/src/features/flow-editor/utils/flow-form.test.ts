@@ -4,10 +4,14 @@ import {
   adapterKeyOf,
   changesOf,
   creationRequestOf,
+  decidesWithStrategy,
+  decisionChanged,
   emptyFormValues,
   flowFormSchema,
   formFieldOf,
   formValuesOf,
+  previewRequestOf,
+  startingParametersOf,
   type FlowFormValues,
 } from './flow-form';
 
@@ -101,6 +105,9 @@ const FLOW: Flow = {
   fees_for_agent: false,
   execution: { mode: 'market', limit_wait_minutes: null, default_limit_wait_minutes: 15 },
   cycle_start_time: null,
+  strategy_kind: 'discrezionale',
+  classic_strategy: null,
+  asset_universe: null,
 };
 
 const CUSTOM: Flow = { ...FLOW, system_prompt: '{instructions}', system_prompt_is_default: false };
@@ -178,6 +185,7 @@ describe('creationRequestOf', () => {
       fees_for_agent: false,
       execution: { mode: 'market', limit_wait_minutes: null },
       cycle_start_time: null,
+      asset_universe: { active: false, size: null, volume_days: null, minimum_age_days: null },
     });
   });
 
@@ -382,6 +390,10 @@ describe('adapterKeyOf', () => {
 describe('formValuesOf', () => {
   it('fills the form with the configuration version in force', () => {
     expect(formValuesOf(FLOW)).toEqual({
+      strategy_kind: 'discrezionale',
+      classic_strategy: '',
+      strategy_preset: '',
+      strategy_parameters: {},
       name: 'alfa',
       account_id: 'account-principale',
       assets: ['BTC', 'ETH'],
@@ -451,7 +463,30 @@ describe('formValuesOf', () => {
       fees_for_agent: false,
       execution: { mode: 'market', limit_wait_minutes: '15' },
       cycle_start_time: '',
+      asset_universe: { mode: 'list', size: '', volume_days: '', minimum_age_days: '' },
     });
+  });
+
+  // R7.2.4: a flow on the universe opens on it with its parameters, and sends no list while it stays on it.
+  it('fills the automatic universe of the flow and sends it without a list', () => {
+    const universe = { size: 20, volume_days: 14, minimum_age_days: 0 };
+    const values = formValuesOf({ ...FLOW, asset_universe: universe });
+
+    expect(values.asset_universe).toEqual({
+      mode: 'universe',
+      size: '20',
+      volume_days: '14',
+      minimum_age_days: '0',
+    });
+    expect(changesOf({ ...FLOW, asset_universe: universe }, values)).toEqual({ settings: {} });
+    expect(creationRequestOf(values)).toMatchObject({
+      assets: [],
+      asset_universe: { active: true, size: 20, volume_days: 14, minimum_age_days: 0 },
+    });
+  });
+
+  it('names the field of a refused parameter of the universe', () => {
+    expect(formFieldOf('asset_universe.size')).toBe('asset_universe.size');
   });
 
   it('fills the start time of the flow (R1.1.9)', () => {
@@ -1070,5 +1105,157 @@ describe('flowFormSchema', () => {
     expect(parsed.error?.issues.map((issue) => [issue.path.join('.'), issue.message])).toEqual([
       ['max_leverage', 'Inserisci un numero'],
     ]);
+  });
+});
+
+// R7.1.1: how the flow decides, as the form sends it and reads it back.
+const CLASSIC_FLOW: Flow = {
+  ...FLOW,
+  model: null,
+  strategy_kind: 'classica',
+  classic_strategy: {
+    strategy: 'forza_relativa',
+    name: 'Forza relativa',
+    parameters: { forti: '5', deboli: '5', take_profit: null },
+    preset: 'base',
+    modified: false,
+    summary: 'Ogni 15 minuti mette in classifica gli asset',
+    warnings: [],
+  },
+};
+
+const RELATIVE_STRENGTH = {
+  parameters: [
+    { key: 'forti', default: '5' },
+    { key: 'take_profit', default: null },
+  ],
+  presets: [{ name: 'prudente', parameters: { forti: '2', take_profit: '10' } }],
+};
+
+describe('the kind of the flow', () => {
+  it('starts a new flow with no kind chosen', () => {
+    expect(emptyFormValues().strategy_kind).toBe('');
+  });
+
+  it('creates a discretionary flow sending what it sent before the kinds', () => {
+    const request = creationRequestOf(filled({ strategy_kind: 'discrezionale' }));
+
+    expect(request).not.toHaveProperty('strategy_kind');
+    expect(request).not.toHaveProperty('classic_strategy');
+  });
+
+  it('creates a classic flow with its strategy, its parameters as decimals and its preset', () => {
+    const request = creationRequestOf(
+      filled({
+        strategy_kind: 'classica',
+        classic_strategy: 'forza_relativa',
+        strategy_preset: 'base',
+        strategy_parameters: { quota: '6,5', take_profit: ' ' },
+      }),
+    );
+
+    expect(request).toMatchObject({
+      strategy_kind: 'classica',
+      classic_strategy: 'forza_relativa',
+      strategy_parameters: { quota: '6.5', take_profit: null },
+      strategy_preset: 'base',
+    });
+  });
+
+  it('sends no preset when the parameters start from the defaults', () => {
+    const request = creationRequestOf(
+      filled({ strategy_kind: 'classica', classic_strategy: 'forza_relativa' }),
+    );
+
+    expect(request.strategy_preset).toBeNull();
+  });
+
+  it('reads a classic flow back into the form, an empty parameter as blank', () => {
+    expect(formValuesOf(CLASSIC_FLOW)).toMatchObject({
+      strategy_kind: 'classica',
+      classic_strategy: 'forza_relativa',
+      strategy_preset: 'base',
+      strategy_parameters: { forti: '5', deboli: '5', take_profit: '' },
+      model: '',
+      model_parameters: {},
+    });
+  });
+
+  it('reads a flow of a kind the form cannot choose yet as discretionary', () => {
+    expect(formValuesOf({ ...FLOW, strategy_kind: 'a_regole' }).strategy_kind).toBe(
+      'discrezionale',
+    );
+  });
+
+  it('sends the whole strategy when one parameter changed', () => {
+    const values = formValuesOf(CLASSIC_FLOW);
+    values.strategy_parameters = { ...values.strategy_parameters, forti: '4' };
+
+    expect(changesOf(CLASSIC_FLOW, values).settings).toEqual({
+      strategy_kind: 'classica',
+      classic_strategy: 'forza_relativa',
+      strategy_parameters: { forti: '4', deboli: '5', take_profit: null },
+      strategy_preset: 'base',
+    });
+  });
+
+  it('sends the kind alone when a classic flow goes back to the agent', () => {
+    const values = { ...formValuesOf(CLASSIC_FLOW), strategy_kind: 'discrezionale' as const };
+
+    expect(changesOf(CLASSIC_FLOW, values).settings).toMatchObject({
+      strategy_kind: 'discrezionale',
+    });
+  });
+
+  it('asks a confirmation when the kind or the strategy changes, not for a parameter', () => {
+    const classic = formValuesOf(CLASSIC_FLOW);
+
+    expect(decisionChanged(FLOW, { ...formValuesOf(FLOW), strategy_kind: 'classica' })).toBe(true);
+    expect(decisionChanged(CLASSIC_FLOW, { ...classic, classic_strategy: 'altra' })).toBe(true);
+    expect(decisionChanged(CLASSIC_FLOW, { ...classic, strategy_parameters: { forti: '4' } })).toBe(
+      false,
+    );
+    expect(decisionChanged(FLOW, formValuesOf(FLOW))).toBe(false);
+  });
+
+  it('says a classic flow decides with its strategy', () => {
+    expect(decidesWithStrategy({ strategy_kind: 'classica' })).toBe(true);
+    expect(decidesWithStrategy({ strategy_kind: 'discrezionale' })).toBe(false);
+  });
+
+  it('starts the parameters from the preset chosen, or from the defaults without one', () => {
+    expect(startingParametersOf(RELATIVE_STRENGTH, 'prudente')).toEqual({
+      forti: '2',
+      take_profit: '10',
+    });
+    expect(startingParametersOf(RELATIVE_STRENGTH, '')).toEqual({ forti: '5', take_profit: '' });
+  });
+
+  it('previews the strategy with the risk limits, the number of assets and the interval', () => {
+    expect(
+      previewRequestOf(
+        filled({
+          classic_strategy: 'forza_relativa',
+          strategy_parameters: { forti: '4' },
+          max_leverage: '3',
+          max_total_margin_exposure_percent: '50',
+        }),
+      ),
+    ).toEqual({
+      classic_strategy: 'forza_relativa',
+      strategy_parameters: { forti: '4' },
+      strategy_preset: null,
+      max_leverage: 3,
+      max_margin_exposure_percent: '10',
+      max_value_exposure_percent: null,
+      max_total_margin_exposure_percent: '50',
+      max_total_value_exposure_percent: null,
+      assets: 2,
+      cycle_minutes: 15,
+    });
+  });
+
+  it('places the refusal of a parameter of the strategy under its field', () => {
+    expect(formFieldOf('strategy_parameters.forti')).toBe('strategy_parameters.forti');
   });
 });

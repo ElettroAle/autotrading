@@ -171,7 +171,7 @@ def cycle_cost(flow_cycles: FlowCycles, cost: str) -> None:
 @given(parsers.re(r'^un flusso "(?P<flow>[^"]+)" con max_tokens (?P<limit>\d+)$'))
 def flow_with_token_limit(flow_cycles: FlowCycles, flow: str, limit: str) -> None:
     def limited(configuration: FlowConfiguration) -> FlowConfiguration:
-        model = configuration.model
+        model = configuration.assigned_model
         return replace(
             configuration, model=replace(model, parameters={**model.parameters, "max_tokens": Decimal(limit)})
         )

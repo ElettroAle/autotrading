@@ -76,6 +76,7 @@ def test_the_reasons_speak_italian() -> None:
         "incasso",
         "chiusura di emergenza",
         "liquidazione",
+        "uscito dall'universo",
     ]
 
 

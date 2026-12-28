@@ -258,3 +258,39 @@ export const summaryOf = (cycle: FakeCycle) => ({
     cycle.documents.find((document) => document.step === STEPS.agentDecision)?.content ?? null,
   trigger: cycle.trigger,
 });
+
+/** An asset in the decision of a classic strategy, as the journal records it (R7.2.5). */
+export type FakeRankedAsset = {
+  readonly asset: string;
+  readonly posto: number | null;
+  readonly valore: string | null;
+  readonly categoria: string;
+  readonly posizione: string | null;
+  readonly azione: string;
+  readonly motivo: string;
+};
+
+/** The decision of a classic strategy as the journal records it in place of the answer of the model (R7.1.1). */
+export type FakeStrategyDecision = {
+  readonly strategia: string;
+  readonly valore: string;
+  readonly nota: string | null;
+  readonly asset: readonly FakeRankedAsset[];
+};
+
+/** A completed cycle a classic strategy decided: its decision where the agent's would be, and no model cost (R7.1.1). */
+export const aStrategyCycle = (plannedAt: Date, decision: FakeStrategyDecision): FakeCycle => {
+  const cycle = aCompletedCycle(plannedAt);
+  return {
+    ...cycle,
+    steps: cycle.steps.filter((step) => step !== STEPS.composeContext),
+    documents: cycle.documents
+      .filter((document) => document.step !== STEPS.composeContext)
+      .map((document) =>
+        document.step === STEPS.agentDecision
+          ? { step: document.step, content: { decisione_della_strategia: decision } }
+          : document,
+      ),
+    cost: null,
+  };
+};
