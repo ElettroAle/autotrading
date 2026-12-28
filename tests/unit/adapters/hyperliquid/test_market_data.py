@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any, override
+from typing import override
 
 import pytest
 import requests
@@ -23,7 +23,7 @@ NOW_MS = int(NOW.timestamp() * 1000)
 MINUTE_MS = 60_000
 
 
-def candle(open_ms: int, close: str, minutes: int = 1) -> dict[str, Any]:
+def candle(open_ms: int, close: str, minutes: int = 1) -> dict[str, object]:
     return {"t": open_ms, "T": open_ms + minutes * MINUTE_MS - 1, "c": close, "s": "BTC", "i": f"{minutes}m"}
 
 
@@ -31,10 +31,10 @@ def candle(open_ms: int, close: str, minutes: int = 1) -> dict[str, Any]:
 class FakeSdk(HyperliquidSdkAdapter):
     """Stands in for the info client of the official SDK: it answers the pages and prices the test decides."""
 
-    pages: list[list[dict[str, Any]]] = field(default_factory=list)
-    mids: Any = field(default_factory=lambda: {"BTC": "74684.0"})
+    pages: list[list[object]] = field(default_factory=list)
+    mids: object = field(default_factory=lambda: {"BTC": "74684.0"})
     failure: Exception | None = None
-    calls: list[tuple[str, Any]] = field(default_factory=list)
+    calls: list[tuple[str, object]] = field(default_factory=list)
 
     @override
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
@@ -46,11 +46,11 @@ class FakeSdk(HyperliquidSdkAdapter):
             raise self.failure
         return self
 
-    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> list[dict[str, Any]]:
+    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> list[object]:
         self.calls.append(("candles_snapshot", (name, interval, start, end)))
         return self.pages.pop(0) if self.pages else []
 
-    def all_mids(self) -> Any:
+    def all_mids(self) -> object:
         return self.mids
 
 
@@ -179,13 +179,13 @@ def test_an_exchange_that_does_not_answer_makes_the_source_unavailable(failure: 
         ["x"],
     ],
 )
-def test_candles_in_another_shape_make_the_source_unavailable(page: list[Any]) -> None:
+def test_candles_in_another_shape_make_the_source_unavailable(page: list[object]) -> None:
     with pytest.raises(SourceUnavailableError):
         HyperliquidPriceHistoryAdapter(TESTNET_API_URL, FakeSdk(pages=[page])).history("BTC", 1, NOW)
 
 
 @pytest.mark.parametrize("mids", [{}, {"BTC": "not a price"}, None])
-def test_a_missing_or_malformed_mid_price_makes_the_source_unavailable(mids: Any) -> None:
+def test_a_missing_or_malformed_mid_price_makes_the_source_unavailable(mids: object) -> None:
     with pytest.raises(SourceUnavailableError):
         HyperliquidPriceHistoryAdapter(TESTNET_API_URL, FakeSdk(mids=mids)).current_price("BTC")
 

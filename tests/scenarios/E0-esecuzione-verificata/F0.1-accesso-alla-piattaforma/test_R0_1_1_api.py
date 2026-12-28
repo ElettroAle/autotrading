@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
 
 import httpx2
 import pytest
@@ -146,7 +145,7 @@ class InteractiveDocumentation:
     """What a person reaches from the documentation page: the page and the login it offers (Bug 164)."""
 
     page: str
-    login_flows: dict[str, Any]
+    login_flows: dict[str, object]
 
 
 @when("una persona apre la documentazione interattiva della piattaforma", target_fixture="documentation")
@@ -155,7 +154,7 @@ def documentation_opened(api: FastAPI) -> InteractiveDocumentation:
     page: httpx2.Response = client.get("/docs")
     assert page.status_code == 200
     document: httpx2.Response = client.get(api.openapi_url or "")
-    flows: dict[str, Any] = document.json()["components"]["securitySchemes"][LOGIN_SCHEME]["flows"]
+    flows: dict[str, object] = document.json()["components"]["securitySchemes"][LOGIN_SCHEME]["flows"]
     return InteractiveDocumentation(page.text, flows)
 
 

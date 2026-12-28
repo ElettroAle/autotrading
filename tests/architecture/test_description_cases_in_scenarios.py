@@ -5,11 +5,12 @@ inside a rule too, is bound by a scenario module, so it runs in the suite.
 """
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
-from tools.feature_catalog import feature_files, parse_feature
+from gherkin.parser_types import Envelope, Feature, Rule, Scenario
+
+from tools.feature_catalog import feature_files, parse_feature, rule_of, scenario_of
 
 ROOT = Path(__file__).resolve().parents[2]
 SPECS = ROOT / "specs"
@@ -458,30 +459,32 @@ Funzionalità: R0.5.2 Rilascio
 """
 
 
-def _is_proved_by_the_pipeline(node: Mapping[str, Any]) -> bool:
+def _is_proved_by_the_pipeline(node: Feature | Rule | Scenario) -> bool:
     return any(tag["name"] == PIPELINE for tag in node["tags"])
 
 
-def _scenarios_in(children: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+def _scenarios_in(children: list[Envelope]) -> Iterator[Scenario]:
     for child in children:
-        if "scenario" in child:
-            yield child["scenario"]
-        if "rule" in child:
-            yield from _scenarios_in(child["rule"]["children"])
+        scenario = scenario_of(child)
+        if scenario is not None:
+            yield scenario
+        rule = rule_of(child)
+        if rule is not None:
+            yield from _scenarios_in(rule["children"])
 
 
-def scenario_names(feature: Mapping[str, Any]) -> list[str]:
+def scenario_names(feature: Feature) -> list[str]:
     return [scenario["name"] for scenario in _scenarios_in(feature["children"])]
 
 
-def runs_in_the_suite(feature: Mapping[str, Any]) -> bool:
+def runs_in_the_suite(feature: Feature) -> bool:
     """A feature has a scenario the suite runs when one, inside a rule too, is not proved by a pipeline run."""
     if _is_proved_by_the_pipeline(feature):
         return False
     return any(not _is_proved_by_the_pipeline(scenario) for scenario in _scenarios_in(feature["children"]))
 
 
-def _parsed(text: str, tmp_path: Path) -> dict[str, Any]:
+def _parsed(text: str, tmp_path: Path) -> Feature:
     path = tmp_path / "R0.0.0-example.feature"
     path.write_text(text, encoding="utf-8")
     return parse_feature(path)

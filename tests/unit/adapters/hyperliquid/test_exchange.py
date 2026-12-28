@@ -1,7 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any
 
 import pytest
 import requests
@@ -74,14 +73,14 @@ LONG_BTC = {
 class FakeSdk(HyperliquidSdkAdapter):
     """Stands in for the official SDK: it records the calls and answers what the test decides."""
 
-    cancel_answer: Any = field(default_factory=lambda: ACCEPTED)
-    state: Any = field(default_factory=lambda: STATE)
-    abstraction: Any = "default"
-    role: Any = field(default_factory=lambda: {"role": "agent", "data": {"user": ADDRESS.lower()}})
-    spot: Any = field(default_factory=lambda: {"balances": []})
-    agents: Any = field(default_factory=list)
+    cancel_answer: object = field(default_factory=lambda: ACCEPTED)
+    state: object = field(default_factory=lambda: STATE)
+    abstraction: object = "default"
+    role: object = field(default_factory=lambda: {"role": "agent", "data": {"user": ADDRESS.lower()}})
+    spot: object = field(default_factory=lambda: {"balances": []})
+    agents: object = field(default_factory=list)
     failure: Exception | None = None
-    calls: list[tuple[str, Any]] = field(default_factory=list)
+    calls: list[tuple[str, object]] = field(default_factory=list)
 
     def exchange(self, wallet: LocalAccount, base_url: str, account_address: str, timeout: float) -> FakeSdk:
         self.calls.append(("exchange", (wallet.address, base_url, account_address, timeout)))
@@ -91,33 +90,33 @@ class FakeSdk(HyperliquidSdkAdapter):
         self.calls.append(("info", (base_url, timeout)))
         return self
 
-    def cancel_by_cloid(self, coin: str, cloid: object) -> Any:
+    def cancel_by_cloid(self, coin: str, cloid: object) -> object:
         self.calls.append(("cancel", (coin, str(cloid))))
         if self.failure is not None:
             raise self.failure
         return self.cancel_answer
 
-    def user_role(self, user: str) -> Any:
+    def user_role(self, user: str) -> object:
         self.calls.append(("role", user))
         if isinstance(self.role, Exception):
             raise self.role
         return self.role
 
-    def user_state(self, address: str) -> Any:
+    def user_state(self, address: str) -> object:
         self.calls.append(("user_state", address))
         return self.state
 
-    def query_user_abstraction_state(self, user: str) -> Any:
+    def query_user_abstraction_state(self, user: str) -> object:
         self.calls.append(("abstraction", user))
         if isinstance(self.abstraction, Exception):
             raise self.abstraction
         return self.abstraction
 
-    def spot_user_state(self, address: str) -> Any:
+    def spot_user_state(self, address: str) -> object:
         self.calls.append(("spot", address))
         return self.spot
 
-    def extra_agents(self, user: str) -> Any:
+    def extra_agents(self, user: str) -> object:
         self.calls.append(("agents", user))
         if isinstance(self.agents, Exception):
             raise self.agents
@@ -159,7 +158,7 @@ def test_the_probe_cancels_a_random_order_id_that_cannot_exist() -> None:
     read(sdk)
     read(sdk)
 
-    probes = [arguments for name, arguments in sdk.calls if name == "cancel"]
+    probes = [arguments for name, arguments in sdk.calls if name == "cancel" and isinstance(arguments, tuple)]
     assert [coin for coin, _ in probes] == [PROBE_COIN, PROBE_COIN]
     assert probes[0][1] != probes[1][1]
 
@@ -334,7 +333,9 @@ def test_the_real_exchange_reads_the_account_on_the_real_network() -> None:
 
     HyperliquidExchangeAdapter(sdk=sdk).read_state(CREDENTIALS)
 
-    assert sdk.calls[0][1][1] == MAINNET_API_URL
+    (name, arguments) = sdk.calls[0]
+    assert isinstance(arguments, tuple)
+    assert (name, arguments[1]) == ("exchange", MAINNET_API_URL)
 
 
 def test_the_test_exchange_reads_the_account_on_the_testnet_the_same_way() -> None:
@@ -342,7 +343,9 @@ def test_the_test_exchange_reads_the_account_on_the_testnet_the_same_way() -> No
 
     state = HyperliquidTestnetExchangeAdapter(sdk=sdk).read_state(CREDENTIALS)
 
-    assert sdk.calls[0][1][1] == TESTNET_API_URL
+    (name, arguments) = sdk.calls[0]
+    assert isinstance(arguments, tuple)
+    assert (name, arguments[1]) == ("exchange", TESTNET_API_URL)
     assert state == read(FakeSdk())
 
 

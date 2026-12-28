@@ -1,7 +1,6 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -30,10 +29,6 @@ def rising(days: int, spacing: timedelta = timedelta(hours=1), last: str = "100"
 
 
 BASE = PriceForecast(FLOW, "BTC", ForecastHorizon(15), NOW, Decimal(100), Decimal(101), 7, False)
-
-
-def forecast(**changes: Any) -> PriceForecast:
-    return replace(BASE, **changes)
 
 
 @pytest.mark.parametrize(
@@ -145,32 +140,32 @@ def test_the_predicted_price_keeps_two_more_decimals_than_the_last_price() -> No
 
 
 def test_the_change_is_a_percentage_of_the_last_price_with_two_decimals() -> None:
-    assert forecast(predicted_price=Decimal("101.2345")).change_percent == Decimal("1.23")
+    assert replace(BASE, predicted_price=Decimal("101.2345")).change_percent == Decimal("1.23")
 
 
 def test_a_falling_forecast_has_a_negative_change() -> None:
-    assert forecast(predicted_price=Decimal(99)).change_percent == Decimal("-1.00")
+    assert replace(BASE, predicted_price=Decimal(99)).change_percent == Decimal("-1.00")
 
 
 def test_the_forecast_expires_after_its_horizon() -> None:
-    assert forecast(horizon=ForecastHorizon(60)).expires_at == NOW + timedelta(hours=1)
+    assert replace(BASE, horizon=ForecastHorizon(60)).expires_at == NOW + timedelta(hours=1)
 
 
 def test_the_actual_price_is_recorded_next_to_the_forecast() -> None:
-    made = forecast()
+    made = BASE
 
-    assert made.with_actual(Decimal(102)) == forecast(actual_price=Decimal(102))
+    assert made.with_actual(Decimal(102)) == replace(BASE, actual_price=Decimal(102))
 
 
 def test_a_forecast_without_time_zone_is_rejected() -> None:
     with pytest.raises(InvalidPriceForecastError):
-        forecast(made_at=NOW.replace(tzinfo=None))
+        replace(BASE, made_at=NOW.replace(tzinfo=None))
 
 
 @pytest.mark.parametrize("price", [Decimal(0), Decimal(-1)])
 def test_a_last_price_not_positive_is_rejected(price: Decimal) -> None:
     with pytest.raises(InvalidPriceForecastError):
-        forecast(last_price=price)
+        replace(BASE, last_price=price)
 
 
 def test_a_last_price_that_is_not_a_number_cannot_be_forecast() -> None:
@@ -187,4 +182,4 @@ def test_a_daily_history_shorter_than_requested_declares_the_days_it_covers() ->
 
 
 def test_a_long_forecast_expires_after_its_days() -> None:
-    assert forecast(horizon=ForecastHorizon(10080)).expires_at == NOW + timedelta(days=7)
+    assert replace(BASE, horizon=ForecastHorizon(10080)).expires_at == NOW + timedelta(days=7)

@@ -6,7 +6,6 @@ messaggio-di-un-agente-come-tipo-di-evento-del-conto, ADR strumento-mcp-per-la-n
 
 from dataclasses import dataclass, field
 from datetime import timedelta
-from typing import Any
 
 import httpx2
 import pytest
@@ -78,12 +77,12 @@ class Session:
             if message.integration == CHAT_MESSAGE and message.payload[CHAT] == chat
         ]
 
-    def body(self) -> dict[str, Any]:
+    def body(self) -> dict[str, object]:
         assert self.result is not None
         assert not self.result.is_error, body_of(self.result)
         return body_of(self.result)
 
-    def problem(self) -> dict[str, Any]:
+    def problem(self) -> dict[str, object]:
         assert self.result is not None
         assert self.result.is_error, body_of(self.result)
         return body_of(self.result)

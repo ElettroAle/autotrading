@@ -1,7 +1,6 @@
 from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -36,6 +35,7 @@ from autotrading.domain.flows.selections import ModelSelection
 from autotrading.domain.flows.trailing_stop import TrailingStop
 from tests.support.flows import OPENROUTER_MODEL, account_id_of, scenario_catalog
 from tests.support.identity_provider import IdentityProvider
+from tests.support.json_values import json_text
 from tests.support.platform import Platform
 from tests.support.problems import reason_of
 from tests.support.source_selections import a_source
@@ -70,7 +70,7 @@ def client_of(platform: Platform) -> Client:
     return client
 
 
-def an_original(client: TestClient, platform: Platform, user: str, name: str = "alfa") -> dict[str, Any]:
+def an_original(client: TestClient, platform: Platform, user: str, name: str = "alfa") -> dict[str, object]:
     request = {
         "name": name,
         "account_id": str(account_id_of(platform, user)),
@@ -94,7 +94,7 @@ def an_original(client: TestClient, platform: Platform, user: str, name: str = "
     }
     response = client.post("/flows", json=request)
     assert response.status_code == 201
-    created: dict[str, Any] = response.json()
+    created: dict[str, object] = response.json()
     return created
 
 
@@ -326,7 +326,7 @@ def test_the_export_downloads_the_strategy_without_account_capital_or_assets(
         for adapter in source["adapters"]
     ] == [("notizie", "RSS", 2)]
     assert (document["strategy"]["cycle_minutes"], document["strategy"]["bring_to_minimum"]) == (60, True)
-    assert original["account_id"] not in response.text
+    assert json_text(original["account_id"]) not in response.text
     assert {"account_id", "allocated_capital", "assets"}.isdisjoint(document["strategy"])
 
 

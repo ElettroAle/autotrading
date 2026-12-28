@@ -2,7 +2,6 @@
 
 from collections.abc import Mapping
 from decimal import Decimal
-from typing import Any
 
 import pytest
 
@@ -12,6 +11,7 @@ from autotrading.domain.flows.openings_suspension import OpeningsStatus, Opening
 from tests.support.activity import a_fill
 from tests.support.flow_cycles import FlowCycles, at
 from tests.support.flows import OPENROUTER_MODEL
+from tests.support.json_values import json_at, json_objects
 from tests.support.mcp_session import McpSession, body_of
 
 CHOSEN_SOURCE = {"name": "indicatori", "adapters": [{"name": "Hyperliquid"}]}
@@ -26,12 +26,12 @@ class Flows:
     def flow(self, name: str) -> Flow:
         return self.cycles.flow(name)
 
-    def call(self, tool: str, arguments: Mapping[str, object]) -> dict[str, Any]:
+    def call(self, tool: str, arguments: Mapping[str, object]) -> dict[str, object]:
         result = self.mcp.call_as("anna", tool, arguments)
         assert not result.is_error, body_of(result)
         return body_of(result)
 
-    def refusal(self, tool: str, arguments: Mapping[str, object]) -> dict[str, Any]:
+    def refusal(self, tool: str, arguments: Mapping[str, object]) -> dict[str, object]:
         result = self.mcp.call_as("anna", tool, arguments)
         assert result.is_error, body_of(result)
         return body_of(result)
@@ -105,7 +105,7 @@ def test_a_modification_makes_a_new_version_with_the_parts_given(flows: Flows) -
     )
 
     assert (modified["version"], modified["instructions"]) == (2, "Prudente")
-    assert [source["name"] for source in modified["sources"]] == ["indicatori"]
+    assert [source["name"] for source in json_objects(modified["sources"])] == ["indicatori"]
 
 
 @pytest.mark.parametrize(
@@ -130,7 +130,7 @@ def test_the_status_changes_as_from_the_dashboard(
 def test_a_stop_ends_the_flow_and_says_what_stayed_open(flows: Flows) -> None:
     stopped = flows.call("stop_flow", {"flow_id": str(flows.alfa.id.value)})
 
-    assert stopped["flow"]["status"] == "fermo"
+    assert json_at(stopped, "flow", "status") == "fermo"
     assert stopped["left_open"] == []
     assert flows.flow("alfa").status is FlowStatus.STOPPED
 
@@ -167,7 +167,7 @@ def test_a_cash_out_frees_the_profits_of_the_flow(flows: Flows) -> None:
     cashed = flows.call("cash_out_profits", {"flow_id": str(flows.alfa.id.value), "capital": "80"})
 
     assert (cashed["capital"], cashed["left_open"]) == ("80", [])
-    assert cashed["flow"]["allocated_capital"] == "80"
+    assert json_at(cashed, "flow", "allocated_capital") == "80"
 
 
 def test_a_cash_out_without_profits_is_the_conflict_of_the_api(flows: Flows) -> None:

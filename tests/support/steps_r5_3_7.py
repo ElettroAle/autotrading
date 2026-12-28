@@ -7,7 +7,6 @@ adapters (ADR memoria-del-flusso-con-riepilogo-e-altri-asset).
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
-from typing import Any
 
 import pytest
 from pytest_bdd import given, then, when
@@ -18,6 +17,7 @@ from autotrading.domain.flows.memory_entry import OTHER_ASSET, AssetMemory
 from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedDecision
 from autotrading.domain.flows.trade_side import TradeSide
 from tests.support.flow_cycles import at
+from tests.support.json_values import json_at, json_objects
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.steps import quoted
 from tests.support.steps_r5_3_4 import USER, MemoryCycles
@@ -39,8 +39,8 @@ class MemorySummaries:
     improvements: MemoryImprovements
     closings: int = 0
     version_before: int = 0
-    mcp_flow: dict[str, Any] = field(default_factory=dict)
-    mcp_memory: dict[str, Any] = field(default_factory=dict)
+    mcp_flow: dict[str, object] = field(default_factory=dict)
+    mcp_memory: dict[str, object] = field(default_factory=dict)
 
     @property
     def memory(self) -> MemoryCycles:
@@ -312,14 +312,14 @@ def only_the_decisions(summaries: MemorySummaries, asset: str, same: str) -> Non
 @then(quoted('il dettaglio di "{flow}" letto dagli strumenti riporta la memoria con il riepilogo acceso'))
 def mcp_flow_with_summary(summaries: MemorySummaries, flow: str) -> None:
     assert summaries.mcp_flow["name"] == flow
-    assert summaries.mcp_flow["memory"]["summary"] is True
-    assert summaries.mcp_flow["memory"]["other_assets"] is False
+    assert json_at(summaries.mcp_flow, "memory", "summary") is True
+    assert json_at(summaries.mcp_flow, "memory", "other_assets") is False
     assert summaries.memory.flow(flow).configuration.memory.summary is True
 
 
 @then(quoted('la memoria di "{flow}" letta dagli strumenti mostra le righe di riepilogo come le riceve l\'agente'))
 def mcp_memory_as_received(summaries: MemorySummaries, flow: str) -> None:
-    [near] = [each for each in summaries.mcp_memory["assets"] if each["asset"] == "NEAR"]
+    [near] = [each for each in json_objects(summaries.mcp_memory["assets"]) if each["asset"] == "NEAR"]
     assert near["summary"] == [
         "NEAR short — oggi: 1 chiuse, 0 vinte, 1 perse, PnL -2,40 USDC;"
         " ultimi 30 giorni: 1 chiuse, 0 vinte, 1 perse, PnL -2,40 USDC"

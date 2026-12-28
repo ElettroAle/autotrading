@@ -12,7 +12,7 @@ import secrets
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import cast
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -251,12 +251,12 @@ def _location_of(response: httpx2.Response) -> str:
     return response.headers["location"]
 
 
-def body_of(result: CallToolResult) -> dict[str, Any]:
+def body_of(result: CallToolResult) -> dict[str, object]:
     """The structured result of a tool, or the problem of an error result, read from its text."""
     if result.structured_content is not None:
         return dict(result.structured_content)
     (content,) = result.content
-    loaded: dict[str, Any] = json.loads(getattr(content, "text", ""))
+    loaded: dict[str, object] = json.loads(getattr(content, "text", ""))
     return loaded
 
 
