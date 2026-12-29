@@ -1,9 +1,7 @@
----
-stato: proposta
-verifica: prova
-task: 891
----
-# Le fonti di un flusso classico non leggono le candele dei due timeframe
+# ADR flussi-classici-senza-le-serie-dei-timeframe — Le fonti di un flusso classico non leggono le candele dei due timeframe
+
+- Stato: proposta (29 dicembre 2026)
+- Task: 891 (Bug 890); requisiti R7.1.1, R7.2.5, R7.2.7
 
 ## Contesto e problema
 
