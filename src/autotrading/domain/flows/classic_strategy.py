@@ -51,13 +51,28 @@ class PriceChange:
 
 
 @dataclass(frozen=True, slots=True)
+class DailyVolatility:
+    """The volatility of the last days a strategy reads for every asset, as the indicators give it (R7.2.7)."""
+
+    days: int
+
+    @property
+    def value_name(self) -> str:
+        """The name of the value among those the source reads for the asset."""
+        return f"{CHANGE_VALUES}volatilita_{self.days}g"
+
+
+type StrategyReading = PriceChange | DailyVolatility
+
+
+@dataclass(frozen=True, slots=True)
 class StrategySource:
     """A source the strategy activates, with what it needs to read: the flow has it read-only, with the parameters the
     selection of the sources derives from it (R7.1.1).
     """
 
     name: str
-    price_change: PriceChange
+    reading: StrategyReading
 
 
 @dataclass(frozen=True, slots=True)

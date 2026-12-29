@@ -27,6 +27,7 @@ from tests.support.flow_cycles import ACCOUNT, FlowCycles
 
 RELATIVE_STRENGTH = "forza_relativa"
 HOURLY = "1h"
+DAILY = "1d"
 # Every price of the market is 100 hours ago, so the change of an asset is its current price less 100.
 REFERENCE_PRICE = Decimal(100)
 CANDLES = 400
@@ -71,11 +72,13 @@ class ClassicStrategyFlows:
         assets: tuple[str, ...],
         parameters: dict[str, str | None],
         account: str = ACCOUNT,
+        *,
+        strategy: str = RELATIVE_STRENGTH,
     ) -> None:
         self.flow_cycles.add_flow(user, name, assets=assets, account=account)
         for asset in assets:
             self.list_asset(asset)
-        setup = ClassicStrategySetup.of(RELATIVE_STRENGTH, parameters, None)
+        setup = ClassicStrategySetup.of(strategy, parameters, None)
         self.flow_cycles.reconfigure(name, lambda configuration: self._classic(configuration, setup, assets))
 
     def change(self, name: str, **parameters: str | None) -> None:
@@ -110,6 +113,15 @@ class ClassicStrategyFlows:
         market.closes[asset, HOURLY] = [REFERENCE_PRICE] * CANDLES
         price = REFERENCE_PRICE + percent
         market.current[asset] = MarketSnapshot(price, price, Decimal(1000), Decimal("0.0001"))
+
+    def set_volatility(self, asset: str, percent: Decimal | None) -> None:
+        """The daily changes of the asset, up and down by the percent in turn; None leaves it without daily candles."""
+        market = self.flow_cycles.market
+        if percent is None:
+            market.closes[asset, DAILY] = [REFERENCE_PRICE] * TOO_FEW_CANDLES
+            return
+        high = REFERENCE_PRICE * (1 + percent / 100)
+        market.closes[asset, DAILY] = [REFERENCE_PRICE if day % 2 else high for day in range(CANDLES)]
 
     def hold(self, name: str, asset: str, side: TradeSide) -> None:
         """A position of the flow as the exchange and the account show it."""

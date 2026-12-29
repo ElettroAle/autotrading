@@ -40,8 +40,11 @@ class RecordingSettings:
         )
 
 
-def test_the_catalog_lists_the_relative_strength() -> None:
-    assert [strategy.key for strategy in ListClassicStrategiesUseCase().execute()] == [RELATIVE_STRENGTH]
+def test_the_catalog_lists_the_two_strategies() -> None:
+    assert [strategy.key for strategy in ListClassicStrategiesUseCase().execute()] == [
+        RELATIVE_STRENGTH,
+        "bassa_volatilita",
+    ]
 
 
 class TestSelectStrategySources:

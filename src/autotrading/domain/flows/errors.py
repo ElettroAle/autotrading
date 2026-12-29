@@ -674,3 +674,12 @@ class StrongAndWeakBeyondAssetsError(StrategyParameterError):
 
     def __init__(self, parameter: str) -> None:
         super().__init__("forti più deboli non superano gli asset del flusso", parameter)
+
+
+class CalmAndAgitatedBeyondAssetsError(StrategyParameterError):
+    """The calm and the agitated of the low volatility are assets of the flow: together never more than them
+    (R7.2.7).
+    """
+
+    def __init__(self, parameter: str) -> None:
+        super().__init__("calmi più agitati non superano gli asset del flusso", parameter)
