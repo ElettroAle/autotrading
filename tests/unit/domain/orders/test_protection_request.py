@@ -62,3 +62,12 @@ def test_a_decimal_default_reads_with_a_comma_in_the_note() -> None:
     levels = ProtectionRequest(Decimal(58000), None, Decimal("2.5"), None).levels_at(Direction.LONG, ENTRY)
 
     assert levels.notes == ("stop 58000 riportato a 58500: oltre lo stop predefinito del 2,5%",)
+
+
+@pytest.mark.parametrize("stop", [None, Decimal(30000)])
+def test_without_a_default_stop_the_stop_of_the_agent_stands(stop: Decimal | None) -> None:
+    request = ProtectionRequest(stop, None, Decimal(0), None)
+
+    levels = request.levels_at(Direction.LONG, Decimal(60000))
+
+    assert (levels.stop, levels.notes) == (stop, ())

@@ -1,9 +1,10 @@
 from autotrading.domain.flows.classic_strategy import ClassicStrategy
 from autotrading.domain.flows.errors import UnknownClassicStrategyError
+from autotrading.domain.flows.low_volatility import LowVolatility
 from autotrading.domain.flows.relative_strength import RelativeStrength
 
-# The classic strategies the flows may decide with: the relative strength alone until the catalog grows (R7.2.x).
-CLASSIC_STRATEGIES: tuple[ClassicStrategy, ...] = (RelativeStrength(),)
+# The classic strategies the flows may decide with (R7.2.x).
+CLASSIC_STRATEGIES: tuple[ClassicStrategy, ...] = (RelativeStrength(), LowVolatility())
 
 
 def classic_strategy_of(key: str) -> ClassicStrategy:

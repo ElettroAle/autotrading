@@ -19,7 +19,7 @@ def test_accepts_a_default_stop_loss_from_a_tenth_to_fifty(percent: Decimal) -> 
     assert ProtectionDefaults(percent).stop_loss_percent == percent
 
 
-@pytest.mark.parametrize("percent", [Decimal(0), Decimal("0.05"), Decimal(51), Decimal("NaN"), Decimal("Infinity")])
+@pytest.mark.parametrize("percent", [Decimal(-1), Decimal("0.05"), Decimal(51), Decimal("NaN"), Decimal("Infinity")])
 def test_refuses_a_default_stop_loss_out_of_range_naming_the_setting(percent: Decimal) -> None:
     with pytest.raises(InvalidDefaultStopLossError, match="lo stop loss predefinito va da 0,1 a 50") as refused:
         ProtectionDefaults(percent)
@@ -43,3 +43,7 @@ def test_refuses_a_default_take_profit_not_positive_naming_the_setting(percent: 
 
 def test_every_configuration_has_the_defaults_unless_it_says_otherwise() -> None:
     assert a_configuration().protection_defaults == ProtectionDefaults()
+
+
+def test_zero_means_no_default_stop() -> None:
+    assert ProtectionDefaults.of(Decimal(0), None).stop_loss_percent == Decimal(0)

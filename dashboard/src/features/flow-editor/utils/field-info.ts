@@ -51,7 +51,7 @@ export const FLOW_FIELD_INFO = {
   lossCountScope:
     'Dove si contano e si bloccano le perdite consecutive: su ogni asset da solo o su tutti gli asset del flusso. Per singolo asset o su tutto il flusso. Predefinito: per singolo asset.',
   defaultStopLoss:
-    "Distanza dello stop loss dal prezzo d'ingresso, in percentuale, per ogni apertura in cui l'agente non indica uno stop. Da 0,1 a 50. Predefinito: 5.",
+    "Distanza dello stop loss dal prezzo d'ingresso, in percentuale, per ogni apertura in cui l'agente non indica uno stop. Da 0,1 a 50, oppure 0 per nessuno stop: la perdita di una posizione arriva fino al margine. Predefinito: 5.",
   defaultTakeProfit:
     "Distanza dell'obiettivo dal prezzo d'ingresso, in percentuale, per ogni apertura in cui l'agente non indica un obiettivo. Maggiore di 0. Vuoto: nessun take profit.",
   trailingDistance:
