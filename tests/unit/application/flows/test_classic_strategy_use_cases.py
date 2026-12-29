@@ -16,10 +16,10 @@ from autotrading.application.flows.preview_classic_strategy import (
     PreviewClassicStrategyUseCase,
 )
 from autotrading.application.flows.select_strategy_sources import SelectStrategySourcesUseCase
-from autotrading.domain.flows.classic_strategy import PriceChange, StrategySource
+from autotrading.domain.flows.classic_strategy import DailyVolatility, PriceChange, StrategySource
 from autotrading.domain.flows.classic_strategy_setup import ExposureCaps
 from autotrading.domain.flows.selections import AdapterSelection, SourceSelection
-from autotrading.domain.sources.long_trend import TREND_DAYS
+from autotrading.domain.sources.long_trend import TREND_DAYS, VOLATILITY_DAYS
 from autotrading.domain.sources.regime_data import CHANGE_HOURS
 from tests.fakes.strategy_sources import FakeStrategySourcesAdapter
 from tests.support.source_selections import platform_sources
@@ -58,6 +58,16 @@ class TestSelectStrategySources:
         offered = platform_sources().execute().find("indicatori").adapters[0].name
         assert settings.requests == [("indicatori", (AdapterRequest(offered, None, {CHANGE_HOURS.key: (336,)}),))]
         assert [source.name for source in selected] == ["indicatori"]
+
+    def test_asks_the_days_of_the_volatility(self) -> None:
+        settings = RecordingSettings()
+
+        SelectStrategySourcesUseCase(platform_sources(), settings).execute(
+            (StrategySource("indicatori", DailyVolatility(30)),)
+        )
+
+        offered = platform_sources().execute().find("indicatori").adapters[0].name
+        assert settings.requests == [("indicatori", (AdapterRequest(offered, None, {VOLATILITY_DAYS.key: (30,)}),))]
 
     def test_asks_the_change_in_days_beyond_the_hours(self) -> None:
         settings = RecordingSettings()
