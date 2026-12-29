@@ -198,10 +198,10 @@ class ClassicStrategyFlows:
     def _sources_of(self, setup: ClassicStrategySetup) -> tuple[SourceSelection, ...]:
         """The sources the strategy activates, as the selection of the flows derives them, each read by the market."""
         catalog = ListSourcesUseCase(self.flow_cycles.systems())
-        return SelectStrategySourcesUseCase(catalog, _CatalogSettings(catalog)).execute(setup.sources)
+        return SelectStrategySourcesUseCase(catalog, CatalogSettings(catalog)).execute(setup.sources)
 
 
-class _CatalogSettings:
+class CatalogSettings:
     """The parameters of the adapters resolved by the catalog, at the weight the flows of the cycles have."""
 
     def __init__(self, catalog: ListSourcesUseCase) -> None:
