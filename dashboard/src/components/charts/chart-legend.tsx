@@ -7,6 +7,8 @@ export type LegendEntry = {
   /** The mark the chart draws, as the chart draws it, around the origin. */
   readonly mark: ReactElement;
   readonly label: string;
+  /** How far from the origin a mark wider than the others reaches on each side. */
+  readonly reach?: number;
 };
 
 /**
@@ -16,14 +18,14 @@ export type LegendEntry = {
  */
 export const ChartLegend = ({ entries }: { readonly entries: readonly LegendEntry[] }) => (
   <ul aria-label="Legenda" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-    {entries.map(({ mark, label }) => (
-      <li key={label} className="flex items-center gap-1.5">
+    {entries.map(({ mark, label, reach = MARK_REACH }) => (
+      <li key={label} className="flex min-w-0 items-center gap-1.5 wrap-anywhere">
         <svg
           role="img"
           aria-hidden="true"
-          width={2 * MARK_REACH}
+          width={2 * reach}
           height={2 * MARK_REACH}
-          viewBox={`${-MARK_REACH} ${-MARK_REACH} ${2 * MARK_REACH} ${2 * MARK_REACH}`}
+          viewBox={`${-reach} ${-MARK_REACH} ${2 * reach} ${2 * MARK_REACH}`}
           className="shrink-0 overflow-visible"
         >
           {mark}

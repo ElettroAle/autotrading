@@ -713,6 +713,14 @@ export class DashboardPages {
     return this.ranking().getByRole('checkbox', { name: `Confronta ${flow}`, exact: true });
   }
 
+  chooseAllFlows(): Locator {
+    return this.page.getByRole('button', { name: 'Seleziona tutti', exact: true });
+  }
+
+  chooseNoFlow(): Locator {
+    return this.page.getByRole('button', { name: 'Deseleziona tutti', exact: true });
+  }
+
   compareLink(): Locator {
     return this.page.getByRole('link', { name: 'Confronta le curve' });
   }
@@ -734,6 +742,32 @@ export class DashboardPages {
       .getByRole('list', { name: 'Legenda' })
       .getByRole('listitem')
       .filter({ hasText: new RegExp(`^${flow}$`) });
+  }
+
+  /** The curves drawn on the comparison chart, one per flow. */
+  comparisonCurves(): Locator {
+    return this.comparisonChart().locator('path.recharts-line-curve');
+  }
+
+  /** The colour and the dashes of each curve, as the browser paints it: what tells the curves apart. */
+  curveStyles(): Promise<string[]> {
+    return this.comparisonCurves().evaluateAll((curves) =>
+      curves.map((curve) => {
+        const style = getComputedStyle(curve);
+        return `${style.stroke} ${style.strokeDasharray}`;
+      }),
+    );
+  }
+
+  /** The colour and the dashes of the mark of a flow in the legend, the same as those of its curve. */
+  legendStyle(flow: string): Promise<string> {
+    return this.legendEntry(flow)
+      .locator('svg')
+      .evaluate((mark) => {
+        const line = mark.querySelector('line');
+        const colour = getComputedStyle(mark.querySelector('circle') ?? mark).fill;
+        return `${colour} ${line === null ? 'none' : getComputedStyle(line).strokeDasharray}`;
+      });
   }
 
   /** The value of a flow in a column of the ranking, as the page shows it. */

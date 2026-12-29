@@ -33,6 +33,14 @@ describe('ChartLegend, ADR legenda-condivisa-dei-grafici', () => {
     expect(screen.queryAllByRole('img')).toHaveLength(0);
   });
 
+  it('gives a wider mark the room it asks for', () => {
+    render(<ChartLegend entries={[{ mark: <line />, label: 'tratteggiata', reach: 16 }]} />);
+
+    const mark = screen.getByRole('img', { hidden: true });
+    expect(mark).toHaveAttribute('width', '32');
+    expect(mark).toHaveAttribute('viewBox', '-16 -8 32 16');
+  });
+
   it('wraps its entries on more rows when they do not fit on one', () => {
     render(<ChartLegend entries={ENTRIES} />);
 

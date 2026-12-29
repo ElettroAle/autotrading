@@ -4,6 +4,7 @@ import { MIN_DOT_RADIUS } from './chart-frame';
 import {
   COMPARISON_COLORS,
   ComparisonChart,
+  curveStyleOf,
   percentText,
   tooltipLabel,
   tooltipValue,
@@ -66,6 +67,42 @@ describe('ComparisonChart', () => {
 
   it('has a distinct colour for each of five flows', () => {
     expect(new Set(COMPARISON_COLORS).size).toBe(5);
+  });
+
+  it('tells apart any number of curves by colour or dashes', () => {
+    const styles = Array.from({ length: 200 }, (_, index) => curveStyleOf(index));
+
+    expect(new Set(styles.map(({ color, dashes }) => `${color} ${dashes}`)).size).toBe(200);
+  });
+
+  it('gives the first five curves the accessible palette with a solid line', () => {
+    expect([0, 1, 2, 3, 4].map(curveStyleOf)).toEqual(
+      COMPARISON_COLORS.map((color) => ({ color, dashes: undefined })),
+    );
+  });
+
+  it('repeats the palette with other dashes, then makes other colours', () => {
+    expect(curveStyleOf(5).color).toBe(COMPARISON_COLORS[0]);
+    expect(curveStyleOf(5).dashes).toBeDefined();
+    expect(COMPARISON_COLORS).not.toContain(curveStyleOf(20).color);
+  });
+
+  it('draws and names in the legend every curve, more than the colours too', () => {
+    const series = Array.from({ length: 22 }, (_, index) => ({
+      ...ALFA,
+      id: `flow-${index}`,
+      name: `curva ${index}`,
+    }));
+
+    render(<ComparisonChart series={series} />);
+
+    const entries = within(screen.getByRole('list', { name: 'Legenda' })).getAllByRole('listitem');
+    expect(entries.map((entry) => entry.textContent)).toEqual(series.map(({ name }) => name));
+    expect(screen.getAllByRole('img', { name: /^curva \d+ / })).toHaveLength(44);
+    const markOf = (index: number) =>
+      within(entries[index] as HTMLElement).getByRole('img', { hidden: true });
+    expect(markOf(5)).toContainHTML(`stroke-dasharray="${curveStyleOf(5).dashes}"`);
+    expect(markOf(0).innerHTML).not.toContain('<line');
   });
 
   it('leaves out a point whose change is not defined', () => {
