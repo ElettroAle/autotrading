@@ -149,7 +149,9 @@ class AllocatedCapitalNotPositiveError(FlowSettingError):
 
 class InvalidDefaultStopLossError(FlowSettingError):
     def __init__(self) -> None:
-        super().__init__("lo stop loss predefinito va da 0,1 a 50", FlowSetting.DEFAULT_STOP_LOSS)
+        super().__init__(
+            "lo stop loss predefinito va da 0,1 a 50, oppure 0 per non averlo", FlowSetting.DEFAULT_STOP_LOSS
+        )
 
 
 class InvalidDefaultTakeProfitError(FlowSettingError):

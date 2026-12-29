@@ -130,10 +130,10 @@ PARAMETERS = (
         STOP_LOSS,
         "Stop loss",
         POSITIONS,
-        "Distanza dello stop loss dal prezzo di ingresso, in percentuale.",
+        "Distanza dello stop loss dal prezzo di ingresso, in percentuale; 0 per nessuno stop.",
         ParameterKind.PERCENT,
         Decimal(25),
-        Decimal(1),
+        Decimal(0),
         Decimal(90),
     ),
     StrategyParameter(

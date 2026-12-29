@@ -13,6 +13,7 @@ from tests.support.mcp_session import McpSession, body_of
 from tests.support.parallel_market_reads_steps import *  # noqa: F403 - the reading of the indicators of an asset
 from tests.support.parallel_market_reads_steps import ASSET, DAILY, IndicatorsReading
 from tests.support.steps import quoted
+from tests.support.steps_mcp_access import *  # noqa: F403 - the call without access
 
 KEY = "volatilita_giorni"
 PREFIX = "tendenza.volatilita_"
@@ -24,7 +25,6 @@ class McpChoice:
 
     flow_cycles: FlowCycles
     detail: dict[str, object] = field(default_factory=dict)
-    status: int = 0
 
 
 @pytest.fixture(name="flow_cycles")
@@ -91,14 +91,3 @@ def mcp_chooses(choice: McpChoice, user: str, flow: str, days: str) -> None:
 def detail_reports_it(choice: McpChoice, flow: str, days: str) -> None:
     assert choice.detail["id"] == str(choice.flow_cycles.flow(flow).id.value)
     assert f"'{KEY}': [{days}]" in str(choice.detail)
-
-
-@when("un client MCP senza accesso chiede di modificare un flusso")
-def unauthenticated_call(choice: McpChoice) -> None:
-    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "modify_flow", "arguments": {}}}
-    choice.status = McpSession(choice.flow_cycles.platform).post("/mcp", body).status_code
-
-
-@then("la richiesta è rifiutata come non autenticata")
-def rejected(choice: McpChoice) -> None:
-    assert choice.status == 401

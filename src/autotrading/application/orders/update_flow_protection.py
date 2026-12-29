@@ -126,7 +126,7 @@ class UpdateFlowProtectionUseCase:
         placed = {protection.kind: protection for protection in recorded}
         levels = update.protection.levels_at(position.direction, position.entry_price)
         notes: tuple[ProtectionNote, ...] = ()
-        if update.protection.stop is not None:
+        if update.protection.stop is not None and levels.stop is not None:
             stop = ProtectionKind.STOP_LOSS
             limited = tuple(ProtectionNote(update.asset, text) for text in levels.notes)
             notes = (*limited, *replacement.replaced(stop, levels.stop, placed.get(stop)))
