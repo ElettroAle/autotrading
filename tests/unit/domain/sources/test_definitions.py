@@ -26,6 +26,7 @@ def test_the_indicators_are_per_asset_with_the_length_of_their_series_and_the_li
             *ranges(EXTENDED_PARAMETERS),
             ("tendenza_giorni", "tendenza giorni", (), 1, 3650),
             ("canale_giorni", "canale giorni", (), 2, 3650),
+            ("volatilita_giorni", "volatilita giorni", (), 2, 3650),
         ],
     )
 
