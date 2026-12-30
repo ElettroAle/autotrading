@@ -2,6 +2,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import (
     InsufficientMarginError,
@@ -66,13 +67,20 @@ class _Execution:
         return self.size * self.price * self.terms.fee_rate
 
 
+@dataclass(frozen=True, slots=True)
+class _Liquidation:
+    price: Decimal
+    realized: Decimal
+
+
 class SimulatedExecution:
     """Executes orders on a virtual account with the rules of the real market (R6.3.2), the engine the replay reuses
     (R4.2.3).
 
     An order executes at the average price of the levels of the order book that fill it, when the market carries one
     (R6.3.3), else at the current price moved against it by the slippage of the simulation; never beyond the slippage
-    the order accepts. It pays the fee of the market on its value. Positions hold isolated margin (ADR 0095).
+    the order accepts. It pays the fee of the market on its value. A position opens with the margin mode the account has
+    set for its asset (R6.3.6).
 
     An order at limit waits at its price and executes whole, at that price, with the fee of who adds liquidity (R6.3.4,
     ADR ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
@@ -144,21 +152,18 @@ class SimulatedExecution:
 
     @staticmethod
     def liquidation(account: SimulatedAccount, position: SimulatedPosition, at: datetime) -> SimulatedTrade:
-        """The position closed at its liquidation price: it loses at most its margin and pays no fee."""
+        """An isolated position closed at its liquidation price: it loses at most its margin and pays no fee."""
         price = position.liquidation_price
         realized = max(position.unrealized_pnl(price), -position.margin)
-        fill = SimulatedFill(
-            coin=position.coin,
-            is_buy=position.direction is Direction.SHORT,
-            size=position.size,
-            price=price,
-            fee=ZERO,
-            realized_pnl=realized,
-            start_position=position.signed_size,
-            liquidation=True,
-            executed_at=at,
-        )
-        return SimulatedTrade(fill, account.with_position(position.coin, None).moved(realized))
+        return _liquidated(account, position, _Liquidation(price, realized), at)
+
+    @staticmethod
+    def common_liquidation(account: SimulatedAccount, position: SimulatedPosition, at: datetime) -> SimulatedTrade:
+        """A position in common closed at its last price, without fee, as the account is liquidated: the last one
+        closed leaves the balance with nothing owed (ADR liquidazione-del-margine-in-comune-sul-simulato).
+        """
+        price = position.mark
+        return _liquidated(account, position, _Liquidation(price, position.unrealized_pnl(price)), at)
 
     @staticmethod
     def triggered(protection: ProtectionOrder, price: Decimal) -> bool:
@@ -182,6 +187,25 @@ class SimulatedExecution:
         if market.depth is None:
             return None
         return market.depth.average_price(is_buy=order.is_buy, size=size, beyond=self._slippage)
+
+
+def _liquidated(
+    account: SimulatedAccount, position: SimulatedPosition, liquidation: _Liquidation, at: datetime
+) -> SimulatedTrade:
+    after = account.with_position(position.coin, None).moved(liquidation.realized)
+    spared = after.uncovered_loss if position.in_common else ZERO
+    fill = SimulatedFill(
+        coin=position.coin,
+        is_buy=position.direction is Direction.SHORT,
+        size=position.size,
+        price=liquidation.price,
+        fee=ZERO,
+        realized_pnl=liquidation.realized + spared,
+        start_position=position.signed_size,
+        liquidation=True,
+        executed_at=at,
+    )
+    return SimulatedTrade(fill, after.moved(spared))
 
 
 def _require_on_step(market: Market, order: MarketOrder | LimitOrder) -> None:
@@ -227,20 +251,21 @@ def _executed(
 ) -> SimulatedTrade:
     coin = execution.order.coin
     realized, remaining = _closing(held, execution)
-    position = _opening(remaining, execution, at)
+    position = _opening(remaining, execution, account.margin_mode_of(coin), at)
     after = account.with_position(coin, position).moved(realized - execution.fee)
+    spared = after.uncovered_loss if held is not None and held.in_common else ZERO
     fill = SimulatedFill(
         coin=coin,
         is_buy=execution.order.is_buy,
         size=execution.size,
         price=execution.price,
         fee=execution.fee,
-        realized_pnl=realized,
+        realized_pnl=realized + spared,
         start_position=ZERO if held is None else held.signed_size,
         liquidation=False,
         executed_at=at,
     )
-    return SimulatedTrade(fill, after)
+    return SimulatedTrade(fill, after.moved(spared))
 
 
 def _closing(held: SimulatedPosition | None, execution: _Execution) -> tuple[Decimal, SimulatedPosition | None]:
@@ -255,7 +280,9 @@ def _closing(held: SimulatedPosition | None, execution: _Execution) -> tuple[Dec
     return realized, _resized(held, left, held.margin * left / held.size, held.entry_price)
 
 
-def _opening(held: SimulatedPosition | None, execution: _Execution, at: datetime) -> SimulatedPosition | None:
+def _opening(
+    held: SimulatedPosition | None, execution: _Execution, margin_mode: MarginMode, at: datetime
+) -> SimulatedPosition | None:
     """The position after the part of the order that opens, added to the one held on the same side. A new position owes
     the funding of the hours after the instant it opens at (R6.3.5).
     """
@@ -275,6 +302,7 @@ def _opening(held: SimulatedPosition | None, execution: _Execution, at: datetime
             margin,
             maintenance,
             funded_until=at,
+            margin_mode=margin_mode,
         )
     size = held.size + opened
     entry = (held.entry_price * held.size + execution.price * opened) / size
@@ -291,4 +319,5 @@ def _resized(held: SimulatedPosition, size: Decimal, margin: Decimal, entry: Dec
         margin,
         held.maintenance_rate,
         funded_until=held.funded_until,
+        margin_mode=held.margin_mode,
     )

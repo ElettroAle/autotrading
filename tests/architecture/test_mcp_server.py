@@ -69,6 +69,9 @@ NOTIFICATION_TOOLS = {"send_notification"}
 # The tool that opens a simulated account, on the registration of the API (ADR-strumento-mcp-per-il-conto-simulato).
 ACCOUNT_TOOL = "create_simulated_account"
 ACCOUNT_TOOLS_MODULE = f"{LIBRARY_FOLDER}/account_tools.py"
+# The margin mode of an account, on the use case of the API (R6.3.6, ADR
+# margine-isolato-o-in-comune-scelto-per-conto).
+MARGIN_MODE_TOOL = "set_account_margin_mode"
 # The live state of an account, the ledger of a flow, the sources a flow may have and the manual closing of a position
 # (ADR-strumenti-mcp-per-conti-operazioni-fonti-e-chiusura).
 ACCOUNT_STATE_AND_LEDGER_TOOLS = {"read_account_state", "list_flow_operations", "list_sources", "close_position"}
@@ -139,7 +142,7 @@ def test_adr_server_mcp_the_tools_are_the_readings_and_operations_on_the_flows()
     tools = McpSession(Platform()).tools_as("anna")
 
     assert {tool.name for tool in tools} == (
-        TOOLS_OF_THE_ADR | NOTIFICATION_TOOLS | {ACCOUNT_TOOL} | ACCOUNT_STATE_AND_LEDGER_TOOLS
+        TOOLS_OF_THE_ADR | NOTIFICATION_TOOLS | {ACCOUNT_TOOL, MARGIN_MODE_TOOL} | ACCOUNT_STATE_AND_LEDGER_TOOLS
     )
 
 

@@ -437,6 +437,7 @@ def tenant_use_cases(
         alerts = SqlAlchemyAlertRepositoryAdapter(engine, tenant_id)
         ports = TenantPorts(
             accounts=accounts,
+            account_waiting_orders=SqlAlchemyWaitingOrderRepositoryAdapter(engine, tenant_id),
             allocated_capital=flows,
             sealer=sealer,
             exchanges=exchanges,
@@ -1234,6 +1235,7 @@ def mcp_use_cases(for_tenant: Callable[[TenantId], TenantUseCases]) -> Callable[
             resume_flow_openings=use_cases.resume_flow_openings,
             send_agent_message=use_cases.send_agent_message,
             register_account=use_cases.register_account,
+            set_margin_mode=use_cases.set_margin_mode,
             read_account_state=use_cases.read_account_state,
             list_flow_operations=use_cases.list_flow_operations,
             list_source_offers=use_cases.list_source_offers,

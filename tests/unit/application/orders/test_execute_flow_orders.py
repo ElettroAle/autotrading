@@ -16,13 +16,13 @@ from autotrading.application.orders.execute_flow_orders import (
 from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderUseCase
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionUseCase
 from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import LeverageAboveMaximumError
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
 from autotrading.domain.orders.flow_link import FlowLink
 from autotrading.domain.orders.flow_order import FlowClosing, FlowOpening, FlowOrder, FlowUpdate
 from autotrading.domain.orders.held_position import HeldPosition
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.order import OrderOrigin, OrderSource, OrderStatus
 from autotrading.domain.orders.protection_kind import ProtectionKind

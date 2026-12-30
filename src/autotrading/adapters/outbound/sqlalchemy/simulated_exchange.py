@@ -36,6 +36,7 @@ from autotrading.domain.flows.ledger import BalanceMovement, ExecutionsWindow, F
 from autotrading.domain.flows.ledger import Execution as LedgerExecution
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import LeverageAboveMaximumError, SimulatedOrderRefusedError
@@ -43,7 +44,6 @@ from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_kind import ProtectionKind
@@ -75,6 +75,7 @@ class _AccountRow(TypedDict):
     account_id: UUID
     balance: Decimal
     leverages: dict[str, int]
+    cross_assets: list[str]
 
 
 class _PositionRow(TypedDict):
@@ -87,6 +88,7 @@ class _PositionRow(TypedDict):
     maintenance_rate: Decimal
     mark_price: Decimal | None
     funded_until: datetime
+    margin_mode: str
 
 
 class _ProtectionRow(TypedDict):
@@ -201,7 +203,7 @@ class SqlAlchemySimulatedExchangeAdapter:
         return AccountState(
             Balance(account.value, SETTLEMENT_CURRENCY),
             Balance(account.available_margin, SETTLEMENT_CURRENCY),
-            tuple(state_position_of(position) for position in account.positions),
+            tuple(state_position_of(account, position) for position in account.positions),
             read_at,
         )
 
@@ -209,7 +211,11 @@ class SqlAlchemySimulatedExchangeAdapter:
         with self._transaction() as connection:
             connection.execute(
                 simulated_accounts.insert().values(
-                    account_id=account_id.value, tenant_id=self._tenant_id.value, balance=balance.amount, leverages={}
+                    account_id=account_id.value,
+                    tenant_id=self._tenant_id.value,
+                    balance=balance.amount,
+                    leverages={},
+                    cross_assets=[],
                 )
             )
             self._moved(connection, account_id.value, balance.amount)
@@ -234,14 +240,14 @@ class SqlAlchemySimulatedExchangeAdapter:
         held = book.account.position_of(coin)
         return None if held is None else held.held
 
-    def set_leverage(self, access: TradingAccess, coin: str, leverage: int, margin: MarginMode) -> None:  # noqa: ARG002 - every position holds isolated margin (ADR 0095)
+    def set_leverage(self, access: TradingAccess, coin: str, leverage: int, margin: MarginMode) -> None:
         with self._transaction() as connection:
             account_id = _account_id_of(access)
-            book = self._required_book(connection, access, locked=True)
+            book = self._required_book(connection, access, locked=True).with_leverage(coin, leverage, margin)
             connection.execute(
                 update(simulated_accounts)
                 .where(simulated_accounts.c.account_id == account_id)
-                .values(leverages=dict(book.with_leverage(coin, leverage).leverages))
+                .values(leverages=dict(book.leverages), cross_assets=sorted(book.account.cross_assets))
             )
 
     def place_market_order(self, access: TradingAccess, order: MarketOrder, market: Market) -> Execution:
@@ -394,7 +400,7 @@ class SqlAlchemySimulatedExchangeAdapter:
         return CycleAccount(
             SETTLEMENT_CURRENCY,
             account.available_margin,
-            tuple(cycle_position_of(position) for position in account.positions),
+            tuple(cycle_position_of(account, position) for position in account.positions),
             account.value,
         )
 
@@ -512,7 +518,11 @@ class SqlAlchemySimulatedExchangeAdapter:
         connection.execute(
             update(simulated_accounts)
             .where(simulated_accounts.c.account_id == account_id)
-            .values(balance=book.account.balance, leverages=dict(book.leverages))
+            .values(
+                balance=book.account.balance,
+                leverages=dict(book.leverages),
+                cross_assets=sorted(book.account.cross_assets),
+            )
         )
         connection.execute(delete(simulated_positions).where(simulated_positions.c.account_id == account_id))
         for position in book.account.positions:
@@ -635,7 +645,11 @@ def _book_from(connection: Connection, account_id: UUID, *, locked: bool) -> Sim
         .order_by(simulated_limit_orders.c.placed_at, simulated_limit_orders.c.client_order_id)
     ).mappings()
     return SimulatedBook(
-        SimulatedAccount(account["balance"], tuple(position_of(cast("_PositionRow", row)) for row in positions)),
+        SimulatedAccount(
+            account["balance"],
+            tuple(position_of(cast("_PositionRow", row)) for row in positions),
+            cross_assets=frozenset(account["cross_assets"]),
+        ),
         {coin: int(leverage) for coin, leverage in account["leverages"].items()},
         tuple(protection_of(cast("_ProtectionRow", row)) for row in protections),
         tuple(limit_order_of(cast("_LimitOrderRow", row)) for row in orders),
@@ -660,6 +674,7 @@ def position_of(row: _PositionRow) -> SimulatedPosition:
         maintenance_rate=row["maintenance_rate"],
         mark_price=row["mark_price"],
         funded_until=row["funded_until"],
+        margin_mode=MarginMode(row["margin_mode"]),
     )
 
 
@@ -674,6 +689,7 @@ def position_row_of(position: SimulatedPosition) -> dict[str, object]:
         "maintenance_rate": position.maintenance_rate,
         "mark_price": position.mark_price,
         "funded_until": position.funded_until,
+        "margin_mode": position.margin_mode.value,
     }
 
 
@@ -777,7 +793,7 @@ def transfer_of(row: _MovementRow) -> AccountTransfer:
     return AccountTransfer(row["moved_at"], abs(row["amount"]), direction)
 
 
-def state_position_of(position: SimulatedPosition) -> Position:
+def state_position_of(account: SimulatedAccount, position: SimulatedPosition) -> Position:
     return Position(
         position.coin,
         PositionSide(position.direction.value),
@@ -786,11 +802,11 @@ def state_position_of(position: SimulatedPosition) -> Position:
         position.entry_price,
         position.mark,
         position.unrealized_pnl(position.mark),
-        position.liquidation_price,
+        account.liquidation_price_of(position),
     )
 
 
-def cycle_position_of(position: SimulatedPosition) -> CyclePosition:
+def cycle_position_of(account: SimulatedAccount, position: SimulatedPosition) -> CyclePosition:
     return CyclePosition(
         position.coin,
         TradeSide(position.direction.value),
@@ -799,7 +815,7 @@ def cycle_position_of(position: SimulatedPosition) -> CyclePosition:
         position.entry_price,
         position.mark,
         position.unrealized_pnl(position.mark),
-        position.liquidation_price,
+        account.liquidation_price_of(position),
     )
 
 

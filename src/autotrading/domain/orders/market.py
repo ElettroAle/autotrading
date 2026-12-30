@@ -30,6 +30,8 @@ class Market:
     depth: MarketDepth | None = None
     # The share of the value of an order taken by the exchange when it waits on the book and adds liquidity (R6.3.4).
     maker_fee_rate: Decimal = Decimal(0)
+    # True when the exchange admits no margin in common on the asset (R6.3.6).
+    isolated_only: bool = False
 
     def __post_init__(self) -> None:
         if (

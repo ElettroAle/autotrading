@@ -13,13 +13,13 @@ import pytest
 from autotrading.application.orders.errors import OrderExchangeUnavailableError
 from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderCommand, PlaceWaitingOrderUseCase
 from autotrading.application.orders.sending import RetriedCalls
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import LeverageAboveMaximumError, NoLimitPriceError
 from autotrading.domain.orders.flow_link import FlowLink
 from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitPlacement
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.order import Order, OrderOrigin, OrderSource, OrderStatus

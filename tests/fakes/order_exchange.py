@@ -8,12 +8,12 @@ from autotrading.application.orders.errors import (
     OrderExchangeUnavailableError,
     OrderNotAcknowledgedError,
 )
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder

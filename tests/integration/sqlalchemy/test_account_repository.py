@@ -22,6 +22,7 @@ from autotrading.domain.accounts.key_expiry import KeyExpiry
 from autotrading.domain.accounts.reconciliation_interval import ReconciliationInterval
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
 from autotrading.domain.flows.sealed_address import SealedAddress
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.sealed_access import SealedAccess
 from autotrading.domain.tenancy.tenant import Tenant
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -384,3 +385,18 @@ def expiry_without_source(database: Engine, tenant: TenantId, account_id: Accoun
         connection.execute(
             accounts.update().where(accounts.c.id == account_id.value).values(expires_on=date(2026, 12, 30))
         )
+
+
+def test_the_margin_mode_chosen_is_kept_and_reaches_the_orders(database: Engine) -> None:
+    tenant = new_tenant(database)
+    repository = SqlAlchemyAccountRepositoryAdapter(database, tenant)
+    account = account_of(tenant)
+    repository.add(account)
+    registered = repository.get(account.id)
+
+    repository.replace(account.with_margin_mode(MarginMode.CROSS))
+
+    assert registered is not None
+    assert registered.margin_mode is MarginMode.ISOLATED
+    assert repository.get(account.id) == account.with_margin_mode(MarginMode.CROSS)
+    assert repository.sealed_access(account.id.value).margin_mode is MarginMode.CROSS

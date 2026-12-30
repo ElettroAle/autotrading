@@ -221,6 +221,7 @@ def test_the_accounts_are_read_without_their_credentials(flows: Flows) -> None:
             "allocated_capital",
             "currency",
             "max_direction_exposure_percent",
+            "margin_mode",
         )
     }
 

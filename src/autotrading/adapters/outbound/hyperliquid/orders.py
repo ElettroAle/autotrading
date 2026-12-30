@@ -29,13 +29,13 @@ from autotrading.application.orders.errors import (
     OrderExchangeUnavailableError,
     OrderNotAcknowledgedError,
 )
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import InvalidMarketDepthError, InvalidTradedRangeError
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
@@ -43,6 +43,7 @@ from autotrading.domain.orders.traded_range import TradedRange, TradedSpan
 from autotrading.domain.orders.trading_access import TradingAccess
 
 UNKNOWN_ASSET = "Unknown asset"
+ISOLATED_ONLY_MARGIN_MODES = frozenset({"strictIsolated", "noCross"})
 # A price of a perpetual has at most 5 significant figures, a whole price excepted, and at most 6 decimals less the
 # decimals of the size of the asset (the tick of Hyperliquid).
 PRICE_SIGNIFICANT_FIGURES = 5
@@ -332,9 +333,15 @@ def _market_of(coin: str, universe: Sequence[Mapping[str, object]], mids: Mappin
             price_decimals=MAX_PRICE_DECIMALS - decimals,
             taker_fee_rate=BASE_TAKER_FEE_RATE,
             maker_fee_rate=BASE_MAKER_FEE_RATE,
+            isolated_only=_admits_isolated_only(asset),
         )
     except SHAPE_ERRORS as error:
         raise OrderExchangeUnavailableError from error
+
+
+def _admits_isolated_only(asset: Mapping[str, object]) -> bool:
+    """The universe marks the assets with no margin in common, by the old flag or by their margin mode (R6.3.6)."""
+    return asset.get("onlyIsolated") is True or asset.get("marginMode") in ISOLATED_ONLY_MARGIN_MODES
 
 
 def _depth_of(answer: object) -> MarketDepth:
