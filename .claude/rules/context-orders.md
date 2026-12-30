@@ -32,8 +32,9 @@ paths:
   passi dell'exchange), dal ciclo e dal comando manuale; la risposta dice se la posizione è chiusa tutta. Dopo una
   chiusura parziale eseguita le protezioni restano legate alla posizione ridotta; dopo una totale si cancellano (R5.4.1,
   ADR chiusura-parziale-in-percentuale).
-- Ogni posizione si apre con margine isolato (`MarginMode.per_position()`, ADR 0095): il caso d'uso lo passa
-  alla porta con la leva.
+- Il margine è quello scelto per il conto, isolato se nessuno lo cambia; un asset che l'exchange ammette solo
+  isolato resta isolato (ADR margine-isolato-o-in-comune-scelto-per-conto, che supera in questa parte la 0095): il
+  caso d'uso lo passa alla porta con la leva.
 
 ## Porte del contesto
 
