@@ -2536,7 +2536,7 @@ export interface components {
         /**
          * EquityPointResponse
          * @description A point of the curve: its equity and how much it moved from the first point of the period, in percent with two
-         *     decimals, null when the first point has no equity (ADR 0137).
+         *     decimals, null when the first point has no equity (ADR 0137), and whether a cycle recorded it (R2.2.8).
          */
         EquityPointResponse: {
             /**
@@ -2548,6 +2548,8 @@ export interface components {
             equity: string;
             /** Change Percent */
             change_percent: string | null;
+            /** Cycle */
+            cycle: boolean;
         };
         /**
          * EventChannelResponse
@@ -2808,7 +2810,8 @@ export interface components {
         /**
          * FlowEquityResponse
          * @description The equity curve of a flow: a point for each cycle, from the oldest, and the capital it is judged against
-         *     (R2.2.3); amounts as text without trailing zeros (ADR 0018).
+         *     (R2.2.3), with the values read between the cycles when asked in detail (R2.2.8); amounts as text without trailing
+         *     zeros (ADR 0018).
          */
         FlowEquityResponse: {
             /** Initial Capital */
@@ -8028,6 +8031,8 @@ export interface operations {
                 from?: string | null;
                 /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
+                /** @description anche i valori fra un ciclo e l'altro, al più 1000 punti */
+                detail?: boolean;
             };
             header?: never;
             path: {

@@ -35,6 +35,7 @@ class FakeActivityReaderAdapter:
         self.executions_reachable = True
         self.unreachable_after_first_reading = False
         self.readings: list[tuple[str, datetime | None]] = []
+        self.activity_readings: list[str] = []
         self.declared: dict[str, list[AccountTransfer]] = {}
         self.transfer_readings: list[tuple[str, TimeWindow]] = []
         self.market_order_fee_rates: dict[str, Decimal] = {}
@@ -48,6 +49,7 @@ class FakeActivityReaderAdapter:
         address = reference.value(ADDRESS_FIELD)
         if not self.reachable:
             raise FlowExchangeUnavailableError
+        self.activity_readings.append(address)
         return self.activities.get(address, an_activity())
 
     def since(self, reference: AccountReference, since: datetime | None) -> ExecutionsWindow:

@@ -357,6 +357,18 @@ cycle_decisions = Table(
     ForeignKeyConstraint(["flow_id", "planned_at"], ["cycles.flow_id", "cycles.planned_at"]),
 )
 
+# The value of a flow read between its cycles, apart from the equity of the cycles: it draws the curve alone (R2.2.8,
+# ADR valore-dei-flussi-registrato-dal-controllo-dei-conti).
+equity_readings = Table(
+    "equity_readings",
+    metadata,
+    Column("flow_id", Uuid, primary_key=True),
+    Column("read_at", DateTime(timezone=True), primary_key=True),
+    Column("tenant_id", Uuid, nullable=False),
+    Column("equity", Numeric, nullable=False),
+    ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
+)
+
 # The equity of every cycle that read the state of its flow, partitioned by month like a time series (ADR 0120).
 equity_snapshots = Table(
     "equity_snapshots",
