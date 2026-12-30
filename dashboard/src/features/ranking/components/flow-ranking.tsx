@@ -1,11 +1,11 @@
 import { Link } from 'react-router';
 
+import { CommandButton } from '@/components/ui/command-button';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { apiSearchOf, usePeriod, type Period } from '@/components/ui/period-selector/use-period';
 import { paths } from '@/config/paths';
-import { MAX_COMPARED_FLOWS } from '@/utils/compared-flows';
 import {
   formatAmount,
   formatPercent,
@@ -16,7 +16,7 @@ import {
 import { strategyKindLabel } from '@/utils/strategy-kind';
 
 import { useFlowRanking, type FlowRankingRow } from '../api/get-flow-ranking';
-import { useComparedFlows } from '../hooks/use-compared-flows';
+import { useComparedFlows, type ComparedFlowsChoice } from '../hooks/use-compared-flows';
 import { useRankingSort } from '../hooks/use-ranking-sort';
 import { sortRanking } from '../utils/sort-ranking';
 
@@ -25,10 +25,7 @@ const NOT_AVAILABLE = 'non disponibile';
 const orNotAvailable = (text: string | null, format: (value: string) => string): string =>
   text === null ? NOT_AVAILABLE : format(text);
 
-type Comparison = {
-  readonly chosen: readonly string[];
-  readonly toggle: (flowId: string) => void;
-};
+type Comparison = Pick<ComparedFlowsChoice, 'chosen' | 'toggle'>;
 
 const CompareBox = ({ row, comparison }: { row: FlowRankingRow; comparison: Comparison }) => {
   const checked = comparison.chosen.includes(row.flow_id);
@@ -37,7 +34,6 @@ const CompareBox = ({ row, comparison }: { row: FlowRankingRow; comparison: Comp
       type="checkbox"
       aria-label={`Confronta ${row.flow_name}`}
       checked={checked}
-      disabled={!checked && comparison.chosen.length >= MAX_COMPARED_FLOWS}
       onChange={() => comparison.toggle(row.flow_id)}
     />
   );
@@ -95,18 +91,37 @@ const CompareLink = ({ period, chosen }: { period: Period; chosen: readonly stri
   </p>
 );
 
+const ChoiceCommands = ({
+  shown,
+  choose,
+}: {
+  shown: readonly string[];
+  choose: ComparedFlowsChoice['choose'];
+}) => (
+  <div className="mb-2 flex flex-wrap gap-2">
+    <CommandButton tone="secondary" onClick={() => choose(shown)}>
+      Seleziona tutti
+    </CommandButton>
+    <CommandButton tone="secondary" onClick={() => choose([])}>
+      Deseleziona tutti
+    </CommandButton>
+  </div>
+);
+
 const RankingTable = ({ rows, period }: { rows: FlowRankingRow[]; period: Period }) => {
   const [sort, sortBy] = useRankingSort();
-  const [chosen, toggle] = useComparedFlows();
+  const { chosen, toggle, choose } = useComparedFlows();
+  const sorted = sortRanking(rows, sort);
   return (
     <>
       <p className="mb-2 text-sm text-slate-600">
-        Scegli fino a {MAX_COMPARED_FLOWS} flussi per confrontarne le equity curve.
+        Scegli i flussi per confrontarne le equity curve.
       </p>
+      <ChoiceCommands shown={sorted.map((row) => row.flow_id)} choose={choose} />
       <DataTable
         label="Classifica dei flussi"
         columns={columnsFor({ chosen, toggle })}
-        rows={sortRanking(rows, sort)}
+        rows={sorted}
         rowKey={(row) => row.flow_id}
         rowHref={(row) => paths.flow.getHref(row.flow_id)}
         empty="Nessun flusso con cicli nel periodo."

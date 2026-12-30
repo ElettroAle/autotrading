@@ -8,6 +8,8 @@ export const CHART_HEIGHT = 320;
 const TIME_TICK_GAP = 32;
 // Narrower than the plot of a chart on a phone, so the tooltip always finds room inside it.
 export const TOOLTIP_MAX_WIDTH = 224;
+// Lower than a chart, so the tooltip fits inside it from top to bottom too.
+const TOOLTIP_MAX_HEIGHT = CHART_HEIGHT - 40;
 export const DOT_RADIUS = 4;
 export const MIN_DOT_RADIUS = 1.5;
 // A point keeps a quarter of the room each point has on the axis, between the least and the full size.
@@ -76,14 +78,24 @@ export const TimeAxis = ({ dataKey, domain }: TimeAxisProps) => (
 
 type ChartTooltipProps = Pick<
   TooltipProps,
-  'labelFormatter' | 'formatter' | 'defaultIndex' | 'active'
+  'labelFormatter' | 'formatter' | 'defaultIndex' | 'active' | 'trigger' | 'wrapperStyle'
 >;
 
-/** The tooltip of a chart: always inside it, with long names wrapping instead of leaving the screen. */
+/**
+ * The tooltip of a chart: always inside it, with long names wrapping instead of leaving the screen, and a list taller
+ * than the chart scrolling inside it.
+ */
 export const ChartTooltip = (props: ChartTooltipProps) => (
   <Tooltip
     {...props}
     allowEscapeViewBox={{ x: false, y: false }}
-    contentStyle={{ maxWidth: TOOLTIP_MAX_WIDTH, whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+    contentStyle={{
+      maxWidth: TOOLTIP_MAX_WIDTH,
+      maxHeight: TOOLTIP_MAX_HEIGHT,
+      overflowY: 'auto',
+      overscrollBehavior: 'contain',
+      whiteSpace: 'normal',
+      overflowWrap: 'anywhere',
+    }}
   />
 );

@@ -42,3 +42,9 @@ Funzionalità: R7.1.1 Tipo di strategia del flusso
     Allora il ciclo mostra "Decisione della strategia" con valori e motivo per ogni asset
     E il ciclo non mostra il costo del modello
     E le decisioni di "beta" hanno confidenza "—"
+
+  Scenario: Le fonti di un flusso classico non leggono le candele dei timeframe
+    Dato un utente con un flusso con una strategia classica
+    Quando il flusso esegue un ciclo
+    Allora la fonte indicatori non legge le candele dei timeframe breve e lungo
+    E la strategia classifica gli asset

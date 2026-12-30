@@ -11,7 +11,7 @@ PERCENT = Decimal(100)
 class ProtectionLevels:
     """The prices of the protection of a position, and why a level of the agent was changed (R3.1.2)."""
 
-    stop: Decimal
+    stop: Decimal | None
     take_profit: Decimal | None
     notes: tuple[str, ...]
 
@@ -31,10 +31,13 @@ class ProtectionRequest:
         """The levels on the real entry price: those of the agent where it gave them, the defaults elsewhere.
 
         A stop of the agent farther from the entry price than the default stop goes back to the default, with a note:
-        the agent moves the stop, never beyond the default (decision of the owner).
+        the agent moves the stop, never beyond the default (decision of the owner). Without a default stop, 0, the stop
+        of the agent stands as it is, and there is none where it gave none (R5.5.10).
         """
-        default_stop = _away(entry_price, self.default_stop_percent, _loss_sign(direction))
         take_profit = self._take_profit(direction, entry_price)
+        if not self.default_stop_percent:
+            return ProtectionLevels(self.stop, take_profit, ())
+        default_stop = _away(entry_price, self.default_stop_percent, _loss_sign(direction))
         if self.stop is None:
             return ProtectionLevels(default_stop, take_profit, ())
         if _farther(self.stop, default_stop, direction):

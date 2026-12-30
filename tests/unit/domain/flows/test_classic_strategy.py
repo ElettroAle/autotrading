@@ -191,8 +191,8 @@ class TestPriceChange:
 
 
 class TestCatalog:
-    def test_offers_the_relative_strength(self) -> None:
-        assert [strategy.key for strategy in CLASSIC_STRATEGIES] == [RELATIVE_STRENGTH]
+    def test_offers_the_relative_strength_and_the_low_volatility(self) -> None:
+        assert [strategy.key for strategy in CLASSIC_STRATEGIES] == [RELATIVE_STRENGTH, "bassa_volatilita"]
         assert isinstance(classic_strategy_of(RELATIVE_STRENGTH), RelativeStrength)
 
     def test_refuses_a_strategy_it_does_not_have(self) -> None:

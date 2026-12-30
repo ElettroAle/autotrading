@@ -1,5 +1,6 @@
-"""The scenario of R7.1.1 that the worker realizes: the cycle of a classic flow records the decision of its strategy
-instead of the reasoning of a model, with no model called (ADR tipo-di-strategia-e-forza-relativa-deterministica).
+"""The scenarios of R7.1.1 that the worker realizes: the cycle of a classic flow records the decision of its strategy
+instead of the reasoning of a model, with no model called (ADR tipo-di-strategia-e-forza-relativa-deterministica),
+and its sources read no candles of the two timeframes (ADR flussi-classici-senza-le-serie-dei-timeframe).
 """
 
 from dataclasses import dataclass
@@ -22,6 +23,12 @@ ASSETS = ("BTC", "ETH", "SOL")
 CHANGES = {"BTC": Decimal(12), "ETH": Decimal(-3), "SOL": Decimal(-9)}
 # Shown by the pages where the confidence of a decision would be: a strategy gives none.
 NO_CONFIDENCE = "—"
+# The classic flow of the scenarios that do not name it.
+CLASSIC_FLOW = "beta"
+# The short timeframe of a cycle of 15 minutes, as the flows of the tests have, and the long one (R1.3.3).
+TIMEFRAMES_OF_THE_SERIES = {"15m", "4h"}
+# The candles the change over hours of the relative strength is read on.
+HOURLY = "1h"
 
 
 @dataclass
@@ -56,10 +63,38 @@ def simulated_account(flow_cycles: FlowCycles, reading: Reading, user: str, acco
 
 @given(quoted('che il flusso "{flow}" con la strategia "Forza relativa" ha eseguito un ciclo'))
 def classic_flow_ran(classic: ClassicStrategyFlows, reading: Reading, flow: str) -> None:
+    add_classic_flow(classic, reading, flow)
+    classic.run(flow)
+
+
+def add_classic_flow(classic: ClassicStrategyFlows, reading: Reading, flow: str) -> None:
     classic.add(reading.user, flow, ASSETS, {"forti": "1", "deboli": "1"}, account=reading.account)
     for asset, change in CHANGES.items():
         classic.set_change(asset, change)
-    classic.run(flow)
+
+
+@given("un utente con un flusso con una strategia classica")
+def user_with_classic_flow(classic: ClassicStrategyFlows, reading: Reading) -> None:
+    add_classic_flow(classic, reading, CLASSIC_FLOW)
+
+
+@when("il flusso esegue un ciclo")
+def flow_runs_a_cycle(classic: ClassicStrategyFlows, reading: Reading) -> None:
+    classic.run(CLASSIC_FLOW)
+    reading.record = classic.flow_cycles.last_record(CLASSIC_FLOW)
+
+
+@then("la fonte indicatori non legge le candele dei timeframe breve e lungo")
+def no_candles_of_the_timeframes(classic: ClassicStrategyFlows) -> None:
+    read = {timeframe for _, timeframe, _ in classic.flow_cycles.market.requests}
+    assert HOURLY in read
+    assert not read & TIMEFRAMES_OF_THE_SERIES
+
+
+@then("la strategia classifica gli asset")
+def strategy_ranks_the_assets(classic: ClassicStrategyFlows) -> None:
+    ranks = {asset: classic.asset_decision(CLASSIC_FLOW, asset)["posto"] for asset in ASSETS}
+    assert ranks == {"BTC": 1, "ETH": 2, "SOL": 3}
 
 
 @when(quoted('"{user}" apre il ciclo'))

@@ -146,3 +146,24 @@ def test_without_daily_candles_every_value_is_missing() -> None:
             "tendenza.variazione_7g, tendenza.canale_20g, tendenza.ultima_chiusura: storico di 0 giorni chiusi"
         )
     }
+
+
+def volatile(days: int) -> LongTrendChoice:
+    return LongTrendChoice((), (), (days,))
+
+
+def test_the_volatility_is_the_sample_deviation_of_the_last_daily_changes() -> None:
+    closes = [Decimal(value) for value in (50, 100, 110, 99)]
+
+    values = volatile(2).values(daily(closes)).values
+
+    assert round(Decimal(str(values["tendenza.volatilita_2g"])), 4) == Decimal("14.1421")
+
+
+def test_the_volatility_needs_one_close_more_than_its_days_and_switches_the_trend_on() -> None:
+    computed = volatile(30).values(daily(rising(30)))
+
+    assert [missing.name for missing in computed.missing] == ["tendenza.volatilita_30g"]
+    assert volatile(30).active
+    assert volatile(30).daily_candles == 31
+    assert LongTrendChoice.of({"volatilita_giorni": (30,)}) == volatile(30)
