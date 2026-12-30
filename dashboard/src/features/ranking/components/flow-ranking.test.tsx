@@ -191,16 +191,51 @@ describe('FlowRanking', () => {
       expect(screen.queryByRole('link', { name: 'Confronta le curve' })).not.toBeInTheDocument();
     });
 
-    it('offers no sixth flow once five are chosen', async () => {
+    it('lets a sixth flow and more be chosen', async () => {
       SIX.forEach((name, index) => giveFlow(name, [100, 110 + index]));
       const chosen = SIX.slice(0, 5)
         .map((name) => `flow=flow-${name}`)
         .join('&');
-      await renderApp({ account: 'anna', url: `/ranking?${chosen}` });
+      const { router } = await renderApp({ account: 'anna', url: `/ranking?${chosen}` });
 
-      expect(await screen.findByRole('checkbox', { name: 'Confronta sei' })).toBeDisabled();
-      expect(screen.getByRole('checkbox', { name: 'Confronta uno' })).toBeChecked();
-      expect(screen.getByRole('checkbox', { name: 'Confronta uno' })).toBeEnabled();
+      await userEvent.click(await screen.findByRole('checkbox', { name: 'Confronta sei' }));
+
+      await waitFor(() =>
+        expect(new URLSearchParams(router.state.location.search).getAll('flow')).toHaveLength(6),
+      );
+      expect(screen.getByRole('checkbox', { name: 'Confronta sei' })).toBeChecked();
+    });
+
+    it('chooses every flow the ranking shows, in the order it shows them', async () => {
+      SIX.forEach((name, index) => giveFlow(name, [100, 110 + index]));
+      const { router } = await renderApp({
+        account: 'anna',
+        url: '/ranking?period=30d&flow=flow-gone',
+      });
+      const shown = await rowNames();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Seleziona tutti' }));
+
+      await waitFor(() =>
+        expect(new URLSearchParams(router.state.location.search).getAll('flow')).toEqual(
+          shown.map((name) => `flow-${name}`),
+        ),
+      );
+      expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(SIX.length);
+    });
+
+    it('chooses no flow after Deseleziona tutti', async () => {
+      SIX.forEach((name, index) => giveFlow(name, [100, 110 + index]));
+      const { router } = await renderApp({ account: 'anna', url: '/ranking?period=30d' });
+      await table();
+      await userEvent.click(screen.getByRole('button', { name: 'Seleziona tutti' }));
+      await screen.findByRole('link', { name: 'Confronta le curve' });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Deseleziona tutti' }));
+
+      await waitFor(() => expect(router.state.location.search).toBe('?period=30d'));
+      expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+      expect(screen.queryByRole('link', { name: 'Confronta le curve' })).not.toBeInTheDocument();
     });
   });
 
