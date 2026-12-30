@@ -38,7 +38,7 @@ Funzionalità: R5.5.7 Informazioni su ogni campo di configurazione
 
     Esempi:
       | campo                        | testo                                                                                                                                                         |
-      | Stop loss predefinito        | Distanza dello stop loss dal prezzo d'ingresso, in percentuale, per ogni apertura in cui l'agente non indica uno stop. Da 0,1 a 50. Predefinito: 5.             |
+      | Stop loss predefinito        | Distanza dello stop loss dal prezzo d'ingresso, in percentuale, per ogni apertura in cui l'agente non indica uno stop. Da 0,1 a 50, oppure 0 per nessuno stop: la perdita di una posizione arriva fino al margine. Predefinito: 5.             |
       | Take profit predefinito      | Distanza dell'obiettivo dal prezzo d'ingresso, in percentuale, per ogni apertura in cui l'agente non indica un obiettivo. Maggiore di 0. Vuoto: nessun take profit. |
       | Perdita giornaliera massima  | Perdita del giorno, in percentuale dei soldi del flusso, oltre la quale le aperture si sospendono. Da 0,1 a 100. Vuoto: nessun limite.                         |
       | Confidenza minima            | Confidenza, da 0 a 100, sotto la quale un'apertura decisa dall'agente non viene eseguita. Vuoto: ogni apertura passa.                                            |

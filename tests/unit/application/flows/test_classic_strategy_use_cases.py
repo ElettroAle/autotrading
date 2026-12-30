@@ -16,15 +16,18 @@ from autotrading.application.flows.preview_classic_strategy import (
     PreviewClassicStrategyUseCase,
 )
 from autotrading.application.flows.select_strategy_sources import SelectStrategySourcesUseCase
-from autotrading.domain.flows.classic_strategy import PriceChange, StrategySource
+from autotrading.domain.flows.classic_strategy import DailyVolatility, PriceChange, StrategySource
 from autotrading.domain.flows.classic_strategy_setup import ExposureCaps
 from autotrading.domain.flows.selections import AdapterSelection, SourceSelection
-from autotrading.domain.sources.long_trend import TREND_DAYS
+from autotrading.domain.sources.long_trend import TREND_DAYS, VOLATILITY_DAYS
 from autotrading.domain.sources.regime_data import CHANGE_HOURS
+from autotrading.domain.sources.timeframe_series import LONG_SERIES, SHORT_SERIES
 from tests.fakes.strategy_sources import FakeStrategySourcesAdapter
 from tests.support.source_selections import platform_sources
 
 RELATIVE_STRENGTH = "forza_relativa"
+# A classic strategy reads nothing on the two timeframes (ADR flussi-classici-senza-le-serie-dei-timeframe).
+NO_TIMEFRAME_SERIES = {SHORT_SERIES.key: 0, LONG_SERIES.key: 0}
 
 
 class RecordingSettings:
@@ -40,8 +43,11 @@ class RecordingSettings:
         )
 
 
-def test_the_catalog_lists_the_relative_strength() -> None:
-    assert [strategy.key for strategy in ListClassicStrategiesUseCase().execute()] == [RELATIVE_STRENGTH]
+def test_the_catalog_lists_the_two_strategies() -> None:
+    assert [strategy.key for strategy in ListClassicStrategiesUseCase().execute()] == [
+        RELATIVE_STRENGTH,
+        "bassa_volatilita",
+    ]
 
 
 class TestSelectStrategySources:
@@ -53,8 +59,22 @@ class TestSelectStrategySources:
         )
 
         offered = platform_sources().execute().find("indicatori").adapters[0].name
-        assert settings.requests == [("indicatori", (AdapterRequest(offered, None, {CHANGE_HOURS.key: (336,)}),))]
+        assert settings.requests == [
+            ("indicatori", (AdapterRequest(offered, None, {CHANGE_HOURS.key: (336,), **NO_TIMEFRAME_SERIES}),))
+        ]
         assert [source.name for source in selected] == ["indicatori"]
+
+    def test_asks_the_days_of_the_volatility(self) -> None:
+        settings = RecordingSettings()
+
+        SelectStrategySourcesUseCase(platform_sources(), settings).execute(
+            (StrategySource("indicatori", DailyVolatility(30)),)
+        )
+
+        offered = platform_sources().execute().find("indicatori").adapters[0].name
+        assert settings.requests == [
+            ("indicatori", (AdapterRequest(offered, None, {VOLATILITY_DAYS.key: (30,), **NO_TIMEFRAME_SERIES}),))
+        ]
 
     def test_asks_the_change_in_days_beyond_the_hours(self) -> None:
         settings = RecordingSettings()
@@ -63,7 +83,7 @@ class TestSelectStrategySources:
             (StrategySource("indicatori", PriceChange(2160)),)
         )
 
-        assert settings.requests[0][1][0].parameters == {TREND_DAYS.key: (90,)}
+        assert settings.requests[0][1][0].parameters == {TREND_DAYS.key: (90,), **NO_TIMEFRAME_SERIES}
 
     def test_refuses_a_source_the_catalog_does_not_offer(self) -> None:
         with pytest.raises(InvalidFlowSettingError, match="fonte non disponibile: oroscopo"):

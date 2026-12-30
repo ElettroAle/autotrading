@@ -530,7 +530,7 @@ def test_a_length_taken_away_prevails_over_a_length_given_with_it(flows: Flows) 
         (
             {"default_stop_loss_percent": Decimal(51)},
             InvalidDefaultStopLossError,
-            "lo stop loss predefinito va da 0,1 a 50",
+            "lo stop loss predefinito va da 0,1 a 50, oppure 0 per non averlo",
         ),
         (
             {"default_take_profit_percent": Decimal(0)},

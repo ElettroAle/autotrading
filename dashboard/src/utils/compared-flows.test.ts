@@ -1,15 +1,15 @@
-import { comparedFlowsIn, MAX_COMPARED_FLOWS, withComparedFlows } from './compared-flows';
+import { comparedFlowsIn, withComparedFlows } from './compared-flows';
 
 describe('comparedFlowsIn', () => {
   it('reads the flows from the repeated parameter, in their order', () => {
     expect(comparedFlowsIn(new URLSearchParams('flow=b&period=7d&flow=a'))).toEqual(['b', 'a']);
   });
 
-  it('keeps each flow once and the first five at most', () => {
-    const search = new URLSearchParams('flow=a&flow=a&flow=b&flow=c&flow=d&flow=e&flow=f');
+  it('keeps each flow once, however many are chosen', () => {
+    const flows = Array.from({ length: 40 }, (_, index) => `f${index}`);
+    const search = new URLSearchParams(['f0', ...flows].map((id) => ['flow', id]));
 
-    expect(comparedFlowsIn(search)).toEqual(['a', 'b', 'c', 'd', 'e']);
-    expect(MAX_COMPARED_FLOWS).toBe(5);
+    expect(comparedFlowsIn(search)).toEqual(flows);
   });
 
   it('ignores an empty parameter', () => {

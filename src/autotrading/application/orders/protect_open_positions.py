@@ -81,6 +81,8 @@ class ProtectOpenPositionsUseCase:
     ) -> ProtectionNote | None:
         request = ProtectionRequest(None, None, command.default_stop_loss_percent, None)
         stop = request.levels_at(position.direction, position.entry_price).stop
+        if stop is None:
+            return None
         market = account.calls.run(position.coin, lambda: account.exchange.market.market(position.coin))
         order = ProtectionOrder(position.coin, ProtectionKind.STOP_LOSS, position.direction, market.rounded_price(stop))
         placing = ProtectionPlacing(account.exchange.protections, account.access, order)

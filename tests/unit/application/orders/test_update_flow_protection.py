@@ -40,7 +40,8 @@ STOP, TAKE_PROFIT = ProtectionKind.STOP_LOSS, ProtectionKind.TAKE_PROFIT
 class Bench:
     """A long on BTC entered at 60000 with its stop loss at 57000 and its take profit at 66000."""
 
-    def __init__(self) -> None:
+    def __init__(self, default_stop: Decimal = DEFAULT_STOP) -> None:
+        self.default_stop = default_stop
         self.access = new_access()
         self.account_id = uuid4()
         self.exchange = FakeOrderExchangeAdapter()
@@ -70,7 +71,10 @@ class Bench:
         self, stop: Decimal | int | None = None, target: int | None = None, *, remove_target: bool = False
     ) -> tuple[ProtectionNote, ...]:
         request = ProtectionRequest(
-            None if stop is None else Decimal(stop), None if target is None else Decimal(target), DEFAULT_STOP, None
+            None if stop is None else Decimal(stop),
+            None if target is None else Decimal(target),
+            self.default_stop,
+            None,
         )
         update = FlowUpdate("BTC", request, remove_target=remove_target)
         command = UpdateFlowProtectionCommand(self.access, self.account_id, FLOW_ID, update, self.calls)
@@ -300,3 +304,15 @@ def test_a_refused_new_stop_is_not_tried_again(bench: Bench) -> None:
 
     assert notes == (ProtectionNote("BTC", "stop BTC non aggiornato, Invalid trigger price", refused=True),)
     assert bench.waits.pauses == []
+
+
+def test_without_a_default_stop_a_new_target_leaves_the_stop_loss_and_a_far_stop_stands() -> None:
+    bench = Bench(default_stop=Decimal(0))
+    bench.protect(STOP, 57000)
+
+    target_only = bench.update(target=70000)
+    far_stop = bench.update(stop=30000)
+
+    assert texts(target_only) == ["obiettivo BTC da nessuno a 70000"]
+    assert texts(far_stop) == ["stop BTC da 57000 a 30000"]
+    assert bench.resting(STOP) == [Decimal(30000)]
