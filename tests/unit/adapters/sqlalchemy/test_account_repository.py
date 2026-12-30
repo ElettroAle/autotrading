@@ -15,6 +15,7 @@ from autotrading.domain.accounts.deviation_threshold import DeviationThreshold
 from autotrading.domain.accounts.exchange_account import ExchangeAccount
 from autotrading.domain.accounts.reconciliation_interval import ReconciliationInterval
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.support.accounts import ADDRESS, an_account
 
@@ -43,6 +44,7 @@ def test_a_row_carries_tenant_name_exchange_account_and_the_sealed_credentials()
         "expiry_source": None,
         "max_direction_exposure_percent": None,
         "reconciliation_interval_minutes": None,
+        "margin_mode": "isolated",
     }
 
 
@@ -53,6 +55,15 @@ def test_a_row_read_back_is_the_same_account() -> None:
 
     assert read == account
     assert read.exchange_account.public_fields == {"account_address": ADDRESS}
+
+
+def test_the_margin_in_common_chosen_for_an_account_is_read_back() -> None:
+    account = account_of(TenantId.new()).with_margin_mode(MarginMode.CROSS)
+
+    row = _row_of(account)
+
+    assert row["margin_mode"] == "cross"
+    assert _account_of(row) == account  # type: ignore[arg-type]  # a dict stands for the row mapping of a query
 
 
 def test_an_account_saved_before_the_public_fields_were_kept_reads_without_them() -> None:

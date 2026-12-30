@@ -10,6 +10,7 @@ from autotrading.domain.accounts.exchange_name import ExchangeName
 from autotrading.domain.accounts.key_expiry import KeyExpiry
 from autotrading.domain.accounts.reconciliation_interval import ReconciliationInterval
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.tenant_owned import TenantOwned
 
@@ -32,6 +33,8 @@ class Account(TenantOwned):
     # None unless the user sets it: the account is reconciled every default interval (ADR
     # intervallo-di-riconciliazione-del-conto).
     reconciliation_interval: ReconciliationInterval | None = None
+    # Isolated unless the user chooses margin in common for the whole account (R6.3.6).
+    margin_mode: MarginMode = MarginMode.ISOLATED
 
     def __post_init__(self) -> None:
         percent = self.max_direction_exposure_percent
@@ -76,3 +79,8 @@ class Account(TenantOwned):
         """How often the periodic check reconciles the account while its flows hold open positions (ADR
         intervallo-di-riconciliazione-del-conto)."""
         return replace(self, reconciliation_interval=interval)
+
+    def with_margin_mode(self, margin_mode: MarginMode) -> Account:
+        """How the positions the account opens from now on are guaranteed (R6.3.6, ADR
+        margine-isolato-o-in-comune-scelto-per-conto)."""
+        return replace(self, margin_mode=margin_mode)

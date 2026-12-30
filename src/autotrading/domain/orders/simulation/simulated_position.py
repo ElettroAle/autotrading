@@ -4,6 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TypeGuard
 
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
@@ -13,9 +14,12 @@ ONE = Decimal(1)
 
 @dataclass(frozen=True, slots=True)
 class SimulatedPosition:
-    """A position the simulated exchange holds, with isolated margin like every position of the platform (ADR 0095).
+    """A position the simulated exchange holds, with its own margin or in common with the account (R6.3.6, ADR
+    margine-isolato-o-in-comune-scelto-per-conto).
 
-    The maintenance rate is the share of the value the margin must keep: below it the position is liquidated (R6.3.2).
+    The maintenance rate is the share of the value the margin must keep: below it an isolated position is liquidated
+    (R6.3.2), and one in common counts it towards what the account must keep (ADR
+    liquidazione-del-margine-in-comune-sul-simulato).
     The funding of every hour up to its last one settled is paid: at the opening, the instant it opened at (R6.3.5, ADR
     funding-orario-del-conto-simulato-dai-tassi-reali).
     """
@@ -30,6 +34,16 @@ class SimulatedPosition:
     # The last price the simulation read for the asset: what the account shows the position at.
     mark_price: Decimal | None = None
     funded_until: datetime = field(kw_only=True)
+    margin_mode: MarginMode = field(default=MarginMode.ISOLATED, kw_only=True)
+
+    @property
+    def in_common(self) -> bool:
+        return self.margin_mode is MarginMode.CROSS
+
+    @property
+    def maintenance_margin(self) -> Decimal:
+        """What the position must keep at its last price."""
+        return self.maintenance_rate * self.size * self.mark
 
     @property
     def mark(self) -> Decimal:
@@ -41,7 +55,9 @@ class SimulatedPosition:
 
     @property
     def liquidation_price(self) -> Decimal:
-        """Where the margin plus the unrealized PnL equals the maintenance margin at that price."""
+        """Where the margin plus the unrealized PnL equals the maintenance margin at that price: the liquidation price
+        of an isolated position.
+        """
         if self.direction is Direction.LONG:
             return (self.entry_price - self.margin / self.size) / (ONE - self.maintenance_rate)
         return (self.entry_price + self.margin / self.size) / (ONE + self.maintenance_rate)

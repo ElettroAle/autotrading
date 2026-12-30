@@ -19,10 +19,12 @@ from autotrading.application.accounts.register_account import AccountRegistratio
 from autotrading.application.accounts.replace_credentials import ReplaceCredentialsCommand
 from autotrading.application.accounts.reset_virtual_balance import ResetVirtualBalanceCommand
 from autotrading.application.accounts.set_account_key_expiry import SetAccountKeyExpiryCommand
+from autotrading.application.accounts.set_margin_mode import SetMarginModeCommand
 from autotrading.application.accounts.set_max_direction_exposure import SetMaxDirectionExposureCommand
 from autotrading.application.accounts.set_reconciliation_interval import SetReconciliationIntervalCommand
 from autotrading.application.flows.remove_account_with_flows import RemoveAccountWithFlowsCommand
 from autotrading.domain.accounts.account_id import AccountId
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.tenancy.user_id import UserId
 
 
@@ -69,6 +71,12 @@ class ReconciliationIntervalRequest(BaseModel):
     minutes: int
 
 
+class MarginModeRequest(BaseModel):
+    """How the positions of the account are guaranteed: each by its own margin, or in common (R6.3.6)."""
+
+    margin_mode: MarginMode
+
+
 class AccountDetailsResponse(BaseModel):
     """An account as its owner reads it: secret credentials are only declared present, never returned (R0.2.3); the
     public fields the exchange declares are shown by name (Bug 401)."""
@@ -96,7 +104,7 @@ class AccountSummaryResponse(AccountDetailsResponse):
     (`unknown`, `valid`, `expiring` within 30 days, `expired`) and the days left, and whether the user may give it
     (R6.2.2); the largest exposure its flows may have together on one side, in percent of its balance, null without a
     limit (R5.5.5); how often, in minutes, the periodic check reconciles it, the default included (ADR
-    intervallo-di-riconciliazione-del-conto)."""
+    intervallo-di-riconciliazione-del-conto); the margin mode chosen for it, `isolated` or `cross` (R6.3.6)."""
 
     network: str
     network_name: str
@@ -108,6 +116,7 @@ class AccountSummaryResponse(AccountDetailsResponse):
     expiry_editable: bool
     max_direction_exposure_percent: str | None
     reconciliation_interval_minutes: int
+    margin_mode: MarginMode
 
     @classmethod
     def of_summary(cls, summary: AccountSummary) -> AccountSummaryResponse:
@@ -127,6 +136,7 @@ class AccountSummaryResponse(AccountDetailsResponse):
             expiry_editable=summary.expiry.editable,
             max_direction_exposure_percent=_percent_text(summary.max_direction_exposure_percent),
             reconciliation_interval_minutes=summary.reconciliation_interval_minutes,
+            margin_mode=summary.margin_mode,
         )
 
 
@@ -237,6 +247,17 @@ def accounts_router(
         """Sets how often the periodic check reconciles the account while its flows hold open positions (Bug 778)."""
         command = SetReconciliationIntervalCommand(AccountId(account_id), request.minutes)
         use_cases.set_reconciliation_interval.execute(command)
+
+    @router.put("/{account_id}/margin-mode", status_code=status.HTTP_204_NO_CONTENT)
+    def set_margin_mode(
+        account_id: UUID,
+        request: MarginModeRequest,
+        use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
+    ) -> None:
+        """Chooses isolated margin or margin in common for the account, only with no position open and no order
+        waiting (R6.3.6)."""
+        command = SetMarginModeCommand(AccountId(account_id), request.margin_mode)
+        use_cases.set_margin_mode.execute(command)
 
     @router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
     def remove_account(

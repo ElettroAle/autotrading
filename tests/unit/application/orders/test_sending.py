@@ -2,6 +2,7 @@
 that a retried one is never placed twice (ADR protezioni-ritentate-nel-ciclo).
 """
 
+from dataclasses import replace
 from decimal import Decimal
 from uuid import uuid4
 
@@ -17,12 +18,12 @@ from autotrading.application.orders.sending import (
     leverage_refusal,
 )
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.held_protections import HeldProtections
 from autotrading.domain.orders.limit_order import LimitOrder
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.placed_protection import PlacedProtection
 from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ActiveProtection, ProtectionOrder
@@ -35,6 +36,7 @@ from tests.support.retries import unlimited_retry
 from tests.support.trading import new_access
 
 ACCESS = new_access()
+BTC = default_markets()["BTC"]
 STOP = ProtectionOrder("BTC", ProtectionKind.STOP_LOSS, Direction.LONG, Decimal(57000))
 UNAVAILABLE = "exchange non raggiungibile, riprovare"
 ACCOUNT_ID = uuid4()
@@ -243,12 +245,23 @@ def test_a_leverage_the_exchange_refuses_is_a_refusal_with_its_message() -> None
     exchange = FakeOrderExchangeAdapter()
     exchange.leverage_rejection = "Cannot set leverage"
 
-    assert leverage_refusal(exchange, ACCESS, "BTC", 3) == Rejection.of("Cannot set leverage")
+    assert leverage_refusal(exchange, ACCESS, BTC, 3) == Rejection.of("Cannot set leverage")
 
 
-def test_a_leverage_the_exchange_accepts_is_set_with_isolated_margin_and_is_no_refusal() -> None:
+@pytest.mark.parametrize(
+    ("chosen", "isolated_only", "opened"),
+    [
+        (MarginMode.ISOLATED, False, MarginMode.ISOLATED),
+        (MarginMode.CROSS, False, MarginMode.CROSS),
+        (MarginMode.CROSS, True, MarginMode.ISOLATED),
+    ],
+)
+def test_a_leverage_is_set_with_the_margin_mode_of_the_account_and_of_the_asset(
+    chosen: MarginMode, isolated_only: bool, opened: MarginMode
+) -> None:
     exchange = FakeOrderExchangeAdapter()
+    access = replace(ACCESS, margin_mode=chosen)
 
-    assert leverage_refusal(exchange, ACCESS, "BTC", 3) is None
+    assert leverage_refusal(exchange, access, replace(BTC, isolated_only=isolated_only), 3) is None
 
-    assert exchange.margins[ACCESS.value("account_address"), "BTC"] is MarginMode.ISOLATED
+    assert exchange.margins[ACCESS.value("account_address"), "BTC"] is opened

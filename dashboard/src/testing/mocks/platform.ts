@@ -313,6 +313,10 @@ export type FakeAccount = {
   maxDirectionExposurePercent?: string | null;
   /** The reconciliation interval the user set, in minutes; the default of the API without (Bug 778). */
   reconciliationIntervalMinutes?: number;
+  /** How its positions are guaranteed; isolated unless the user chooses otherwise (R6.3.6). */
+  marginMode?: 'isolated' | 'cross';
+  /** The account has a position open or an order waiting, so its margin cannot change (R6.3.6). */
+  hasOpenActivity?: boolean;
 };
 
 /**

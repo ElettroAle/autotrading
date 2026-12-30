@@ -4,6 +4,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.waiting_order import WaitingOrder
@@ -35,6 +36,9 @@ class InMemoryWaitingOrderRepositoryAdapter:
 
     def of_account(self, account_id: UUID) -> tuple[WaitingOrder, ...]:
         return tuple(order for order in self._own() if order.account_id == account_id)
+
+    def has_waiting_orders(self, account_id: AccountId) -> bool:
+        return bool(self.of_account(account_id.value))
 
     def waiting_of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
         return tuple(order for order in self._own() if order.flow_id == flow_id)

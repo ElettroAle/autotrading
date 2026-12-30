@@ -9,9 +9,9 @@ from autotrading.application.orders.errors import (
     UnsupportedOrderExchangeError,
 )
 from autotrading.application.orders.open_position import OpenPositionCommand, OpenPositionUseCase
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import LeverageAboveMaximumError, OrderSizeBelowStepError
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.order import OrderStatus
 from autotrading.domain.orders.rejection import RejectionReason
 from autotrading.domain.orders.slippage import Slippage

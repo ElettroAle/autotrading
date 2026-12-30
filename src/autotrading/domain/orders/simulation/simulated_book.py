@@ -4,6 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from types import MappingProxyType
 
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import UnknownSimulatedProtectionError
@@ -85,8 +86,10 @@ class SimulatedBook:
         committed = sum((waiting.committed_margin for waiting in self.orders), Decimal(0))
         object.__setattr__(self, "account", replace(self.account, committed_margin=committed))
 
-    def with_leverage(self, coin: str, leverage: int) -> SimulatedBook:
-        return replace(self, leverages={**self.leverages, coin: leverage})
+    def with_leverage(self, coin: str, leverage: int, margin_mode: MarginMode = MarginMode.ISOLATED) -> SimulatedBook:
+        """The leverage and the margin mode of the next openings on the asset, set together as on the exchange."""
+        account = self.account.with_margin_mode(coin, margin_mode)
+        return replace(self, account=account, leverages={**self.leverages, coin: leverage})
 
     def leverage_of(self, coin: str) -> int:
         """The leverage set on the asset, else the one of its open position, else one."""
@@ -147,8 +150,10 @@ class SimulatedBook:
         return tuple(protection.active for protection in self.protections if protection.order.asset == coin)
 
     def settled(self, engine: SimulatedExecution, markets: Mapping[str, Market], at: datetime) -> Settlement:
-        """Each position on a market given: liquidated when the price reached its liquidation, else closed by the first
-        protection the price reached, else marked at the price. A closed position leaves no protection waiting.
+        """Each position on a market given: an isolated one liquidated when the price reached its liquidation, else
+        closed by the first protection the price reached, else marked at the price. A closed position leaves no
+        protection waiting. Then, at the prices read, the positions in common are liquidated all together when what
+        guarantees them no longer covers their maintenance margin (ADR liquidazione-del-margine-in-comune-sul-simulato).
         """
         book: SimulatedBook = self
         fills: tuple[SettledFill, ...] = ()
@@ -157,7 +162,8 @@ class SimulatedBook:
             if market is not None:
                 book, settled = book._settled_position(engine, position, market, at)
                 fills = (*fills, *settled)
-        return Settlement(book, fills)
+        book, liquidated = book._liquidated_in_common(engine, at)
+        return Settlement(book, (*fills, *liquidated))
 
     def funding_due_since(self) -> Mapping[str, datetime]:
         """Each asset with a position open, with the last hour whose funding it settled (R6.3.5)."""
@@ -192,7 +198,7 @@ class SimulatedBook:
     def _settled_position(
         self, engine: SimulatedExecution, position: SimulatedPosition, market: Market, at: datetime
     ) -> tuple[SimulatedBook, tuple[SettledFill, ...]]:
-        if position.liquidated_at(market.mid_price):
+        if not position.in_common and position.liquidated_at(market.mid_price):
             trade = engine.liquidation(self.account, position, at)
             return self._closed(trade.account, position.coin), (SettledFill(trade.fill, None),)
         hit = next(
@@ -207,6 +213,20 @@ class SimulatedBook:
             return replace(self, account=_marked(self.account, market)), ()
         trade = engine.protection(self.account, market, hit.order, at)
         return self._closed(trade.account, position.coin), (SettledFill(trade.fill, hit.order.client_order_id),)
+
+    def _liquidated_in_common(
+        self, engine: SimulatedExecution, at: datetime
+    ) -> tuple[SimulatedBook, tuple[SettledFill, ...]]:
+        if not self.account.common_liquidated:
+            return self, ()
+        book: SimulatedBook = self
+        fills: tuple[SettledFill, ...] = ()
+        # The gains first: the balance that is spared is what all of them together leave.
+        for position in sorted(self.account.common_positions, key=_unrealized_pnl, reverse=True):
+            trade = engine.common_liquidation(book.account, position, at)
+            book = book._closed(trade.account, position.coin)
+            fills = (*fills, SettledFill(trade.fill, None))
+        return book, fills
 
     def _funded_position(
         self, position: SimulatedPosition, due: Sequence[HourlyFundingRate], price: Decimal
@@ -243,6 +263,10 @@ class SimulatedBook:
             if not waiting.has_nothing_to_reduce(self.account.position_of(waiting.coin))
         )
         return replace(self, orders=kept)
+
+
+def _unrealized_pnl(position: SimulatedPosition) -> Decimal:
+    return position.unrealized_pnl(position.mark)
 
 
 def _closed_at_mark(position: SimulatedPosition, at: datetime) -> SimulatedFill:

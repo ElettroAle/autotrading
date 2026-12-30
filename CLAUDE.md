@@ -72,6 +72,7 @@ src/autotrading/
   domain/                       livello 1: regole di business, solo libreria standard
     errors.py                   AutotradingError, ErrorScope, DomainError, calcolo della permanenza
     italian_text.py             numeri e importi resi in italiano, condivisi dai contesti (ADR 0077)
+    margin_mode.py              margine isolato o in comune, condiviso da accounts e orders
     tenancy/  accounts/  orders/  verification/
     flows/  sources/  agent/  notifications/
   application/                  livello 2: casi d'uso e porte

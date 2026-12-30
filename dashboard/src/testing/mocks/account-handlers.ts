@@ -46,7 +46,12 @@ const accountResponse = (user: FakeUser, account: FakeAccount) => ({
   max_direction_exposure_percent: account.maxDirectionExposurePercent ?? null,
   reconciliation_interval_minutes:
     account.reconciliationIntervalMinutes ?? DEFAULT_RECONCILIATION_MINUTES,
+  margin_mode: account.marginMode ?? 'isolated',
 });
+
+// The reason the API gives for a margin changed with something open or waiting, with the same words (R6.3.6).
+const MARGIN_MODE_WITH_OPEN_ACTIVITY =
+  'il margine si cambia solo senza posizioni aperte né ordini in attesa';
 
 const EXPIRY_READ_BY_EXCHANGE = "la scadenza di queste credenziali la legge l'exchange";
 
@@ -411,6 +416,19 @@ export const accountHandlers = [
           return interval;
         }
         account.reconciliationIntervalMinutes = interval;
+        return new HttpResponse(null, { status: 204 });
+      });
+    }),
+  ),
+  http.put('*/accounts/:accountId/margin-mode', ({ request, params }) =>
+    withUser(request, async (user) => {
+      const { fields } = await textFieldsWithin(request, 'credentials');
+      const mode = fields.margin_mode === 'cross' ? 'cross' : 'isolated';
+      return withAccount(user, String(params.accountId), (account) => {
+        if (account.hasOpenActivity === true) {
+          return problem(409, 'Conflict', MARGIN_MODE_WITH_OPEN_ACTIVITY);
+        }
+        account.marginMode = mode;
         return new HttpResponse(null, { status: 204 });
       });
     }),

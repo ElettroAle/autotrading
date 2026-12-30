@@ -17,6 +17,8 @@ export const ACCOUNT_SETTING_INFO = {
     "Valore massimo delle posizioni long, e separatamente di quelle short, di tutti i flussi del conto, in percentuale del saldo letto dall'exchange: un'apertura che lo supera si blocca. Maggiore di 0. Vuoto: nessun limite.",
   reconciliationInterval:
     "Ogni quanti minuti la piattaforma rilegge dall'exchange un conto i cui flussi hanno posizioni aperte, per registrare nello storico le chiusure avvenute tra due cicli, come stop loss, take profit e liquidazioni. Da 1 a 1440 minuti. Predefinito: 5.",
+  marginMode:
+    'Come sono garantite le posizioni del conto. Isolato: ognuna solo dal proprio margine. In comune: tutte dal saldo del conto, anche quelle di flussi diversi, e una può perdere più del suo margine. Si cambia senza posizioni aperte né ordini in attesa. Predefinito: isolato.',
   deviationThreshold:
     "Scostamento del saldo letto dall'exchange da quello atteso, in percentuale, oltre il quale la riconciliazione del conto segnala un allarme. Da 0,1 a 100. Predefinito: 1.",
 } as const;

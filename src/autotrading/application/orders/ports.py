@@ -7,6 +7,7 @@ from typing import Protocol
 from uuid import UUID
 
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.closing_share import WHOLE_POSITION, ClosingShare
 from autotrading.domain.orders.execution import Execution
@@ -14,7 +15,6 @@ from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.order import Order
