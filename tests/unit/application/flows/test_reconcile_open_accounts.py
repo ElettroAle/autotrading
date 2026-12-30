@@ -9,7 +9,9 @@ from uuid import UUID, uuid4
 import pytest
 
 from autotrading.domain.flows.account_activity import AccountActivity
+from autotrading.domain.flows.equity_reading import EquityReading
 from autotrading.domain.flows.flow_status import FlowStatus
+from autotrading.domain.flows.statistics_period import TimeWindow
 from tests.support.account_reconciliations import ACCOUNT, INTERVAL, OTHER_ACCOUNT, WARNING, Bench
 from tests.support.activity import READ_AT, a_fill, an_activity
 
@@ -240,3 +242,43 @@ def test_the_account_is_free_while_its_waiting_orders_are_followed(bench: Bench)
     bench.check()
 
     assert free == [True]
+
+
+def test_the_check_records_the_value_of_every_flow_from_the_reading_it_made(bench: Bench) -> None:
+    flow = bench.flow("BTC")
+    bench.read_with(flow, "BTC")
+
+    bench.check()
+
+    [value] = bench.equity.of_flow(flow.id.value, TimeWindow())
+    assert value == EquityReading(flow.id.value, READ_AT, flow.configuration.assigned_capital)
+    assert bench.activity.read == [ACCOUNT]
+
+
+def test_an_account_not_read_gets_no_value(bench: Bench) -> None:
+    flow = bench.flow("BTC")
+    bench.read_with(flow, "BTC", ago=timedelta(seconds=1))
+
+    bench.check()
+
+    assert bench.equity.of_flow(flow.id.value, TimeWindow()) == []
+
+
+def test_a_value_that_cannot_be_written_stops_neither_the_reconciliation_nor_the_other_accounts(
+    bench: Bench, caplog: pytest.LogCaptureFixture
+) -> None:
+    bench.values.failing = True
+    first = bench.flow("BTC")
+    second = bench.flow("ETH", account_id=OTHER_ACCOUNT)
+    bench.read_with(first, "BTC")
+    bench.read_with(second, "ETH")
+
+    with caplog.at_level(logging.WARNING, logger="autotrading.flows"):
+        bench.check()
+
+    assert bench.activity.read == [ACCOUNT, OTHER_ACCOUNT]
+    for flow in (first, second):
+        reading = bench.readings.last_reading(flow.assigned_account_id)
+        assert reading is not None
+        assert reading.read_at == READ_AT
+    assert [record.message for record in caplog.records] == ["valore dei flussi non registrato"] * 2

@@ -3,6 +3,8 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.domain.flows.equity_curve import EquityPoint, curve_of
+from autotrading.domain.flows.equity_reading import EquityReading
 from autotrading.domain.flows.flow_state import FlowState
 
 HUNDRED = Decimal(100)
@@ -53,7 +55,8 @@ class EquitySnapshot:
 
 @dataclass(frozen=True, slots=True)
 class FlowEquity:
-    """The equity curve of a flow: a point for each cycle of the period, and the capital the curve is judged against.
+    """The equity curve of a flow: a point for each cycle of the period, the values read between them when asked in
+    detail (R2.2.8), and the capital the curve is judged against.
 
     The initial capital is the capital allocated now, against which the curve is green or red (R1.6.1, ADR 0121); a
     draft has none, and no cycle either (ADR 0124).
@@ -61,14 +64,21 @@ class FlowEquity:
 
     initial_capital: Decimal | None
     snapshots: tuple[EquitySnapshot, ...]
+    readings: tuple[EquityReading, ...] = ()
 
-    def change_percent(self, snapshot: EquitySnapshot) -> Decimal | None:
-        """How much the equity of the point moved from the first point of the period, in percent (R2.4.3, ADR 0137).
+    @property
+    def points(self) -> tuple[EquityPoint, ...]:
+        cycles = tuple(EquityPoint(each.planned_at, each.equity, cycle=True) for each in self.snapshots)
+        between = tuple(EquityPoint(each.read_at, each.equity, cycle=False) for each in self.readings)
+        return curve_of(cycles, between)
+
+    def change_percent(self, point: EquitySnapshot | EquityPoint) -> Decimal | None:
+        """How much the equity of the point moved from the first point of the curve, in percent (R2.4.3, ADR 0137).
 
         Curves of flows with different capitals compare on this; it is not defined when the first point has no
         equity to move from.
         """
-        first = self.snapshots[0].equity
+        first = self.points[0].equity
         if first == 0:
             return None
-        return (snapshot.equity - first) / first * HUNDRED
+        return (point.equity - first) / first * HUNDRED

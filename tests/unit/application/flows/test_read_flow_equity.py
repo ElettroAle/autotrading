@@ -6,6 +6,7 @@ import pytest
 
 from autotrading.application.flows.errors import FlowNotFoundError
 from autotrading.application.flows.read_flow_equity import ReadFlowEquityCommand, ReadFlowEquityUseCase
+from autotrading.domain.flows.equity_reading import EquityReading
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.errors import InvalidStatisticsPeriodError
 from autotrading.domain.flows.flow import Flow
@@ -13,6 +14,7 @@ from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_name import FlowName
 from autotrading.domain.flows.flow_strategy import FlowStrategy
 from autotrading.domain.tenancy.tenant_id import TenantId
+from tests.fakes.equity_readings import EquityReadingStore, InMemoryEquityReadingRepositoryAdapter
 from tests.fakes.equity_snapshots import EquitySnapshotStore, InMemoryEquitySnapshotRepositoryAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.support.flows import a_configuration, a_flow
@@ -49,10 +51,13 @@ def a_flow_with_capital(flows: FlowStore, capital: int = 300, tenant_id: TenantI
     return flow
 
 
-def use_case(flows: FlowStore, store: EquitySnapshotStore) -> ReadFlowEquityUseCase:
+def use_case(
+    flows: FlowStore, store: EquitySnapshotStore, values: EquityReadingStore | None = None
+) -> ReadFlowEquityUseCase:
     return ReadFlowEquityUseCase(
         InMemoryFlowRepositoryAdapter(flows, TENANT),
         InMemoryEquitySnapshotRepositoryAdapter(store, TENANT),
+        InMemoryEquityReadingRepositoryAdapter(values or EquityReadingStore(), TENANT),
         lambda: NOW,
     )
 
@@ -146,3 +151,44 @@ def test_an_unknown_flow_is_not_found(flows: FlowStore, store: EquitySnapshotSto
 def test_an_incomplete_range_is_refused_before_reading(flows: FlowStore, store: EquitySnapshotStore) -> None:
     with pytest.raises(InvalidStatisticsPeriodError):
         use_case(flows, store).execute(ReadFlowEquityCommand(FlowId.new().value, "range"))
+
+
+def with_a_value_between_two_cycles(flows: FlowStore, store: EquitySnapshotStore, values: EquityReadingStore) -> Flow:
+    flow = a_flow_with_capital(flows)
+    recorded(store, snapshot(flow, 2, 310), snapshot(flow, 1, 320))
+    between = EquityReading(flow.id.value, NOW - timedelta(days=1, hours=6), Decimal(305))
+    InMemoryEquityReadingRepositoryAdapter(values, TENANT).record((between,))
+    return flow
+
+
+def test_without_detail_the_curve_has_the_cycles_alone(flows: FlowStore, store: EquitySnapshotStore) -> None:
+    values = EquityReadingStore()
+    flow = with_a_value_between_two_cycles(flows, store, values)
+
+    equity = use_case(flows, store, values).execute(ReadFlowEquityCommand(flow.id.value))
+
+    assert [(point.equity, point.cycle) for point in equity.points] == [(Decimal(310), True), (Decimal(320), True)]
+
+
+def test_with_detail_the_values_between_the_cycles_are_marked_apart(
+    flows: FlowStore, store: EquitySnapshotStore
+) -> None:
+    values = EquityReadingStore()
+    flow = with_a_value_between_two_cycles(flows, store, values)
+
+    equity = use_case(flows, store, values).execute(ReadFlowEquityCommand(flow.id.value, detailed=True))
+
+    assert [(point.equity, point.cycle) for point in equity.points] == [
+        (Decimal(310), True),
+        (Decimal(305), False),
+        (Decimal(320), True),
+    ]
+
+
+def test_with_detail_the_values_outside_the_period_stay_out(flows: FlowStore, store: EquitySnapshotStore) -> None:
+    values = EquityReadingStore()
+    flow = with_a_value_between_two_cycles(flows, store, values)
+
+    equity = use_case(flows, store, values).execute(ReadFlowEquityCommand(flow.id.value, "24h", detailed=True))
+
+    assert [point.equity for point in equity.points] == [Decimal(320)]

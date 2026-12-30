@@ -33,6 +33,22 @@ describe('EquityCurve', () => {
     expect(screen.getByRole('combobox', { name: 'Periodo' })).toHaveValue('all');
   });
 
+  it('asks for the curve in detail and marks only the cycles', async () => {
+    fakePlatform.recordEquity('alfa', daysAgo(2), 310);
+    fakePlatform.recordReading('alfa', daysAgo(1.5), 320);
+    fakePlatform.recordEquity('alfa', daysAgo(1), 295);
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
+
+    const chart = await curve();
+    expect(within(chart).getAllByRole('img', { name: /^Equity / })).toHaveLength(2);
+    expect(within(chart).queryByRole('img', { name: /^Equity 320 / })).not.toBeInTheDocument();
+    // The line of the curve has no role to look it up by.
+    const line = () =>
+      // eslint-disable-next-line testing-library/no-node-access
+      chart.querySelector('.recharts-area-curve')?.getAttribute('d')?.match(/[ML]/g);
+    await expect.poll(line).toHaveLength(3);
+  });
+
   it('colours the points against the initial capital of the flow', async () => {
     fakePlatform.recordEquity('alfa', daysAgo(2), 310);
     fakePlatform.recordEquity('alfa', daysAgo(1), 295);

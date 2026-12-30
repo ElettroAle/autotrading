@@ -15,6 +15,7 @@ from autotrading.application.flows.record_account_executions import (
     RecordAccountExecutionsCommand,
     RecordAccountExecutionsUseCase,
 )
+from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.account_reconciliation import AccountReading, AccountReconciliation, OutsideClosing
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.ledger import AccountLedger
@@ -29,8 +30,11 @@ class ReconcileAccountCommand:
 
 @dataclass(frozen=True, slots=True)
 class ReconciliationOutcome:
-    """What this reconciliation found for the first time, for the notifications of the cycle (R1.8.2)."""
+    """What this reconciliation found for the first time, for the notifications of the cycle (R1.8.2), and the reading
+    of the account it made, for the values of its flows (R2.2.8).
+    """
 
+    activity: AccountActivity
     new_items: tuple[UnattributableItem, ...]
     closed_outside: tuple[OutsideClosing, ...]
 
@@ -75,10 +79,11 @@ class ReconcileAccountUseCase:
         threshold = self._alarms.thresholds.deviation_threshold(account_id)
         recorded = self._record_executions.execute(RecordAccountExecutionsCommand(account_id))
         previous = self._readings.last_reading(account_id)
+        activity = self._activity.execute(account_id)
         reconciliation = AccountReconciliation.of(
             account_id,
             (flow for flow in self._flows.list() if flow.belongs_to(account_id)),
-            self._activity.execute(account_id),
+            activity,
             previous,
             recorded,
             self._ledger_since(account_id, previous),
@@ -93,7 +98,7 @@ class ReconcileAccountUseCase:
             self._protection_closings.execute(protection_closing)
         self._raise(reconciliation.alarm)
         self._readings.save_reading(reconciliation.reading)
-        return ReconciliationOutcome(new_items, reconciliation.closed_outside)
+        return ReconciliationOutcome(activity, new_items, reconciliation.closed_outside)
 
     def _ledger_since(self, account_id: UUID, previous: AccountReading | None) -> AccountLedger:
         if previous is None:

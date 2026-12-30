@@ -9,10 +9,12 @@ from fastapi.testclient import TestClient
 
 from autotrading.adapters.inbound.api.app import HealthReport, create_api
 from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
+from autotrading.domain.flows.equity_reading import EquityReading
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_name import FlowName
 from autotrading.domain.flows.flow_strategy import FlowStrategy
+from tests.fakes.equity_readings import InMemoryEquityReadingRepositoryAdapter
 from tests.fakes.equity_snapshots import InMemoryEquitySnapshotRepositoryAdapter
 from tests.support.flows import a_configuration, a_flow
 from tests.support.identity_provider import IdentityProvider
@@ -81,8 +83,8 @@ def test_the_equity_curve_answers_a_point_per_cycle_with_the_initial_capital(
     assert response.json() == {
         "initial_capital": "300.5",
         "points": [
-            {"planned_at": "2026-11-10T10:00:00Z", "equity": "312.1", "change_percent": "0.00"},
-            {"planned_at": "2026-11-11T10:00:00Z", "equity": "296.1", "change_percent": "-5.13"},
+            {"planned_at": "2026-11-10T10:00:00Z", "equity": "312.1", "change_percent": "0.00", "cycle": True},
+            {"planned_at": "2026-11-11T10:00:00Z", "equity": "296.1", "change_percent": "-5.13", "cycle": True},
         ],
     }
 
@@ -188,3 +190,17 @@ def test_the_equity_of_a_flow_of_another_tenant_is_not_found(client_of: Client, 
 
     assert response.status_code == 404
     assert client_of("anna").get(f"/flows/{uuid4()}/equity").json()["detail"] == response.json()["detail"]
+
+
+def test_the_detail_adds_the_values_read_between_the_cycles_marked_apart(client_of: Client, platform: Platform) -> None:
+    anna = client_of("anna")
+    flow_id = flow_of(platform, "anna")
+    record(platform, "anna", flow_id, 2, "10")
+    value = EquityReading(flow_id, platform.now - timedelta(days=1), Decimal("300.0"))
+    InMemoryEquityReadingRepositoryAdapter(platform.equity_readings, platform.tenant_of("anna")).record((value,))
+
+    detailed = anna.get(f"/flows/{flow_id}/equity", params={"detail": "true"}).json()["points"]
+    cycles_alone = anna.get(f"/flows/{flow_id}/equity").json()["points"]
+
+    assert [(point["equity"], point["cycle"]) for point in detailed] == [("312.1", True), ("300", False)]
+    assert [point["equity"] for point in cycles_alone] == ["312.1"]

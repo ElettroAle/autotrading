@@ -421,9 +421,12 @@ const cycleAt = (cycles: FakeCycle[], plannedAt: string): Response => {
 const changeText = (equity: number, first: number): string | null =>
   first === 0 ? null : (((equity - first) / first) * 100).toFixed(2);
 
-const equityResponse = (flow: FakeFlow, admits: (instant: Date) => boolean) => {
-  const points = flow.equity
-    .filter((point: FakeEquityPoint) => admits(point.plannedAt))
+// The points of the cycles and, in detail, the values read between them, marked apart (R2.2.8).
+const equityResponse = (flow: FakeFlow, admits: (instant: Date) => boolean, detail: boolean) => {
+  const marked = (points: readonly FakeEquityPoint[], cycle: boolean) =>
+    points.map((point) => ({ ...point, cycle }));
+  const points = [...marked(flow.equity, true), ...marked(detail ? flow.readings : [], false)]
+    .filter((point) => admits(point.plannedAt))
     .toSorted((first, second) => first.plannedAt.getTime() - second.plannedAt.getTime());
   const first = points[0]?.equity ?? 0;
   return {
@@ -433,6 +436,7 @@ const equityResponse = (flow: FakeFlow, admits: (instant: Date) => boolean) => {
       planned_at: point.plannedAt.toISOString(),
       equity: String(point.equity),
       change_percent: changeText(point.equity, first),
+      cycle: point.cycle,
     })),
   };
 };
@@ -749,8 +753,9 @@ export const handlers = [
         return problem(404, 'Not Found', 'flusso non trovato');
       }
       try {
+        const search = new URL(request.url).searchParams;
         return HttpResponse.json(
-          equityResponse(flow, periodAdmits(new URL(request.url).searchParams)),
+          equityResponse(flow, periodAdmits(search), search.get('detail') === 'true'),
         );
       } catch (error) {
         if (error instanceof InvalidPeriod) {

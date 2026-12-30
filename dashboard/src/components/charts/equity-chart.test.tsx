@@ -20,9 +20,9 @@ import {
 } from './equity-chart';
 
 const POINTS = [
-  { plannedAt: '2026-11-12T09:15:00Z', equity: 310 },
-  { plannedAt: '2026-11-12T09:30:00Z', equity: 295 },
-  { plannedAt: '2026-11-12T09:45:00Z', equity: 305 },
+  { plannedAt: '2026-11-12T09:15:00Z', equity: 310, cycle: true },
+  { plannedAt: '2026-11-12T09:30:00Z', equity: 295, cycle: true },
+  { plannedAt: '2026-11-12T09:45:00Z', equity: 305, cycle: true },
 ];
 
 describe('EquityChart', () => {
@@ -30,6 +30,36 @@ describe('EquityChart', () => {
     render(<EquityChart points={POINTS} baseline={300} />);
 
     expect(screen.getAllByRole('img', { name: /^Equity / })).toHaveLength(3);
+  });
+
+  it('draws the values between the cycles on the line, without a point', () => {
+    const points = [
+      { plannedAt: '2026-11-12T09:00:00Z', equity: 310, cycle: true },
+      { plannedAt: '2026-11-12T09:30:00Z', equity: 320, cycle: false },
+      { plannedAt: '2026-11-12T10:00:00Z', equity: 305, cycle: true },
+    ];
+    const { container } = render(<EquityChart points={points} baseline={300} />);
+
+    expect(screen.getAllByRole('img', { name: /^Equity / })).toHaveLength(2);
+    expect(screen.queryByRole('img', { name: /^Equity 320 / })).not.toBeInTheDocument();
+    // The line goes through the three of them: it moves to the first and draws to each of the others.
+    // The line of the curve has no role to look it up by.
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    const line = container.querySelector('.recharts-area-curve')?.getAttribute('d') ?? '';
+    expect(line.match(/[ML]/g)).toHaveLength(3);
+  });
+
+  it('sizes the points on the cycles alone, however many values lie between them', () => {
+    const points = Array.from({ length: 500 }, (_, index) => ({
+      plannedAt: new Date(Date.UTC(2026, 10, 12, 0, index)).toISOString(),
+      equity: 310,
+      cycle: index % 250 === 0,
+    }));
+    render(<EquityChart points={points} baseline={300} />);
+
+    for (const point of screen.getAllByRole('img', { name: /^Equity / })) {
+      expect(point).toHaveAttribute('r', '4');
+    }
   });
 
   it('puts the points above the initial capital in the green area', () => {
@@ -50,7 +80,10 @@ describe('EquityChart', () => {
 
   it('keeps a point at the initial capital in the green area', () => {
     render(
-      <EquityChart points={[{ plannedAt: '2026-11-12T09:15:00Z', equity: 300 }]} baseline={300} />,
+      <EquityChart
+        points={[{ plannedAt: '2026-11-12T09:15:00Z', equity: 300, cycle: true }]}
+        baseline={300}
+      />,
     );
 
     expect(screen.getByRole('img', { name: /^Equity 300 / })).toHaveAttribute('fill', ABOVE_COLOR);
@@ -59,7 +92,7 @@ describe('EquityChart', () => {
   it('writes the amounts and the instants in Italian', () => {
     render(
       <EquityChart
-        points={[{ plannedAt: '2026-11-12T09:15:00Z', equity: 305.5 }]}
+        points={[{ plannedAt: '2026-11-12T09:15:00Z', equity: 305.5, cycle: true }]}
         baseline={300}
       />,
     );
@@ -236,8 +269,8 @@ describe('the legend of the chart, ADR legenda-condivisa-dei-grafici', () => {
 
 describe('equityAt', () => {
   const points = [
-    { plannedAt: '2026-11-12T09:00:00Z', equity: 300 },
-    { plannedAt: '2026-11-12T10:00:00Z', equity: 320 },
+    { plannedAt: '2026-11-12T09:00:00Z', equity: 300, cycle: true },
+    { plannedAt: '2026-11-12T10:00:00Z', equity: 320, cycle: true },
   ];
 
   it('reads the equity between two points on the line that joins them', () => {
@@ -374,6 +407,7 @@ describe('the width of the chart, ADR equity-curve-larga-come-lo-schermo', () =>
   const MANY_POINTS = Array.from({ length: 300 }, (_, index) => ({
     plannedAt: new Date(Date.parse('2026-10-01T00:00:00Z') + index * HOUR).toISOString(),
     equity: 300 + (index % 7),
+    cycle: true,
   }));
 
   // A browser measures the room of the chart, and tells it again whenever the room changes.
@@ -435,7 +469,7 @@ describe('the width of the chart, ADR equity-curve-larga-come-lo-schermo', () =>
 
 // ADR periodi-brevi-nel-selettore-condiviso: a short period may hold one cycle or none, and the chart says so itself.
 describe('a period with one cycle or none, ADR periodi-brevi-nel-selettore-condiviso', () => {
-  const ONE_POINT = [{ plannedAt: '2026-11-16T09:55:00Z', equity: 305 }];
+  const ONE_POINT = [{ plannedAt: '2026-11-16T09:55:00Z', equity: 305, cycle: true }];
 
   it('shows the only point as a full size mark inside the chart', () => {
     render(<EquityChart points={ONE_POINT} baseline={300} />);
