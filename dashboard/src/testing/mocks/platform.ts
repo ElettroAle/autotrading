@@ -281,6 +281,8 @@ export type FakeFlow = {
   readonly history: FakeFlowHistory;
   /** The equity every cycle of the flow recorded, in the order the scenario records it. */
   readonly equity: FakeEquityPoint[];
+  /** The values the check of the accounts read between the cycles (R2.2.8). */
+  readonly readings: FakeEquityPoint[];
   /** The price forecasts the flow recorded, whose error the API measures (R3.6.1). */
   readonly forecasts: FakeForecast[];
   readonly versions: FakeVersion[];
@@ -782,6 +784,7 @@ const draftOf = (
   currentCapital: 0,
   history: emptyHistory(),
   equity: [],
+  readings: [],
   forecasts: [],
   versions: versionsWith({}),
   // A duplicate takes how its original decides (R7.1.1).
@@ -1002,6 +1005,7 @@ export const fakePlatform = {
       currentCapital: 100,
       history: emptyHistory(),
       equity: [],
+      readings: [],
       forecasts: [],
       versions: versionsWith({}),
       strategyKind: 'discrezionale',
@@ -1231,6 +1235,11 @@ export const fakePlatform = {
   /** The equity a cycle of the flow recorded at its planned instant (R2.2.3). */
   recordEquity(name: string, plannedAt: Date, equity: number): void {
     fakePlatform.flowNamed(name).equity.push({ plannedAt, equity });
+  },
+
+  /** A value the check of the accounts read between two cycles of the flow (R2.2.8). */
+  recordReading(name: string, readAt: Date, equity: number): void {
+    fakePlatform.flowNamed(name).readings.push({ plannedAt: readAt, equity });
   },
 
   /** The positions the flow with the name holds now on the exchange. */

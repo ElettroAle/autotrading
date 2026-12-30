@@ -25,7 +25,12 @@ import {
 } from './chart-frame';
 import { ChartLegend, type LegendEntry } from './chart-legend';
 
-export type EquityPoint = { readonly plannedAt: string; readonly equity: number };
+/** A point of the curve: recorded by a cycle, or a value read between two cycles. */
+export type EquityPoint = {
+  readonly plannedAt: string;
+  readonly equity: number;
+  readonly cycle: boolean;
+};
 
 /**
  * Something that happened at an instant, drawn on the curve: its label names it, its destination tells it in full. A
@@ -156,8 +161,14 @@ const EquityDot = ({
   payload,
   baseline,
   radius,
-}: DotItemDotProps & { baseline: number; radius: number }) => {
+  lone,
+}: DotItemDotProps & { baseline: number; radius: number; lone: boolean }) => {
   const point = payload as EquityPoint;
+  // A value between two cycles only draws the line: the dots tell the cycles (ADR
+  // pallino-solo-sui-cicli-nell-equity-curve-del-flusso), unless it is the only point, which would leave nothing to see.
+  if (!point.cycle && !lone) {
+    return <g />;
+  }
   const above = isAbove(point.equity, baseline);
   return (
     <circle
@@ -269,8 +280,9 @@ const domainOf = (data: readonly EquityDatum[], events: readonly ChartEvent[]): 
   ]);
 
 /**
- * The equity curve of a flow, a point for each cycle on an axis of time, green above the initial capital and red below
- * (ADR 0121), with the events of the page marked on their instants: failed cycles as red crosses (ADR
+ * The equity curve of a flow on an axis of time, a dot for each cycle and the line through the values read between
+ * them too, green above the initial capital and red below (ADR 0121, ADR
+ * pallino-solo-sui-cicli-nell-equity-curve-del-flusso), with the events of the page marked on their instants: failed cycles as red crosses (ADR
  * cicli-falliti-sull-equity-curve), changes of the capital as violet diamonds (ADR
  * rendimento-composto-tra-le-variazioni-di-capitale). A drag from a point to another, with the mouse or a finger,
  * chooses an interval (ADR intervallo-trascinando-sull-equity-curve). The chart is as wide as its room, never wider,
@@ -295,7 +307,8 @@ const EquityArea = ({
   const id = `equity-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const [selection, setSelection] = useState<Selection>({});
   const [width, setWidth] = useChartWidth();
-  const radius = dotRadius(points.length, width);
+  // The dots crowd on the cycles alone.
+  const radius = dotRadius(points.filter((point) => point.cycle).length, width);
   // The release reads the drag as the last move left it, not as the last render saw it.
   const latest = useRef<Selection>({});
   const select = (next: Selection) => {
@@ -369,7 +382,13 @@ const EquityArea = ({
           stroke={`url(#${id}-stroke)`}
           fill={`url(#${id}-fill)`}
           dot={(props: DotItemDotProps) => (
-            <EquityDot key={props.index} {...props} baseline={baseline} radius={radius} />
+            <EquityDot
+              key={props.index}
+              {...props}
+              baseline={baseline}
+              radius={radius}
+              lone={points.length === 1}
+            />
           )}
           isAnimationActive={false}
         />

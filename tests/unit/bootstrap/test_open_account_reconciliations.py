@@ -27,6 +27,7 @@ from autotrading.application.flows.reconcile_open_accounts import (
     OpenAccountReadings,
     ReconcileOpenAccountsCommand,
 )
+from autotrading.application.flows.record_flow_values import RecordFlowValuesUseCase
 from autotrading.application.orders.follow_account_waiting_orders import FollowAccountWaitingOrdersUseCase
 from autotrading.bootstrap import create_worker_application, reconcile_open_accounts
 from autotrading.domain.orders.slippage import Slippage
@@ -96,7 +97,7 @@ def test_the_check_of_a_tenant_reconciles_its_accounts_on_the_adapters_bound_to_
         TenantId.new(),
     )
 
-    [(flows, due, lock, reconciliation, waiting)] = RecordedReconciliation.built
+    [(flows, due, lock, reconciliation, waiting, values)] = RecordedReconciliation.built
     assert isinstance(flows, SqlAlchemyFlowRepositoryAdapter)
     assert isinstance(due, OpenAccountReadings)
     assert isinstance(due.readings, SqlAlchemyReconciliationRepositoryAdapter)
@@ -106,6 +107,8 @@ def test_the_check_of_a_tenant_reconciles_its_accounts_on_the_adapters_bound_to_
     # The orders at limit waiting on the account are followed first, by the orders context (ADR
     # ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
     assert isinstance(waiting, FollowAccountWaitingOrdersUseCase)
+    # The values of the flows are written from the reading of the reconciliation (R2.2.8).
+    assert isinstance(values, RecordFlowValuesUseCase)
     assert isinstance(reconciliation, AccountReconciliation)
     assert isinstance(reconciliation.reconcile_account, ReconcileAccountUseCase)
     assert RecordedReconciliation.executed == [ReconcileOpenAccountsCommand()]

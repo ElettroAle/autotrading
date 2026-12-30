@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
+from autotrading.domain.flows.equity_reading import EquityReading
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot, FlowEquity
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_state import FlowState
@@ -112,3 +113,24 @@ def test_the_change_is_not_defined_when_the_first_point_has_no_equity() -> None:
     first, second = a_snapshot_with_equity("0"), a_snapshot_with_equity("10", 1)
 
     assert FlowEquity(Decimal(0), (first, second)).change_percent(second) is None
+
+
+def test_the_points_of_the_curve_are_the_cycles_and_the_readings_marked_apart() -> None:
+    first, second = (EquitySnapshot.of_state(PLANNED_AT + timedelta(hours=hour), a_state()) for hour in (0, 2))
+    between = EquityReading(FLOW_ID.value, PLANNED_AT + timedelta(hours=1), Decimal(310))
+
+    points = FlowEquity(Decimal(300), (first, second), (between,)).points
+
+    assert [(point.instant, point.equity, point.cycle) for point in points] == [
+        (first.planned_at, first.equity, True),
+        (between.read_at, Decimal(310), False),
+        (second.planned_at, second.equity, True),
+    ]
+
+
+def test_the_change_of_a_point_counts_from_the_first_point_shown_even_between_cycles() -> None:
+    snapshot = EquitySnapshot.of_state(PLANNED_AT + timedelta(hours=1), a_state())
+    between = EquityReading(FLOW_ID.value, PLANNED_AT, Decimal(202))
+    equity = FlowEquity(Decimal(300), (snapshot,), (between,))
+
+    assert equity.change_percent(equity.points[1]) == (snapshot.equity - 202) / 202 * 100

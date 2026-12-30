@@ -76,6 +76,7 @@ from autotrading.application.flows.ports import (
     CycleHistoryPort,
     DecisionHistoryPort,
     EmergencyClosingLogPort,
+    EquityReadingRepositoryPort,
     EquitySnapshotRepositoryPort,
     ExitPlanRepositoryPort,
     FlowAccountNamePort,
@@ -278,6 +279,7 @@ class TenantPorts:
     # The decisions of the flows with what came of them, that the memory of a flow holds (R5.3.4).
     past_decisions: PastDecisionsPort
     equity_snapshots: EquitySnapshotRepositoryPort
+    equity_readings: EquityReadingRepositoryPort
     openings_suspensions: OpeningsSuspensionPort
     flow_forecasts: FlowForecastsPort
     historical_cycles: HistoricalCyclesPort
@@ -590,7 +592,9 @@ class TenantUseCases:
                 ports.environment,
                 ports.clock,
             ),
-            read_flow_equity=ReadFlowEquityUseCase(ports.flows, ports.equity_snapshots, ports.clock),
+            read_flow_equity=ReadFlowEquityUseCase(
+                ports.flows, ports.equity_snapshots, ports.equity_readings, ports.clock
+            ),
             duplicate_flow=DuplicateFlowUseCase(ports.flows),
             query_cycle_history=QueryCycleHistoryUseCase(ports.historical_cycles, ports.clock),
             query_closed_position_history=QueryClosedPositionHistoryUseCase(

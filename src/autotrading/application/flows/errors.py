@@ -337,3 +337,12 @@ class UniverseNotUpdatedError(ApplicationError):
 
     def __init__(self, reason: str) -> None:
         super().__init__(UniverseRefresh.failed(reason).note)
+
+
+class EquityReadingNotRecordedError(ApplicationError):
+    """The values of the flows read between the cycles could not be written: the curve misses those points (R2.2.8)."""
+
+    status_code = 503
+
+    def __init__(self) -> None:
+        super().__init__("valore dei flussi non registrato")

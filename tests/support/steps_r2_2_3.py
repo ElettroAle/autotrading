@@ -15,6 +15,7 @@ from autotrading.domain.flows.equity_snapshot import EquitySnapshot, FlowEquity
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.statistics_period import TimeWindow
 from tests.fakes.cycles import FakeTransientError
+from tests.fakes.equity_readings import InMemoryEquityReadingRepositoryAdapter
 from tests.fakes.equity_snapshots import InMemoryEquitySnapshotRepositoryAdapter
 from tests.fakes.flow_repository import InMemoryFlowRepositoryAdapter
 from tests.support.activity import a_fill, a_position, an_activity
@@ -108,6 +109,7 @@ def open_curve(flow_cycles: FlowCycles, curve: Curve, name: str, period: str = "
     use_case = ReadFlowEquityUseCase(
         InMemoryFlowRepositoryAdapter(flow_cycles.platform.flows, flow.tenant_id),
         equity_of(flow_cycles, flow),
+        InMemoryEquityReadingRepositoryAdapter(flow_cycles.platform.equity_readings, flow.tenant_id),
         flow_cycles.clock.now,
     )
     curve.seen = use_case.execute(ReadFlowEquityCommand(flow.id.value, period))

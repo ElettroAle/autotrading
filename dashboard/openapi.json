@@ -5696,6 +5696,18 @@
               "title": "To"
             },
             "description": "fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC"
+          },
+          {
+            "name": "detail",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "anche i valori fra un ciclo e l'altro, al più 1000 punti",
+              "default": false,
+              "title": "Detail"
+            },
+            "description": "anche i valori fra un ciclo e l'altro, al più 1000 punti"
           }
         ],
         "responses": {
@@ -8645,16 +8657,21 @@
               }
             ],
             "title": "Change Percent"
+          },
+          "cycle": {
+            "type": "boolean",
+            "title": "Cycle"
           }
         },
         "type": "object",
         "required": [
           "planned_at",
           "equity",
-          "change_percent"
+          "change_percent",
+          "cycle"
         ],
         "title": "EquityPointResponse",
-        "description": "A point of the curve: its equity and how much it moved from the first point of the period, in percent with two\ndecimals, null when the first point has no equity (ADR 0137)."
+        "description": "A point of the curve: its equity and how much it moved from the first point of the period, in percent with two\ndecimals, null when the first point has no equity (ADR 0137), and whether a cycle recorded it (R2.2.8)."
       },
       "EventChannelResponse": {
         "properties": {
@@ -9355,7 +9372,7 @@
           "points"
         ],
         "title": "FlowEquityResponse",
-        "description": "The equity curve of a flow: a point for each cycle, from the oldest, and the capital it is judged against\n(R2.2.3); amounts as text without trailing zeros (ADR 0018)."
+        "description": "The equity curve of a flow: a point for each cycle, from the oldest, and the capital it is judged against\n(R2.2.3), with the values read between the cycles when asked in detail (R2.2.8); amounts as text without trailing\nzeros (ADR 0018)."
       },
       "FlowForecastAccuracyResponse": {
         "properties": {

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { stopsOfTheLine } from '@/testing/curve-line';
 import { aCashOut } from '@/testing/mocks/capital-changes';
 import { aCompletedCycle, aFailedCycle, STEPS } from '@/testing/mocks/cycles';
 import { fakePlatform } from '@/testing/mocks/platform';
@@ -31,6 +32,18 @@ describe('EquityCurve', () => {
 
     expect(within(await curve()).getAllByRole('img', { name: /^Equity / })).toHaveLength(3);
     expect(screen.getByRole('combobox', { name: 'Periodo' })).toHaveValue('all');
+  });
+
+  it('asks for the curve in detail and marks only the cycles', async () => {
+    fakePlatform.recordEquity('alfa', daysAgo(2), 310);
+    fakePlatform.recordReading('alfa', daysAgo(1.5), 320);
+    fakePlatform.recordEquity('alfa', daysAgo(1), 295);
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
+
+    const chart = await curve();
+    expect(within(chart).getAllByRole('img', { name: /^Equity / })).toHaveLength(2);
+    expect(within(chart).queryByRole('img', { name: /^Equity 320 / })).not.toBeInTheDocument();
+    await expect.poll(() => stopsOfTheLine(chart)).toBe(3);
   });
 
   it('colours the points against the initial capital of the flow', async () => {

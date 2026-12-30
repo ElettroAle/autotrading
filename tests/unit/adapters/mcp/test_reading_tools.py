@@ -10,6 +10,8 @@ import pytest
 from autotrading.adapters.inbound.mcp.reading_filters import OperationFilters
 from autotrading.adapters.inbound.mcp.source_views import SourceParameterChoiceView, SourceParameterView
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
+from autotrading.domain.flows.equity_reading import EquityReading
+from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.ledger import Execution, FundingPayment
 from autotrading.domain.flows.memory_entry import AssetMemory, MemoryEntry, MemoryOutcome
 from autotrading.domain.flows.operations import OperationCursor, OperationSource, OperationsQuery
@@ -21,6 +23,8 @@ from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.order import OrderOrigin, OrderSource
 from autotrading.domain.orders.waiting_order import WaitingOrder
 from autotrading.domain.sources.source_parameter import ParameterChoice, SourceParameter
+from tests.fakes.equity_readings import InMemoryEquityReadingRepositoryAdapter
+from tests.fakes.equity_snapshots import InMemoryEquitySnapshotRepositoryAdapter
 from tests.fakes.sources import FakeSentimentAdapter
 from tests.support.activity import a_position, an_activity
 from tests.support.api_session import ApiSession
@@ -548,3 +552,29 @@ def test_the_orders_of_a_flow_still_waiting_are_those_of_the_api() -> None:
     assert [(order["asset"], order["side"], order["kind"]) for order in json_objects(state["waiting_orders"])] == [
         ("ETH", "vendita", "apertura")
     ]
+
+
+def test_the_equity_curve_is_the_detailed_curve_of_the_api(flows: Flows) -> None:
+    value = EquityReading(flows.alfa.id.value, at("10:05"), Decimal("305.5"))
+    platform = flows.cycles.platform
+    InMemoryEquityReadingRepositoryAdapter(platform.equity_readings, flows.alfa.tenant_id).record((value,))
+    cycle = EquitySnapshot(flows.alfa.id.value, at("10:00"), Decimal(300), *(Decimal(0),) * 4)
+    InMemoryEquitySnapshotRepositoryAdapter(platform.equity_snapshots, flows.alfa.tenant_id).record(cycle)
+    flows.cycles.clock.current = at("10:10")
+    platform.now = at("10:10")
+
+    equity = flows.read("read_flow_equity", {"flow_id": flows.flow_id})
+
+    assert equity == flows.shown(f"/flows/{flows.flow_id}/equity?detail=true")
+    assert [point["cycle"] for point in json_objects(equity["points"])] == [True, False]
+
+
+def test_the_equity_curve_takes_the_period(flows: Flows) -> None:
+    flows.cycles.platform.now = at("23:00")
+
+    equity = flows.read(
+        "read_flow_equity",
+        {"flow_id": flows.flow_id, "period": "range", "since": "2026-11-11T00:00Z", "until": "2026-11-11T01:00Z"},
+    )
+
+    assert equity["points"] == []
