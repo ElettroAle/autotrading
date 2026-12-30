@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from uuid import UUID
 
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.errors import TradingAccessRequiredError
 
 MASK = "***"
@@ -11,7 +12,8 @@ MASK = "***"
 
 @dataclass(frozen=True, slots=True)
 class TradingAccess:
-    """What signs the orders of an account: its exchange and the opened fields, by the names the exchange declares.
+    """What signs the orders of an account: its exchange and the opened fields, by the names the exchange declares, and
+    the margin mode chosen for the account, which its openings follow (R6.3.6).
 
     Only the adapter of the exchange knows which field is which (ADR 0158, Bug 284). Never shown in answers, logs or
     errors, so the representation masks every field (R0.2.3). An account of an exchange without credentials is reached
@@ -21,6 +23,7 @@ class TradingAccess:
     exchange: str
     fields: Mapping[str, str] = field(repr=False)
     account_id: UUID | None = None
+    margin_mode: MarginMode = MarginMode.ISOLATED
 
     def __post_init__(self) -> None:
         if not self.exchange or not all(value.strip() for value in self.fields.values()):

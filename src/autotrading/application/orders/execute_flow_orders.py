@@ -221,7 +221,7 @@ class ExecuteFlowOrdersUseCase:
         refusal = self._retried(
             sending,
             opening.asset,
-            lambda: leverage_refusal(sending.exchange.account, sending.access, opening.asset, opening.leverage),
+            lambda: leverage_refusal(sending.exchange.account, sending.access, market, opening.leverage),
         )
         if refusal is not None:
             return FlowOrdersOutcome((self._recorded(Order.rejected(request, refusal)),))

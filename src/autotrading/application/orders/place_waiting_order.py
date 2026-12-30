@@ -89,7 +89,7 @@ class PlaceWaitingOrderUseCase:
             return carried
         exchange = supported_exchange(self._exchanges, command.access.exchange)
         order, market = self._priced(command)
-        refusal = self._leverage_refusal(exchange, command)
+        refusal = self._leverage_refusal(exchange, command, market)
         if refusal is not None:
             return self._rejected(order, refusal)
         rejection = self._placed(exchange, command, order, market)
@@ -140,14 +140,16 @@ class PlaceWaitingOrderUseCase:
         return order, market
 
     @staticmethod
-    def _leverage_refusal(exchange: ExchangeConnection, command: PlaceWaitingOrderCommand) -> Rejection | None:
+    def _leverage_refusal(
+        exchange: ExchangeConnection, command: PlaceWaitingOrderCommand, market: Market
+    ) -> Rejection | None:
         """A closing keeps the leverage of its position."""
         placement = command.placement
         if placement.reduce_only:
             return None
         return command.calls.run(
             placement.coin,
-            lambda: leverage_refusal(exchange.account, command.access, placement.coin, command.leverage),
+            lambda: leverage_refusal(exchange.account, command.access, market, command.leverage),
         )
 
     def _placed(

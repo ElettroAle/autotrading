@@ -67,6 +67,8 @@ accounts = Table(
     # In minutes, empty unless the user sets it: the default of the domain applies (ADR
     # intervallo-di-riconciliazione-del-conto).
     Column("reconciliation_interval_minutes", Integer),
+    # Isolated unless the user chooses margin in common (R6.3.6).
+    Column("margin_mode", Text, nullable=False, server_default=text("'isolated'")),
     CheckConstraint("expiry_source IN ('read', 'entered')", name="accounts_expiry_source_known"),
     CheckConstraint("(expires_on IS NULL) = (expiry_source IS NULL)", name="accounts_expiry_complete"),
     Index(
@@ -766,6 +768,8 @@ simulated_accounts = Table(
     Column("tenant_id", Uuid, ForeignKey("tenants.id"), nullable=False),
     Column("balance", Numeric, nullable=False),
     Column("leverages", JSON, nullable=False),
+    # The assets set to margin in common (R6.3.6).
+    Column("cross_assets", JSON, nullable=False, server_default=text("'[]'")),
 )
 
 simulated_positions = Table(
@@ -783,6 +787,7 @@ simulated_positions = Table(
     Column("mark_price", Numeric),
     # The last hour whose funding the position settled: at the opening, the instant it opened at (R6.3.5).
     Column("funded_until", DateTime(timezone=True), nullable=False),
+    Column("margin_mode", Text, nullable=False, server_default=text("'isolated'")),
 )
 
 simulated_protections = Table(

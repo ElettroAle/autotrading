@@ -8,6 +8,7 @@ from autotrading.application.accounts.list_supported_exchanges import ListSuppor
 from autotrading.application.accounts.ports import (
     AccountRepositoryPort,
     AccountStatePort,
+    AccountWaitingOrdersPort,
     AllocatedCapitalPort,
     CredentialSealerPort,
     ExchangePort,
@@ -19,6 +20,7 @@ from autotrading.application.accounts.replace_credentials import ReplaceCredenti
 from autotrading.application.accounts.reset_virtual_balance import ResetVirtualBalanceUseCase
 from autotrading.application.accounts.set_account_key_expiry import SetAccountKeyExpiryUseCase
 from autotrading.application.accounts.set_deviation_threshold import SetDeviationThresholdUseCase
+from autotrading.application.accounts.set_margin_mode import SetMarginModeUseCase
 from autotrading.application.accounts.set_max_direction_exposure import SetMaxDirectionExposureUseCase
 from autotrading.application.accounts.set_reconciliation_interval import SetReconciliationIntervalUseCase
 from autotrading.application.agent.list_models import ListModelsUseCase
@@ -217,6 +219,8 @@ class TenantPorts:
     """The adapters of one request, bound to its tenant, that the use cases of the API run on."""
 
     accounts: AccountRepositoryPort
+    # The orders of an account still waiting on the exchange, which keep its margin mode as it is (R6.3.6).
+    account_waiting_orders: AccountWaitingOrdersPort
     allocated_capital: AllocatedCapitalPort
     sealer: CredentialSealerPort
     exchanges: Mapping[str, ExchangePort]
@@ -396,6 +400,7 @@ class TenantUseCases:
     resume_flow_openings: ResumeFlowOpeningsUseCase
     set_deviation_threshold: SetDeviationThresholdUseCase
     set_max_direction_exposure: SetMaxDirectionExposureUseCase
+    set_margin_mode: SetMarginModeUseCase
     set_reconciliation_interval: SetReconciliationIntervalUseCase
     read_account_reconciliation: ReadAccountReconciliationUseCase
     list_reconciliation_alarms: ListReconciliationAlarmsUseCase
@@ -615,6 +620,7 @@ class TenantUseCases:
             resume_flow_openings=ResumeFlowOpeningsUseCase(ports.flows, ports.openings_suspensions, ports.clock),
             set_deviation_threshold=SetDeviationThresholdUseCase(accounts),
             set_max_direction_exposure=SetMaxDirectionExposureUseCase(accounts),
+            set_margin_mode=SetMarginModeUseCase(accounts, ports.account_state, ports.account_waiting_orders),
             set_reconciliation_interval=SetReconciliationIntervalUseCase(accounts),
             read_account_reconciliation=ReadAccountReconciliationUseCase(
                 ports.reconciliation, ports.account_thresholds

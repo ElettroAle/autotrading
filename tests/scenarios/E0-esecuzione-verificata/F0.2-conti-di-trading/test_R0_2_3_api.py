@@ -109,8 +109,9 @@ def operation_recorded(platform: Platform, keyring: Keyring, seen: Seen, account
 def examine_saved_data(platform: Platform, seen: Seen, account: str) -> None:
     saved = platform.account_named(seen.owner, account)
     for value in (getattr(saved, column.name) for column in dataclasses.fields(saved)):
-        # An account without an expiry of its key has nothing there to examine (R6.2.2).
-        parts = () if value is None else dataclasses.astuple(value)
+        # A value without parts, as a missing expiry or a choice among fixed ones, is examined whole (R6.2.2, R6.3.6).
+        whole = isinstance(value, type) or not dataclasses.is_dataclass(value)
+        parts = () if whole else dataclasses.astuple(value)
         seen.texts += [repr(value), *(str(part) for part in parts)]
         seen.texts += [part.hex() for part in parts if isinstance(part, bytes)]
 
