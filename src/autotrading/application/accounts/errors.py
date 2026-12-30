@@ -107,3 +107,12 @@ class VirtualBalanceNotHeldError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("questo exchange non ha un saldo virtuale")
+
+
+class MarginModeChangeWithOpenActivityError(ApplicationError):
+    """The margin mode changes only on an account with nothing open and nothing waiting (R6.3.6)."""
+
+    status_code = 409
+
+    def __init__(self) -> None:
+        super().__init__("il margine si cambia solo senza posizioni aperte né ordini in attesa")

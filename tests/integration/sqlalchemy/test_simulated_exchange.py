@@ -25,10 +25,10 @@ from autotrading.domain.flows.account_reference import AccountReference
 from autotrading.domain.flows.capital_history import TransferDirection
 from autotrading.domain.flows.cycle_access import CycleAccess
 from autotrading.domain.flows.statistics_period import TimeWindow
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
@@ -478,3 +478,33 @@ def test_the_funding_of_a_tenant_is_invisible_to_another_under_row_level_securit
     assert other.since(AccountReference.without_credentials(account_id.value), None).funding == ()
     assert tuple(security) == (True, True)
     assert seen_without_tenant == 0
+
+
+def test_the_margin_in_common_of_an_asset_and_of_its_position_outlives_the_adapter(database: Engine) -> None:
+    simulated, account_id = opened_account(database)
+    access = access_of(account_id)
+    order = MarketOrder.opening("BTC", Direction.LONG, Decimal("0.002"), SLIPPAGE)
+    simulated.set_leverage(access, "BTC", 10, MarginMode.CROSS)
+    simulated.place_market_order(access, order, btc_at(Decimal(90000)))
+
+    simulated.settle({"BTC": btc_at(Decimal(60000))})
+
+    [position] = simulated.read_state(Credentials.without_fields(account_id)).positions
+    assert position.coin == "BTC"
+    assert simulated.position(access, "BTC") is not None
+
+
+def test_the_settlement_liquidates_the_positions_in_common_without_owing_anything(database: Engine) -> None:
+    simulated, account_id = opened_account(database, Decimal(100))
+    access = access_of(account_id)
+    order = MarketOrder.opening("BTC", Direction.LONG, Decimal("0.01"), SLIPPAGE)
+    simulated.set_leverage(access, "BTC", 10, MarginMode.CROSS)
+    simulated.place_market_order(access, order, btc_at(Decimal(90000)))
+
+    liquidated = simulated.settle({"BTC": btc_at(Decimal(70000))})
+
+    state = simulated.read_state(Credentials.without_fields(account_id))
+    window = simulated.since(AccountReference.without_credentials(account_id.value), None)
+    assert liquidated == 1
+    assert (state.positions, state.balance.amount) == ((), Decimal(0))
+    assert window.executions[-1].liquidation

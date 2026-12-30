@@ -419,6 +419,7 @@ class Platform:
         simulated = self.simulated_exchanges(tenant_id)
         ports = TenantPorts(
             accounts=accounts,
+            account_waiting_orders=InMemoryWaitingOrderRepositoryAdapter(self.waiting_orders, tenant_id),
             allocated_capital=flows,
             sealer=self.sealer_of(tenant_id),
             exchanges={**self.exchanges, **simulated},

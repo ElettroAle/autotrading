@@ -24,13 +24,13 @@ from autotrading.domain.flows.ledger import BalanceMovement, ExecutionsWindow, F
 from autotrading.domain.flows.ledger import Execution as LedgerExecution
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.errors import LeverageAboveMaximumError, SimulatedOrderRefusedError
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.protection_order import ActiveProtection, ProtectionOrder
@@ -146,7 +146,7 @@ class InMemorySimulatedExchangeAdapter:
                     p.entry_price,
                     p.mark,
                     p.unrealized_pnl(p.mark),
-                    p.liquidation_price,
+                    account.liquidation_price_of(p),
                 )
                 for p in account.positions
             ),
@@ -178,9 +178,9 @@ class InMemorySimulatedExchangeAdapter:
         held = self._required(access).account.position_of(coin)
         return None if held is None else held.held
 
-    def set_leverage(self, access: TradingAccess, coin: str, leverage: int, margin: MarginMode) -> None:  # noqa: ARG002 - isolated margin always
+    def set_leverage(self, access: TradingAccess, coin: str, leverage: int, margin: MarginMode) -> None:
         account_id = self._account_id(access)
-        self._save(account_id, self._required(access).with_leverage(coin, leverage))
+        self._save(account_id, self._required(access).with_leverage(coin, leverage, margin))
 
     def place_market_order(self, access: TradingAccess, order: MarketOrder, market: Market) -> Execution:
         account_id = self._account_id(access)
@@ -308,7 +308,7 @@ class InMemorySimulatedExchangeAdapter:
                     p.entry_price,
                     p.mark,
                     p.unrealized_pnl(p.mark),
-                    p.liquidation_price,
+                    account.liquidation_price_of(p),
                 )
                 for p in account.positions
             ),

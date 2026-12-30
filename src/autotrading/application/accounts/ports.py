@@ -109,3 +109,9 @@ class AllocatedCapitalPort(Protocol):
     def allocated_capital(self, account_id: AccountId) -> Decimal:
         """The sum over its flows not archived: zero for an account without them, or of another tenant."""
         ...
+
+
+class AccountWaitingOrdersPort(Protocol):
+    """Bound to the tenant of the request: the orders of its accounts still waiting on the exchange."""
+
+    def has_waiting_orders(self, account_id: AccountId) -> bool: ...

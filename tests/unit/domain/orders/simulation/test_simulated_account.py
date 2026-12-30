@@ -1,6 +1,10 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
+import pytest
+
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
 from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill
@@ -73,3 +77,31 @@ def test_the_margin_the_orders_waiting_at_limit_commit_is_not_available() -> Non
 
     assert account.available_margin == Decimal(720)
     assert account.value == Decimal(1000)
+
+
+def a_common_position(coin: str, direction: Direction = Direction.LONG) -> SimulatedPosition:
+    return replace(a_position(coin, "50"), direction=direction, margin_mode=MarginMode.CROSS)
+
+
+def test_an_isolated_position_is_liquidated_at_its_own_price() -> None:
+    position = a_position("BTC", "50")
+
+    assert SimulatedAccount(Decimal(1000), (position,)).liquidation_price_of(position) == position.liquidation_price
+
+
+@pytest.mark.parametrize("direction", [Direction.LONG, Direction.SHORT])
+def test_a_position_in_common_is_liquidated_where_the_account_no_longer_covers_it(direction: Direction) -> None:
+    position = a_common_position("BTC", direction)
+    account = SimulatedAccount(Decimal(80), (position, replace(a_position("ETH", "30"), coin="ETH")))
+
+    price = account.liquidation_price_of(position)
+
+    assert price is not None
+    moved = account.with_position("BTC", replace(position, mark_price=price))
+    assert abs(moved.common_value - moved.common_maintenance) < Decimal("0.000001")
+
+
+def test_a_position_in_common_no_price_can_liquidate_has_no_liquidation_price() -> None:
+    position = a_common_position("BTC")
+
+    assert SimulatedAccount(Decimal(1000), (position,)).liquidation_price_of(position) is None

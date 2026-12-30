@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from autotrading.adapters.outbound.sqlalchemy.order_repository import source_columns
 from autotrading.adapters.outbound.sqlalchemy.tables import flows, waiting_orders
 from autotrading.application.tenancy.errors import CrossTenantAccessError
+from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.flow_link import FlowLink
@@ -71,6 +72,10 @@ class SqlAlchemyWaitingOrderRepositoryAdapter:
 
     def of_account(self, account_id: UUID) -> tuple[WaitingOrder, ...]:
         return self._waiting_where(waiting.account_id == account_id)
+
+    def has_waiting_orders(self, account_id: AccountId) -> bool:
+        """Whether an order of the account waits, as the accounts context asks before changing its margin (R6.3.6)."""
+        return bool(self.of_account(account_id.value))
 
     def waiting_of_flow(self, flow_id: UUID) -> tuple[WaitingOrder, ...]:
         return self._waiting_where(waiting.flow_id == flow_id)

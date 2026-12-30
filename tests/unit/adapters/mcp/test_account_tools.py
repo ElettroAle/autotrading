@@ -10,6 +10,7 @@ from autotrading.adapters.inbound.mcp.account_views import SimulatedAccountView
 from autotrading.application.accounts.register_account import AccountRegistration
 from autotrading.domain.accounts.balance import Balance
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.simulated_exchange import SIMULATED
 from tests.support.accounts import a_simulated_account
@@ -103,3 +104,36 @@ def test_the_view_gives_the_account_and_its_starting_balance_as_text() -> None:
     view = SimulatedAccountView.of(AccountRegistration(account, Balance(Decimal("8000.50"), "USDC")))
 
     assert view == SimulatedAccountView(str(account.id.value), "Simulato studio 7", SIMULATED, "8000.50", "USDC")
+
+
+MARGIN_TOOL = "set_account_margin_mode"
+
+
+def test_the_margin_tool_takes_an_account_and_one_of_the_two_modes(platform: Platform) -> None:
+    [tool] = [tool for tool in McpSession(platform).tools_as("anna") if tool.name == MARGIN_TOOL]
+
+    assert tool.input_schema["required"] == ["account_id", "margin_mode"]
+    assert tool.input_schema["properties"]["margin_mode"]["enum"] == ["isolated", "cross"]
+    assert tool.annotations is not None
+    assert (tool.annotations.read_only_hint, tool.annotations.idempotent_hint) == (False, True)
+
+
+def test_the_margin_of_an_account_is_chosen_for_the_tenant_of_the_token(platform: Platform) -> None:
+    session = McpSession(platform)
+    account_id = body_of(session.call_as("anna", TOOL, CREATION))["id"]
+
+    result = session.call_as("anna", MARGIN_TOOL, {"account_id": account_id, "margin_mode": "cross"})
+
+    assert result.structured_content == {"id": account_id, "margin_mode": "cross"}
+    assert platform.accounts_of("anna")[0].margin_mode is MarginMode.CROSS
+
+
+def test_the_margin_of_an_account_of_another_user_is_not_found(platform: Platform) -> None:
+    session = McpSession(platform)
+    account_id = body_of(session.call_as("anna", TOOL, CREATION))["id"]
+
+    result = session.call_as("bruno", MARGIN_TOOL, {"account_id": account_id, "margin_mode": "cross"})
+
+    assert result.is_error
+    assert body_of(result)["status"] == 404
+    assert platform.accounts_of("anna")[0].margin_mode is MarginMode.ISOLATED

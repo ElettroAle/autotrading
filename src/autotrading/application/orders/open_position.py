@@ -5,9 +5,8 @@ from uuid import UUID
 
 from autotrading.application.orders.open_trading_access import OpenTradingAccessCommand, OpenTradingAccessUseCase
 from autotrading.application.orders.ports import ExchangeConnection, OrderRepositoryPort
-from autotrading.application.orders.sending import send_order, supported_exchange
+from autotrading.application.orders.sending import margin_mode_of, send_order, supported_exchange
 from autotrading.domain.orders.direction import Direction
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.order import Order, OrderRequest, OrderSource
 from autotrading.domain.orders.slippage import Slippage
@@ -50,7 +49,7 @@ class OpenPositionUseCase:
         market_order = MarketOrder.opening(
             command.coin, command.direction, market.size_for(command.value), self._slippage
         )
-        exchange.account.set_leverage(access, command.coin, command.leverage, MarginMode.per_position())
+        exchange.account.set_leverage(access, command.coin, command.leverage, margin_mode_of(access, market))
         request = OrderRequest(command.account_id, command.source, command.leverage, market_order)
         order = send_order(exchange.account, access, request, market)
         self._orders.add(order)

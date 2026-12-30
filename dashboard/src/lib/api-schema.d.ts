@@ -172,6 +172,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account_id}/margin-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Margin Mode
+         * @description Chooses isolated margin or margin in common for the account, only with no position open and no order
+         *     waiting (R6.3.6).
+         */
+        put: operations["set_margin_mode_accounts__account_id__margin_mode_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account_id}/state": {
         parameters: {
             query?: never;
@@ -1737,7 +1758,7 @@ export interface components {
          *     (`unknown`, `valid`, `expiring` within 30 days, `expired`) and the days left, and whether the user may give it
          *     (R6.2.2); the largest exposure its flows may have together on one side, in percent of its balance, null without a
          *     limit (R5.5.5); how often, in minutes, the periodic check reconciles it, the default included (ADR
-         *     intervallo-di-riconciliazione-del-conto).
+         *     intervallo-di-riconciliazione-del-conto); the margin mode chosen for it, `isolated` or `cross` (R6.3.6).
          */
         AccountSummaryResponse: {
             /** Id */
@@ -1770,6 +1791,7 @@ export interface components {
             max_direction_exposure_percent: string | null;
             /** Reconciliation Interval Minutes */
             reconciliation_interval_minutes: number;
+            margin_mode: components["schemas"]["MarginMode"];
         };
         /** AdapterSelectionRequest */
         AdapterSelectionRequest: {
@@ -3673,6 +3695,22 @@ export interface components {
             password_saved: boolean;
         };
         /**
+         * MarginMode
+         * @description How the exchange guarantees a position: with its own margin, or with the balance of the whole account.
+         *
+         *     Isolated is what an account has until its user chooses otherwise: several flows may share it, and an isolated
+         *     position loses at most its own margin and is liquidated alone (RF-03.03).
+         * @enum {string}
+         */
+        MarginMode: "isolated" | "cross";
+        /**
+         * MarginModeRequest
+         * @description How the positions of the account are guaranteed: each by its own margin, or in common (R6.3.6).
+         */
+        MarginModeRequest: {
+            margin_mode: components["schemas"]["MarginMode"];
+        };
+        /**
          * MaxDirectionExposureRequest
          * @description The largest exposure the flows of the account may have together on one side, in percent of its balance read from
          *     the exchange; null takes it away (R5.5.5).
@@ -5247,6 +5285,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReconciliationIntervalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_margin_mode_accounts__account_id__margin_mode_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarginModeRequest"];
             };
         };
         responses: {
