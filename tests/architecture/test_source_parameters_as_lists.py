@@ -44,6 +44,7 @@ REQUIRED = {
     "volume_relativo_candele": (2, 10000, ()),
     "tendenza_giorni": (1, 3650, ()),
     "canale_giorni": (2, 3650, ()),
+    "volatilita_giorni": (2, 3650, ()),
     "fibonacci_candele": (10, 10000, ()),
     "gann_candele": (10, 10000, ()),
     "ciclo_candele": (10, 10000, ()),

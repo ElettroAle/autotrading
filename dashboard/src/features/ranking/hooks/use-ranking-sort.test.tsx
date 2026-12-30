@@ -8,7 +8,7 @@ import { useRankingSort } from './use-ranking-sort';
 // Each button makes its choices in one click, before the page can show any of them.
 const Probe = () => {
   const [sort, sortBy] = useRankingSort();
-  const [, toggle] = useComparedFlows();
+  const { toggle } = useComparedFlows();
   const { search } = useLocation();
   return (
     <>

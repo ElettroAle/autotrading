@@ -5,7 +5,7 @@ from autotrading.domain.sources.indicator_series import (
     RSI_PERIODS,
     SERIES_LENGTH,
 )
-from autotrading.domain.sources.long_trend import CHANNEL_DAYS, TREND_DAYS
+from autotrading.domain.sources.long_trend import CHANNEL_DAYS, TREND_DAYS, VOLATILITY_DAYS
 from autotrading.domain.sources.source_definition import SourceDefinition
 
 INDICATORS = SourceDefinition(
@@ -13,7 +13,7 @@ INDICATORS = SourceDefinition(
     description=(
         "Prezzo, mid price, open interest, funding rate e indicatori tecnici su due timeframe, con i periodi delle "
         "medie e dell'RSI scelti; a scelta volume relativo, livelli di Fibonacci, angoli di Gann, ciclo dominante e "
-        "tendenza su più giorni dalle candele giornaliere."
+        "tendenza e volatilità su più giorni dalle candele giornaliere."
     ),
     per_asset=True,
     parameters=(
@@ -24,5 +24,6 @@ INDICATORS = SourceDefinition(
         *EXTENDED_PARAMETERS,
         TREND_DAYS,
         CHANNEL_DAYS,
+        VOLATILITY_DAYS,
     ),
 )

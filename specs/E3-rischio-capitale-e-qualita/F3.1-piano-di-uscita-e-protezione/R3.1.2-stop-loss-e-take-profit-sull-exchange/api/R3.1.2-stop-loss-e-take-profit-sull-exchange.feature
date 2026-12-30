@@ -6,7 +6,7 @@ Funzionalità: R3.1.2 Stop loss e take profit sull'exchange
   Perché la posizione resta protetta tra un ciclo e l'altro, anche se la piattaforma è ferma
 
   Ogni flusso ha uno stop loss predefinito, obbligatorio: una percentuale di distanza dal prezzo d'ingresso, tra
-  0,1 e 50, pari a 5 se non indicata. I flussi che esistono già ricevono 5. Il take profit predefinito è facoltativo:
+  0,1 e 50, pari a 5 se non indicata, oppure 0 per non averlo (R5.5.10). I flussi che esistono già ricevono 5. Il take profit predefinito è facoltativo:
   una percentuale maggiore di 0 dal prezzo d'ingresso, oppure assente. Modificarli crea una versione della
   configurazione (R1.1.3) e vale per le aperture successive.
   A ogni apertura la piattaforma piazza sull'exchange, sull'intera posizione, l'ordine di stop loss e, se c'è un
@@ -32,11 +32,10 @@ Funzionalità: R3.1.2 Stop loss e take profit sull'exchange
 
   Schema dello scenario: Stop loss predefinito fuori dall'intervallo
     Quando "anna" imposta lo stop loss predefinito di "alfa" a <valore>%
-    Allora la modifica viene rifiutata con "lo stop loss predefinito va da 0,1 a 50"
+    Allora la modifica viene rifiutata con "lo stop loss predefinito va da 0,1 a 50, oppure 0 per non averlo"
 
     Esempi:
       | valore |
-      | 0      |
       | 0,05   |
       | 51     |
 
@@ -73,5 +72,4 @@ Funzionalità: R3.1.2 Stop loss e take profit sull'exchange
 
     Esempi:
       | valore |
-      | 0      |
       | 1441   |

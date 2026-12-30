@@ -80,8 +80,9 @@ class ProtectFlowPositionUseCase:
     (R3.1.2, ADR ordini-di-protezione-sull-exchange).
 
     The levels are those of the exit plan of the agent, else the defaults of the flow on the real entry price. A stop
-    loss the exchange refuses closes the position at once: no position of a flow stays without it. A refused take profit
-    leaves the position with its stop. A temporary error is retried in the cycle, and a protection or a closing tried
+    loss the exchange refuses closes the position at once: no position of a flow with a stop stays without it; a flow
+    without a default stop places none where the agent gave none (R5.5.10). A refused take profit leaves the position
+    with its stop. A temporary error is retried in the cycle, and a protection or a closing tried
     again is never sent twice (ADR protezioni-ritentate-nel-ciclo).
     """
 
@@ -102,7 +103,9 @@ class ProtectFlowPositionUseCase:
         levels = command.opening.protection.levels_at(command.opening.direction, command.entry_price)
         protection = _Protection(command, supported_exchange(self._exchanges, command.access.exchange).protections)
         notes = tuple(ProtectionNote(asset, note) for note in levels.notes)
-        refusal = protection.refusal(ProtectionKind.STOP_LOSS, levels.stop, self._protections)
+        refusal = None
+        if levels.stop is not None:
+            refusal = protection.refusal(ProtectionKind.STOP_LOSS, levels.stop, self._protections)
         if refusal is not None:
             closed = ProtectionNote(asset, f"posizione {asset} chiusa: stop loss non piazzato, {refusal}")
             return ProtectionOutcome(self._closed(command), (*notes, closed))

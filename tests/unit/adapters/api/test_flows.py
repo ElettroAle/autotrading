@@ -755,7 +755,7 @@ def test_the_fixed_readings_of_the_flows_are_not_taken_for_a_flow_read_alone(cli
         ({"system_prompt": "{leverage}"}, 'il segnaposto "leverage" non esiste', "system_prompt"),
         (
             {"default_stop_loss_percent": "51"},
-            "lo stop loss predefinito va da 0,1 a 50",
+            "lo stop loss predefinito va da 0,1 a 50, oppure 0 per non averlo",
             "default_stop_loss_percent",
         ),
         (
