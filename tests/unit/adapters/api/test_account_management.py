@@ -88,6 +88,7 @@ def test_the_list_shows_the_accounts_of_the_tenant(
             "expiry_editable": True,
             "max_direction_exposure_percent": None,
             "reconciliation_interval_minutes": 5,
+            "margin_mode": "isolated",
         }
     ]
 
@@ -455,5 +456,26 @@ def test_the_reconciliation_interval_of_an_account_of_another_tenant_is_not_foun
     client_of: Client, account_id: str
 ) -> None:
     response = client_of("bruno").put(f"/accounts/{account_id}/reconciliation-interval", json={"minutes": 15})
+
+    assert response.status_code == 404
+
+
+def test_the_margin_mode_of_an_account_is_chosen_and_shown(client_of: Client, account_id: str) -> None:
+    anna = client_of("anna")
+
+    response = anna.put(f"/accounts/{account_id}/margin-mode", json={"margin_mode": "cross"})
+
+    assert response.status_code == 204
+    assert anna.get(f"/accounts/{account_id}").json()["margin_mode"] == "cross"
+
+
+def test_a_margin_mode_that_does_not_exist_is_refused(client_of: Client, account_id: str) -> None:
+    response = client_of("anna").put(f"/accounts/{account_id}/margin-mode", json={"margin_mode": "portfolio"})
+
+    assert response.status_code == 422
+
+
+def test_the_margin_mode_of_an_account_of_another_tenant_is_not_found(client_of: Client, account_id: str) -> None:
+    response = client_of("bruno").put(f"/accounts/{account_id}/margin-mode", json={"margin_mode": "cross"})
 
     assert response.status_code == 404

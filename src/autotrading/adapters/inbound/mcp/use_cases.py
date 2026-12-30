@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from autotrading.application.accounts.list_accounts import ListAccountsUseCase
 from autotrading.application.accounts.read_account_state import ReadAccountStateUseCase
 from autotrading.application.accounts.register_account import RegisterAccountUseCase
+from autotrading.application.accounts.set_margin_mode import SetMarginModeUseCase
 from autotrading.application.flows.archive_flow import ArchiveFlowUseCase
 from autotrading.application.flows.cash_out_profits import CashOutProfitsUseCase
 from autotrading.application.flows.change_allocated_capital import ChangeAllocatedCapitalUseCase
@@ -64,6 +65,8 @@ class McpUseCases:
     send_agent_message: SendAgentMessageUseCase
     # The registration of an account, which the tool of the simulated account calls without credentials (R6.6.3).
     register_account: RegisterAccountUseCase
+    # The margin mode of an account, chosen as the dashboard chooses it (R6.3.6).
+    set_margin_mode: SetMarginModeUseCase
     # The live state of an account, the ledger of a flow, the sources a flow may have and the manual closing of a
     # position, as the dashboard reads and commands them (R6.6.4, ADR
     # strumenti-mcp-per-conti-operazioni-fonti-e-chiusura).

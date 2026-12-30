@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.errors import (
     InsufficientMarginError,
@@ -21,6 +22,7 @@ from autotrading.domain.orders.simulation.simulated_account import SimulatedAcco
 from autotrading.domain.orders.simulation.simulated_book import Settlement, SimulatedBook, SimulatedProtection
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.simulation.simulated_funding import SimulatedFunding
+from autotrading.domain.orders.simulation.simulated_limit_order import SimulatedLimitOrder
 from autotrading.domain.orders.simulation.simulated_position import SimulatedPosition
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.traded_range import TradedRange, TradedSpan
@@ -398,3 +400,137 @@ def test_a_position_without_rates_or_without_a_market_waits_for_a_next_round() -
 
     assert [payment.coin for payment in funding.payments] == ["ETH"]
     assert funding.book.funding_due_since() == {"BTC": AT, "ETH": AT + HOUR, "SOL": AT}
+
+
+def an_eth_long(margin_mode: MarginMode = MarginMode.CROSS) -> SimulatedPosition:
+    return SimulatedPosition(
+        "ETH",
+        Direction.LONG,
+        Decimal(1),
+        10,
+        Decimal(1000),
+        Decimal(100),
+        Decimal("0.02"),
+        funded_until=AT,
+        margin_mode=margin_mode,
+    )
+
+
+def a_common_long() -> SimulatedPosition:
+    return replace(a_long(leverage=10), margin_mode=MarginMode.CROSS)
+
+
+def both_prices(btc: int, eth: int = 1000) -> dict[str, Market]:
+    return {"BTC": a_market(Decimal(btc)), "ETH": a_market(Decimal(eth), "ETH")}
+
+
+def a_common_book(balance: int, *positions: SimulatedPosition) -> SimulatedBook:
+    return SimulatedBook(SimulatedAccount(Decimal(balance), positions))
+
+
+@pytest.mark.parametrize("margin_mode", [MarginMode.ISOLATED, MarginMode.CROSS])
+def test_a_position_opens_with_the_margin_mode_set_with_the_leverage(margin_mode: MarginMode) -> None:
+    order = MarketOrder("BTC", Direction.LONG, Decimal("0.002"), Slippage.default())
+
+    book, _ = a_book().with_leverage("BTC", 3, margin_mode).executed(ENGINE, a_market(), order, AT)
+
+    [position] = book.account.positions
+    assert position.margin_mode is margin_mode
+
+
+def test_a_later_leverage_without_margin_mode_brings_the_asset_back_to_isolated() -> None:
+    book = a_book().with_leverage("BTC", 3, MarginMode.CROSS).with_leverage("BTC", 3)
+
+    assert book.account.cross_assets == frozenset()
+
+
+def test_an_order_at_limit_filled_later_opens_with_the_margin_mode_of_its_asset() -> None:
+    order = LimitOrder("BTC", Direction.LONG, Decimal("0.01"), Decimal(89000))
+    waiting = a_book().with_leverage("BTC", 2, MarginMode.CROSS).with_limit_order(ENGINE, a_book_market(), order, AT)
+
+    traded_range = TradedRange((TradedSpan(AT, Decimal(88000), Decimal(89500)),), AT + timedelta(minutes=1))
+
+    settlement = waiting.traded(ENGINE, {"BTC": traded_range}, AT)
+
+    [position] = settlement.book.account.positions
+    assert position.margin_mode is MarginMode.CROSS
+
+
+def test_a_position_in_common_beyond_its_margin_stays_while_the_account_covers_it() -> None:
+    book = a_common_book(1000, a_common_long(), an_eth_long())
+
+    settlement = book.settled(ENGINE, both_prices(80000), AT)
+
+    assert settlement.fills == ()
+    assert [position.coin for position in settlement.book.account.positions] == ["BTC", "ETH"]
+
+
+def test_the_positions_in_common_are_liquidated_together_at_the_prices_read() -> None:
+    book = a_common_book(200, a_common_long(), an_eth_long())
+
+    settlement = book.settled(ENGINE, both_prices(70000, 1010), AT)
+
+    fills = {settled.fill.coin: settled.fill for settled in settlement.fills}
+    assert settlement.book.account.positions == ()
+    assert (fills["BTC"].price, fills["ETH"].price) == (Decimal(70000), Decimal(1010))
+    assert all(fill.liquidation and not fill.fee for fill in fills.values())
+    assert settlement.book.account.balance == Decimal(10)
+
+
+@pytest.mark.parametrize("price", [70000, 60000])
+def test_the_liquidation_of_the_account_never_brings_the_balance_below_zero(price: int) -> None:
+    book = a_common_book(200, a_common_long(), an_eth_long())
+
+    settlement = book.settled(ENGINE, both_prices(price), AT)
+
+    assert settlement.book.account.balance == 0
+    assert sum((settled.fill.realized_pnl for settled in settlement.fills), Decimal(0)) == Decimal(-200)
+
+
+def test_the_liquidation_of_the_account_happens_at_the_maintenance_margin_itself() -> None:
+    position = replace(an_eth_long(), maintenance_rate=Decimal("0.02"))
+    at_maintenance = a_common_book(118, position)  # 118 - 100 = 18 = 0.02 * 900
+
+    settlement = at_maintenance.settled(ENGINE, {"ETH": a_market(Decimal(900), "ETH")}, AT)
+
+    assert settlement.book.account.positions == ()
+
+
+def test_the_liquidation_in_common_leaves_the_isolated_positions_and_their_margin() -> None:
+    isolated = an_eth_long(MarginMode.ISOLATED)
+    book = a_common_book(300, a_common_long(), isolated)
+
+    settlement = book.settled(ENGINE, both_prices(50000), AT)
+
+    assert [position.coin for position in settlement.book.account.positions] == ["ETH"]
+    assert settlement.book.account.balance == isolated.margin
+
+
+def test_the_margin_of_the_orders_waiting_does_not_guarantee_the_positions_in_common() -> None:
+    order = LimitOrder("ETH", Direction.LONG, Decimal(1), Decimal(900))
+    book = a_common_book(500, a_common_long())
+    covered = book.settled(ENGINE, {"BTC": a_market(Decimal(60000))}, AT)
+    held = replace(book, orders=(SimulatedLimitOrder(order, 2, Decimal(0), 25, AT, AT),))
+
+    uncovered = held.settled(ENGINE, {"BTC": a_market(Decimal(60000))}, AT)
+
+    assert covered.fills == ()
+    assert [settled.fill.liquidation for settled in uncovered.fills] == [True]
+
+
+def test_the_stop_of_a_position_in_common_is_executed_before_the_account_is_liquidated() -> None:
+    stop = SimulatedProtection("1", STOP)
+    book = replace(a_common_book(200, a_common_long()), protections=(stop,))
+
+    settlement = book.settled(ENGINE, {"BTC": a_market(Decimal(70000))}, AT)
+
+    [settled] = settlement.fills
+    assert (settled.client_order_id, settled.fill.liquidation) == (STOP.client_order_id, False)
+
+
+def test_a_stop_beyond_the_balance_closes_the_last_position_in_common_leaving_nothing_owed() -> None:
+    book = replace(a_common_book(100, a_common_long()), protections=(SimulatedProtection("1", STOP),))
+
+    settlement = book.settled(ENGINE, {"BTC": a_market(Decimal(60000))}, AT)
+
+    assert settlement.book.account.balance == 0

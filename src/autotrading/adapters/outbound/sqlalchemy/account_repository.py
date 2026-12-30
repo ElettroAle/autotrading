@@ -23,6 +23,7 @@ from autotrading.domain.accounts.key_expiry import KeyExpiry, KeyExpirySource
 from autotrading.domain.accounts.reconciliation_interval import ReconciliationInterval
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
 from autotrading.domain.flows.sealed_address import SealedAddress
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.sealed_access import SealedAccess
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.verification.verification_access import SealedVerificationAccess
@@ -62,7 +63,12 @@ class SqlAlchemyAccountRepositoryAdapter:
             raise OrderAccountNotFoundError
         sealed = account.credentials
         return SealedAccess(
-            account.tenant_id, account_id, account.exchange.value, sealed.key_version, sealed.ciphertext
+            account.tenant_id,
+            account_id,
+            account.exchange.value,
+            sealed.key_version,
+            sealed.ciphertext,
+            account.margin_mode,
         )
 
     def account_names(self) -> dict[UUID, str]:
@@ -185,6 +191,7 @@ def _row_of(account: Account) -> dict[str, object]:
         "expiry_source": None if account.expiry is None else account.expiry.source.value,
         "max_direction_exposure_percent": account.max_direction_exposure_percent,
         "reconciliation_interval_minutes": _minutes_of(account.reconciliation_interval),
+        "margin_mode": account.margin_mode.value,
     }
 
 
@@ -200,6 +207,7 @@ def _account_of(row: RowMapping) -> Account:
         _expiry_of(row),
         row["max_direction_exposure_percent"],
         _interval_of(row["reconciliation_interval_minutes"]),
+        MarginMode(row["margin_mode"]),
     )
 
 

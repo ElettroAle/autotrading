@@ -2,6 +2,7 @@
 The queries, the row level security and the restart are proven by the integration tests of the same adapter.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import cast
@@ -16,6 +17,7 @@ from autotrading.adapters.outbound.sqlalchemy.simulated_exchange import (
     _FillRow,
     _LimitOrderRow,
     _MovementRow,
+    _PositionRow,
     account_position_of,
     cycle_position_of,
     exchange_order_id_of,
@@ -42,6 +44,7 @@ from autotrading.domain.flows.capital_history import TransferDirection
 from autotrading.domain.flows.ledger import FundingPayment
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.limit_order import LimitOrder
@@ -117,6 +120,7 @@ def test_a_position_is_saved_whole_and_reads_back_the_same() -> None:
                 "maintenance_rate": Decimal("0.0125"),
                 "mark_price": Decimal(91000),
                 "funded_until": LONG.funded_until,
+                "margin_mode": "isolated",
             }
         )
         == LONG
@@ -187,14 +191,27 @@ def test_a_movement_is_a_deposit_when_it_adds_and_a_withdrawal_when_it_takes() -
 
 
 def test_a_position_shows_at_its_last_price_with_its_unrealized_pnl_and_liquidation_price() -> None:
-    state = state_position_of(LONG)
-    cycle = cycle_position_of(LONG)
+    account = SimulatedAccount(Decimal(1000), (LONG,))
+    state = state_position_of(account, LONG)
+    cycle = cycle_position_of(account, LONG)
     activity = account_position_of(LONG)
 
     assert (state.side, state.mark_price, state.unrealized_pnl) == (PositionSide.LONG, Decimal(91000), Decimal(2))
     assert state.liquidation_price == LONG.liquidation_price
     assert (cycle.side, cycle.liquidation_price) == (TradeSide.LONG, LONG.liquidation_price)
     assert (activity.asset, activity.margin, activity.unrealized_pnl) == ("BTC", Decimal(90), Decimal(2))
+
+
+def test_a_position_in_common_reads_back_in_common_and_shows_the_liquidation_price_of_the_account() -> None:
+    position = replace(LONG, margin_mode=MarginMode.CROSS)
+    account = SimulatedAccount(Decimal(100), (position,))
+    row = position_row_of(position)
+
+    assert row["margin_mode"] == "cross"
+    assert position_of(cast("_PositionRow", row)) == position
+    assert state_position_of(account, position).liquidation_price == account.liquidation_price_of(position)
+    assert cycle_position_of(account, position).liquidation_price == account.liquidation_price_of(position)
+    assert account.liquidation_price_of(position) != position.liquidation_price
 
 
 def test_the_exchange_declares_no_credential_and_its_own_network() -> None:

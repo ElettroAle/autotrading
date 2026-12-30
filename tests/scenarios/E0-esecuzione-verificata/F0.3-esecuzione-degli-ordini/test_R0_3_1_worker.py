@@ -4,9 +4,9 @@ from decimal import Decimal
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from autotrading.application.orders.open_position import OpenPositionCommand
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.order import OrderStatus
 from autotrading.domain.orders.slippage import Slippage
 from tests.support.steps import quoted

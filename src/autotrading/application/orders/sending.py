@@ -11,10 +11,10 @@ from autotrading.application.orders.ports import (
     ProtectionExchangePort,
     SendingRetryPort,
 )
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.failed_order_attempt import FailedOrderAttempt
 from autotrading.domain.orders.held_protections import HeldProtections
 from autotrading.domain.orders.limit_order import LimitOrder
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.order import Order, OrderRequest
 from autotrading.domain.orders.placed_protection import PlacedProtection
@@ -133,12 +133,21 @@ class LimitOrderPlacing:
         return None
 
 
-def leverage_refusal(exchange: OrderExchangePort, access: TradingAccess, coin: str, leverage: int) -> Rejection | None:
-    """Sets the leverage of an opening with isolated margin (ADR 0095): the leverage the exchange refused is an outcome
-    of the order, not an error to retry.
+def margin_mode_of(access: TradingAccess, market: Market) -> MarginMode:
+    """The margin a position opens with: the one chosen for the account, isolated on an asset the exchange admits only
+    so (ADR margine-isolato-o-in-comune-scelto-per-conto).
+    """
+    return access.margin_mode.on_asset(isolated_only=market.isolated_only)
+
+
+def leverage_refusal(
+    exchange: OrderExchangePort, access: TradingAccess, market: Market, leverage: int
+) -> Rejection | None:
+    """Sets the leverage of an opening with its margin mode: the leverage the exchange refused is an outcome of the
+    order, not an error to retry.
     """
     try:
-        exchange.set_leverage(access, coin, leverage, MarginMode.per_position())
+        exchange.set_leverage(access, market.coin, leverage, margin_mode_of(access, market))
     except ExchangeRejectedOrderError as error:
         return Rejection.of(error.exchange_message)
     return None

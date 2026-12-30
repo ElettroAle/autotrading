@@ -17,6 +17,7 @@ from autotrading.adapters.outbound.sqlalchemy.tables import orders, waiting_orde
 from autotrading.adapters.outbound.sqlalchemy.tenant_repository import SqlAlchemyTenantRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.waiting_order_repository import SqlAlchemyWaitingOrderRepositoryAdapter
 from autotrading.application.tenancy.errors import CrossTenantAccessError
+from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.ledger import PlatformOrder
@@ -93,6 +94,17 @@ def test_the_orders_read_back_the_first_sent_first(database: Engine) -> None:
     waiting.add(second)
 
     assert waiting.of_account(account_id) == (first, second)
+
+
+def test_an_account_has_waiting_orders_only_while_an_order_of_it_waits(database: Engine) -> None:
+    tenant_id, account_id, flow_id = new_flow(database)
+    waiting = SqlAlchemyWaitingOrderRepositoryAdapter(database, tenant_id)
+    assert not waiting.has_waiting_orders(AccountId(account_id))
+
+    waiting.add(an_opening(account_id, flow_id))
+
+    assert waiting.has_waiting_orders(AccountId(account_id))
+    assert not waiting.has_waiting_orders(AccountId(uuid4()))
 
 
 def test_what_the_exchange_executed_so_far_is_recorded_on_the_order(database: Engine) -> None:

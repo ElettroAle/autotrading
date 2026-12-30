@@ -21,12 +21,12 @@ from autotrading.application.orders.errors import (
     OrderExchangeUnavailableError,
     OrderNotAcknowledgedError,
 )
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.execution import Execution
 from autotrading.domain.orders.funding_rate import HourlyFundingRate
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.limit_order import LimitOrder, LimitOrderState
-from autotrading.domain.orders.margin_mode import MarginMode
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
 from autotrading.domain.orders.market_order import MarketOrder
@@ -250,6 +250,24 @@ def test_the_market_carries_leverage_size_decimals_and_mid_price() -> None:
         taker_fee_rate=Decimal("0.00045"),
         maker_fee_rate=Decimal("0.00015"),
     )
+
+
+@pytest.mark.parametrize(
+    ("declared", "isolated_only"),
+    [
+        ({}, False),
+        ({"onlyIsolated": False}, False),
+        ({"onlyIsolated": True}, True),
+        ({"marginMode": "strictIsolated"}, True),
+        ({"marginMode": "noCross"}, True),
+    ],
+)
+def test_the_market_says_whether_the_exchange_admits_the_asset_only_isolated(
+    declared: dict[str, object], isolated_only: bool
+) -> None:
+    sdk = FakeSdk(meta_answer={"universe": [{"name": "ETH", "szDecimals": 4, "maxLeverage": 25, **declared}]})
+
+    assert adapter(sdk).market("ETH").isolated_only is isolated_only
 
 
 def test_an_asset_the_exchange_does_not_list_is_refused_as_unknown() -> None:

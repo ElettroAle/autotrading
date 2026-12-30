@@ -534,7 +534,7 @@ class RankingView:
 @dataclass(frozen=True)
 class AccountView:
     """An account of the tenant: what it is, the capital its flows hold and the largest exposure they may have together
-    on one side, never its credentials (R0.2.3, R5.5.5)."""
+    on one side, with the margin mode chosen for it, never its credentials (R0.2.3, R5.5.5, R6.3.6)."""
 
     id: str
     name: str
@@ -543,6 +543,7 @@ class AccountView:
     allocated_capital: str
     currency: str
     max_direction_exposure_percent: str | None
+    margin_mode: str
 
     @classmethod
     def of(cls, summary: AccountSummary) -> AccountView:
@@ -554,6 +555,7 @@ class AccountView:
             allocated_capital=amount_text(summary.allocated_capital),
             currency=summary.currency,
             max_direction_exposure_percent=optional_amount(summary.max_direction_exposure_percent),
+            margin_mode=summary.margin_mode.value,
         )
 
 

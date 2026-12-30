@@ -10,6 +10,7 @@ from autotrading.domain.accounts.exchange_account import ExchangeAccount
 from autotrading.domain.accounts.key_expiry import KeyExpiry
 from autotrading.domain.accounts.reconciliation_interval import ReconciliationInterval
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
+from autotrading.domain.margin_mode import MarginMode
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.tenant_owned import TenantOwned
 from tests.support.accounts import ADDRESS, an_account
@@ -154,3 +155,13 @@ def test_an_account_takes_a_reconciliation_interval() -> None:
 
     assert account.reconciliation_interval == ReconciliationInterval(15)
     assert account.reconciliation_interval_in_force == ReconciliationInterval(15)
+
+
+def test_an_account_is_isolated_until_the_user_chooses_margin_in_common() -> None:
+    account = an_account(TenantId.new())
+
+    chosen = account.with_margin_mode(MarginMode.CROSS)
+
+    assert account.margin_mode is MarginMode.ISOLATED
+    assert chosen.margin_mode is MarginMode.CROSS
+    assert chosen.with_margin_mode(MarginMode.ISOLATED) == account

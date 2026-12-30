@@ -61,7 +61,12 @@ class InMemoryAccountRepositoryAdapter:
             raise OrderAccountNotFoundError
         sealed = account.credentials
         return SealedAccess(
-            account.tenant_id, account_id, account.exchange.value, sealed.key_version, sealed.ciphertext
+            account.tenant_id,
+            account_id,
+            account.exchange.value,
+            sealed.key_version,
+            sealed.ciphertext,
+            account.margin_mode,
         )
 
     def account_names(self) -> dict[UUID, str]:

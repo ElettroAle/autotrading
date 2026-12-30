@@ -23,6 +23,8 @@ export const accountSchema = z.object({
   max_direction_exposure_percent: z.string().nullable(),
   // How often the periodic check reconciles the account, in minutes, the default included (Bug 778).
   reconciliation_interval_minutes: z.number().int(),
+  // How the positions of the account are guaranteed: each alone, or in common by its balance (R6.3.6).
+  margin_mode: z.enum(['isolated', 'cross']),
 });
 
 export type Account = z.infer<typeof accountSchema>;

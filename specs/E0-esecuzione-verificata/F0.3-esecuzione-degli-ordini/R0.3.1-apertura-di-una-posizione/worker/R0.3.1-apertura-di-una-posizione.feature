@@ -9,8 +9,9 @@ Funzionalità: R0.3.1 Apertura di una posizione sull'exchange
   Ogni ordine porta un identificativo assegnato dalla piattaforma, che lo collega a chi lo ha generato.
   L'ordine è a mercato con uno scostamento massimo di prezzo; oltre lo scostamento non viene eseguito.
   Lo scostamento massimo è configurabile; il valore predefinito è 5%.
-  Ogni posizione si apre con margine isolato: la sua perdita massima è il margine che le è assegnato, e non
-  intacca la garanzia delle altre posizioni del conto, anche quando appartengono ad altri flussi.
+  Se sul conto non è scelto il margine in comune (R6.3.6), ogni posizione si apre con margine isolato: la sua perdita
+  massima è il margine che le è assegnato, e non intacca la garanzia delle altre posizioni del conto, anche quando
+  appartengono ad altri flussi.
 
   Fuori ambito: ordini limite in attesa, chiusure parziali, stop loss e take profit.
 

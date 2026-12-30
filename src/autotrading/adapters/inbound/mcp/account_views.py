@@ -1,4 +1,4 @@
-"""What the account tool gives back: the account created and the balance it starts from."""
+"""What the account tools give back: the account created with the balance it starts from, and the margin chosen."""
 
 from dataclasses import dataclass
 
@@ -25,3 +25,11 @@ class SimulatedAccountView:
             balance=str(registration.balance.amount),
             currency=registration.balance.currency,
         )
+
+
+@dataclass(frozen=True)
+class AccountMarginView:
+    """The margin mode the account has after the choice (R6.3.6)."""
+
+    id: str
+    margin_mode: str
