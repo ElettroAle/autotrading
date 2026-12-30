@@ -24,7 +24,7 @@ describe('ADR-pallino-solo-sui-cicli-nell-equity-curve-del-flusso', () => {
   });
 
   it('draws the dot of the curve of a flow only on a cycle', () => {
-    expect(read('components/charts/equity-chart.tsx')).toMatch(/if \(!point\.cycle\)/);
+    expect(read('components/charts/equity-chart.tsx')).toMatch(/if \(!point\.cycle && !lone\)/);
   });
 
   it('tells a request of the detail from one without it', () => {

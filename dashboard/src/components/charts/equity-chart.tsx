@@ -161,11 +161,12 @@ const EquityDot = ({
   payload,
   baseline,
   radius,
-}: DotItemDotProps & { baseline: number; radius: number }) => {
+  lone,
+}: DotItemDotProps & { baseline: number; radius: number; lone: boolean }) => {
   const point = payload as EquityPoint;
   // A value between two cycles only draws the line: the dots tell the cycles (ADR
-  // pallino-solo-sui-cicli-nell-equity-curve-del-flusso).
-  if (!point.cycle) {
+  // pallino-solo-sui-cicli-nell-equity-curve-del-flusso), unless it is the only point, which would leave nothing to see.
+  if (!point.cycle && !lone) {
     return <g />;
   }
   const above = isAbove(point.equity, baseline);
@@ -381,7 +382,13 @@ const EquityArea = ({
           stroke={`url(#${id}-stroke)`}
           fill={`url(#${id}-fill)`}
           dot={(props: DotItemDotProps) => (
-            <EquityDot key={props.index} {...props} baseline={baseline} radius={radius} />
+            <EquityDot
+              key={props.index}
+              {...props}
+              baseline={baseline}
+              radius={radius}
+              lone={points.length === 1}
+            />
           )}
           isAnimationActive={false}
         />

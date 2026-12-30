@@ -21,7 +21,7 @@ Il grafico disegna un pallino su ogni punto; con i punti intermedi i cicli non s
 
 ## Esito della decisione
 
-Opzione 1. Il grafico del flusso usa la curva dettagliata, con la linea continua su tutti i punti, l'asse del tempo proporzionale agli istanti e il pallino solo sui cicli; i segni dei cicli falliti e la selezione di un intervallo restano. Il confronto fra flussi non cambia.
+Opzione 1. Il grafico del flusso usa la curva dettagliata, con la linea continua su tutti i punti, l'asse del tempo proporzionale agli istanti e il pallino solo sui cicli; i segni dei cicli falliti e la selezione di un intervallo restano. Se il periodo ha un solo punto e non è di un ciclo, il punto si disegna comunque: senza, il grafico sarebbe vuoto. Il confronto fra flussi non cambia.
 
 ### Conseguenze
 

@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 
+import { stopsOfTheLine } from '@/testing/curve-line';
+
 import { MIN_DOT_RADIUS } from './chart-frame';
 import {
   ABOVE_COLOR,
@@ -38,15 +40,19 @@ describe('EquityChart', () => {
       { plannedAt: '2026-11-12T09:30:00Z', equity: 320, cycle: false },
       { plannedAt: '2026-11-12T10:00:00Z', equity: 305, cycle: true },
     ];
-    const { container } = render(<EquityChart points={points} baseline={300} />);
+    render(<EquityChart points={points} baseline={300} />);
 
     expect(screen.getAllByRole('img', { name: /^Equity / })).toHaveLength(2);
     expect(screen.queryByRole('img', { name: /^Equity 320 / })).not.toBeInTheDocument();
-    // The line goes through the three of them: it moves to the first and draws to each of the others.
-    // The line of the curve has no role to look it up by.
-    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
-    const line = container.querySelector('.recharts-area-curve')?.getAttribute('d') ?? '';
-    expect(line.match(/[ML]/g)).toHaveLength(3);
+    // The line goes through the three of them.
+    expect(stopsOfTheLine(screen.getByRole('figure', { name: 'Equity curve' }))).toBe(3);
+  });
+
+  it('draws the only point of the period even between cycles, or the chart would be empty', () => {
+    const points = [{ plannedAt: '2026-11-12T09:30:00Z', equity: 320, cycle: false }];
+    render(<EquityChart points={points} baseline={300} />);
+
+    expect(screen.getByRole('img', { name: /^Equity 320 / })).toHaveAttribute('r', '4');
   });
 
   it('sizes the points on the cycles alone, however many values lie between them', () => {

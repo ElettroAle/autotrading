@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { stopsOfTheLine } from '@/testing/curve-line';
 import { aCashOut } from '@/testing/mocks/capital-changes';
 import { aCompletedCycle, aFailedCycle, STEPS } from '@/testing/mocks/cycles';
 import { fakePlatform } from '@/testing/mocks/platform';
@@ -42,11 +43,7 @@ describe('EquityCurve', () => {
     const chart = await curve();
     expect(within(chart).getAllByRole('img', { name: /^Equity / })).toHaveLength(2);
     expect(within(chart).queryByRole('img', { name: /^Equity 320 / })).not.toBeInTheDocument();
-    // The line of the curve has no role to look it up by.
-    const line = () =>
-      // eslint-disable-next-line testing-library/no-node-access
-      chart.querySelector('.recharts-area-curve')?.getAttribute('d')?.match(/[ML]/g);
-    await expect.poll(line).toHaveLength(3);
+    await expect.poll(() => stopsOfTheLine(chart)).toBe(3);
   });
 
   it('colours the points against the initial capital of the flow', async () => {
