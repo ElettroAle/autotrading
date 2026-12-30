@@ -67,6 +67,7 @@ from autotrading.application.flows.reconcile_open_accounts import (
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
 from autotrading.application.flows.record_cycle_equity import RecordCycleEquityUseCase
 from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
+from autotrading.application.flows.record_flow_values import RecordFlowValuesUseCase
 from autotrading.application.flows.record_outside_closing import RecordOutsideClosingUseCase
 from autotrading.application.flows.record_protection_closing import RecordProtectionClosingUseCase
 from autotrading.application.flows.refresh_flow_universe import RefreshFlowUniverseUseCase, UniversePorts
@@ -133,6 +134,7 @@ from tests.fakes.cycles import (
     InMemoryCycleCheckpointsAdapter,
     InMemoryFlowLockAdapter,
 )
+from tests.fakes.equity_readings import InMemoryEquityReadingRepositoryAdapter
 from tests.fakes.equity_snapshots import EquitySnapshotStore, InMemoryEquitySnapshotRepositoryAdapter
 from tests.fakes.exchange_limits import FakeExchangeLimitsAdapter
 from tests.fakes.exit_plan_repository import InMemoryExitPlanRepositoryAdapter
@@ -495,6 +497,11 @@ class FlowCycles:
             self.account_locks,
             self.reconciliation_of(tenant_id, closing_notice, self.record_executions_of(tenant_id)),
             FollowAccountWaitingOrdersUseCase(platform.waiting_orders_of(tenant_id)),
+            RecordFlowValuesUseCase(
+                flows,
+                platform.ledger,
+                InMemoryEquityReadingRepositoryAdapter(platform.equity_readings, tenant_id),
+            ),
         )
 
     def trailing_stops_of(self, tenant_id: TenantId) -> FollowTrailingStopsUseCase:

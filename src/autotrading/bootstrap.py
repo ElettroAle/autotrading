@@ -101,6 +101,9 @@ from autotrading.adapters.outbound.sqlalchemy.composition import (
 from autotrading.adapters.outbound.sqlalchemy.cycle_checkpoints import SqlAlchemyCycleCheckpointsAdapter
 from autotrading.adapters.outbound.sqlalchemy.cycle_repository import SqlAlchemyCycleRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.emergency_closing_log import SqlAlchemyEmergencyClosingLogAdapter
+from autotrading.adapters.outbound.sqlalchemy.equity_reading_repository import (
+    SqlAlchemyEquityReadingRepositoryAdapter,
+)
 from autotrading.adapters.outbound.sqlalchemy.equity_snapshot_repository import (
     SqlAlchemyEquitySnapshotRepositoryAdapter,
 )
@@ -247,6 +250,7 @@ from autotrading.application.flows.reconcile_open_accounts import (
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
 from autotrading.application.flows.record_cycle_equity import RecordCycleEquityUseCase
 from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
+from autotrading.application.flows.record_flow_values import RecordFlowValuesUseCase
 from autotrading.application.flows.record_manual_closing import RecordManualClosingUseCase
 from autotrading.application.flows.record_outside_closing import RecordOutsideClosingUseCase
 from autotrading.application.flows.record_protection_closing import RecordProtectionClosingUseCase
@@ -496,6 +500,7 @@ def tenant_use_cases(
             flow_timing=SqlAlchemyFlowTimingAdapter(engine, tenant_id),
             past_decisions=SqlAlchemyPastDecisionsAdapter(engine, tenant_id),
             equity_snapshots=SqlAlchemyEquitySnapshotRepositoryAdapter(engine, tenant_id),
+            equity_readings=SqlAlchemyEquityReadingRepositoryAdapter(engine, tenant_id),
             openings_suspensions=SqlAlchemyOpeningsSuspensionAdapter(engine, tenant_id),
             flow_forecasts=SqlAlchemyForecastRepositoryAdapter(engine, tenant_id),
             historical_cycles=history,
@@ -1003,6 +1008,11 @@ def reconcile_open_accounts(
             (ReadAccountActivityUseCase(accounts, opener, activity_readers), record_executions, cancel_protections),
         ),
         FollowAccountWaitingOrdersUseCase(waiting_orders_of(engine, opener, trading, notifications, tenant_id)),
+        RecordFlowValuesUseCase(
+            flows,
+            SqlAlchemyFlowLedgerAdapter(engine, tenant_id),
+            SqlAlchemyEquityReadingRepositoryAdapter(engine, tenant_id),
+        ),
     ).execute(ReconcileOpenAccountsCommand())
 
 
@@ -1230,6 +1240,7 @@ def mcp_use_cases(for_tenant: Callable[[TenantId], TenantUseCases]) -> Callable[
             close_position=use_cases.close_position,
             preview_asset_universe=use_cases.preview_asset_universe,
             read_flow_universe=use_cases.read_flow_universe,
+            read_flow_equity=use_cases.read_flow_equity,
         )
 
     return mcp_for_tenant

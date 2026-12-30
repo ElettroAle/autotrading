@@ -8,6 +8,7 @@ from fastmcp import FastMCP
 from mcp.types import CallToolResult, ToolAnnotations
 
 from autotrading.adapters.inbound.mcp.account_state_views import AccountStateView
+from autotrading.adapters.inbound.mcp.equity_views import FlowEquityView
 from autotrading.adapters.inbound.mcp.flow_views import FlowView
 from autotrading.adapters.inbound.mcp.operations_page_views import OperationsPageView
 from autotrading.adapters.inbound.mcp.reading_filters import (
@@ -42,6 +43,7 @@ from autotrading.application.flows.list_flow_overviews import ListFlowOverviewsC
 from autotrading.application.flows.operations_cursor import cursor_of
 from autotrading.application.flows.rank_flows import RankFlowsCommand
 from autotrading.application.flows.read_cycle import ReadCycleCommand
+from autotrading.application.flows.read_flow_equity import ReadFlowEquityCommand
 from autotrading.application.flows.read_flow_memory import FlowMemoryReading, ReadFlowMemoryCommand
 from autotrading.application.flows.read_flow_results import ReadFlowResultsCommand
 from autotrading.application.flows.read_flow_statistics import ReadFlowStatisticsCommand
@@ -57,9 +59,27 @@ PERIOD = (
 
 def install_reading_tools(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:
     _install_flow_readings(server, use_cases)
+    _install_equity_readings(server, use_cases)
     _install_universe_readings(server, use_cases)
     _install_account_readings(server, use_cases)
     _install_source_readings(server, use_cases)
+
+
+def _install_equity_readings(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:
+    @server.tool(
+        description="Equity curve di un flusso nel periodo: i punti dei cicli (cycle vero) e i valori letti fra un "
+        f"ciclo e l'altro (cycle falso), al più 1000 salvo i soli cicli oltre quel numero. {PERIOD}",
+        annotations=READING,
+        output_schema=output_of(FlowEquityView),
+    )
+    def read_flow_equity(
+        flow_id: UUID, period: str = "all", since: datetime | None = None, until: datetime | None = None
+    ) -> CallToolResult:
+        def read() -> FlowEquityView:
+            command = ReadFlowEquityCommand(flow_id, period, since, until, detailed=True)
+            return FlowEquityView.of(use_cases().read_flow_equity.execute(command))
+
+        return answer_of(read)
 
 
 def _install_universe_readings(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:

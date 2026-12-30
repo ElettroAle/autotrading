@@ -31,6 +31,7 @@ from autotrading.domain.flows.cycle_schedule import CycleSchedule
 from autotrading.domain.flows.cycle_step import CycleStep
 from autotrading.domain.flows.decision_filter import DecisionFilter
 from autotrading.domain.flows.emergency_closing import EmergencyClosing
+from autotrading.domain.flows.equity_reading import EquityReading
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.evaluated_forecast import EvaluatedForecast
 from autotrading.domain.flows.exit_plan import ExitPlan, PlacedLevels
@@ -1318,6 +1319,25 @@ class EquitySnapshotRepositoryPort(Protocol):
 
     def of_flow(self, flow_id: UUID, window: TimeWindow) -> list[EquitySnapshot]:
         """The equity of every cycle of the flow in the window, from the oldest planned instant."""
+        ...
+
+
+class EquityReadingRepositoryPort(Protocol):
+    """Bound to the tenant of the request or of the check: the values of its flows read between their cycles, kept
+    apart from the equity of the cycles so no statistic counts them (R2.2.8, ADR
+    valore-dei-flussi-registrato-dal-controllo-dei-conti).
+    """
+
+    def record(self, readings: Sequence[EquityReading]) -> None:
+        """Adds the values; an instant of a flow already recorded keeps its first value.
+
+        Raises CrossTenantAccessError for a flow of another tenant and EquityReadingNotRecordedError when the values
+        cannot be written.
+        """
+        ...
+
+    def of_flow(self, flow_id: UUID, window: TimeWindow) -> list[EquityReading]:
+        """The values of the flow read in the window, from the oldest."""
         ...
 
 
