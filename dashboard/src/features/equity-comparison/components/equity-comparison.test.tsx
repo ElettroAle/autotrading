@@ -65,7 +65,7 @@ describe('EquityComparison', () => {
     ).toEqual(['alfa', 'beta']);
   });
 
-  it('compares at most five flows, the first five chosen', async () => {
+  it('compares every flow chosen, more than five too', async () => {
     for (const name of ['gamma', 'delta', 'epsilon', 'zeta']) {
       fakePlatform.addFlow('anna', name);
     }
@@ -80,7 +80,7 @@ describe('EquityComparison', () => {
       within(legend)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(names.slice(0, 5));
+    ).toEqual(names);
   });
 
   it('reads the period again when the user chooses another one', async () => {
@@ -129,7 +129,7 @@ describe('EquityComparison', () => {
     await renderApp({ account: 'anna', url: '/comparison' });
 
     expect(
-      await screen.findByText('Scegli da 1 a 5 flussi dalla classifica da confrontare.'),
+      await screen.findByText('Scegli i flussi da confrontare nella classifica.'),
     ).toBeInTheDocument();
   });
 

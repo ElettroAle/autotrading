@@ -50,9 +50,7 @@ export const EquityComparison = ({ flows }: { flows: readonly ComparableFlow[] }
     flows.filter((flow) => flow.id === flowId),
   );
   if (chosen.length === 0) {
-    return (
-      <p className="text-slate-600">Scegli da 1 a 5 flussi dalla classifica da confrontare.</p>
-    );
+    return <p className="text-slate-600">Scegli i flussi da confrontare nella classifica.</p>;
   }
   if (!isComplete(period)) {
     return <p className="text-slate-600">Scegli l&apos;inizio e la fine dell&apos;intervallo.</p>;

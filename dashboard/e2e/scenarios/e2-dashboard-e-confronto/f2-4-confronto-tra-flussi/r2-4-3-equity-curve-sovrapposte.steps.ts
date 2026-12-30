@@ -14,13 +14,12 @@ const EQUITY_OF_THE_CYCLES: Record<string, number[]> = {
   alfa: [300, 330, 297, 360],
   beta: [200, 210, 190, 220],
 };
-const OTHER_EQUITY = [100, 104, 99, 110];
 
 const giveFlowWithCycles = (account: string, flow: string): void => {
   fakePlatform.addFlow(account, flow);
   const now = Date.now();
   fakePlatform.recordEquity(flow, new Date(now - BEFORE_THE_PERIOD), 1000);
-  const equity = EQUITY_OF_THE_CYCLES[flow] ?? OTHER_EQUITY;
+  const equity = EQUITY_OF_THE_CYCLES[flow] ?? [];
   DAYS_OF_THE_CYCLES.forEach((days, index) => {
     fakePlatform.recordEquity(flow, new Date(now - days * DAY), equity[index] ?? 0);
   });
@@ -51,16 +50,6 @@ Given(
   },
 );
 
-Given(
-  'che {string} ha {int} flussi con cicli nel periodo',
-  async ({}, account: string, count: number) => {
-    const others = count - Object.keys(EQUITY_OF_THE_CYCLES).length;
-    for (let index = 1; index <= others; index += 1) {
-      giveFlowWithCycles(account, `flusso ${index}`);
-    }
-  },
-);
-
 When(
   /^"([^"]+)" sceglie "([^"]+)" e "([^"]+)" nella classifica del periodo "([^"]+)" e apre il confronto$/,
   async ({ dashboard }, account: string, first: string, second: string, period: string) => {
@@ -70,19 +59,6 @@ When(
     await choose(dashboard, second);
     await dashboard.compareLink().click();
     await expect(dashboard.comparisonChart()).toBeVisible();
-  },
-);
-
-When(
-  '{string} ne ha scelti {int}',
-  async ({ dashboard, memory }, account: string, count: number) => {
-    expect(account).toBe(memory.account);
-    await openRankingOfThePeriod(dashboard, account);
-    const flows = await dashboard.rankingRows().getByRole('link').allInnerTexts();
-    for (const flow of flows.slice(0, count)) {
-      await choose(dashboard, flow);
-    }
-    memory.flow = flows[count] ?? '';
   },
 );
 
@@ -110,9 +86,3 @@ Then(
     expect(await colorOf(first)).not.toBe(await colorOf(second));
   },
 );
-
-Then('non può sceglierne un sesto', async ({ dashboard, memory }) => {
-  await expect(dashboard.compareBox(memory.flow)).toBeVisible();
-  await expect(dashboard.compareBox(memory.flow)).toBeDisabled();
-  await expect(dashboard.compareBox(memory.flow)).not.toBeChecked();
-});

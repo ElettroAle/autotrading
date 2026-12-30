@@ -4,9 +4,11 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 
 import { useComparedFlows } from './use-compared-flows';
 
+const SEVEN = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+
 // The button compares two flows in one click, before the page can show the first.
 const Probe = () => {
-  const [flowIds, toggle] = useComparedFlows();
+  const { chosen: flowIds, toggle, choose } = useComparedFlows();
   const { search } = useLocation();
   return (
     <>
@@ -20,6 +22,12 @@ const Probe = () => {
         }}
       >
         Due flussi
+      </button>
+      <button type="button" onClick={() => choose(SEVEN)}>
+        Tutti
+      </button>
+      <button type="button" onClick={() => choose([])}>
+        Nessuno
       </button>
     </>
   );
@@ -47,5 +55,24 @@ describe('useComparedFlows', () => {
     expect(
       new URLSearchParams(screen.getByLabelText('query string').textContent).getAll('flow'),
     ).toEqual(['alfa', 'beta']);
+  });
+
+  it('chooses all the flows given, keeping the other parameters', async () => {
+    openAt('/ranking?period=30d&flow=alfa');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Tutti' }));
+
+    const search = new URLSearchParams(screen.getByLabelText('query string').textContent);
+    expect(search.getAll('flow')).toEqual(SEVEN);
+    expect(search.get('period')).toBe('30d');
+  });
+
+  it('empties the choice', async () => {
+    openAt('/ranking?period=30d&flow=alfa&flow=beta');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Nessuno' }));
+
+    expect(screen.getByLabelText('query string')).toHaveTextContent('?period=30d');
+    expect(screen.getByLabelText('query string').textContent).not.toContain('flow');
   });
 });
