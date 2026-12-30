@@ -8,6 +8,7 @@ from autotrading.application.flows.ports import (
     UnattributableNoticePort,
 )
 from autotrading.application.flows.reconcile_account import ReconcileAccountCommand, ReconcileAccountUseCase
+from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.flow_id import FlowId
 
 operations = logging.getLogger("autotrading.flows")
@@ -26,10 +27,14 @@ class AccountReconciliation:
     reconcile_account: ReconcileAccountUseCase
     notices: UnattributableNoticePort
 
-    def reconcile(self, flow_id: FlowId) -> None:
-        """Raises FlowExchangeUnavailableError when the exchange does not answer, before any notice."""
+    def reconcile(self, flow_id: FlowId) -> AccountActivity:
+        """The reading of the account the reconciliation made.
+
+        Raises FlowExchangeUnavailableError when the exchange does not answer, before any notice.
+        """
         outcome = self.reconcile_account.execute(ReconcileAccountCommand(flow_id))
         self.notices.execute(outcome.new_items)
+        return outcome.activity
 
 
 @dataclass(frozen=True, slots=True)

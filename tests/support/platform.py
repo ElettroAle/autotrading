@@ -102,6 +102,7 @@ from tests.fakes.cycles import (
 )
 from tests.fakes.email_test import FakeEmailTestAdapter
 from tests.fakes.emergency_closing_log import InMemoryEmergencyClosingLogAdapter
+from tests.fakes.equity_readings import EquityReadingStore, InMemoryEquityReadingRepositoryAdapter
 from tests.fakes.equity_snapshots import EquitySnapshotStore, InMemoryEquitySnapshotRepositoryAdapter
 from tests.fakes.exchange import FakeExchangeAdapter
 from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepositoryAdapter
@@ -308,7 +309,7 @@ class Platform:
         self.closed_positions = ClosedPositionStore()
         self.exit_plans = ExitPlanStore()
         self.cycles = InMemoryCycleRepositoryAdapter()
-        self.equity_snapshots = EquitySnapshotStore()
+        self.equity_snapshots, self.equity_readings = EquitySnapshotStore(), EquityReadingStore()
         self.histories: dict[TenantId, InMemoryFlowHistoryAdapter] = {}
         # The readings of the accounts and the alarms on their balance, as the cycles of the worker leave them.
         self.readings = InMemoryReconciliationRepositoryAdapter()
@@ -487,6 +488,7 @@ class Platform:
             flow_timing=InMemoryFlowTimingAdapter(self.flows, tenant_id),
             past_decisions=InMemoryPastDecisionsAdapter(self.cycles, self.orders_of(tenant_id), self.closed_positions),
             equity_snapshots=InMemoryEquitySnapshotRepositoryAdapter(self.equity_snapshots, tenant_id),
+            equity_readings=InMemoryEquityReadingRepositoryAdapter(self.equity_readings, tenant_id),
             openings_suspensions=InMemoryOpeningsSuspensionAdapter(self.flows, tenant_id),
             flow_forecasts=InMemoryFlowForecastsAdapter(self.forecasts_of(tenant_id)),
             historical_cycles=self.history_of(tenant_id),

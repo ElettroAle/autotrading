@@ -18,6 +18,7 @@ from autotrading.application.flows.reconcile_open_accounts import (
     ReconcileOpenAccountsUseCase,
 )
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
+from autotrading.application.flows.record_flow_values import RecordFlowValuesUseCase
 from autotrading.domain.flows.account_reconciliation import AccountReading
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_status import FlowStatus
@@ -28,6 +29,7 @@ from tests.fakes.account_thresholds import FakeAccountThresholdsAdapter
 from tests.fakes.alert_repository import InMemoryAlertRepositoryAdapter
 from tests.fakes.closed_positions import InMemoryClosedPositionsAdapter
 from tests.fakes.cycles import FakeClockAdapter, InMemoryAccountReconciliationLockAdapter, InMemoryFlowLockAdapter
+from tests.fakes.equity_readings import EquityReadingStore, InMemoryEquityReadingRepositoryAdapter
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
@@ -82,12 +84,15 @@ class Bench:
             ReconciliationAlarmPorts(thresholds, thresholds, FakeReconciliationAlarmNoticeAdapter()),
             InMemoryAlertRepositoryAdapter({}, TENANT),
         )
+        self.values = EquityReadingStore()
+        self.equity = InMemoryEquityReadingRepositoryAdapter(self.values, TENANT)
         self.use_case = ReconcileOpenAccountsUseCase(
             flows,
             OpenAccountReadings(self.readings, self.intervals, self.clock),
             self.lock,
             AccountReconciliation(reconcile_account, self.notices),
             self.waiting,
+            RecordFlowValuesUseCase(flows, ledger, self.equity),
         )
         self.for_cycle = ReconcileAccountForCycleUseCase(
             AccountReconciliation(reconcile_account, self.notices), AccountReconciliationExclusion(flows, self.lock)
