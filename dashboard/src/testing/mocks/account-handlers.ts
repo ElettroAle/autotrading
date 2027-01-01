@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 
+import { accountTotalOf } from './account-total';
 import { enteredExpiryOf, keyExpiryResponse, type FakeKeyExpiry } from './key-expiry';
 import {
   EXCHANGE_REFUSAL,
@@ -325,6 +326,13 @@ export const accountHandlers = [
     withUser(request, (user) =>
       withAccountOnExchange(user, String(params.accountId), (account) =>
         HttpResponse.json(accountStateResponse(account)),
+      ),
+    ),
+  ),
+  http.get('*/accounts/:accountId/total', ({ request, params }) =>
+    withUser(request, (user) =>
+      withAccountOnExchange(user, String(params.accountId), (account) =>
+        HttpResponse.json(accountTotalOf(user, account, new URL(request.url).searchParams)),
       ),
     ),
   ),

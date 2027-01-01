@@ -31,6 +31,8 @@ type DataTableProps<T> = {
   readonly rowDetail?: (row: T) => ReactNode;
   /** The row the address points at: it stands out, is announced as current and comes into view. */
   readonly highlightedRow?: (row: T) => boolean;
+  /** What says why the row stands out. */
+  readonly highlightText?: string;
 };
 
 const ARROWS: Record<SortDirection, string> = { ascending: '▲', descending: '▼' };
@@ -83,7 +85,7 @@ const ROW =
   'block rounded border border-slate-200 p-2 md:table-row md:rounded-none md:border-0 md:border-b md:p-0';
 // The highlighted row says so with a text too, never with the colour alone (ADR posizione-evidenziata-dall-indirizzo).
 const HIGHLIGHTED = 'bg-amber-50';
-const HIGHLIGHT_TEXT = 'Dalla notifica';
+const FROM_NOTIFICATION = 'Dalla notifica';
 
 const backgroundOf = (highlighted: boolean): string => (highlighted ? HIGHLIGHTED : 'bg-white');
 
@@ -103,10 +105,8 @@ const highlightOf = (highlighted: boolean) =>
     ? { 'aria-current': true as const, tabIndex: -1, ref: bringIntoView }
     : { 'aria-current': undefined, tabIndex: undefined, ref: undefined };
 
-const HighlightText = () => (
-  <span className="ml-2 rounded bg-amber-200 px-1 text-xs font-medium text-amber-900">
-    {HIGHLIGHT_TEXT}
-  </span>
+const HighlightText = ({ text }: { readonly text: string }) => (
+  <span className="ml-2 rounded bg-amber-200 px-1 text-xs font-medium text-amber-900">{text}</span>
 );
 
 type CellsProps<T> = {
@@ -114,9 +114,10 @@ type CellsProps<T> = {
   readonly columns: readonly DataTableColumn<T>[];
   readonly href?: string;
   readonly highlighted: boolean;
+  readonly highlightText: string;
 };
 
-const Cells = <T,>({ row, columns, href, highlighted }: CellsProps<T>) =>
+const Cells = <T,>({ row, columns, href, highlighted, highlightText }: CellsProps<T>) =>
   columns.map((column, index) => (
     <td
       key={column.header}
@@ -132,13 +133,13 @@ const Cells = <T,>({ row, columns, href, highlighted }: CellsProps<T>) =>
       ) : (
         column.cell(row)
       )}
-      {index === 0 && highlighted && <HighlightText />}
+      {index === 0 && highlighted && <HighlightText text={highlightText} />}
     </td>
   ));
 
-const PlainRow = <T,>({ row, columns, highlighted }: CellsProps<T>) => (
-  <tr className={`${ROW} ${backgroundOf(highlighted)}`} {...highlightOf(highlighted)}>
-    <Cells row={row} columns={columns} highlighted={highlighted} />
+const PlainRow = <T,>(cells: CellsProps<T>) => (
+  <tr className={`${ROW} ${backgroundOf(cells.highlighted)}`} {...highlightOf(cells.highlighted)}>
+    <Cells {...cells} />
   </tr>
 );
 
@@ -147,6 +148,7 @@ const LinkedRow = <T,>({
   columns,
   href,
   highlighted,
+  highlightText,
 }: CellsProps<T> & { readonly href: string }) => {
   const navigate = useNavigate();
   // The link of the first cell is the way of keyboards and readers; the press on the row is a shortcut for a pointer.
@@ -161,7 +163,13 @@ const LinkedRow = <T,>({
       className={`${ROW} ${backgroundOf(highlighted)} cursor-pointer hover:bg-slate-50`}
       {...highlightOf(highlighted)}
     >
-      <Cells row={row} columns={columns} href={href} highlighted={highlighted} />
+      <Cells
+        row={row}
+        columns={columns}
+        href={href}
+        highlighted={highlighted}
+        highlightText={highlightText}
+      />
     </tr>
   );
 };
@@ -190,6 +198,7 @@ const Table = <T,>({
   rowHref,
   rowDetail,
   highlightedRow,
+  highlightText = FROM_NOTIFICATION,
 }: TableProps<T>) => (
   // Wider than its box, the table scrolls inside it: the page never scrolls (R6.4.4).
   <div role="region" aria-label={label} className="md:overflow-x-auto">
@@ -211,13 +220,19 @@ const Table = <T,>({
         {rows.map((row) => (
           <Fragment key={rowKey(row)}>
             {rowHref === undefined ? (
-              <PlainRow row={row} columns={columns} highlighted={highlightedRow?.(row) ?? false} />
+              <PlainRow
+                row={row}
+                columns={columns}
+                highlighted={highlightedRow?.(row) ?? false}
+                highlightText={highlightText}
+              />
             ) : (
               <LinkedRow
                 row={row}
                 columns={columns}
                 href={rowHref(row)}
                 highlighted={highlightedRow?.(row) ?? false}
+                highlightText={highlightText}
               />
             )}
             <DetailRow detail={rowDetail?.(row)} width={columns.length} />

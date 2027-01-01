@@ -114,6 +114,7 @@ from autotrading.application.flows.query_cycle_history import QueryCycleHistoryU
 from autotrading.application.flows.query_order_history import QueryOrderHistoryUseCase
 from autotrading.application.flows.rank_flows import RankFlowsUseCase
 from autotrading.application.flows.read_account_reconciliation import ReadAccountReconciliationUseCase
+from autotrading.application.flows.read_account_total import AccountTotalReadings, ReadAccountTotalUseCase
 from autotrading.application.flows.read_cycle import ReadCycleUseCase
 from autotrading.application.flows.read_default_system_prompt import ReadDefaultSystemPromptUseCase
 from autotrading.application.flows.read_flow_cost import ReadFlowCostUseCase
@@ -391,6 +392,8 @@ class TenantUseCases:
     read_forecast_accuracy: ReadForecastAccuracyUseCase
     list_flow_overviews: ListFlowOverviewsUseCase
     read_flow_equity: ReadFlowEquityUseCase
+    # The flows of an account together (R2.2.9).
+    read_account_total: ReadAccountTotalUseCase
     duplicate_flow: DuplicateFlowUseCase
     query_cycle_history: QueryCycleHistoryUseCase
     query_closed_position_history: QueryClosedPositionHistoryUseCase
@@ -603,6 +606,13 @@ class TenantUseCases:
             ),
             read_flow_equity=ReadFlowEquityUseCase(
                 ports.flows, ports.equity_snapshots, ports.equity_readings, ports.clock
+            ),
+            read_account_total=ReadAccountTotalUseCase(
+                ports.flows,
+                ports.flow_checks.accounts.directory,
+                AccountTotalReadings(read_flow_state, ports.equity_snapshots),
+                ports.settlement_currency,
+                ports.clock,
             ),
             duplicate_flow=DuplicateFlowUseCase(ports.flows),
             query_cycle_history=QueryCycleHistoryUseCase(ports.historical_cycles, ports.clock),

@@ -8,6 +8,7 @@ import { AccountCapitalRoute } from './routes/app/account-capital';
 import { AccountOverviewRoute } from './routes/app/account-overview';
 import { AccountReconciliationRoute } from './routes/app/account-reconciliation';
 import { AccountSettingsRoute } from './routes/app/account-settings';
+import { AccountTotalRoute } from './routes/app/account-total';
 import { AccountsRoute } from './routes/app/accounts';
 import { AlertRoute, AlertsRoute } from './routes/app/alerts';
 import { ClosedPositionsRoute } from './routes/app/closed-positions';
@@ -51,6 +52,7 @@ export const routes: RouteObject[] = [
         element: <AccountRoute />,
         children: [
           { index: true, element: <AccountOverviewRoute /> },
+          { path: paths.accountTotal.path, element: <AccountTotalRoute /> },
           { path: paths.accountReconciliation.path, element: <AccountReconciliationRoute /> },
           { path: paths.accountCapital.path, element: <AccountCapitalRoute /> },
           { path: paths.accountSettings.path, element: <AccountSettingsRoute /> },
