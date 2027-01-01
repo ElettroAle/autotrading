@@ -109,7 +109,7 @@ class FollowTrailingStopsUseCase:
         activity = self._readings.activity.execute(flow.assigned_account_id)
         account_id = flow.assigned_account_id
         # On a shared asset the stop follows the quota of the flow, not the position of the account (R1.1.10).
-        book = read_quota_book(self._flows.list(), self._readings.ledger, account_id, activity.positions)
+        book = read_quota_book(self._flows.list(), self._readings.ledger, account_id, activity)
         held = book.positions_of(flow, activity.positions)
         watched = {position.asset: position for position in self._watched.watched_of(flow.id)}
         self._forget_closed(flow, watched, held)

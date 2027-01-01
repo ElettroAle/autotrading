@@ -86,13 +86,13 @@ class ReadFlowStateUseCase:
         if not flow.status.holds_account:
             return self._off_account(flow)
         activity = self._account.activity.execute(account_id)
-        quotas = read_quota_book(self._flows.list(), self._ledger, account_id, activity.positions)
+        quotas = read_quota_book(self._flows.list(), self._ledger, account_id, activity)
         own = quotas.activity_of(flow, activity)
         plans = self._exit_plans_of(flow, own)
         state = FlowState.attributed(flow, own, self._totals_of(flow), self._capital_changes_of(flow), plans)
         waiting = self._records.waiting_orders.waiting_of(flow.id)
         return (
-            state.sharing(quotas)
+            state.sharing(quotas, flow, activity.positions)
             .watching(self._watched_of(flow))
             .blocking(self._reopening_blocks_of(flow))
             .waiting(waiting)

@@ -1,29 +1,33 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
 
-from autotrading.application.flows.record_manual_closing import RecordManualClosingUseCase
+from autotrading.application.flows.record_manual_closing import QuotaClosings, RecordManualClosingUseCase
 from autotrading.domain.flows.closed_position import CloseReason, PositionEnd
 from autotrading.domain.flows.exit_plan import ExitPlan
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_status import FlowStatus
+from autotrading.domain.flows.ledger import AccountLedger, ExecutionKind, LedgerEntry
 from autotrading.domain.flows.stop_outcome import ClosingFill, PositionOpening
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.closed_position_repository import ClosedPositionStore, InMemoryClosedPositionRepositoryAdapter
 from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepositoryAdapter
+from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.position_closed_notices import FakePositionClosedNoticeAdapter
+from tests.support.activity import a_fill
 from tests.support.flows import a_configuration, a_flow
 
 TENANT = TenantId(uuid4())
 ACCOUNT = uuid4()
 OPENED = datetime(2026, 11, 12, 8, 0, tzinfo=UTC)
+ORDER = uuid4()
 CLOSED = datetime(2026, 11, 12, 9, 45, tzinfo=UTC)
 FILL = ClosingFill(Decimal(102000), CLOSED, Decimal("0.05"))
 OPENING = PositionOpening(TradeSide.LONG, 2, Decimal(50), PositionEnd(Decimal(100000), OPENED, OPENED), Decimal("0.03"))
@@ -47,9 +51,18 @@ class Reported:
     executed_at: datetime | None = None
     fee: Decimal | None = None
     realized_pnl: Decimal | None = None
+    order_id: UUID = ORDER
 
 
 CONFIRMED = Reported(Decimal(102000), CLOSED, Decimal("0.05"))
+
+
+class FakeRecording:
+    def __init__(self) -> None:
+        self.recorded: list[UUID] = []
+
+    def record(self, account_id: UUID) -> None:
+        self.recorded.append(account_id)
 
 
 class Bench:
@@ -59,12 +72,15 @@ class Bench:
         self.openings = KnownOpenings()
         self.notices = FakePositionClosedNoticeAdapter()
         self.exit_plans = InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT)
+        self.ledger = InMemoryFlowLedgerAdapter()
+        self.recording = FakeRecording()
         self.use_case = RecordManualClosingUseCase(
             InMemoryFlowRepositoryAdapter(self.store, TENANT),
             self.openings,
             InMemoryClosedPositionRepositoryAdapter(self.history, TENANT),
             self.notices,
             self.exit_plans,
+            QuotaClosings(self.recording, self.ledger),
         )
 
     def flow(
@@ -171,3 +187,27 @@ def test_a_manual_closing_not_confirmed_keeps_the_exit_plan(bench: Bench) -> Non
     bench.use_case.execute(ACCOUNT, "BTC", Reported())
 
     assert bench.exit_plans.current(flow.id, "BTC") == PLAN
+
+
+def test_a_closing_of_a_shared_asset_enters_each_history_with_the_fee_and_pnl_of_its_quota() -> None:
+    bench = Bench()
+    alfa, beta, untouched = bench.flow(), bench.flow(), bench.flow()
+    for flow in (alfa, beta, untouched):
+        bench.openings.openings[flow.id, "BTC"] = OPENING
+    for number, (flow, pnl) in enumerate(((alfa, "20"), (beta, "-8"))):
+        fill = replace(a_fill("BTC", ORDER, fill_id=str(number)), fee=Decimal("0.02"), executed_at=CLOSED)
+        bench.ledger.record(
+            ACCOUNT,
+            AccountLedger(
+                (LedgerEntry(fill, flow.id, ExecutionKind.ACCOUNT_CLOSING, quota_pnl=Decimal(pnl), share=True),), ()
+            ),
+            CLOSED,
+        )
+
+    bench.record()
+
+    assert bench.recording.recorded == [ACCOUNT]
+    assert [(each.flow_id, each.pnl, each.fees) for each in bench.history.positions] == [
+        (alfa.id, Decimal(20), Decimal("0.05")),
+        (beta.id, Decimal(-8), Decimal("0.05")),
+    ]

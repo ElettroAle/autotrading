@@ -305,7 +305,9 @@ class FlowCycles:
         notify_flow = NotifyFlowEventUseCase(notify, self.flow_status)
         closed_positions = InMemoryClosedPositionRepositoryAdapter(platform.closed_positions, tenant_id)
         closing_notice = hold.closed(NotifyPositionClosedUseCase(notify_flow, HYPERLIQUID_SETTLEMENT_CURRENCY))
-        activity = ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader})
+        activity = ReadAccountActivityUseCase(
+            accounts, opener, {HYPERLIQUID: platform.activity_reader}, platform.quota_prices()
+        )
         protections = InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id)
         protection_levels = InMemoryFlowProtectionLevelsAdapter(platform.protections, tenant_id)
         watched = InMemoryWatchedPositionsAdapter(platform.watched_positions, platform.flows, tenant_id)
@@ -438,7 +440,9 @@ class FlowCycles:
             ReadAccountExecutionsUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
             platform.platform_orders,
             platform.ledger,
-            ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
+            ReadAccountActivityUseCase(
+                accounts, opener, {HYPERLIQUID: platform.activity_reader}, platform.quota_prices()
+            ),
         )
 
     def reconciliation_of(
@@ -461,7 +465,9 @@ class FlowCycles:
         alerts = platform.alerts_of(tenant_id)
         reconcile_account = ReconcileAccountUseCase(
             flows,
-            ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
+            ReadAccountActivityUseCase(
+                accounts, opener, {HYPERLIQUID: platform.activity_reader}, platform.quota_prices()
+            ),
             self.readings,
             RecordOutsideClosingUseCase(
                 flows, openings, closed_positions, closing_notice, exit_plans, cancel_protections
@@ -537,7 +543,9 @@ class FlowCycles:
             InMemoryWatchedPositionsAdapter(platform.watched_positions, platform.flows, tenant_id),
             self.lock,
             WatchedPositionReadings(
-                ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
+                ReadAccountActivityUseCase(
+                    accounts, opener, {HYPERLIQUID: platform.activity_reader}, platform.quota_prices()
+                ),
                 InMemoryFlowOpeningsAdapter(platform.orders_of(tenant_id)),
                 InMemoryFlowProtectionLevelsAdapter(platform.protections, tenant_id),
                 platform.ledger,

@@ -33,6 +33,8 @@ class ExecutionKind(StrEnum):
 
     FLOW_ORDER = "ordine_flusso"
     LIQUIDATION = "liquidazione"
+    # A closing of the whole account on a shared asset, divided among the quotas of its flows (R1.1.10).
+    ACCOUNT_CLOSING = "chiusura_dal_conto"
     OUTSIDE_CLOSING = "chiusura_fuori"
     UNATTRIBUTED = "non_attribuita"
 
@@ -131,6 +133,8 @@ class LedgerEntry:
     protection: CloseReason | None = None
     # The PnL on the entry price of the quota of the flow, on a shared asset: the exchange's is on the net position.
     quota_pnl: Decimal | None = None
+    # The part of an execution on the account divided among the quotas of a shared asset, one entry for each flow.
+    share: bool = False
 
     @property
     def flow_pnl(self) -> Decimal:
@@ -156,6 +160,17 @@ class QuotaChange:
     @property
     def changed(self) -> bool:
         return frozenset(self.before) != frozenset(self.after)
+
+
+@dataclass(frozen=True, slots=True)
+class OffsetClosing:
+    """The fraction of the quotas of an asset to close without an order, at the market price of now."""
+
+    asset: str
+    fraction: Decimal
+    price: Decimal
+    order_id: UUID
+    at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,14 +208,49 @@ class AccountLedger:
     An order of the platform belongs to its flow; one sent for no flow (a manual command) belongs to the flow
     that owns the asset. Without an order of the platform, a liquidation and a closing of exactly the position the
     flow expects belong to that flow; anything else belongs to no flow.
-    On a shared asset only an order of a flow is of a flow: it moves the quota of the flow, and the funding is divided
-    among the quotas (R1.1.10).
+    On a shared asset an order of a flow moves the quota of the flow, and the funding is divided among the quotas. An
+    event of the whole account, a closing with an order of no flow or outside the platform and a liquidation, is
+    divided among the quotas it closes (R1.1.10, ADR comandi-liquidazione-e-riconciliazione-sulle-quote).
     """
 
     entries: tuple[LedgerEntry, ...]
     funding: tuple[FundingEntry, ...]
     movements: tuple[BalanceMovement, ...] = ()
     quotas: QuotaChange = field(default_factory=QuotaChange)
+
+    @classmethod
+    def offsetting(cls, book: QuotaBook, closing: OffsetClosing, recorded: tuple[AssetQuota, ...]) -> AccountLedger:
+        """The closing of quotas that cancel each other out, at the market price: nothing executes on the exchange,
+        and each flow realizes the PnL of its quota (R1.1.10, ADR comandi-liquidazione-e-riconciliazione-sulle-quote).
+        """
+        entries = []
+        for flow_id, size in book.offsetting_parts(closing.asset, closing.fraction):
+            book, realized = book.filled(flow_id, closing.asset, size, closing.price)
+            execution = Execution(
+                fill_id=str(closing.order_id),
+                exchange_order_id=str(closing.order_id),
+                order_id=closing.order_id,
+                asset=closing.asset,
+                size=size,
+                price=closing.price,
+                fee=ZERO,
+                realized_pnl=ZERO,
+                start_position=ZERO,
+                liquidation=False,
+                executed_at=closing.at,
+            )
+            kind = ExecutionKind.ACCOUNT_CLOSING
+            entries.append(LedgerEntry(execution, flow_id, kind, platform_order=True, quota_pnl=realized, share=True))
+        return cls(tuple(entries), (), quotas=QuotaChange(recorded, book.quotas))
+
+    def followed_by(self, later: AccountLedger) -> AccountLedger:
+        """What two recordings of the account one after the other added to it."""
+        return replace(
+            self,
+            entries=self.entries + later.entries,
+            funding=self.funding + later.funding,
+            movements=self.movements + later.movements,
+        )
 
     @property
     def latest(self) -> datetime | None:
@@ -251,10 +301,49 @@ class _Attribution:
         self.funding: list[FundingEntry] = []
 
     def execution(self, execution: Execution) -> None:
-        entry = self._on_quota(_entry_of(execution, self._owners, self._orders, self._running))
+        kind = self._closing_of_the_account(execution)
+        if kind is None:
+            self._entered(self._on_quota(_entry_of(execution, self._owners, self._orders, self._running)))
+            return
+        for entry in self._divided_among_quotas(execution, kind):
+            self._entered(entry)
+
+    def _entered(self, entry: LedgerEntry) -> None:
         self.entries.append(entry)
         if entry.flow_id is not None:
             self._running[entry.flow_id] = _totals(self._running, entry.flow_id).with_execution(entry)
+
+    def _closing_of_the_account(self, execution: Execution) -> ExecutionKind | None:
+        """What an execution on a shared asset is when it takes from every quota: the closing of the account, with an
+        order of no flow, the liquidation or a closing outside the platform of the whole position; none otherwise.
+        """
+        net = self.book.net_of(execution.asset) if execution.asset in self.book.shared else ZERO
+        if execution.size * net >= ZERO:
+            return None
+        sent = self._orders.get(execution.order_id) if execution.order_id is not None else None
+        if sent is not None:
+            of_no_flow = sent.flow_id is None and not sent.verification
+            return ExecutionKind.ACCOUNT_CLOSING if of_no_flow else None
+        if execution.liquidation:
+            return ExecutionKind.LIQUIDATION
+        return ExecutionKind.OUTSIDE_CLOSING if _closes_exactly(execution, net) else None
+
+    def _divided_among_quotas(self, execution: Execution, kind: ExecutionKind) -> list[LedgerEntry]:
+        """One entry for each quota: the size it loses and its part of the fee and of the PnL of the exchange, which
+        add up to the execution; its own PnL on its entry price. The cost of a liquidation is of the quotas in the
+        direction of the position.
+        """
+        asset = execution.asset
+        of_direction = kind is ExecutionKind.LIQUIDATION
+        fees = self.book.costs(asset, execution.fee, of_direction=of_direction)
+        pnls = self.book.costs(asset, execution.realized_pnl, of_direction=of_direction)
+        entries = []
+        for flow_id, size in self.book.closing_parts(asset, execution.size):
+            self.book, realized = self.book.filled(flow_id, asset, size, execution.price)
+            part = replace(execution, size=size, fee=fees.get(flow_id, ZERO), realized_pnl=pnls.get(flow_id, ZERO))
+            platform = kind is ExecutionKind.ACCOUNT_CLOSING
+            entries.append(LedgerEntry(part, flow_id, kind, platform_order=platform, quota_pnl=realized, share=True))
+        return entries
 
     def payment(self, payment: FundingPayment) -> None:
         shares = self.book.shares(payment.asset, payment.amount) if payment.asset in self.book.shared else ()

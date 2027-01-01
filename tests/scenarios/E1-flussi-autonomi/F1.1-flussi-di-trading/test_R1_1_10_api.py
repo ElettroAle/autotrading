@@ -5,13 +5,16 @@
 from decimal import Decimal
 
 import pytest
-from pytest_bdd import given, scenarios, then, when
+from pytest_bdd import given, parsers, scenarios, then, when
 
 from autotrading.application.flows.change_flow_status import ChangeFlowStatusCommand
+from autotrading.application.orders.close_position import ClosePositionCommand
+from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.orders.protection_kind import ProtectionKind
+from autotrading.domain.tenancy.user_id import UserId
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter
 from tests.support.flow_steps import *  # noqa: F403 - the steps of flow creation, shared by the features
 from tests.support.flows import scenario_catalog
@@ -58,6 +61,10 @@ def start(platform: Platform, name: str) -> None:
 def active_flow(platform: Platform, lifecycle: Lifecycle, name: str, *assets: str) -> None:
     add_flow(platform, lifecycle, USER, name, account=ACCOUNT, assets=assets)
     start(platform, name)
+
+
+def closed_size(closed: ClosedPosition) -> Decimal:
+    return closed.margin * closed.leverage / closed.opening.price
 
 
 def quota_size(platform: Platform, name: str) -> Decimal:
@@ -148,3 +155,47 @@ def only_the_quota_remains(platform: Platform, positions: SharedPositions, alfa_
     # The stop on the exchange closes the whole position, which is now the quota of the flow.
     resting = [each.order for orders in platform.protection_exchange.resting.values() for each in orders]
     assert [(each.kind, each.closing_direction) for each in resting] == [(ProtectionKind.STOP_LOSS, held.direction)]
+
+
+@given(parsers.re(r"^i flussi .* con quote aperte sullo stesso asset dello stesso conto$"), target_fixture="sizes")
+def flows_with_open_quotas(platform: Platform, lifecycle: Lifecycle, positions: SharedPositions) -> dict[str, Decimal]:
+    for name, value in (("alfa", VALUE), ("beta", VALUE * 2)):
+        active_flow(platform, lifecycle, name, ASSET)
+        positions.opens(flow(platform, name), value)
+    return {name: quota_size(platform, name) for name in ("alfa", "beta")}
+
+
+@when(quoted('l\'utente ferma "{name}" chiudendo le posizioni'))
+def user_stops_closing(platform: Platform, lifecycle: Lifecycle, name: str) -> None:
+    stop(platform, lifecycle, USER, name)
+    assert lifecycle.error is None
+
+
+@when("l'utente chiude la posizione sull'asset dal conto")
+def user_closes_from_the_account(platform: Platform) -> None:
+    account_id = flow(platform, "alfa").assigned_account_id
+    platform.use_cases_of(USER).close_position.execute(ClosePositionCommand(account_id, ASSET, UserId(USER)))
+
+
+@then(quoted('le quote di "{first}" sono chiuse e quelle di "{second}" restano aperte'))
+def only_the_stopped_flow_closed(
+    platform: Platform, positions: SharedPositions, sizes: dict[str, Decimal], first: str, second: str
+) -> None:
+    held = positions.held()
+    assert held is not None
+    assert held.size == sizes[second]
+    assert (quota_size(platform, first), quota_size(platform, second)) == (Decimal(0), sizes[second])
+    history = [(closed.flow_id, closed_size(closed)) for closed in platform.closed_positions.positions]
+    assert history == [(flow(platform, first).id, sizes[first])]
+
+
+@then("le quote di tutti i flussi sono chiuse allo stesso prezzo")
+def every_quota_closed_at_one_price(platform: Platform, positions: SharedPositions, sizes: dict[str, Decimal]) -> None:
+    assert positions.held() is None
+    account_id = flow(platform, "alfa").assigned_account_id
+    assert platform.ledger.quotas_of(account_id) == ()
+    history = {closed.flow_id: closed for closed in platform.closed_positions.positions}
+    assert {flow_id: closed_size(closed) for flow_id, closed in history.items()} == {
+        flow(platform, name).id: size for name, size in sizes.items()
+    }
+    assert len({closed.closing.price for closed in history.values()}) == 1

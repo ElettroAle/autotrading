@@ -56,12 +56,14 @@ from autotrading.domain.orders.slippage import Slippage
 from tests.fakes.asset_orders_exclusion import InMemoryAssetOrdersExclusionAdapter
 from tests.fakes.asset_quotas import FakeAssetQuotasAdapter
 from tests.fakes.asset_share import FakeAssetShareAdapter
+from tests.fakes.offset_quotas_closing import FakeOffsetQuotasClosingAdapter
 from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
 from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.protection_exchange import FakeProtectionExchangeAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
+from tests.support.closings_of_exchange import ordered
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
 from tests.support.shared_assets import alignment
@@ -103,7 +105,7 @@ class Bench:
         self.quotas = FakeAssetQuotasAdapter()
         self.shares = FakeAssetShareAdapter()
         self.exclusion = InMemoryAssetOrdersExclusionAdapter()
-        self.shared = SharedAssets(self.shares, self.exclusion, self.quotas)
+        self.shared = SharedAssets(self.shares, self.exclusion, self.quotas, FakeOffsetQuotasClosingAdapter())
         self.exchanges = {HYPERLIQUID: connection_of(self.exchange, self.protection_exchange)}
         self.align = alignment(self.exchanges, self.protections, self.shared)
         self.closings = _Closings()
@@ -467,7 +469,7 @@ def test_a_closing_done_is_not_undone_by_protections_that_cannot_be_set(
     )
     source = OrderSource(OrderOrigin.MANUAL, "oid-anna", closing_flow_id=ALFA)
 
-    closing = close.execute(CloseExchangePositionCommand(ACCOUNT, "SOL", source))
+    closing = ordered(close.execute(CloseExchangePositionCommand(ACCOUNT, "SOL", source)))
 
     assert closing.order.execution is not None
     assert "protezioni delle quote lasciate al controllo successivo" in caplog.text

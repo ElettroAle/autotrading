@@ -68,6 +68,8 @@ class FlowState:
     reopening_blocks: tuple[ReopeningBlock, ...] = ()
     waiting_orders: tuple[FlowWaitingOrder, ...] = ()
     quotas: QuotaBook = field(default_factory=QuotaBook)
+    # The assets of the flow whose position on the account is not the sum of the quotas: no opening on them (R1.1.10).
+    unmatched_assets: frozenset[str] = frozenset()
 
     @classmethod
     def attributed(
@@ -110,9 +112,12 @@ class FlowState:
         """The state with the positions the platform watches among those still open (R5.5.1)."""
         return replace(self, watched=_of_held(self.positions, watched))
 
-    def sharing(self, quotas: QuotaBook) -> FlowState:
-        """The state with the quotas of the account its flow shares assets on (R1.1.10)."""
-        return replace(self, quotas=quotas)
+    def sharing(self, quotas: QuotaBook, flow: Flow, positions: Sequence[AccountPosition]) -> FlowState:
+        """The state with the quotas of the account its flow shares assets on, and those of its assets where the
+        position of the account is not their sum (R1.1.10).
+        """
+        unmatched = frozenset(quotas.unmatched(positions)).intersection(flow.configuration.assets)
+        return replace(self, quotas=quotas, unmatched_assets=unmatched)
 
     def blocking(self, blocks: Sequence[ReopeningBlock]) -> FlowState:
         """The state with the blocks of the openings in force after consecutive losses (R5.5.2)."""

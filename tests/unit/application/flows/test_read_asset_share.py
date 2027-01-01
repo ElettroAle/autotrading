@@ -90,7 +90,7 @@ def test_an_asset_the_last_executions_leave_to_one_flow_has_no_share() -> None:
     bench = Bench()
     alfa = bench.store.flows[0] = replace(bench.alfa, configuration=a_configuration(assets=("BTC",)))
     beta = bench.flow("SOL")
-    bench.ledger.quotas[ACCOUNT] = (AssetQuota(alfa.id, "SOL", Decimal(10), Decimal(100), 1, Decimal(100)),)
+    bench.ledger.quotas[ACCOUNT] = (AssetQuota(alfa.id, "SOL", Decimal(10), Decimal(100), 1),)
     (opening,) = bench.activity.executions[ACCOUNT]
     bench.activity.executions[ACCOUNT] = [replace(opening, size=Decimal(-10), start_position=Decimal(10))]
 

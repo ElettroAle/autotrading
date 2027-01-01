@@ -65,5 +65,5 @@ class ReadFlowMemoryUseCase:
         if flow.account_id is None:
             return None
         activity = self._activity.execute(flow.account_id)
-        quotas = read_quota_book(self._flows.list(), self._ledger, flow.account_id, activity.positions)
+        quotas = read_quota_book(self._flows.list(), self._ledger, flow.account_id, activity)
         return quotas.activity_of(flow, activity)

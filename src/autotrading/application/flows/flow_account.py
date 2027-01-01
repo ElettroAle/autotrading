@@ -25,7 +25,7 @@ def read_free_capital(
     flow_ids = [flow.id for flow in holding]
     totals = accounts.ledger.totals_of(flow_ids)
     changes = flows.capital_changes_of(flow_ids)
-    quotas = read_quota_book(every, accounts.ledger, account_id, activity.positions)
+    quotas = read_quota_book(every, accounts.ledger, account_id, activity)
     states = [
         FlowState.attributed(
             flow,

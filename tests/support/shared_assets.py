@@ -8,10 +8,16 @@ from autotrading.application.orders.shared_assets import SharedAssets
 from tests.fakes.asset_orders_exclusion import InMemoryAssetOrdersExclusionAdapter
 from tests.fakes.asset_quotas import FakeAssetQuotasAdapter
 from tests.fakes.asset_share import FakeAssetShareAdapter
+from tests.fakes.offset_quotas_closing import FakeOffsetQuotasClosingAdapter
 
 
 def no_shared_assets() -> SharedAssets:
-    return SharedAssets(FakeAssetShareAdapter(), InMemoryAssetOrdersExclusionAdapter(), FakeAssetQuotasAdapter())
+    return SharedAssets(
+        FakeAssetShareAdapter(),
+        InMemoryAssetOrdersExclusionAdapter(),
+        FakeAssetQuotasAdapter(),
+        FakeOffsetQuotasClosingAdapter(),
+    )
 
 
 def alignment(

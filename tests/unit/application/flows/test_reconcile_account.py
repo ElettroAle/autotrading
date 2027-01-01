@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -9,11 +9,13 @@ from autotrading.application.flows.ports import ReconciliationAlarmPorts
 from autotrading.application.flows.reconcile_account import ReconcileAccountCommand, ReconcileAccountUseCase
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
 from autotrading.domain.flows.account_reconciliation import AccountReading, ProtectionClosing
+from autotrading.domain.flows.asset_quota import AssetQuota
 from autotrading.domain.flows.balance_comparison import BalanceComparison
 from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_status import FlowStatus
+from autotrading.domain.flows.ledger import Execution, ExecutionsWindow
 from autotrading.domain.flows.reconciliation_alarm import ReconciliationAlarm
 from autotrading.domain.flows.unattributable import UnattributableKind
 from autotrading.domain.notifications.alert import AlertCause, AlertState
@@ -42,9 +44,9 @@ MINUTE = timedelta(minutes=1)
 
 
 class Bench:
-    def __init__(self) -> None:
+    def __init__(self, activity: FakeAccountActivityAdapter | None = None) -> None:
         self.store = FlowStore()
-        self.activity = FakeAccountActivityAdapter()
+        self.activity = activity or FakeAccountActivityAdapter()
         self.protections = ProtectionStore()
         self.orders = InMemoryPlatformOrdersAdapter(self.protections)
         self.readings = InMemoryReconciliationRepositoryAdapter()
@@ -365,3 +367,34 @@ def test_an_account_the_tenant_does_not_have_is_not_reconciled(bench: Bench) -> 
         bench.use_case.execute(ReconcileAccountCommand(flow.id))
 
     assert bench.readings.readings == {}
+
+
+class LateExecutionsAdapter(FakeAccountActivityAdapter):
+    """An order executes between the reading of the executions and that of the positions: the first reading of the
+    executions misses it.
+    """
+
+    late: Execution | None = None
+
+    def since(self, account_id: UUID, since: datetime | None) -> ExecutionsWindow:
+        window = super().since(account_id, since)
+        if self.late is not None:
+            self.executions.setdefault(account_id, []).append(self.late)
+            self.late = None
+        return window
+
+
+def test_a_shared_position_is_read_once_more_before_it_is_a_case() -> None:
+    bench = Bench(LateExecutionsAdapter())
+    alfa, _beta = bench.flow("SOL"), bench.flow("SOL")
+    order = uuid4()
+    bench.orders.add(order, ACCOUNT, alfa.id)
+    bench.ledger.quotas[ACCOUNT] = (AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1),)
+    bench.activity.activities[ACCOUNT] = an_activity(positions=(a_position("SOL", size=Decimal(3)),))
+    assert isinstance(bench.activity, LateExecutionsAdapter)
+    bench.activity.late = a_fill("SOL", order, size=Decimal(2))
+
+    outcome = bench.use_case.execute(ReconcileAccountCommand(alfa.id))
+
+    assert outcome.new_items == ()
+    assert [quota.size for quota in bench.ledger.quotas_of(ACCOUNT)] == [Decimal(3)]

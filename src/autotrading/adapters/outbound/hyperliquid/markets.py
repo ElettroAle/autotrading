@@ -64,6 +64,13 @@ class HyperliquidMarketsAdapter:
         except UNAVAILABLE as error:
             raise FlowExchangeUnavailableError from error
 
+    def price_of(self, asset: str) -> Decimal:
+        """The mid price of the asset now, for the quotas the account has no position of (R1.1.10)."""
+        try:
+            return _market_price(self._sdk.info(self._base_url, self._timeout).all_mids(), asset)
+        except UNAVAILABLE as error:
+            raise FlowExchangeUnavailableError from error
+
     def histories(self, days: int, today: date) -> tuple[AssetHistory, ...]:
         """The daily candles closed before today of every asset traded now, one request each, for the automatic
         universe (R7.2.4, ADR universo-automatico-degli-asset-per-volume): the first candle is the first day quoted

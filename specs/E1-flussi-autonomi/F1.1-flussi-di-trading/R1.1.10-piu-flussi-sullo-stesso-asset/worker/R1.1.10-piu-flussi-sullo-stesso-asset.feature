@@ -102,3 +102,17 @@ Funzionalità: R1.1.10 Più flussi sullo stesso asset dello stesso conto
       Dato un conto con un solo flusso
       Quando il flusso apre, protegge e chiude una posizione
       Allora ordini, stop, risultati e storico sono quelli di oggi
+
+  Regola: chiusure e liquidazione
+
+    Contesto:
+      Dato i flussi "alfa" e "beta" con quote aperte sullo stesso asset dello stesso conto
+
+    Scenario: Liquidazione della posizione complessiva
+      Quando l'exchange liquida la posizione
+      Allora tutte le quote sull'asset sono chiuse al prezzo di liquidazione
+      E il costo della liquidazione va alle quote nella direzione della posizione, in proporzione alla quantità
+
+    Scenario: Posizione diversa dalla somma delle quote
+      Quando la posizione letta dall'exchange non è la somma delle quote
+      Allora la piattaforma apre un allarme sul conto e non fa nuove aperture sull'asset

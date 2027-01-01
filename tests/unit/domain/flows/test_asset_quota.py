@@ -6,6 +6,7 @@ import pytest
 
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.asset_quota import AssetQuota, AssetShare, QuotaBook
+from autotrading.domain.flows.errors import QuotaPriceUnknownError
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_status import FlowStatus
@@ -24,7 +25,7 @@ def flow_on(*assets: str, status: FlowStatus = FlowStatus.ACTIVE) -> Flow:
 
 
 def quota(flow_id: FlowId, size: str, entry: str = "100", asset: str = "SOL", leverage: int = 2) -> AssetQuota:
-    return AssetQuota(flow_id, asset, Decimal(size), Decimal(entry), leverage, Decimal(entry))
+    return AssetQuota(flow_id, asset, Decimal(size), Decimal(entry), leverage)
 
 
 def book(*quotas: AssetQuota) -> QuotaBook:
@@ -56,7 +57,7 @@ def test_the_open_position_of_an_asset_that_becomes_shared_is_the_quota_of_the_f
 
     born = book().born(held, (position, a_position("BTC")))
 
-    assert born.quotas == (AssetQuota(ALFA, "SOL", Decimal(10), Decimal(90), 3, Decimal(95)),)
+    assert born.quotas == (AssetQuota(ALFA, "SOL", Decimal(10), Decimal(90), 3),)
 
 
 def test_an_asset_with_quotas_gives_birth_to_no_other() -> None:
@@ -91,14 +92,11 @@ def test_a_short_quota_gains_when_the_price_falls() -> None:
     assert (moved.quotas, pnl) == ((), Decimal(40))
 
 
-def test_a_flow_without_a_quota_starts_one_and_every_quota_hears_the_price() -> None:
+def test_a_flow_without_a_quota_starts_one() -> None:
     moved, pnl = book(quota(ALFA, "10")).filled(BETA, "SOL", Decimal(-4), Decimal(110))
 
     assert pnl == 0
-    assert [(q.flow_id, q.size, q.leverage, q.last_price) for q in moved.quotas] == [
-        (ALFA, Decimal(10), 2, Decimal(110)),
-        (BETA, Decimal(-4), 1, Decimal(110)),
-    ]
+    assert [(q.flow_id, q.size, q.leverage) for q in moved.quotas] == [(ALFA, Decimal(10), 2), (BETA, Decimal(-4), 1)]
 
 
 def test_the_shares_of_an_amount_follow_the_signed_quotas_and_add_up_to_it() -> None:
@@ -132,12 +130,21 @@ def test_a_flow_sees_its_quota_on_a_shared_asset_and_the_exchange_on_the_others(
     assert (seen[1].unrealized_pnl, seen[1].margin, seen[1].mark_price) == (Decimal(-40), Decimal(240), Decimal(120))
 
 
-def test_a_quota_of_an_asset_with_no_net_position_is_valued_at_the_last_price() -> None:
+def test_a_quota_of_an_asset_with_no_net_position_is_valued_at_the_market_price() -> None:
     flow = flow_on("SOL")
 
-    (seen,) = book(quota(flow.id, "10")).positions_of(flow, ())
+    priced = book(quota(flow.id, "10")).priced((), {"SOL": Decimal(120)})
 
-    assert (seen.mark_price, seen.unrealized_pnl) == (Decimal(100), Decimal(0))
+    (seen,) = priced.positions_of(flow, ())
+
+    assert (seen.mark_price, seen.unrealized_pnl) == (Decimal(120), Decimal(200))
+
+
+def test_a_quota_without_a_market_price_is_not_valued_at_a_past_price() -> None:
+    flow = flow_on("SOL")
+
+    with pytest.raises(QuotaPriceUnknownError):
+        book(quota(flow.id, "10")).positions_of(flow, ())
 
 
 def test_a_flow_that_does_not_hold_its_account_has_no_quota() -> None:
@@ -187,3 +194,46 @@ def test_the_leverage_of_an_open_quota_limits_the_asset_too() -> None:
     share = book(quota(ALFA, "1", leverage=2)).share_of(BETA, "SOL", [leveraged(5, "SOL")])
 
     assert share == AssetShare(Decimal(0), Decimal(0), 2, 2)
+
+
+def test_the_shared_assets_whose_position_is_not_the_sum_of_the_quotas_come_with_the_difference() -> None:
+    quotas = QuotaBook(frozenset({"SOL", "ETH"}), (quota(ALFA, "10"), quota(BETA, "-4")))
+
+    assert quotas.net_of("SOL") == Decimal(6)
+    assert quotas.unmatched((a_position("SOL", size=Decimal(9)),)) == {"SOL": Decimal(3)}
+    assert quotas.unmatched((a_position("SOL", size=Decimal(6)), a_position("ETH"))) == {"ETH": Decimal(1)}
+    assert quotas.unmatched(()) == {"SOL": Decimal(-6)}
+
+
+def test_an_execution_on_the_account_takes_from_every_quota_in_proportion() -> None:
+    assert book(quota(ALFA, "10"), quota(BETA, "-4")).closing_parts("SOL", Decimal(-3)) == (
+        (ALFA, Decimal(-5)),
+        (BETA, Decimal(2)),
+    )
+
+
+def test_quotas_that_cancel_each_other_out_close_a_fraction_of_each() -> None:
+    assert book(quota(ALFA, "10"), quota(BETA, "-10")).offsetting_parts("SOL", Decimal("0.4")) == (
+        (ALFA, Decimal(-4)),
+        (BETA, Decimal(4)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("of_direction", "expected"),
+    [(False, {ALFA: Decimal(6), BETA: Decimal(3), GAMMA: Decimal(3)}), (True, {ALFA: Decimal(8), BETA: Decimal(4)})],
+)
+def test_a_cost_goes_to_every_quota_or_only_to_those_in_the_direction_of_the_position(
+    of_direction: bool, expected: dict[FlowId, Decimal]
+) -> None:
+    quotas = book(quota(ALFA, "10"), quota(BETA, "5"), quota(GAMMA, "-5"))
+
+    assert quotas.costs("SOL", Decimal(12), of_direction=of_direction) == expected
+
+
+def test_the_price_of_a_position_of_the_account_wins_over_the_one_read_apart() -> None:
+    priced = book(quota(ALFA, "1")).priced(
+        (a_position("SOL", mark_price=Decimal(130)),), {"SOL": Decimal(90), "ETH": Decimal(2000)}
+    )
+
+    assert priced.marks == {"SOL": Decimal(130), "ETH": Decimal(2000)}

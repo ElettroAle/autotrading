@@ -45,11 +45,8 @@ class AccountExposureReading:
 
 def _exposure_of(account: CycleAccount, quotas: QuotaBook, flows: Sequence[Flow]) -> AccountExposure:
     assets = frozenset(asset for flow in flows for asset in flow.configuration.assets) - quotas.shared
-    marks = {position.asset: position.mark_price for position in account.positions}
     counted = {flow.id for flow in flows}
-    own = (
-        quota.position(marks.get(quota.asset, quota.last_price)) for quota in quotas.quotas if quota.flow_id in counted
-    )
+    own = (quotas.valued(quota) for quota in quotas.quotas if quota.flow_id in counted)
     return AccountExposure.of(account.positions, assets).plus(AccountExposure.of(own, quotas.shared))
 
 

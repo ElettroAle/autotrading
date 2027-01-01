@@ -22,6 +22,8 @@ class RecordProtectionClosingUseCase:
     protection left on the exchange is cancelled (R3.1.2, ADR chiusure-per-protezione-nello-storico).
 
     The opening is the last order of the flow on the asset, as for a closing outside the platform (ADR 0056).
+    Of the quota of a flow on a shared asset only the protections of the flow go, and a part of the quota left open
+    keeps its exit plan and its protections (R1.1.10).
     """
 
     def __init__(  # noqa: PLR0913, PLR0917 - the history of the flow, its notice and the protections left
@@ -40,13 +42,14 @@ class RecordProtectionClosingUseCase:
         self._exit_plans = exit_plans
         self._protections = protections
 
-    def execute(self, closing: ProtectionClosing, *, of_quota: bool = False) -> None:
-        """Of the quota of a flow on a shared asset, only the protections of the flow go (R1.1.10)."""
+    def execute(self, closing: ProtectionClosing) -> None:
         flow = self._flows.get(closing.flow_id)
-        self._exit_plans.remove(flow.id, closing.asset)
         self._record(flow, closing)
+        if closing.partial:
+            return
+        self._exit_plans.remove(flow.id, closing.asset)
         position = ProtectedPosition(flow.assigned_account_id, closing.asset)
-        self._protections.execute(position, flow.id.value if of_quota else None)
+        self._protections.execute(position, flow.id.value if closing.of_quota else None)
 
     def _record(self, flow: Flow, closing: ProtectionClosing) -> None:
         opening = self._openings.last_opening(flow.id, closing.asset)

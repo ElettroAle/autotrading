@@ -136,9 +136,10 @@ def test_on_a_shared_asset_every_quota_counts_on_its_side_without_offsetting_the
     quotas = QuotaBook(
         frozenset({"SOL"}),
         (
-            AssetQuota(alfa.id, "SOL", Decimal(10), Decimal(100), 1, Decimal(100)),
-            AssetQuota(beta.id, "SOL", Decimal(-4), Decimal(100), 1, Decimal(100)),
+            AssetQuota(alfa.id, "SOL", Decimal(10), Decimal(100), 1),
+            AssetQuota(beta.id, "SOL", Decimal(-4), Decimal(100), 1),
         ),
+        marks={"SOL": Decimal(150)},
     )
     net = position("SOL", TradeSide.LONG, "6", "150")
 

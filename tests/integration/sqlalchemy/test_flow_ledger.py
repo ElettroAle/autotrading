@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -13,6 +14,7 @@ from autotrading.adapters.outbound.sqlalchemy.tenant_repository import SqlAlchem
 from autotrading.application.flows.errors import FlowQuotaConflictError
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
 from autotrading.domain.flows.asset_quota import AssetQuota
+from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.ledger import (
     AccountLedger,
@@ -323,7 +325,7 @@ def two_flows_of(database: Engine) -> tuple[TenantId, UUID, FlowId, FlowId]:
 
 
 def a_quota(flow_id: FlowId, size: str) -> AssetQuota:
-    return AssetQuota(flow_id, "BTC", Decimal(size), Decimal("100.5"), 3, Decimal(101))
+    return AssetQuota(flow_id, "BTC", Decimal(size), Decimal("100.5"), 3)
 
 
 def test_the_quotas_of_an_account_are_replaced_with_the_ledger_and_seen_by_their_tenant_only(
@@ -382,3 +384,32 @@ def test_the_totals_take_the_pnl_of_the_quota_and_a_payment_enters_once_for_each
     assert ledger.recomputed_totals(alfa) == totals[alfa]
     read = ledger.recorded_after(account_id, EARLIER)
     assert ([e.flow_pnl for e in read.entries], read.funding) == ([Decimal(200)], shares)
+
+
+def test_an_execution_divided_among_quotas_enters_once_for_each_part_with_its_protection(database: Engine) -> None:
+    """ADR comandi-liquidazione-e-riconciliazione-sulle-quote."""
+    tenant_id, account_id, alfa, beta = two_flows_of(database)
+    ledger = SqlAlchemyFlowLedgerAdapter(database, tenant_id)
+    execution = an_execution("shared", size=Decimal(-3))
+    parts = tuple(
+        LedgerEntry(
+            replace(execution, size=Decimal(size)),
+            flow_id,
+            ExecutionKind.FLOW_ORDER,
+            platform_order=True,
+            protection=CloseReason.STOP_LOSS,
+            quota_pnl=Decimal(size),
+            share=True,
+        )
+        for flow_id, size in ((alfa, -2), (beta, -1))
+    )
+
+    first = ledger.record(account_id, AccountLedger(parts, ()), READ_AT)
+    again = ledger.record(account_id, AccountLedger(parts, ()), READ_AT)
+
+    read = ledger.recorded_after(account_id, EARLIER).entries
+    assert (len(first.entries), again.entries) == (2, ())
+    assert {(entry.flow_id, entry.share, entry.protection, entry.flow_pnl) for entry in read} == {
+        (alfa, True, CloseReason.STOP_LOSS, Decimal(-2)),
+        (beta, True, CloseReason.STOP_LOSS, Decimal(-1)),
+    }

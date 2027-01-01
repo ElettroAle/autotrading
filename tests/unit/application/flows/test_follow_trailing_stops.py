@@ -303,8 +303,8 @@ def test_on_a_shared_asset_the_stop_follows_the_quota_of_the_flow_not_the_positi
     bench.store.flows[1] = beta
     bench.hold(alfa, 63000, TradeSide.SHORT, stop=57000)
     bench.ledger.quotas[alfa.assigned_account_id] = (
-        AssetQuota(alfa.id, "BTC", SIZE, ENTRY, 1, ENTRY),
-        AssetQuota(beta.id, "BTC", -SIZE * 2, ENTRY, 1, ENTRY),
+        AssetQuota(alfa.id, "BTC", SIZE, ENTRY, 1),
+        AssetQuota(beta.id, "BTC", -SIZE * 2, ENTRY, 1),
     )
 
     bench.check()

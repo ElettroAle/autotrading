@@ -19,6 +19,7 @@ from autotrading.adapters.outbound.sqlalchemy.tables import (
 )
 from autotrading.application.flows.errors import FlowQuotaConflictError
 from autotrading.domain.flows.asset_quota import AssetQuota
+from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.ledger import (
     AccountLedger,
@@ -35,8 +36,8 @@ from autotrading.domain.flows.ledger import (
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 ZERO = Decimal(0)
-# The share of a payment that is not divided among quotas.
-WHOLE_PAYMENT = UUID(int=0)
+# The share of a payment, or of an execution, that is not divided among quotas.
+WHOLE_PAYMENT = WHOLE_EXECUTION = UUID(int=0)
 
 
 class SqlAlchemyFlowLedgerAdapter:
@@ -171,6 +172,8 @@ class SqlAlchemyFlowLedgerAdapter:
                 fee=execution.fee,
                 realized_pnl=execution.realized_pnl,
                 quota_pnl=entry.quota_pnl,
+                protection=None if entry.protection is None else entry.protection.name,
+                share_flow_id=flow_id if entry.share else WHOLE_EXECUTION,
                 start_position=execution.start_position,
                 liquidation=execution.liquidation,
                 executed_at=execution.executed_at,
@@ -224,7 +227,6 @@ class SqlAlchemyFlowLedgerAdapter:
                     size=quota.size,
                     entry_price=quota.entry_price,
                     leverage=quota.leverage,
-                    last_price=quota.last_price,
                 )
             )
 
@@ -241,7 +243,6 @@ class SqlAlchemyFlowLedgerAdapter:
                 row["size"],
                 row["entry_price"],
                 row["leverage"],
-                row["last_price"],
             )
             for row in connection.execute(query).mappings()
         )
@@ -333,7 +334,9 @@ def _entry_of(row: RowMapping) -> LedgerEntry:
         _flow_of(row),
         ExecutionKind(row["kind"]),
         platform_order=row["platform_order"],
+        protection=None if row["protection"] is None else CloseReason[row["protection"]],
         quota_pnl=row["quota_pnl"],
+        share=row["share_flow_id"] != WHOLE_EXECUTION,
     )
 
 

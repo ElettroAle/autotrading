@@ -303,6 +303,33 @@ class AssetQuotasPort(Protocol):
         ...
 
 
+class OffsetClosingPort(Protocol):
+    """What closing quotas that cancel each other out gave, without an order to the exchange (R1.1.10)."""
+
+    @property
+    def order_id(self) -> UUID: ...
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def realized_pnl(self) -> Decimal: ...
+
+    @property
+    def executed_at(self) -> datetime: ...
+
+
+class OffsetQuotasClosingPort(Protocol):
+    """Bound to the tenant of the request: closes in the ledger the fraction of the quotas of a shared asset of an
+    account that cancel each other out, at the price given (R1.1.10, ADR
+    comandi-liquidazione-e-riconciliazione-sulle-quote).
+    """
+
+    def execute(self, account_id: UUID, asset: str, fraction: Decimal, price: Decimal) -> OffsetClosingPort | None:
+        """None without quotas that cancel each other out on the asset."""
+        ...
+
+
 class SharedAssetPort(Protocol):
     @property
     def account_id(self) -> UUID: ...

@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.orders.align_quota_protections import (
@@ -12,7 +13,6 @@ from autotrading.application.orders.errors import NoOpenPositionError
 from autotrading.application.orders.open_trading_access import OpenTradingAccessCommand, OpenTradingAccessUseCase
 from autotrading.application.orders.ports import (
     ExchangeConnection,
-    OrderExchangePort,
     OrderRepositoryPort,
     SendingRetryPort,
 )
@@ -20,12 +20,12 @@ from autotrading.application.orders.sending import RetriedCalls, send_order, sup
 from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.closing_share import ClosingShare
-from autotrading.domain.orders.held_position import HeldPosition
-from autotrading.domain.orders.order import Order, OrderRequest, OrderSource
+from autotrading.domain.orders.order import Order, OrderOrigin, OrderRequest, OrderSource, OrderStatus
 from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.trading_access import TradingAccess
 
+ZERO = Decimal(0)
 operations = logging.getLogger("autotrading.orders")
 
 
@@ -54,6 +54,13 @@ class ExchangeClosing:
         return OrderOutcome.of(self.order, whole_position=self.whole_position)
 
 
+@dataclass(frozen=True, slots=True)
+class OffsetClosing:
+    """The quotas of the flows that cancel each other out, closed without an order to the exchange (R1.1.10)."""
+
+    outcome: OrderOutcome
+
+
 class CloseExchangePositionUseCase:
     """Closes in the worker the position on an asset, at a manual command of a user or for the procedure of
     verification (R0.3.2, R0.4.1, ADR 0023, ADR 0024).
@@ -67,6 +74,10 @@ class CloseExchangePositionUseCase:
 
     A closing for a flow on a shared asset takes the quota of the flow alone, and leaves the protections of the other
     flows (R1.1.10, ADR aperture-e-chiusure-di-un-flusso-sulla-sua-quota).
+
+    A manual closing of the account takes the whole position, which every quota of a shared asset is part of; with
+    quotas that cancel each other out there is no position, and they close at the market price (ADR
+    comandi-liquidazione-e-riconciliazione-sulle-quote).
     """
 
     def __init__(  # noqa: PLR0913, PLR0917 - the exchanges, the record of the orders, protections and quotas
@@ -89,14 +100,22 @@ class CloseExchangePositionUseCase:
         self._align = align
         self._retry = retry
 
-    def execute(self, command: CloseExchangePositionCommand) -> ExchangeClosing:
+    def execute(self, command: CloseExchangePositionCommand) -> ExchangeClosing | OffsetClosing:
         with self._shared.held(command.account_id, command.coin):
             return self._closed(command)
 
-    def _closed(self, command: CloseExchangePositionCommand) -> ExchangeClosing:
+    def _closed(self, command: CloseExchangePositionCommand) -> ExchangeClosing | OffsetClosing:
         access = self._access.execute(OpenTradingAccessCommand(command.account_id))
         exchange = supported_exchange(self._exchanges, access.exchange)
-        position = self._open_position(exchange.account, access, command)
+        of_the_account = command.source.flow_id is None and command.source.origin is OrderOrigin.MANUAL
+        # The quotas are born before the order of the account, from the position it is about to close.
+        of_flows = self._shared.quotas(command.account_id, command.coin) if of_the_account else None
+        holder = (command.account_id, command.source.flow_id)
+        position = self._shared.position(exchange.account, access, holder, command.coin)
+        if position is None and of_flows:
+            return self._closed_offsetting(command, access, exchange)
+        if position is None:
+            raise NoOpenPositionError(command.coin)
         market = exchange.market.order_market(command.coin)
         size = position.closing_size(command.share.fraction, market)
         closing = position.closing_order(self._slippage, size)
@@ -124,11 +143,26 @@ class CloseExchangePositionUseCase:
                 extra={"coin": command.coin, "error": str(error)},
             )
 
-    def _open_position(
-        self, exchange: OrderExchangePort, access: TradingAccess, command: CloseExchangePositionCommand
-    ) -> HeldPosition:
-        holder = (command.account_id, command.source.flow_id)
-        position = self._shared.position(exchange, access, holder, command.coin)
-        if position is None:
+    def _closed_offsetting(
+        self, command: CloseExchangePositionCommand, access: TradingAccess, exchange: ExchangeConnection
+    ) -> OffsetClosing:
+        price = exchange.market.market(command.coin).mid_price
+        closing = self._shared.close_offsetting(command.account_id, command.coin, command.share.fraction, price)
+        if closing is None:
             raise NoOpenPositionError(command.coin)
-        return position
+        whole = command.share.fraction >= 1
+        if whole:
+            self._protections.execute(CancelProtectionsCommand(command.account_id, command.coin))
+        self._aligned(command, access)
+        outcome = OrderOutcome(
+            closing.order_id,
+            OrderStatus.FILLED,
+            command.coin,
+            filled_size=closing.size,
+            average_price=price,
+            fee=ZERO,
+            realized_pnl=closing.realized_pnl,
+            executed_at=closing.executed_at,
+            whole_position=whole,
+        )
+        return OffsetClosing(outcome)

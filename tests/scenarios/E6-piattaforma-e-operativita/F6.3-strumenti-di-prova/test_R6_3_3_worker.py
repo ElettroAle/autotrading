@@ -24,6 +24,7 @@ from autotrading.domain.orders.order import Order, OrderOrigin, OrderSource
 from autotrading.domain.orders.protection_request import ProtectionRequest
 from autotrading.domain.orders.slippage import Slippage
 from tests.fakes.simulated_exchange import SIMULATED
+from tests.support.closings_of_exchange import ordered
 from tests.support.platform import Platform
 from tests.support.simulated_exchange_steps import *  # noqa: F403 - the steps of the simulated exchange, shared by the features
 from tests.support.simulated_exchange_steps import book_of, simulated_account_of
@@ -141,7 +142,8 @@ def buy_executed_within(platform: Platform, trading: Trading, size: str, percent
 def closed_at_market(platform: Platform, trading: Trading) -> None:
     account = simulated_account_of(platform, "anna")
     command = CloseExchangePositionCommand(account.id.value, "BTC", OrderSource(OrderOrigin.MANUAL, user_id="anna"))
-    trading.orders.append(platform.worker_for(account.tenant_id).close_exchange_position.execute(command).order)
+    closing = platform.worker_for(account.tenant_id).close_exchange_position.execute(command)
+    trading.orders.append(ordered(closing).order)
 
 
 @then(parsers.re(r"il prezzo di esecuzione è (?P<price>\d+) USDC"))

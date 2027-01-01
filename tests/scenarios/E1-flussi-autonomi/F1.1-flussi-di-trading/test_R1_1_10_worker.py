@@ -6,8 +6,9 @@ A closing is sent here as an order of the size of the quota the platform reads: 
 are of the orders of a flow on a shared asset.
 """
 
+import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -24,13 +25,15 @@ from autotrading.application.flows.record_account_executions import (
 )
 from autotrading.application.orders.open_position import OpenPositionCommand, OpenPositionUseCase
 from autotrading.domain.flows.account_activity import AccountPosition
+from autotrading.domain.flows.cycle_step import CycleStep
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_state import FlowState
 from autotrading.domain.flows.flow_status import FlowStatus
-from autotrading.domain.flows.ledger import Execution, FundingPayment
+from autotrading.domain.flows.ledger import Execution, ExecutionKind, FundingPayment, LedgerEntry
 from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.notifications.alert import AlertKind
 from autotrading.domain.orders import execution as orders_execution
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.market import Market
@@ -53,12 +56,13 @@ from tests.fakes.protection_repository import ProtectionStore
 from tests.fakes.trading_access import FakeTradingAccessAdapter
 from tests.fakes.waiting_orders import WaitingOrderStore
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
-from tests.support.activity import READ_AT, account_readings, an_activity
+from tests.support.activity import READ_AT, a_position, account_readings, an_activity
 from tests.support.closings import closing_readings
 from tests.support.exchange_connections import connection_of
+from tests.support.flow_cycles import FlowCycles
 from tests.support.flows import a_configuration, a_flow, scenario_catalog
 from tests.support.lifecycle_steps import Lifecycle, add_flow
-from tests.support.platform import Platform
+from tests.support.platform import STARTED_AT, Platform
 from tests.support.quota_stops import QuotaStops
 from tests.support.shared_positions import SharedPositions
 from tests.support.trading import HYPERLIQUID, new_access
@@ -71,6 +75,17 @@ TENANT = TenantId(uuid4())
 CAPITAL = Decimal(1000)
 # The price of the orders whose step names none.
 LAST_NAMED_PRICE = Decimal(110)
+OPENING = {
+    "azione": "apri",
+    "direzione": "long",
+    "quota": 0.5,
+    "leva": 2,
+    "obiettivo": None,
+    "stop": None,
+    "invalidazione": None,
+    "confidenza": 70,
+    "ragionamento": "rottura della resistenza",
+}
 
 
 def amount(text: str) -> Decimal:
@@ -200,7 +215,9 @@ class SharedAccount:
         positions = (
             AccountPosition("SOL", side, abs(self.net), abs(self.net) * mark, Decimal(0), 1, self.entry, mark),
         )
-        self.activity.activities[self.account_id] = an_activity(positions=positions if self.net else ())
+        # Without a position the reading of the account brings the market price of the quotas.
+        shown = an_activity(positions=positions) if self.net else replace(an_activity(), marks={"SOL": mark})
+        self.activity.activities[self.account_id] = shown
 
 
 @pytest.fixture
@@ -449,3 +466,122 @@ def stop_only_for_who_has_one(stops: QuotaStops) -> None:
 @then(parsers.re(rf"^lo stop sull'exchange copre i {number('size')} SOL rimasti$"))
 def stop_covers_what_is_left(stops: QuotaStops, size: str) -> None:
     assert stops.stops_on_exchange() == {"alfa": amount(size)}
+
+
+@dataclass
+class TradedQuotas:
+    """The flows of the rule on the platform and its worker: they open with their orders on an exchange that keeps one
+    position for the account, and the worker records and reconciles what the exchange shows."""
+
+    cycles: FlowCycles = field(default_factory=FlowCycles)
+    sent_before: int = 0
+    # The price each flow entered at.
+    entries: dict[str, Decimal] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.platform = self.cycles.platform
+        self.positions = SharedPositions(self.platform)
+        self.platform.markets[HYPERLIQUID].prices["SOL"] = Decimal(100)
+
+    def open(self, name: str, value: Decimal) -> None:
+        flow = self.cycles.add_flow("anna", name, assets=("SOL",))
+        self.positions.opens(flow, value)
+
+    @property
+    def account_id(self) -> UUID:
+        return self.cycles.flow("alfa").assigned_account_id
+
+    @property
+    def address(self) -> str:
+        return self.cycles.credentials_of("alfa").value("account_address")
+
+    def record(self) -> None:
+        tenant_id = self.cycles.flow("alfa").tenant_id
+        self.cycles.record_executions_of(tenant_id).execute(RecordAccountExecutionsCommand(self.account_id))
+
+    def quotas(self) -> dict[str, Decimal]:
+        names = {flow.id: flow.name.value for flow in self.platform.flows.flows}
+        return {names[quota.flow_id]: quota.size for quota in self.platform.ledger.quotas_of(self.account_id)}
+
+    def ledger_of(self, name: str) -> list[LedgerEntry]:
+        return self.platform.ledger.entries_of(self.cycles.flow(name).id)
+
+
+@pytest.fixture
+def traded() -> TradedQuotas:
+    return TradedQuotas()
+
+
+@given(parsers.re(r"^i flussi .* con quote aperte sullo stesso asset dello stesso conto$"))
+def flows_with_open_quotas(traded: TradedQuotas) -> None:
+    traded.open("alfa", Decimal(1000))
+    traded.open("beta", Decimal(500))
+    traded.record()
+    assert traded.quotas() == {"alfa": Decimal(10), "beta": Decimal(5)}
+    traded.entries = {name: traded.ledger_of(name)[-1].execution.price for name in ("alfa", "beta")}
+
+
+@when("l'exchange liquida la posizione")
+def exchange_liquidates(traded: TradedQuotas) -> None:
+    reader = traded.platform.activity_reader
+    held = Decimal(15)
+    reader.executions[traded.address].append(
+        Execution(
+            "liquidation",
+            "liquidation",
+            None,
+            "SOL",
+            -held,
+            Decimal(50),
+            Decimal(3),
+            Decimal(-750),
+            held,
+            liquidation=True,
+            executed_at=STARTED_AT + timedelta(minutes=1),
+        )
+    )
+    reader.activities[traded.address] = an_activity()
+    traded.platform.order_exchange.positions.clear()
+    traded.record()
+
+
+@then("tutte le quote sull'asset sono chiuse al prezzo di liquidazione")
+def every_quota_liquidated(traded: TradedQuotas) -> None:
+    assert traded.quotas() == {}
+    closings = [traded.ledger_of(name)[-1] for name in ("alfa", "beta")]
+    assert [(entry.kind, entry.execution.price, entry.execution.size) for entry in closings] == [
+        (ExecutionKind.LIQUIDATION, Decimal(50), Decimal(-10)),
+        (ExecutionKind.LIQUIDATION, Decimal(50), Decimal(-5)),
+    ]
+    assert [entry.flow_pnl for entry in closings] == [
+        (Decimal(50) - traded.entries["alfa"]) * 10,
+        (Decimal(50) - traded.entries["beta"]) * 5,
+    ]
+
+
+@then("il costo della liquidazione va alle quote nella direzione della posizione, in proporzione alla quantità")
+def cost_in_proportion(traded: TradedQuotas) -> None:
+    assert [traded.ledger_of(name)[-1].execution.fee for name in ("alfa", "beta")] == [Decimal(2), Decimal(1)]
+
+
+@when("la posizione letta dall'exchange non è la somma delle quote")
+def position_does_not_match(traded: TradedQuotas) -> None:
+    cycles = traded.cycles
+    traded.platform.hyperliquid.accept(cycles.credentials_of("alfa"), amount=Decimal(1000))
+    cycles.limits.set("SOL", market_price=Decimal(100))
+    extra = a_position("SOL", size=Decimal(17), mark_price=Decimal(100))
+    traded.platform.activity_reader.activities[traded.address] = an_activity(positions=(extra,))
+    cycles.model.text = json.dumps({"decisioni": [{"asset": "SOL", **OPENING}]})
+    traded.sent_before = len(traded.platform.order_exchange.sent)
+    cycles.run("alfa", "10:15")
+
+
+@then("la piattaforma apre un allarme sul conto e non fa nuove aperture sull'asset")
+def alarm_and_no_opening(traded: TradedQuotas) -> None:
+    tenant_id = traded.cycles.flow("alfa").tenant_id
+    assert [
+        (alert.cause.kind, alert.cause.resource.resource_id) for alert in traded.platform.alerts_of(tenant_id).alerts
+    ] == [(AlertKind.UNATTRIBUTABLE_POSITION, traded.account_id)]
+    assert len(traded.platform.order_exchange.sent) == traded.sent_before
+    checked = traded.cycles.last_record("alfa").document(CycleStep.RISK_CHECK)
+    assert "diversa dalla somma delle quote dei flussi" in json.dumps(checked, ensure_ascii=False)

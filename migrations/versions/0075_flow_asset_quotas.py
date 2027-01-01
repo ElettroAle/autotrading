@@ -30,7 +30,6 @@ def upgrade() -> None:
         sa.Column("size", sa.Numeric, nullable=False),
         sa.Column("entry_price", sa.Numeric, nullable=False),
         sa.Column("leverage", sa.Integer, nullable=False),
-        sa.Column("last_price", sa.Numeric, nullable=False),
         sa.ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
     )
     op.create_index("flow_asset_quotas_of_account", "flow_asset_quotas", ["account_id"])

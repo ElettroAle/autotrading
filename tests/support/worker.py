@@ -8,6 +8,7 @@ from autotrading.adapters.inbound.api.worker import WorkerUseCases
 from autotrading.adapters.outbound.threads.concurrent_calls import ThreadPoolConcurrentCallsAdapter
 from autotrading.adapters.outbound.threads.parallel_reads import ThreadPoolParallelReadsAdapter
 from autotrading.application.accounts.read_exchange_state import ReadExchangeStateUseCase
+from autotrading.application.flows.close_offset_quotas import CloseOffsetQuotasUseCase
 from autotrading.application.flows.read_account_activity import ReadAccountActivityUseCase
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
 from autotrading.application.flows.read_account_transfers import ReadAccountTransfersUseCase
@@ -52,6 +53,7 @@ from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.forecast_repository import InMemoryForecastRepositoryAdapter
 from tests.fakes.linked_chat_repository import InMemoryLinkedChatRepositoryAdapter, LinkedChatStore
 from tests.fakes.mailer import FakeMailerAdapter
+from tests.fakes.markets import FakeMarketsAdapter
 from tests.fakes.messenger import FakeMessengerAdapter
 from tests.fakes.notification_email_repository import (
     InMemoryNotificationEmailRepositoryAdapter,
@@ -82,6 +84,7 @@ from tests.support.mail_servers import MailServers
 from tests.support.notifications import notification_inbox, notification_routes
 from tests.support.platform import HYPERLIQUID, new_credentials
 from tests.support.procedure_orders import procedure_orders
+from tests.support.quota_prices import quota_prices
 from tests.support.retries import unlimited_retry
 from tests.support.shared_assets import alignment
 from tests.support.source_selections import platform_systems
@@ -117,6 +120,7 @@ class Worker:
             DeliverOutboxMessageUseCase(self.messenger, self.mailer, self.mail_servers.access_of).execute
         )
         self.activity_reader = FakeActivityReaderAdapter()
+        self.markets = {HYPERLIQUID: FakeMarketsAdapter()}
         self.protection_exchange = FakeProtectionExchangeAdapter()
         self.protections = ProtectionStore()
         # The orders at limit the worker follows, and what it tells and records of those it concludes (R1.5.6).
@@ -150,12 +154,13 @@ class Worker:
             ReadAccountExecutionsUseCase(accounts, opener, readers),
             self.platform_orders,
             self.ledger,
-            ReadAccountActivityUseCase(accounts, opener, readers),
+            ReadAccountActivityUseCase(accounts, opener, readers, quota_prices(self.ledger, self.markets)),
         )
         return SharedAssets(
             ReadAssetShareUseCase(flows, recording, self.ledger),
             self.asset_locks,
             ReadAssetQuotasUseCase(flows, recording, self.ledger),
+            CloseOffsetQuotasUseCase(flows, recording, self.ledger, lambda: STARTED_AT),
         )
 
     def for_tenant(self, tenant_id: TenantId) -> WorkerUseCases:
@@ -218,14 +223,18 @@ class Worker:
                 self.mail_servers.access_of(tenant_id),
                 self.mailer,
             ),
-            read_account_activity=ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader}),
+            read_account_activity=ReadAccountActivityUseCase(
+                accounts, opener, {HYPERLIQUID: self.activity_reader}, quota_prices(self.ledger, self.markets)
+            ),
             read_account_transfers=ReadAccountTransfersUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader}),
             record_account_executions=RecordAccountExecutionsUseCase(
                 InMemoryFlowRepositoryAdapter(self.flows, tenant_id),
                 ReadAccountExecutionsUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader}),
                 self.platform_orders,
                 self.ledger,
-                ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader}),
+                ReadAccountActivityUseCase(
+                    accounts, opener, {HYPERLIQUID: self.activity_reader}, quota_prices(self.ledger, self.markets)
+                ),
             ),
             run_cycle_on_demand=RunCycleOnDemandUseCase(
                 InMemoryFlowRepositoryAdapter(self.flows, tenant_id),

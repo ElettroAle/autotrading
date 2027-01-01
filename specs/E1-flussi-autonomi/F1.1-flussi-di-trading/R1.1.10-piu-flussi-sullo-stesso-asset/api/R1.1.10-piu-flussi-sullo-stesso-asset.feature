@@ -44,3 +44,16 @@ Funzionalità: R1.1.10 Più flussi sullo stesso asset dello stesso conto
       Dato "alfa" e "beta" con l'asset "SOL" in comune
       Quando "beta" è fermato chiudendo le posizioni
       Allora la posizione sull'exchange è la quota di "alfa", con il suo stop sull'exchange
+
+  Regola: chiusure e liquidazione
+
+    Contesto:
+      Dato i flussi "alfa" e "beta" con quote aperte sullo stesso asset dello stesso conto
+
+    Scenario: Fermare un flusso chiudendo le posizioni
+      Quando l'utente ferma "alfa" chiudendo le posizioni
+      Allora le quote di "alfa" sono chiuse e quelle di "beta" restano aperte
+
+    Scenario: Chiusura manuale dal conto
+      Quando l'utente chiude la posizione sull'asset dal conto
+      Allora le quote di tutti i flussi sono chiuse allo stesso prezzo

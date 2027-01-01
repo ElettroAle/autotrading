@@ -340,7 +340,7 @@ def test_the_risk_of_a_reversal_keeps_the_positions_no_closing_waits_on() -> Non
 def test_on_a_shared_asset_the_cycle_sees_the_quota_of_the_flow_and_not_the_net_position() -> None:
     """ADR quote-dei-flussi-su-un-asset-condiviso."""
     quota = AccountPosition("BTC", TradeSide.SHORT, Decimal(4), Decimal(40), Decimal(-1), 2, Decimal(110), Decimal(111))
-    shared = attributed().sharing(QuotaBook(frozenset({"BTC"})))
+    shared = replace(attributed(), quotas=QuotaBook(frozenset({"BTC"})))
 
     cycle = cycle_flow(replace(shared, positions=(quota,)))
 

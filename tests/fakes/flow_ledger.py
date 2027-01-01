@@ -77,8 +77,8 @@ class InMemoryFlowLedgerAdapter:
                 raise FlowQuotaConflictError
             self.quotas[account_id] = ledger.quotas.after
         recorded = self.entries.setdefault(account_id, [])
-        known = {entry.execution.key for entry in recorded}
-        added = tuple(entry for entry in ledger.entries if entry.execution.key not in known)
+        known = {_part_key(entry) for entry in recorded}
+        added = tuple(entry for entry in ledger.entries if _part_key(entry) not in known)
         recorded.extend(added)
         for entry in added:
             if entry.flow_id is not None:
@@ -131,6 +131,11 @@ class InMemoryFlowLedgerAdapter:
 
     def _of(self, flow_id: FlowId) -> FlowTotals:
         return self.totals.get(flow_id) or FlowTotals(flow_id)
+
+
+def _part_key(entry: LedgerEntry) -> tuple[tuple[str, str], FlowId | None]:
+    """An execution enters once, or once for each of its parts."""
+    return (entry.execution.key, entry.flow_id if entry.share else None)
 
 
 def _share_key(entry: FundingEntry) -> tuple[str, datetime, FlowId | None]:

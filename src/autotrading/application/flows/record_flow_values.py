@@ -40,9 +40,7 @@ class RecordFlowValuesUseCase:
         totals = self._ledger.totals_of(flow_ids)
         changes = self._flows.capital_changes_of(flow_ids)
         accounts = {flow.assigned_account_id for flow in flows}
-        books = {
-            account_id: read_quota_book(flows, self._ledger, account_id, activity.positions) for account_id in accounts
-        }
+        books = {account_id: read_quota_book(flows, self._ledger, account_id, activity) for account_id in accounts}
         states = (
             FlowState.attributed(
                 flow,

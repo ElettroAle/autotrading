@@ -9,10 +9,12 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from autotrading.application.flows.close_offset_quotas import OffsetQuotasClosing
 from autotrading.application.orders.cancel_protections import CancelProtectionsCommand, CancelProtectionsUseCase
 from autotrading.application.orders.close_exchange_position import (
     CloseExchangePositionCommand,
     CloseExchangePositionUseCase,
+    OffsetClosing,
 )
 from autotrading.application.orders.errors import NoOpenPositionError
 from autotrading.application.orders.execute_flow_orders import (
@@ -26,7 +28,8 @@ from autotrading.application.orders.place_waiting_order import PlaceWaitingOrder
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionUseCase
 from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
-from autotrading.domain.flows.asset_quota import AssetShare
+from autotrading.domain.flows.asset_quota import AssetShare, HeldQuota
+from autotrading.domain.orders.closing_share import ClosingShare
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.flow_order import FlowClosing, FlowOpening
 from autotrading.domain.orders.market_depth import DepthLevel, MarketDepth
@@ -42,6 +45,7 @@ from tests.fakes.asset_quotas import FakeAssetQuotasAdapter
 from tests.fakes.asset_share import FakeAssetShareAdapter
 from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.flow_closing_recorder import FakeFlowClosingRecorderAdapter
+from tests.fakes.offset_quotas_closing import FakeOffsetQuotasClosingAdapter
 from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.fakes.order_rejected_notices import FakeOrderRejectedNoticeAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
@@ -51,6 +55,7 @@ from tests.fakes.protection_exchange import FakeProtectionExchangeAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
+from tests.support.closings_of_exchange import ordered
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
 from tests.support.shared_assets import alignment
@@ -78,7 +83,8 @@ class Bench:
         self.accesses.accesses[ACCOUNT] = self.access
         self.shares = FakeAssetShareAdapter()
         self.exclusion = InMemoryAssetOrdersExclusionAdapter()
-        self.shared = SharedAssets(self.shares, self.exclusion, FakeAssetQuotasAdapter())
+        self.quotas, self.offsets = FakeAssetQuotasAdapter(), FakeOffsetQuotasClosingAdapter()
+        self.shared = SharedAssets(self.shares, self.exclusion, self.quotas, self.offsets)
         self.shares.shares[ACCOUNT, ALFA, "ETH"] = AssetShare(Decimal(2), Decimal(3000), 3, 2)
         self.shares.shares[ACCOUNT, BETA, "ETH"] = AssetShare(Decimal(0), Decimal(0), 2, 2)
         exchanges = {HYPERLIQUID: connection_of(self.exchange, self.protection_exchange)}
@@ -197,7 +203,7 @@ def test_an_opening_on_a_shared_asset_is_sent_with_the_lowest_leverage(bench: Be
 def test_a_command_of_a_flow_closes_its_quota_and_leaves_the_protections_of_the_others(bench: Bench) -> None:
     source = OrderSource(OrderOrigin.MANUAL, "oid-anna", closing_flow_id=ALFA)
 
-    closing = bench.close.execute(CloseExchangePositionCommand(ACCOUNT, "ETH", source))
+    closing = ordered(bench.close.execute(CloseExchangePositionCommand(ACCOUNT, "ETH", source)))
 
     assert (closing.order.request.market_order.quota_entry_price, closing.whole_position) == (Decimal(3000), True)
     assert bench.protected_flows() == [BETA]
@@ -259,3 +265,43 @@ def test_a_quota_opened_at_limit_is_protected_although_another_flow_has_its_stop
 
     assert BETA in bench.protected_flows()
     assert bench.exclusion.held == [(ACCOUNT, "ETH")]
+
+
+def test_the_closing_of_the_account_of_quotas_that_cancel_each_other_out_sends_no_order(bench: Bench) -> None:
+    quotas = (HeldQuota(ALFA, Decimal(2), Decimal(3000), 1), HeldQuota(BETA, Decimal(-2), Decimal(3100), 1))
+    bench.quotas.quotas[ACCOUNT, "ETH"] = quotas
+    order_id = uuid4()
+    bench.offsets.closings[ACCOUNT, "ETH"] = OffsetQuotasClosing(order_id, Decimal(2), Decimal(100), AT)
+    source = OrderSource(OrderOrigin.MANUAL, "oid-anna")
+
+    closing = bench.close.execute(CloseExchangePositionCommand(ACCOUNT, "ETH", source))
+
+    assert isinstance(closing, OffsetClosing)
+    assert (closing.outcome.order_id, closing.outcome.filled_size, closing.outcome.whole_position) == (
+        order_id,
+        Decimal(2),
+        True,
+    )
+    assert bench.exchange.sent == []
+    assert bench.offsets.asked == [(ACCOUNT, "ETH", Decimal(1), closing.outcome.average_price)]
+    assert bench.protected_flows() == []
+
+
+def test_a_part_of_quotas_that_cancel_each_other_out_keeps_the_protections(bench: Bench) -> None:
+    quotas = (HeldQuota(ALFA, Decimal(2), Decimal(3000), 1), HeldQuota(BETA, Decimal(-2), Decimal(3100), 1))
+    bench.quotas.quotas[ACCOUNT, "ETH"] = quotas
+    bench.offsets.closings[ACCOUNT, "ETH"] = OffsetQuotasClosing(uuid4(), Decimal(1), Decimal(0), AT)
+    source = OrderSource(OrderOrigin.MANUAL, "oid-anna")
+
+    closing = bench.close.execute(CloseExchangePositionCommand(ACCOUNT, "ETH", source, ClosingShare(50)))
+
+    assert isinstance(closing, OffsetClosing)
+    assert closing.outcome.whole_position is False
+    assert set(bench.protected_flows()) == {ALFA, BETA}
+
+
+def test_without_quotas_left_to_close_the_account_has_no_position(bench: Bench) -> None:
+    bench.quotas.quotas[ACCOUNT, "ETH"] = (HeldQuota(ALFA, Decimal(2), Decimal(3000), 1),)
+
+    with pytest.raises(NoOpenPositionError):
+        bench.close.execute(CloseExchangePositionCommand(ACCOUNT, "ETH", OrderSource(OrderOrigin.MANUAL, "oid-anna")))

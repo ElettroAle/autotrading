@@ -106,6 +106,7 @@ class CycleFlow:
             account_exposure=self.account_exposure.of_account,
             account_exposure_limit=self.account_exposure.limit,
             waiting_openings=attributed.waiting_openings,
+            unmatched_assets=attributed.unmatched_assets,
             open_sizes=frozendict(
                 {
                     position.asset: PositionSize(position.size, position.mark_price)

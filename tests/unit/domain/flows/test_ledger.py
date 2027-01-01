@@ -1,7 +1,11 @@
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+import pytest
+
+from autotrading.domain.flows.asset_quota import AssetQuota, QuotaBook
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_status import FlowStatus
@@ -16,6 +20,7 @@ from autotrading.domain.flows.ledger import (
     FundingPayment,
     LedgerEntry,
     LedgerKeys,
+    OffsetClosing,
     PlatformOrder,
     PlatformOrders,
 )
@@ -254,3 +259,118 @@ def test_a_closing_of_the_size_of_the_flow_out_of_a_bigger_position_belongs_to_n
 
 def _entry(execution: Execution) -> LedgerEntry:
     return LedgerEntry(execution, None, ExecutionKind.FLOW_ORDER)
+
+
+def shared_quotas(alfa: str = "10", beta: str = "5") -> tuple[Flow, Flow, tuple[AssetQuota, ...]]:
+    """Alfa and beta with a quota each on SOL, entered at 100."""
+    first, second = flow_on("SOL"), flow_on("SOL")
+    quotas = tuple(
+        AssetQuota(flow.id, "SOL", Decimal(size), Decimal(100), 1) for flow, size in ((first, alfa), (second, beta))
+    )
+    return first, second, quotas
+
+
+def divided(
+    alfa: Flow,
+    beta: Flow,
+    quotas: tuple[AssetQuota, ...],
+    execution: Execution,
+    sent: PlatformOrder | None = None,
+) -> list[tuple[FlowId | None, ExecutionKind, Decimal, Decimal, Decimal]]:
+    orders = {} if sent is None or execution.order_id is None else {execution.order_id: sent}
+    book = QuotaBook(frozenset({"SOL"}), quotas)
+    ledger = AccountLedger.attributed([alfa, beta], window_of(execution), orders, {}, book)
+    return [
+        (entry.flow_id, entry.kind, entry.execution.size, entry.execution.fee, entry.flow_pnl)
+        for entry in ledger.entries
+    ]
+
+
+def closing_of(size: str, order: UUID | None = None, *, liquidation: bool = False) -> Execution:
+    return replace(
+        a_fill("SOL", order, size=Decimal(size)),
+        price=Decimal(80),
+        fee=Decimal(3),
+        start_position=-Decimal(size),
+        liquidation=liquidation,
+    )
+
+
+def test_the_closing_of_the_account_closes_every_quota_at_its_one_price() -> None:
+    alfa, beta, quotas = shared_quotas()
+    order = uuid4()
+
+    entries = divided(alfa, beta, quotas, closing_of("-15", order), PlatformOrder(None))
+
+    assert entries == [
+        (alfa.id, ExecutionKind.ACCOUNT_CLOSING, Decimal(-10), Decimal(2), Decimal(-200)),
+        (beta.id, ExecutionKind.ACCOUNT_CLOSING, Decimal(-5), Decimal(1), Decimal(-100)),
+    ]
+
+
+@pytest.mark.parametrize("sent", [PlatformOrder(None, verification=True), None])
+def test_an_order_of_the_verification_or_a_part_closed_outside_takes_no_quota(sent: PlatformOrder | None) -> None:
+    alfa, beta, quotas = shared_quotas()
+    order = uuid4() if sent else None
+
+    entries = divided(alfa, beta, quotas, closing_of("-7", order), sent)
+
+    assert [kind for _, kind, *_ in entries] == [ExecutionKind.UNATTRIBUTED]
+
+
+def test_the_whole_position_closed_outside_closes_every_quota() -> None:
+    alfa, beta, quotas = shared_quotas()
+
+    entries = divided(alfa, beta, quotas, closing_of("-15"))
+
+    assert [(flow, kind, size) for flow, kind, size, *_ in entries] == [
+        (alfa.id, ExecutionKind.OUTSIDE_CLOSING, Decimal(-10)),
+        (beta.id, ExecutionKind.OUTSIDE_CLOSING, Decimal(-5)),
+    ]
+
+
+def test_a_liquidation_closes_every_quota_and_charges_those_in_the_direction_of_the_position() -> None:
+    alfa, beta, quotas = shared_quotas("10", "-4")
+
+    entries = divided(alfa, beta, quotas, closing_of("-6", liquidation=True))
+
+    assert entries == [
+        (alfa.id, ExecutionKind.LIQUIDATION, Decimal(-10), Decimal(3), Decimal(-200)),
+        (beta.id, ExecutionKind.LIQUIDATION, Decimal(4), Decimal(0), Decimal(80)),
+    ]
+
+
+def test_quotas_that_cancel_each_other_out_close_in_the_ledger_without_an_order() -> None:
+    alfa, beta, quotas = shared_quotas("10", "-10")
+    order = uuid4()
+    closing = OffsetClosing("SOL", Decimal("0.5"), Decimal(120), order, READ_AT)
+
+    ledger = AccountLedger.offsetting(QuotaBook(frozenset({"SOL"}), quotas), closing, quotas)
+
+    assert [
+        (entry.flow_id, entry.kind, entry.execution.size, entry.execution.price, entry.flow_pnl, entry.share)
+        for entry in ledger.entries
+    ] == [
+        (alfa.id, ExecutionKind.ACCOUNT_CLOSING, Decimal(-5), Decimal(120), Decimal(100), True),
+        (beta.id, ExecutionKind.ACCOUNT_CLOSING, Decimal(5), Decimal(120), Decimal(-100), True),
+    ]
+    assert {entry.execution.order_id for entry in ledger.entries} == {order}
+    assert [quota.size for quota in ledger.quotas.after] == [Decimal(5), Decimal(-5)]
+    assert ledger.quotas.before == quotas
+
+
+def test_two_recordings_one_after_the_other_add_up() -> None:
+    first = AccountLedger((LedgerEntry(a_fill("SOL", None), None, ExecutionKind.UNATTRIBUTED),), ())
+    second = AccountLedger(
+        (LedgerEntry(a_fill("BTC", None), None, ExecutionKind.UNATTRIBUTED),),
+        (FundingEntry(a_payment("BTC", Decimal(1)), None),),
+        (a_movement(Decimal(1)),),
+    )
+
+    both = first.followed_by(second)
+
+    assert (both.entries, both.funding, both.movements) == (
+        first.entries + second.entries,
+        second.funding,
+        second.movements,
+    )

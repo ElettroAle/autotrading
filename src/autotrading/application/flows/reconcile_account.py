@@ -11,12 +11,14 @@ from autotrading.application.flows.ports import (
     ReconciliationAlarmPorts,
     ReconciliationRepositoryPort,
 )
+from autotrading.application.flows.quota_book import read_quota_book
 from autotrading.application.flows.record_account_executions import (
     RecordAccountExecutionsCommand,
     RecordAccountExecutionsUseCase,
 )
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.account_reconciliation import AccountReading, AccountReconciliation, OutsideClosing
+from autotrading.domain.flows.asset_quota import QuotaBook
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.ledger import AccountLedger
 from autotrading.domain.flows.reconciliation_alarm import ReconciliationAlarm
@@ -50,6 +52,10 @@ class ReconcileAccountUseCase:
     A balance beyond the threshold of the account opens an alarm, told to the user once while it stays open. A position
     no flow explains that is no longer open resolves, with its alert (R6.2.3).
     Nothing on the exchange is touched but the protections such a closing leaves, and the cycles keep running.
+
+    On a shared asset the position of the account is compared with the sum of the quotas; a difference is read once
+    more before it is a case, as an order of another flow may have executed between the readings (R1.1.10, ADR
+    comandi-liquidazione-e-riconciliazione-sulle-quote).
     """
 
     def __init__(  # noqa: PLR0913, PLR0917 - the readings it compares and where each outcome goes
@@ -79,7 +85,10 @@ class ReconcileAccountUseCase:
         threshold = self._alarms.thresholds.deviation_threshold(account_id)
         recorded = self._record_executions.execute(RecordAccountExecutionsCommand(account_id))
         previous = self._readings.last_reading(account_id)
-        activity = self._activity.execute(account_id)
+        activity, book = self._read(account_id)
+        if book.unmatched(activity.positions):
+            recorded = recorded.followed_by(self._record_executions.execute(RecordAccountExecutionsCommand(account_id)))
+            activity, book = self._read(account_id)
         reconciliation = AccountReconciliation.of(
             account_id,
             (flow for flow in self._flows.list() if flow.belongs_to(account_id)),
@@ -88,6 +97,7 @@ class ReconcileAccountUseCase:
             recorded,
             self._ledger_since(account_id, previous),
             threshold,
+            book,
         )
         new_items = tuple(item for item in reconciliation.items if self._readings.record(item))
         self._readings.resolve_positions(account_id, reconciliation.open_assets)
@@ -99,6 +109,11 @@ class ReconcileAccountUseCase:
         self._raise(reconciliation.alarm)
         self._readings.save_reading(reconciliation.reading)
         return ReconciliationOutcome(activity, new_items, reconciliation.closed_outside)
+
+    def _read(self, account_id: UUID) -> tuple[AccountActivity, QuotaBook]:
+        """The account as the exchange shows it now and the quotas of its flows."""
+        activity = self._activity.execute(account_id)
+        return activity, read_quota_book(self._flows.list(), self._ledger, account_id, activity)
 
     def _ledger_since(self, account_id: UUID, previous: AccountReading | None) -> AccountLedger:
         if previous is None:

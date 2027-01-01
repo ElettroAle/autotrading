@@ -3,11 +3,12 @@ quote-dei-flussi-su-un-asset-condiviso)."""
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from uuid import UUID
 
 from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition
+from autotrading.domain.flows.errors import QuotaPriceUnknownError
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.trade_side import TradeSide
@@ -17,18 +18,13 @@ ZERO = Decimal(0)
 
 @dataclass(frozen=True, slots=True)
 class AssetQuota:
-    """The part of a shared asset that belongs to a flow: size signed, positive for a long one.
-
-    The exchange shows no price of an asset whose quotas cancel each other out: `last_price`, the price of the last
-    execution the quotas heard of, values them then.
-    """
+    """The part of a shared asset that belongs to a flow: size signed, positive for a long one."""
 
     flow_id: FlowId
     asset: str
     size: Decimal
     entry_price: Decimal
     leverage: int
-    last_price: Decimal
 
     def position(self, mark_price: Decimal) -> AccountPosition:
         """The quota as the position of its flow, valued at the market price on its own entry."""
@@ -97,6 +93,8 @@ class QuotaBook:
 
     shared: frozenset[str] = frozenset()
     quotas: tuple[AssetQuota, ...] = ()
+    # The market price of the assets the exchange shows no position of, as their quotas cancel each other out.
+    marks: Mapping[str, Decimal] = field(default_factory=lambda: frozendict({}))
 
     @classmethod
     def of(cls, account_id: UUID, flows: Iterable[Flow], recorded: Iterable[AssetQuota]) -> QuotaBook:
@@ -123,7 +121,7 @@ class QuotaBook:
         """
         shown = {position.asset: position for position in positions if position.asset in self.unborn}
         born = tuple(
-            AssetQuota(flow_id, asset, sizes[asset], position.entry_price, position.leverage, position.mark_price)
+            AssetQuota(flow_id, asset, sizes[asset], position.entry_price, position.leverage)
             for flow_id, sizes in held.items()
             for asset, position in shown.items()
             if sizes.get(asset, ZERO) != ZERO
@@ -151,28 +149,64 @@ class QuotaBook:
         self, flow_id: FlowId, asset: str, size: Decimal, price: Decimal, leverage: int | None = None
     ) -> tuple[QuotaBook, Decimal]:
         """The book after an execution of the flow on a shared asset, and the PnL its quota realized."""
-        current = self._quota_of(flow_id, asset) or AssetQuota(flow_id, asset, ZERO, price, leverage or 1, price)
+        current = self._quota_of(flow_id, asset) or AssetQuota(flow_id, asset, ZERO, price, leverage or 1)
         moved, realized = current.filled(size, price, leverage)
-        others = tuple(
-            replace(quota, last_price=price) if quota.asset == asset else quota
-            for quota in self.quotas
-            if (quota.flow_id, quota.asset) != (flow_id, asset)
-        )
-        kept = (replace(moved, last_price=price),) if moved.size != ZERO else ()
+        others = tuple(quota for quota in self.quotas if (quota.flow_id, quota.asset) != (flow_id, asset))
+        kept = (moved,) if moved.size != ZERO else ()
         return replace(self, quotas=others + kept), realized
+
+    def net_of(self, asset: str) -> Decimal:
+        """The signed sum of the quotas of the asset: what the one position of the exchange is."""
+        return sum((quota.size for quota in self._quotas_of_asset(asset)), ZERO)
+
+    def unmatched(self, positions: Iterable[AccountPosition]) -> Mapping[str, Decimal]:
+        """The shared assets whose position on the exchange is not the sum of the quotas, each with the difference
+        between the two (R1.1.10).
+        """
+        held = {
+            position.asset: position.size if position.side is TradeSide.LONG else -position.size
+            for position in positions
+        }
+        differences = {asset: held.get(asset, ZERO) - self.net_of(asset) for asset in self.shared}
+        return frozendict({asset: difference for asset, difference in differences.items() if difference != ZERO})
 
     def shares(self, asset: str, amount: Decimal) -> tuple[tuple[FlowId, Decimal], ...]:
         """An amount the exchange paid on the net position of a shared asset, divided in proportion to the signed
-        quotas; the last share takes what the division leaves, so the shares add up to the amount. Nothing to divide
-        on when the quotas cancel each other out.
+        quotas; nothing to divide on when the quotas cancel each other out.
         """
-        quotas = [quota for quota in self.quotas if quota.asset == asset]
-        net = sum((quota.size for quota in quotas), ZERO)
-        if net == ZERO:
-            return ()
-        shares = [(quota.flow_id, amount * quota.size / net) for quota in quotas[:-1]]
-        rest = amount - sum((share for _, share in shares), ZERO)
-        return (*shares, (quotas[-1].flow_id, rest))
+        weights = [(quota.flow_id, quota.size) for quota in self._quotas_of_asset(asset)]
+        return _divided(amount, weights)
+
+    def closing_parts(self, asset: str, size: Decimal) -> tuple[tuple[FlowId, Decimal], ...]:
+        """The part of each quota an execution on the account takes, signed as the execution: every quota loses the
+        share of itself the execution takes of their sum.
+        """
+        return _divided(size, [(quota.flow_id, quota.size) for quota in self._quotas_of_asset(asset)])
+
+    def offsetting_parts(self, asset: str, fraction: Decimal) -> tuple[tuple[FlowId, Decimal], ...]:
+        """What closes the fraction of every quota of an asset whose quotas cancel each other out: no order goes to
+        the exchange.
+        """
+        return tuple((quota.flow_id, -quota.size * fraction) for quota in self._quotas_of_asset(asset))
+
+    def costs(self, asset: str, amount: Decimal, *, of_direction: bool) -> Mapping[FlowId, Decimal]:
+        """A cost of an execution on the account, divided in proportion to the size of the quotas: of every quota of
+        the asset, or only of those in the direction of the position, as for the cost of a liquidation (R1.1.10).
+        """
+        net = self.net_of(asset)
+        charged = [
+            (quota.flow_id, abs(quota.size))
+            for quota in self._quotas_of_asset(asset)
+            if not of_direction or quota.size * net > ZERO
+        ]
+        return frozendict(dict(_divided(amount, charged)))
+
+    def priced(self, positions: Iterable[AccountPosition], marks: Mapping[str, Decimal]) -> QuotaBook:
+        """The book with the market price its quotas are valued at: that of the position of the account, or the one
+        read apart for an asset without a position.
+        """
+        shown = {position.asset: position.mark_price for position in positions}
+        return replace(self, marks=frozendict({**marks, **shown}))
 
     def positions_of(self, flow: Flow, positions: Sequence[AccountPosition]) -> tuple[AccountPosition, ...]:
         """The positions of the flow: the exchange's on the assets it has alone, its quotas on the shared ones."""
@@ -181,19 +215,39 @@ class QuotaBook:
         )
         if not flow.status.holds_account:
             return alone
-        marks = {position.asset: position.mark_price for position in positions}
-        return alone + tuple(
-            quota.position(marks.get(quota.asset, quota.last_price))
-            for quota in self.quotas
-            if quota.flow_id == flow.id
-        )
+        priced = self.priced(positions, self.marks)
+        return alone + tuple(priced.valued(quota) for quota in self.quotas if quota.flow_id == flow.id)
+
+    def valued(self, quota: AssetQuota) -> AccountPosition:
+        """The quota as a position at the market price; never at the price of a past execution (ADR
+        aperture-e-chiusure-di-un-flusso-sulla-sua-quota).
+        """
+        mark = self.marks.get(quota.asset)
+        if mark is None:
+            raise QuotaPriceUnknownError(quota.asset)
+        return quota.position(mark)
 
     def activity_of(self, flow: Flow, activity: AccountActivity) -> AccountActivity:
         """The account as the flow sees it: with its positions alone, quotas in place of the shared ones."""
         return replace(activity, positions=self.positions_of(flow, activity.positions))
 
+    def _quotas_of_asset(self, asset: str) -> tuple[AssetQuota, ...]:
+        return tuple(quota for quota in self.quotas if quota.asset == asset)
+
     def _quota_of(self, flow_id: FlowId, asset: str) -> AssetQuota | None:
         return next((quota for quota in self.quotas if quota.flow_id == flow_id and quota.asset == asset), None)
+
+
+def _divided(amount: Decimal, weights: Sequence[tuple[FlowId, Decimal]]) -> tuple[tuple[FlowId, Decimal], ...]:
+    """The amount in proportion to the weights; the last share takes what the division leaves, so the shares add up
+    to the amount. Nothing when the weights add up to nothing.
+    """
+    total = sum((weight for _, weight in weights), ZERO)
+    if total == ZERO:
+        return ()
+    shares = [(flow_id, amount * weight / total) for flow_id, weight in weights[:-1]]
+    rest = amount - sum((share for _, share in shares), ZERO)
+    return (*shares, (weights[-1][0], rest))
 
 
 def _has(flow: Flow, asset: str) -> bool:

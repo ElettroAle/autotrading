@@ -670,3 +670,12 @@ class CalmAndAgitatedBeyondAssetsError(StrategyParameterError):
 
     def __init__(self, parameter: str) -> None:
         super().__init__("calmi più agitati non superano gli asset del flusso", parameter)
+
+
+class QuotaPriceUnknownError(DomainError):
+    """A quota cannot be valued without the market price of its asset: never at a past price (R1.1.10)."""
+
+    status_code = 503
+
+    def __init__(self, asset: str) -> None:
+        super().__init__(f"prezzo di mercato di {asset} non disponibile per valutare le quote")

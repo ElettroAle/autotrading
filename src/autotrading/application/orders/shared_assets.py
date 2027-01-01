@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from decimal import Decimal
 from uuid import UUID
 
 from autotrading.application.orders.ports import (
@@ -8,6 +9,8 @@ from autotrading.application.orders.ports import (
     AssetQuotasPort,
     AssetSharePort,
     HeldQuotaPort,
+    OffsetClosingPort,
+    OffsetQuotasClosingPort,
     OrderExchangePort,
 )
 from autotrading.domain.orders.direction import Direction
@@ -25,10 +28,17 @@ class SharedAssets:
     shares: AssetSharePort
     exclusion: AssetOrdersExclusionPort
     every_quota: AssetQuotasPort
+    offsets: OffsetQuotasClosingPort
 
     def quotas(self, account_id: UUID, asset: str) -> Sequence[HeldQuotaPort] | None:
         """The quotas of the flows on a shared asset of the account; None for an asset not shared."""
         return self.every_quota.execute(account_id, asset)
+
+    def close_offsetting(
+        self, account_id: UUID, asset: str, fraction: Decimal, price: Decimal
+    ) -> OffsetClosingPort | None:
+        """Closes the quotas of the asset that cancel each other out: the account has no position to close."""
+        return self.offsets.execute(account_id, asset, fraction, price)
 
     def held(self, account_id: UUID, asset: str) -> AbstractContextManager[None]:
         return self.exclusion.hold(account_id, asset)

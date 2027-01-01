@@ -531,7 +531,14 @@ account_fills = Table(
     Column("recorded_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     # The PnL on the quota of the flow, for an execution on a shared asset (R1.1.10).
     Column("quota_pnl", Numeric),
-    UniqueConstraint("tenant_id", "account_id", "fill_id", "exchange_order_id", name="account_fills_once"),
+    # The stop loss or take profit of the flow that executed, when the execution is one.
+    Column("protection", Text),
+    # The flow of a part of an execution on the account divided among quotas, the zero identifier otherwise: an
+    # execution enters once, or once for each of its parts (R1.1.10).
+    Column("share_flow_id", Uuid, nullable=False, server_default=text("'00000000-0000-0000-0000-000000000000'")),
+    UniqueConstraint(
+        "tenant_id", "account_id", "fill_id", "exchange_order_id", "share_flow_id", name="account_fills_once"
+    ),
 )
 
 account_funding = Table(
@@ -607,7 +614,6 @@ flow_asset_quotas = Table(
     Column("size", Numeric, nullable=False),
     Column("entry_price", Numeric, nullable=False),
     Column("leverage", Integer, nullable=False),
-    Column("last_price", Numeric, nullable=False),
     ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
 )
 

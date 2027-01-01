@@ -42,7 +42,7 @@ def test_an_asset_a_flow_has_alone_has_no_quotas() -> None:
 def test_the_quotas_of_a_shared_asset_are_given_with_their_flow_size_entry_and_leverage() -> None:
     store, ledger = flows_on_sol(2), InMemoryFlowLedgerAdapter()
     alfa = store.flows[0]
-    ledger.quotas[ACCOUNT] = (AssetQuota(alfa.id, "SOL", Decimal(-4), Decimal(110), 3, Decimal(100)),)
+    ledger.quotas[ACCOUNT] = (AssetQuota(alfa.id, "SOL", Decimal(-4), Decimal(110), 3),)
 
     quotas = quotas_use_case(store, ledger).execute(ACCOUNT, "SOL")
 
@@ -52,9 +52,7 @@ def test_the_quotas_of_a_shared_asset_are_given_with_their_flow_size_entry_and_l
 def test_the_assets_with_quotas_are_listed_by_account() -> None:
     store, ledger = flows_on_sol(2), InMemoryFlowLedgerAdapter()
     ledger.quotas[ACCOUNT] = tuple(
-        AssetQuota(flow.id, asset, Decimal(1), Decimal(1), 1, Decimal(1))
-        for asset in ("SOL", "BTC")
-        for flow in store.flows
+        AssetQuota(flow.id, asset, Decimal(1), Decimal(1), 1) for asset in ("SOL", "BTC") for flow in store.flows
     )
     flows = InMemoryFlowRepositoryAdapter(store, TENANT)
 

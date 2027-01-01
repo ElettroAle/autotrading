@@ -261,7 +261,7 @@ def test_the_first_recording_after_an_asset_becomes_shared_gives_the_position_to
 def test_the_quotas_are_removed_when_the_asset_is_of_one_flow_again() -> None:
     bench = Bench()
     alfa = bench.flow("SOL")
-    bench.ledger.quotas[ACCOUNT] = (AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1, Decimal(100)),)
+    bench.ledger.quotas[ACCOUNT] = (AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1),)
     bench.ledger.cursors[ACCOUNT] = READ_AT
 
     bench.record()
@@ -272,7 +272,7 @@ def test_the_quotas_are_removed_when_the_asset_is_of_one_flow_again() -> None:
 def test_quotas_moved_by_another_reading_meanwhile_record_nothing() -> None:
     bench = Bench()
     alfa, _beta = bench.flow("SOL"), bench.flow("SOL")
-    stale = AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1, Decimal(100))
+    stale = AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1)
     change = AccountLedger((), (), quotas=QuotaChange((stale,), ()))
 
     with pytest.raises(FlowQuotaConflictError):

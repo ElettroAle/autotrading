@@ -18,6 +18,8 @@ def a_fill_row(flow_id: FlowId | None, kind: ExecutionKind, *, platform_order: b
         "kind": kind.value,
         "platform_order": platform_order,
         "quota_pnl": None,
+        "protection": None,
+        "share_flow_id": UUID(int=0),
         "asset": "BTC",
         "size": Decimal("0.01"),
         "price": Decimal(91000),

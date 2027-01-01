@@ -1199,9 +1199,7 @@ def test_on_a_shared_asset_the_position_of_another_flow_does_not_keep_the_asset(
     alfa = flows.saved("alfa", assets=("SOL",))
     beta = flows.saved("beta", assets=("BTC", "SOL"))
     flows.hold("SOL")
-    flows.removal.ledger.quotas[flows.account_id] = (
-        AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1, Decimal(100)),
-    )
+    flows.removal.ledger.quotas[flows.account_id] = (AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1),)
 
     modified = flows.modify.execute(ModifyFlowCommand(beta.id, assets=("BTC",)))
 
@@ -1212,9 +1210,9 @@ def test_a_flow_does_not_remove_a_shared_asset_it_has_a_quota_on(flows: Flows) -
     flows.saved("alfa", assets=("SOL",))
     beta = flows.saved("beta", assets=("BTC", "SOL"))
     # The two quotas cancel each other out: the exchange shows no position on the asset.
-    flows.removal.ledger.quotas[flows.account_id] = (
-        AssetQuota(beta.id, "SOL", Decimal(-1), Decimal(100), 1, Decimal(100)),
-    )
+    flows.removal.ledger.quotas[flows.account_id] = (AssetQuota(beta.id, "SOL", Decimal(-1), Decimal(100), 1),)
+    marks = {"SOL": Decimal(100)}
+    flows.activity.activities[flows.account_id] = replace(an_activity(), marks=marks)
 
     with pytest.raises(AssetWithOpenPositionError, match=r"^posizione aperta sull'asset da togliere: SOL$"):
         flows.modify.execute(ModifyFlowCommand(beta.id, assets=("BTC",)))

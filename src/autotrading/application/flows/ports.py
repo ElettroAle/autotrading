@@ -451,6 +451,14 @@ class MarketsPort(Protocol):
         ...
 
 
+class AssetPricePort(Protocol):
+    """The market price of one exchange, without credentials (R1.1.10)."""
+
+    def price_of(self, asset: str) -> Decimal:
+        """Raises FlowExchangeUnavailableError."""
+        ...
+
+
 class UniverseMarketsPort(Protocol):
     """The public market data of one exchange the automatic universe is chosen on, without credentials (R7.2.4, ADR
     universo-automatico-degli-asset-per-volume)."""
@@ -1095,6 +1103,11 @@ class ExecutedFillPort(Protocol):
 
 class ReportedFillPort(Protocol):
     """What the exchange reported of a closing a user asked: every value missing while it is not confirmed."""
+
+    @property
+    def order_id(self) -> UUID:
+        """The client order id of the closing, which its executions in the ledger carry."""
+        ...
 
     @property
     def average_price(self) -> Decimal | None: ...

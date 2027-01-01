@@ -183,6 +183,7 @@ from autotrading.application.agent.model_gateways import ModelCatalogs, ModelGat
 from autotrading.application.agent.read_model_catalog import ReadModelCatalogUseCase
 from autotrading.application.flows.check_risk import CheckRiskUseCase
 from autotrading.application.flows.close_flow_positions import ClosingPorts
+from autotrading.application.flows.close_offset_quotas import CloseOffsetQuotasUseCase
 from autotrading.application.flows.compose_cycle_context import ComposeCycleContextUseCase
 from autotrading.application.flows.create_flow import FlowChecks
 from autotrading.application.flows.cycle_graph import CycleGraph, CycleSteps
@@ -212,6 +213,8 @@ from autotrading.application.flows.pause_flows_on_expired_keys import (
 from autotrading.application.flows.plan_flow_cycles import PlanFlowCyclesUseCase
 from autotrading.application.flows.ports import (
     AccountRemovalPorts,
+    ActivityReaderPort,
+    AssetPricePort,
     CycleContext,
     CycleDecisions,
     FlowAccountPorts,
@@ -222,7 +225,7 @@ from autotrading.application.flows.ports import (
     StrategyContext,
     StrategyDecisions,
 )
-from autotrading.application.flows.read_account_activity import ReadAccountActivityUseCase
+from autotrading.application.flows.read_account_activity import QuotaPrices, ReadAccountActivityUseCase
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
 from autotrading.application.flows.read_account_transfers import ReadAccountTransfersUseCase
 from autotrading.application.flows.read_asset_quotas import ReadAssetQuotasUseCase
@@ -255,7 +258,7 @@ from autotrading.application.flows.record_account_executions import RecordAccoun
 from autotrading.application.flows.record_cycle_equity import RecordCycleEquityUseCase
 from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
 from autotrading.application.flows.record_flow_values import RecordFlowValuesUseCase
-from autotrading.application.flows.record_manual_closing import RecordManualClosingUseCase
+from autotrading.application.flows.record_manual_closing import QuotaClosings, RecordManualClosingUseCase
 from autotrading.application.flows.record_outside_closing import RecordOutsideClosingUseCase
 from autotrading.application.flows.record_protection_closing import RecordProtectionClosingUseCase
 from autotrading.application.flows.record_quota_stop_closing import RecordQuotaStopClosingUseCase
@@ -458,7 +461,12 @@ def tenant_use_cases(
             position_closing=position_closing,
             waiting_cancellation=waiting_orders,
             manual_closings=RecordManualClosingUseCase(
-                flows, flow_openings, closed_positions, closing_notice, exit_plans
+                flows,
+                flow_openings,
+                closed_positions,
+                closing_notice,
+                exit_plans,
+                QuotaClosings(ledger_recording, flow_ledger),
             ),
             verification=verification,
             sources=sources,
@@ -559,7 +567,7 @@ def worker_use_cases(
     verification_failures = FailureNames(VerificationAccountNotFoundError, VerificationStepError)
 
     def for_tenant(tenant_id: TenantId) -> WorkerUseCases:
-        exchanges, _, order_exchanges, activity_readers, executions_readers, _ = exchanges_of_tenant(
+        exchanges, markets, order_exchanges, activity_readers, executions_readers, _ = exchanges_of_tenant(
             engine, simulation, hyperliquid, tenant_id
         )
         accounts = SqlAlchemyAccountRepositoryAdapter(engine, tenant_id)
@@ -609,14 +617,14 @@ def worker_use_cases(
                 mail_server_access_for(engine, mail_password_opener, tenant_id),
                 mailer,
             ),
-            read_account_activity=ReadAccountActivityUseCase(accounts, opener, activity_readers),
+            read_account_activity=account_activity_of(engine, opener, tenant_id, (activity_readers, markets)),
             read_account_transfers=ReadAccountTransfersUseCase(accounts, opener, activity_readers),
             record_account_executions=RecordAccountExecutionsUseCase(
                 SqlAlchemyFlowRepositoryAdapter(engine, tenant_id),
                 ReadAccountExecutionsUseCase(accounts, opener, executions_readers),
                 SqlAlchemyPlatformOrdersAdapter(engine, tenant_id),
                 SqlAlchemyFlowLedgerAdapter(engine, tenant_id),
-                ReadAccountActivityUseCase(accounts, opener, activity_readers),
+                account_activity_of(engine, opener, tenant_id, (activity_readers, markets)),
             ),
             run_cycle_on_demand=RunCycleOnDemandUseCase(
                 SqlAlchemyFlowRepositoryAdapter(engine, tenant_id),
@@ -678,7 +686,7 @@ def cycle_of(
         closing_notice = ProcessMemoryPositionClosedNoticeAdapter(
             NotifyPositionClosedUseCase(notify_flow, HYPERLIQUID_SETTLEMENT_CURRENCY), notices
         )
-        activity = ReadAccountActivityUseCase(accounts, opener, activity_readers)
+        activity = account_activity_of(engine, opener, tenant_id, (activity_readers, markets))
         ledger = SqlAlchemyFlowLedgerAdapter(engine, tenant_id)
         protections = SqlAlchemyProtectionRepositoryAdapter(engine, tenant_id)
         protection_levels = SqlAlchemyFlowProtectionLevelsAdapter(engine, tenant_id)
@@ -887,6 +895,23 @@ def check_key_expiries(
     PauseFlowsOnExpiredKeysUseCase(keys, flows, pause, clock).execute(PauseFlowsOnExpiredKeysCommand())
 
 
+def account_activity_of(
+    engine: SqlAlchemyEngine,
+    opener: SodiumCredentialOpenerAdapter,
+    tenant_id: TenantId,
+    exchanges: tuple[Mapping[str, ActivityReaderPort], Mapping[str, AssetPricePort]],
+) -> ReadAccountActivityUseCase:
+    """The reading of the accounts of the tenant on their exchanges, with the market price of the assets whose quotas
+    cancel each other out (R1.1.10)."""
+    readers, markets = exchanges
+    return ReadAccountActivityUseCase(
+        SqlAlchemyAccountRepositoryAdapter(engine, tenant_id),
+        opener,
+        readers,
+        QuotaPrices(SqlAlchemyFlowLedgerAdapter(engine, tenant_id), markets),
+    )
+
+
 def shared_assets_of(
     engine: SqlAlchemyEngine,
     opener: SodiumCredentialOpenerAdapter,
@@ -896,7 +921,9 @@ def shared_assets_of(
     """The assets the flows of one tenant share, as the orders of its flows meet them (R1.1.10, ADR
     aperture-e-chiusure-di-un-flusso-sulla-sua-quota)."""
     hyperliquid, simulation = markets
-    _, _, _, activity_readers, executions_readers, _ = exchanges_of_tenant(engine, simulation, hyperliquid, tenant_id)
+    _, market_readers, _, activity_readers, executions_readers, _ = exchanges_of_tenant(
+        engine, simulation, hyperliquid, tenant_id
+    )
     accounts = SqlAlchemyAccountRepositoryAdapter(engine, tenant_id)
     flows = SqlAlchemyFlowRepositoryAdapter(engine, tenant_id)
     ledger = SqlAlchemyFlowLedgerAdapter(engine, tenant_id)
@@ -905,12 +932,13 @@ def shared_assets_of(
         ReadAccountExecutionsUseCase(accounts, opener, executions_readers),
         SqlAlchemyPlatformOrdersAdapter(engine, tenant_id),
         ledger,
-        ReadAccountActivityUseCase(accounts, opener, activity_readers),
+        account_activity_of(engine, opener, tenant_id, (activity_readers, market_readers)),
     )
     return SharedAssets(
         ReadAssetShareUseCase(flows, recording, ledger),
         SqlAlchemyAssetOrdersLockAdapter(engine),
         ReadAssetQuotasUseCase(flows, recording, ledger),
+        CloseOffsetQuotasUseCase(flows, recording, ledger, system_clock_adapters().now),
     )
 
 
@@ -1035,7 +1063,7 @@ def reconcile_open_accounts(
     riconciliazione-periodica-dei-conti-con-posizioni-aperte). The orders at limit waiting on each account are followed
     first (R1.5.6, ADR ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti)."""
     _, hyperliquid, simulation = trading
-    _, _, order_exchanges, activity_readers, executions_readers, _ = exchanges_of_tenant(
+    _, markets, order_exchanges, activity_readers, executions_readers, _ = exchanges_of_tenant(
         engine, simulation, hyperliquid, tenant_id
     )
     accounts = SqlAlchemyAccountRepositoryAdapter(engine, tenant_id)
@@ -1049,7 +1077,7 @@ def reconcile_open_accounts(
         ReadAccountExecutionsUseCase(accounts, opener, executions_readers),
         SqlAlchemyPlatformOrdersAdapter(engine, tenant_id),
         SqlAlchemyFlowLedgerAdapter(engine, tenant_id),
-        ReadAccountActivityUseCase(accounts, opener, activity_readers),
+        account_activity_of(engine, opener, tenant_id, (activity_readers, markets)),
     )
     cancel_protections = CancelProtectionsUseCase(
         OpenTradingAccessUseCase(accounts, opener),
@@ -1066,7 +1094,11 @@ def reconcile_open_accounts(
             engine,
             tenant_id,
             (notify, NotifyPositionClosedUseCase(notify_flow, HYPERLIQUID_SETTLEMENT_CURRENCY)),
-            (ReadAccountActivityUseCase(accounts, opener, activity_readers), record_executions, cancel_protections),
+            (
+                account_activity_of(engine, opener, tenant_id, (activity_readers, markets)),
+                record_executions,
+                cancel_protections,
+            ),
         ),
         FollowAccountWaitingOrdersUseCase(waiting_orders_of(engine, opener, trading, notifications, tenant_id)),
         RecordFlowValuesUseCase(
@@ -1087,7 +1119,9 @@ def follow_trailing_stops(
     update of the exit plan, with the lock the cycles hold (R5.5.1, ADR sorveglianza-del-prezzo-per-lo-stop-che-segue).
     """
     hyperliquid, simulation = markets
-    _, _, order_exchanges, activity_readers, *_ = exchanges_of_tenant(engine, simulation, hyperliquid, tenant_id)
+    _, market_readers, order_exchanges, activity_readers, *_ = exchanges_of_tenant(
+        engine, simulation, hyperliquid, tenant_id
+    )
     accounts = SqlAlchemyAccountRepositoryAdapter(engine, tenant_id)
     clock = system_clock_adapters()
     retry = TransientRetry(system_clock_pause_adapters(), clock)
@@ -1101,7 +1135,7 @@ def follow_trailing_stops(
         SqlAlchemyWatchedPositionsAdapter(engine, tenant_id),
         SqlAlchemyFlowLockAdapter(engine),
         WatchedPositionReadings(
-            ReadAccountActivityUseCase(accounts, opener, activity_readers),
+            account_activity_of(engine, opener, tenant_id, (activity_readers, market_readers)),
             SqlAlchemyFlowOpeningsAdapter(engine, tenant_id),
             SqlAlchemyFlowProtectionLevelsAdapter(engine, tenant_id),
             SqlAlchemyFlowLedgerAdapter(engine, tenant_id),

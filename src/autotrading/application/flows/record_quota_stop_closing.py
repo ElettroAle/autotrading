@@ -17,6 +17,12 @@ class RecordQuotaStopClosingUseCase:
 
     def execute(self, flow_id: UUID, asset: str, protection: str, fill: ExecutedFillPort) -> None:
         closing = ProtectionClosing(
-            FlowId(flow_id), asset, CloseReason[protection], fill.realized_pnl, fill.fee, fill.executed_at
+            FlowId(flow_id),
+            asset,
+            CloseReason[protection],
+            fill.realized_pnl,
+            fill.fee,
+            fill.executed_at,
+            of_quota=True,
         )
-        self._recording.execute(closing, of_quota=True)
+        self._recording.execute(closing)

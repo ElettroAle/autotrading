@@ -290,7 +290,7 @@ class ModifyFlowUseCase:
         # What the exchange shows of the account decides, as for the state of the flow (R1.6.1, ADR 0067), and so does
         # a position the ledger still expects, whose closing the exchange has not published yet.
         activity = self._removal.activity.execute(account_id)
-        quotas = read_quota_book(self._flows.list(), self._removal.ledger, account_id, activity.positions)
+        quotas = read_quota_book(self._flows.list(), self._removal.ledger, account_id, activity)
         open_assets = quotas.activity_of(flow, activity).open_assets
         totals = self._removal.ledger.totals_of((flow.id,)).get(flow.id)
         held = tuple(asset for asset in removed if asset in open_assets or _expected(totals, asset))

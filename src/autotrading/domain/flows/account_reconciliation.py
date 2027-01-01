@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from autotrading.domain.flows.account_activity import AccountActivity
+from autotrading.domain.flows.asset_quota import QuotaBook
 from autotrading.domain.flows.balance_comparison import BalanceComparison
 from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow import Flow
@@ -78,6 +79,10 @@ class ProtectionClosing:
     realized_pnl: Decimal
     fee: Decimal
     closed_at: datetime
+    # Of the quota of a flow on a shared asset, whose other flows keep their protections; partial when a part of the
+    # quota stays open (R1.1.10).
+    of_quota: bool = False
+    partial: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +102,9 @@ class AccountReconciliation:
     movimenti-del-conto-nel-registro-con-cursore). A deviation within the threshold is a change of the balance no flow
     explains, and the balance read becomes the reference; beyond it, an alarm, and the expected balance stays the
     reference until the user confirms.
+    On a shared asset the positions of a flow are its quotas: a closing is seen on the quota, and a position of the
+    account that is not the sum of the quotas is a case no flow explains (R1.1.10, ADR
+    comandi-liquidazione-e-riconciliazione-sulle-quote).
     """
 
     items: tuple[UnattributableItem, ...]
@@ -117,36 +125,58 @@ class AccountReconciliation:
         recorded: AccountLedger,
         ledger_since_previous: AccountLedger,
         threshold_percent: Decimal,
+        book: QuotaBook | None = None,
     ) -> AccountReconciliation:
+        quotas = book or QuotaBook()
         flows = [flow for flow in flows_of_account if flow.status != FlowStatus.ARCHIVED]
         new_entries = () if previous is None else recorded.entries
         known = _known_since(new_entries, ledger_since_previous)
         comparison = _comparison(previous, ledger_since_previous, activity)
         alarm = _alarm(account_id, comparison, threshold_percent)
+        unmatched = quotas.unmatched(activity.positions)
         reading = AccountReading(
             account_id,
             activity.read_at,
-            _open_assets_of(flows, activity),
+            _open_assets_of(flows, activity, quotas),
             _next_reference(comparison, alarm, activity),
             comparison,
         )
         return cls(
             items=(
                 *_unowned_positions(account_id, flows, activity),
+                *_unmatched_positions(account_id, unmatched, activity.read_at),
                 *_unknown_fills(account_id, new_entries, activity.read_at),
                 *_balance_change(account_id, comparison, alarm),
             ),
             closed_outside=() if previous is None else _closed_outside(previous, reading, known, activity),
             reading=reading,
-            open_assets=activity.open_assets,
-            closed_by_protection=() if previous is None else _closed_by_protection(previous, reading, new_entries),
+            open_assets=activity.open_assets | unmatched.keys(),
+            closed_by_protection=()
+            if previous is None
+            else _closed_by_protection(previous, reading, new_entries, known),
             comparison=comparison,
             alarm=alarm,
         )
 
 
-def _open_assets_of(flows: list[Flow], activity: AccountActivity) -> dict[FlowId, frozenset[str]]:
-    return {flow.id: activity.open_assets.intersection(flow.configuration.assets) for flow in flows}
+def _open_assets_of(flows: list[Flow], activity: AccountActivity, book: QuotaBook) -> dict[FlowId, frozenset[str]]:
+    """The assets each flow has a position on: on the assets it has alone those of the account, on the shared ones
+    those of its quotas."""
+    alone = activity.open_assets - book.shared
+    return {
+        flow.id: alone.intersection(flow.configuration.assets)
+        | {quota.asset for quota in book.quotas if quota.flow_id == flow.id}
+        for flow in flows
+    }
+
+
+def _unmatched_positions(
+    account_id: UUID, unmatched: Mapping[str, Decimal], read_at: datetime
+) -> list[UnattributableItem]:
+    return [
+        UnattributableItem(account_id, UnattributableKind.POSITION, asset, asset, abs(difference), read_at)
+        for asset, difference in sorted(unmatched.items())
+    ]
 
 
 def _unowned_positions(account_id: UUID, flows: list[Flow], activity: AccountActivity) -> list[UnattributableItem]:
@@ -161,17 +191,16 @@ def _unowned_positions(account_id: UUID, flows: list[Flow], activity: AccountAct
 
 
 def _unknown_fills(account_id: UUID, entries: tuple[LedgerEntry, ...], read_at: datetime) -> list[UnattributableItem]:
+    # An execution divided among quotas is one case, with the size of all its parts.
+    sizes: dict[tuple[str, str], Decimal] = {}
+    for entry in entries:
+        if entry.platform_order:
+            continue
+        case = entry.execution.fill_id, entry.execution.asset
+        sizes[case] = sizes.get(case, ZERO) + entry.execution.size
     return [
-        UnattributableItem(
-            account_id,
-            UnattributableKind.FILL,
-            entry.execution.fill_id,
-            entry.execution.asset,
-            abs(entry.execution.size),
-            read_at,
-        )
-        for entry in entries
-        if not entry.platform_order
+        UnattributableItem(account_id, UnattributableKind.FILL, fill_id, asset, abs(size), read_at)
+        for (fill_id, asset), size in sizes.items()
     ]
 
 
@@ -253,7 +282,8 @@ def _balance_change(
 
 
 def _known_since(new_entries: tuple[LedgerEntry, ...], ledger: AccountLedger) -> tuple[LedgerEntry, ...]:
-    """The executions just recorded and the rows of the ledger after the previous reading, each once."""
+    """The executions just recorded and the rows of the ledger after the previous reading, each once: a row of each
+    flow for an execution divided among quotas."""
     recorded = {entry.execution.key for entry in new_entries}
     return (*new_entries, *(entry for entry in ledger.entries if entry.execution.key not in recorded))
 
@@ -269,8 +299,13 @@ def _closed_outside(
     return tuple(
         _outside_closing(flow_id, asset, entries, activity)
         for flow_id, asset in _gone(previous, reading)
-        if not any(entry.execution.asset == asset and entry.platform_order for entry in entries)
+        if not any(entry.execution.asset == asset and entry.platform_order for entry in _of(flow_id, entries))
     )
+
+
+def _of(flow_id: FlowId, entries: tuple[LedgerEntry, ...]) -> tuple[LedgerEntry, ...]:
+    """The executions of the flow and those of no flow: on a shared asset, not those of the other flows."""
+    return tuple(entry for entry in entries if entry.flow_id in {None, flow_id})
 
 
 def _gone(previous: AccountReading, reading: AccountReading) -> list[tuple[FlowId, str]]:
@@ -284,15 +319,46 @@ def _gone(previous: AccountReading, reading: AccountReading) -> list[tuple[FlowI
 
 
 def _closed_by_protection(
-    previous: AccountReading, reading: AccountReading, entries: tuple[LedgerEntry, ...]
+    previous: AccountReading,
+    reading: AccountReading,
+    new_entries: tuple[LedgerEntry, ...],
+    known: tuple[LedgerEntry, ...],
 ) -> tuple[ProtectionClosing, ...]:
-    closings = (_protection_closing(flow_id, asset, entries) for flow_id, asset in _gone(previous, reading))
-    return tuple(closing for closing in closings if closing is not None)
+    """On an asset a flow has alone, the positions gone with a protection among the executions just recorded; on a
+    shared one, every protection of a quota executed since the previous reading, whoever recorded it, also one that
+    leaves a part of the quota open.
+    """
+    alone = tuple(entry for entry in new_entries if entry.quota_pnl is None)
+    gone = (_protection_closing(flow_id, asset, alone) for flow_id, asset in _gone(previous, reading))
+    new_keys = {entry.execution.key for entry in new_entries}
+    of_quotas = tuple(
+        entry
+        for entry in known
+        if entry.quota_pnl is not None
+        and entry.protection is not None
+        and (entry.execution.key in new_keys or entry.execution.executed_at <= reading.read_at)
+    )
+    return tuple(closing for closing in gone if closing is not None) + _quota_protection_closings(reading, of_quotas)
+
+
+def _quota_protection_closings(
+    reading: AccountReading, entries: tuple[LedgerEntry, ...]
+) -> tuple[ProtectionClosing, ...]:
+    closings = []
+    for flow_id, asset in dict.fromkeys(
+        (entry.flow_id, entry.execution.asset) for entry in entries if entry.flow_id is not None
+    ):
+        closing = _protection_closing(flow_id, asset, _of(flow_id, entries))
+        if closing is None:
+            continue
+        partial = asset in reading.open_assets.get(flow_id, frozenset())
+        closings.append(replace(closing, of_quota=True, partial=partial))
+    return tuple(closings)
 
 
 def _protection_closing(flow_id: FlowId, asset: str, entries: tuple[LedgerEntry, ...]) -> ProtectionClosing | None:
     executed = [
-        (entry.execution, reason)
+        (entry, reason)
         for entry in entries
         if entry.execution.asset == asset and (reason := entry.protection) is not None
     ]
@@ -303,21 +369,21 @@ def _protection_closing(flow_id: FlowId, asset: str, entries: tuple[LedgerEntry,
         flow_id=flow_id,
         asset=asset,
         reason=executed[-1][1],
-        realized_pnl=sum((execution.realized_pnl for execution, _ in executed), Decimal(0)),
-        fee=sum((execution.fee for execution, _ in executed), Decimal(0)),
-        closed_at=max(execution.executed_at for execution, _ in executed),
+        realized_pnl=sum((entry.flow_pnl for entry, _ in executed), Decimal(0)),
+        fee=sum((entry.execution.fee for entry, _ in executed), Decimal(0)),
+        closed_at=max(entry.execution.executed_at for entry, _ in executed),
     )
 
 
 def _outside_closing(
     flow_id: FlowId, asset: str, entries: tuple[LedgerEntry, ...], activity: AccountActivity
 ) -> OutsideClosing:
-    outside = [entry.execution for entry in entries if entry.execution.asset == asset and not entry.platform_order]
+    outside = [entry for entry in _of(flow_id, entries) if entry.execution.asset == asset and not entry.platform_order]
     return OutsideClosing(
         flow_id=flow_id,
         asset=asset,
-        realized_pnl=sum((execution.realized_pnl for execution in outside), Decimal(0)),
-        fee=sum((execution.fee for execution in outside), Decimal(0)),
-        closed_at=max((execution.executed_at for execution in outside), default=activity.read_at),
-        liquidation=any(execution.liquidation for execution in outside),
+        realized_pnl=sum((entry.flow_pnl for entry in outside), Decimal(0)),
+        fee=sum((entry.execution.fee for entry in outside), Decimal(0)),
+        closed_at=max((entry.execution.executed_at for entry in outside), default=activity.read_at),
+        liquidation=any(entry.execution.liquidation for entry in outside),
     )
