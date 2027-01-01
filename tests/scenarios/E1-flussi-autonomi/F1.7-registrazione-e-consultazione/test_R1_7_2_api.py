@@ -159,7 +159,11 @@ class History:
             *self.history_ports(operating.tenant_id), self.platform.cancel_protections(operating.tenant_id)
         )
         record = RecordAccountExecutionsUseCase(
-            flows, self.platform.account_activity, self.platform.platform_orders, self.platform.ledger
+            flows,
+            self.platform.account_activity,
+            self.platform.platform_orders,
+            self.platform.ledger,
+            self.platform.account_activity,
         )
         accounts = InMemoryAccountRepositoryAdapter(self.platform.accounts, operating.tenant_id)
         alarms = ReconciliationAlarmPorts(accounts, accounts, FakeReconciliationAlarmNoticeAdapter())

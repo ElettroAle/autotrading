@@ -33,7 +33,9 @@ class InMemoryProtectionRepositoryAdapter:
             if tenant_id == self._tenant_id and (protection.account_id, protection.asset) == (account_id, asset)
         )
 
-    def remove(self, account_id: UUID, asset: str, kind: ProtectionKind | None = None) -> None:
+    def remove(
+        self, account_id: UUID, asset: str, kind: ProtectionKind | None = None, flow_id: UUID | None = None
+    ) -> None:
         kept = [
             (tenant_id, protection)
             for tenant_id, protection in self._store.protections
@@ -41,6 +43,7 @@ class InMemoryProtectionRepositoryAdapter:
                 tenant_id == self._tenant_id
                 and (protection.account_id, protection.asset) == (account_id, asset)
                 and kind in {None, protection.kind}
+                and flow_id in {None, protection.flow_id}
             )
         ]
         self._store.protections[:] = kept

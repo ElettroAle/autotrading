@@ -201,18 +201,36 @@ class SimulatedBook:
         if not position.in_common and position.liquidated_at(market.mid_price):
             trade = engine.liquidation(self.account, position, at)
             return self._closed(trade.account, position.coin), (SettledFill(trade.fill, None),)
-        hit = next(
-            (
-                protection
-                for protection in self.protections
-                if protection.order.asset == position.coin and engine.triggered(protection.order, market.mid_price)
-            ),
-            None,
+        hits = tuple(
+            protection
+            for protection in self.protections
+            if protection.order.asset == position.coin
+            # A protection of the other side, of a position that turned, has nothing to close.
+            and protection.order.closing_direction is position.direction
+            and protection.order.reached_by(market.mid_price)
         )
-        if hit is None:
+        if not hits:
             return replace(self, account=_marked(self.account, market)), ()
+        book: SimulatedBook = self
+        fills: tuple[SettledFill, ...] = ()
+        for hit in hits:
+            if book.account.position_of(position.coin) is None:
+                break
+            book, filled = book._executed_protection(engine, market, hit, at)
+            fills = (*fills, filled)
+        return book, fills
+
+    def _executed_protection(
+        self, engine: SimulatedExecution, market: Market, hit: SimulatedProtection, at: datetime
+    ) -> tuple[SimulatedBook, SettledFill]:
+        """The protection executed: it leaves, and with it every other one once the position is gone."""
         trade = engine.protection(self.account, market, hit.order, at)
-        return self._closed(trade.account, position.coin), (SettledFill(trade.fill, hit.order.client_order_id),)
+        filled = SettledFill(trade.fill, hit.order.client_order_id)
+        coin = hit.order.asset
+        if trade.account.position_of(coin) is None:
+            return self._closed(trade.account, coin), filled
+        rest = replace(self, account=_marked(trade.account, market)).without_protection(hit.order_id)
+        return rest, filled
 
     def _liquidated_in_common(
         self, engine: SimulatedExecution, at: datetime

@@ -60,13 +60,13 @@ class FollowFlowOrdersUseCase:
         if order.rejection is not None:
             self._followers.rejections.execute(command.flow_id, command.flow_name, order.rejection.exchange_message)
             return
-        execution = order.execution
+        execution = order.flow_execution
         if execution is None:
             return
         market_order = order.request.market_order
         if order.id in command.partial:
             return
-        if market_order.reduce_only:
+        if market_order.closes:
             self._followers.closings.execute(
                 command.flow_id,
                 command.cycle,

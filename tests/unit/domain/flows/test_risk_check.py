@@ -55,6 +55,7 @@ def check(
     account_limit: AccountExposureLimit | None = None,
     waiting_openings: frozenset[str] = frozenset(),
     open_sizes: dict[str, PositionSize] | None = None,
+    unmatched_assets: frozenset[str] = frozenset(),
 ) -> RiskCheck:
     open_sides = open_sides or {}
     limits = RiskLimits(
@@ -77,6 +78,7 @@ def check(
         account_exposure_limit=account_limit,
         waiting_openings=waiting_openings,
         open_sizes=open_sizes or {},
+        unmatched_assets=unmatched_assets,
     )
     return RiskCheck(RiskPolicy(limits, bring_to_minimum, MinimumConfidence.optional(minimum_confidence)), state)
 
@@ -1049,3 +1051,12 @@ def test_the_openings_wait_for_a_close_of_a_part_of_a_position() -> None:
     risk = cycle_check((CloseIntent("BTC", 40), sol), open_assets=frozenset({"BTC"}))
 
     assert risk.outcome(sol, EXCHANGE) == DeferredOpening("SOL", sol)
+
+
+def test_a_shared_asset_whose_position_is_not_the_sum_of_the_quotas_takes_no_opening() -> None:
+    risk = check(unmatched_assets=frozenset({"BTC"}))
+
+    assert risk.outcome(opening("0.03", 1), EXCHANGE) == BlockedDecision.opening(
+        "BTC", "posizione su BTC sul conto diversa dalla somma delle quote dei flussi"
+    )
+    assert isinstance(risk.outcome(opening("0.03", 1, asset="ETH"), EXCHANGE), ApprovedOpening)

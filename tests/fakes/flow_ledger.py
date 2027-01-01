@@ -7,6 +7,8 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.application.flows.errors import FlowQuotaConflictError
+from autotrading.domain.flows.asset_quota import AssetQuota
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.ledger import (
     AccountLedger,
@@ -27,6 +29,7 @@ class InMemoryFlowLedgerAdapter:
     movements: dict[UUID, list[BalanceMovement]] = field(default_factory=dict)
     cursors: dict[UUID, datetime] = field(default_factory=dict)
     totals: dict[FlowId, FlowTotals] = field(default_factory=dict)
+    quotas: dict[UUID, tuple[AssetQuota, ...]] = field(default_factory=dict)
     asked_after: list[tuple[UUID, datetime]] = field(default_factory=list)
 
     def cursor(self, account_id: UUID) -> datetime | None:
@@ -69,16 +72,20 @@ class InMemoryFlowLedgerAdapter:
         )
 
     def record(self, account_id: UUID, ledger: AccountLedger, cursor: datetime) -> AccountLedger:
+        if ledger.quotas.changed:
+            if frozenset(self.quotas_of(account_id)) != frozenset(ledger.quotas.before):
+                raise FlowQuotaConflictError
+            self.quotas[account_id] = ledger.quotas.after
         recorded = self.entries.setdefault(account_id, [])
-        known = {entry.execution.key for entry in recorded}
-        added = tuple(entry for entry in ledger.entries if entry.execution.key not in known)
+        known = {_part_key(entry) for entry in recorded}
+        added = tuple(entry for entry in ledger.entries if _part_key(entry) not in known)
         recorded.extend(added)
         for entry in added:
             if entry.flow_id is not None:
-                self.totals[entry.flow_id] = self._of(entry.flow_id).with_execution(entry.execution)
+                self.totals[entry.flow_id] = self._of(entry.flow_id).with_execution(entry)
         payments = self.funding.setdefault(account_id, [])
-        paid = {entry.payment.key for entry in payments}
-        new_payments = tuple(entry for entry in ledger.funding if entry.payment.key not in paid)
+        paid = {_share_key(entry) for entry in payments}
+        new_payments = tuple(entry for entry in ledger.funding if _share_key(entry) not in paid)
         for payment in new_payments:
             payments.append(payment)
             if payment.flow_id is not None:
@@ -89,6 +96,9 @@ class InMemoryFlowLedgerAdapter:
         moved.extend(new_movements)
         self.cursors[account_id] = max(cursor, self.cursors.get(account_id, cursor))
         return AccountLedger(added, new_payments, new_movements)
+
+    def quotas_of(self, account_id: UUID) -> tuple[AssetQuota, ...]:
+        return self.quotas.get(account_id, ())
 
     def totals_of(self, flow_ids: Iterable[FlowId]) -> Mapping[FlowId, FlowTotals]:
         return {flow_id: self.totals[flow_id] for flow_id in flow_ids if flow_id in self.totals}
@@ -109,7 +119,7 @@ class InMemoryFlowLedgerAdapter:
     def recomputed(self, flow_id: FlowId) -> FlowTotals:
         totals = FlowTotals(flow_id)
         for entry in self.entries_of(flow_id):
-            totals = totals.with_execution(entry.execution)
+            totals = totals.with_execution(entry)
         for payments in self.funding.values():
             for payment in payments:
                 if payment.flow_id == flow_id:
@@ -121,3 +131,13 @@ class InMemoryFlowLedgerAdapter:
 
     def _of(self, flow_id: FlowId) -> FlowTotals:
         return self.totals.get(flow_id) or FlowTotals(flow_id)
+
+
+def _part_key(entry: LedgerEntry) -> tuple[tuple[str, str], FlowId | None]:
+    """An execution enters once, or once for each of its parts."""
+    return (entry.execution.key, entry.flow_id if entry.share else None)
+
+
+def _share_key(entry: FundingEntry) -> tuple[str, datetime, FlowId | None]:
+    """A payment enters once, or once for each of its shares."""
+    return (*entry.payment.key, entry.flow_id if entry.share else None)

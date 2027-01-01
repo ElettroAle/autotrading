@@ -4,7 +4,7 @@ from typing import TypedDict, cast
 
 from hyperliquid.exchange import Exchange
 from hyperliquid.utils.constants import MAINNET_API_URL, TESTNET_API_URL
-from hyperliquid.utils.signing import OrderRequest
+from hyperliquid.utils.signing import Grouping, OrderRequest
 from hyperliquid.utils.types import Cloid
 
 from autotrading.adapters.outbound.hyperliquid.exchange import ACCOUNT_ADDRESS, TIMEOUT_SECONDS, HyperliquidSdkAdapter
@@ -51,7 +51,9 @@ class _OpenOrder(TypedDict):
 
 class HyperliquidProtectionExchangeAdapter:
     """Stop loss and take profit on Hyperliquid with the official SDK: trigger orders at the market, reduce only, in the
-    `positionTpsl` grouping that ties them to the whole position (R3.1.2, ADR ordini-di-protezione-sull-exchange).
+    `positionTpsl` grouping that ties them to the whole position (R3.1.2, ADR ordini-di-protezione-sull-exchange). The
+    protection of a quota of a shared asset names its quantity and stands on its own, with no grouping (R1.1.10, ADR
+    stop-delle-quote-sull-exchange-e-sorvegliati).
 
     Each carries the `cloid` the platform gave it, so its execution belongs to the flow, and by it the cycle asks for a
     protection before placing it again (ADR protezioni-ritentate-nel-ciclo). No retries.
@@ -77,7 +79,8 @@ class HyperliquidProtectionExchangeAdapter:
     def place(self, access: TradingAccess, order: ProtectionOrder) -> str:
         request = self._request(access, order)
         with _translated(access):
-            response = self._exchange(access).bulk_orders([request], grouping="positionTpsl")
+            grouping: Grouping = "positionTpsl" if order.size is None else "na"
+            response = self._exchange(access).bulk_orders([request], grouping=grouping)
         oid = _placed_oid(response, access)
         return str(oid) if oid is not None else self._oid_by_cloid(access, order)
 
@@ -113,7 +116,7 @@ class HyperliquidProtectionExchangeAdapter:
         return {
             "coin": order.asset,
             "is_buy": order.is_buy,
-            "sz": float(position.size),
+            "sz": float(position.size if order.size is None else order.size),
             "limit_px": float(limit),
             "order_type": {
                 "trigger": {"triggerPx": float(order.trigger_price), "isMarket": True, "tpsl": TPSL_OF[order.kind]}

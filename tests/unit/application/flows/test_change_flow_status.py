@@ -8,7 +8,6 @@ from autotrading.application.flows.errors import (
     FlowAccountNotFoundError,
 )
 from autotrading.domain.flows.errors import (
-    AssetsAssignedToOtherFlowError,
     CapitalAboveFreeCapitalError,
     FlowAssignmentMissingError,
 )
@@ -39,14 +38,12 @@ def test_a_copy_without_assets_does_not_start(drafts: Drafts) -> None:
     assert drafts.repository.get(draft.id).status is FlowStatus.DRAFT
 
 
-def test_a_draft_sharing_an_asset_with_a_flow_of_its_account_does_not_start(drafts: Drafts) -> None:
+def test_a_draft_sharing_an_asset_with_a_flow_of_its_account_starts(drafts: Drafts) -> None:
     draft = drafts.assigned_draft(assets=("BTC",))
 
-    with pytest.raises(AssetsAssignedToOtherFlowError) as refused:
-        drafts.start(draft)
+    drafts.start(draft)
 
-    assert (refused.value.flow, refused.value.assets) == ("alfa", ("BTC",))
-    assert drafts.repository.get(draft.id).status is FlowStatus.DRAFT
+    assert drafts.repository.get(draft.id).status is FlowStatus.ACTIVE
 
 
 def test_a_draft_above_the_free_capital_of_now_does_not_start(drafts: Drafts) -> None:

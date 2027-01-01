@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request, Response, Security
 from fastapi.security import HTTPBearer
 from pydantic import BaseModel
 
+from autotrading.adapters.inbound.api.account_total import account_total_router
 from autotrading.adapters.inbound.api.accounts import accounts_router
 from autotrading.adapters.inbound.api.alerts import alerts_router
 from autotrading.adapters.inbound.api.asset_universes import asset_universes_router
@@ -115,6 +116,7 @@ def create_api(
         return Identity(user_id=user_id.value, tenant_id=str(tenant_id.value))
 
     protected.include_router(accounts_router(use_cases_of_request, current_user))
+    protected.include_router(account_total_router(use_cases_of_request))
     protected.include_router(reconciliation_router(use_cases_of_request))
     protected.include_router(alerts_router(use_cases_of_request))
     protected.include_router(exchanges_router(use_cases_of_request))

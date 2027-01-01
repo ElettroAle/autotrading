@@ -40,6 +40,8 @@ class FlowPositionResponse(BaseModel):
     stop_price: str | None
     invalidation: str | None
     max_profit_reached: str | None
+    # Whether the asset is shared with other flows of the account: the position is then the quota of this one (R1.1.10).
+    shared: bool
 
     @classmethod
     def of(cls, position: AccountPosition, state: FlowState) -> FlowPositionResponse:
@@ -59,6 +61,7 @@ class FlowPositionResponse(BaseModel):
             stop_price=_optional_amount(plan.stop),
             invalidation=plan.invalidation,
             max_profit_reached=_optional_amount(state.max_profit_of(position.asset)),
+            shared=position.asset in state.quotas.shared,
         )
 
 

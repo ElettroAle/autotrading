@@ -16,6 +16,25 @@ export type FakeOpenPosition = {
   readonly stop_price: string | null;
   readonly invalidation: string | null;
   readonly max_profit_reached: string | null;
+  readonly shared: boolean;
+};
+
+/** The quota of a flow on an asset its account shares, as the state of the account lists it (R1.1.10). */
+export type FakeAccountQuota = {
+  readonly flow_id: string;
+  readonly flow_name: string;
+  readonly side: string;
+  readonly size: string;
+  readonly entry_price: string;
+  readonly leverage: number;
+};
+
+/** A shared asset of an account: without a side when the quotas cancel each other out. */
+export type FakeSharedAsset = {
+  readonly asset: string;
+  readonly side: string | null;
+  readonly size: string;
+  readonly quotas: readonly FakeAccountQuota[];
 };
 
 /** An order at limit of a flow still waiting on the exchange, as the state of the flow lists it (R1.5.6). */
@@ -65,6 +84,7 @@ export const anOpenPosition = ({
   stop = null,
   invalidation = null,
   maxProfit = null,
+  shared = false,
 }: {
   asset?: string;
   side?: string;
@@ -77,6 +97,7 @@ export const anOpenPosition = ({
   stop?: string | null;
   invalidation?: string | null;
   maxProfit?: string | null;
+  shared?: boolean;
 } = {}): FakeOpenPosition => ({
   asset,
   side,
@@ -90,6 +111,7 @@ export const anOpenPosition = ({
   stop_price: stop,
   invalidation,
   max_profit_reached: maxProfit,
+  shared,
 });
 
 export const aWaitingOrder = ({

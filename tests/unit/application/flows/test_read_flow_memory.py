@@ -30,6 +30,7 @@ from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.account_activity import FakeAccountActivityAdapter
 from tests.fakes.closed_position_repository import ClosedPositionStore, InMemoryClosedPositionRepositoryAdapter
 from tests.fakes.cycles import InMemoryCycleRepositoryAdapter
+from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
 from tests.fakes.past_decisions import InMemoryPastDecisionsAdapter
@@ -56,6 +57,7 @@ class Bench:
             MemoryReadings(decisions, self.closings),
             self.activity,
             lambda: NOW,
+            InMemoryFlowLedgerAdapter(),
         )
 
     def flow(self, memory: FlowMemory, *, draft: bool = False) -> Flow:

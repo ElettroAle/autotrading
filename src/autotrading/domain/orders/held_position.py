@@ -18,6 +18,8 @@ class HeldPosition:
     leverage: int
     # The average price the position was opened at: where the default protection is measured from (R3.1.2).
     entry_price: Decimal
+    # The quota of a flow on a shared asset: a part of the position of the account, with its own entry (R1.1.10).
+    quota: bool = False
 
     def closing_size(self, fraction: Decimal, market: Market) -> Decimal:
         """The size a close of the fraction of the position takes, rounded down to the step of the exchange: the whole
@@ -56,6 +58,11 @@ class HeldPosition:
 
     def closing_order(self, slippage: Slippage, size: Decimal | None = None) -> MarketOrder:
         """The position closed at the market price, whole unless a smaller size is given: reduce only, so it can never
-        open the opposite side.
+        open the opposite side. A quota closes with an order on the opposite side, not reduce only, as the net position
+        of the account may be smaller than the quota or on the other side (R1.1.10).
         """
-        return MarketOrder(self.coin, self.direction, self.size if size is None else size, slippage, reduce_only=True)
+        closed = self.size if size is None else size
+        if self.quota:
+            opposite = self.direction.opposite
+            return MarketOrder(self.coin, opposite, closed, slippage, quota_entry_price=self.entry_price)
+        return MarketOrder(self.coin, self.direction, closed, slippage, reduce_only=True)

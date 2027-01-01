@@ -1,6 +1,6 @@
 // ADR-elenco-dei-conti-e-pagina-del-conto (Bug 616): the page of the accounts is a compact list, each element with only
 // name, network, state of the reconciliation, balance and free capital and its actions in a menu; the rest of the
-// account is on its page, with the four tabs of ViewTabs, the removal in the DangerZone and «Indietro» towards the
+// account is on its page, with the tabs of ViewTabs, the removal in the DangerZone and «Indietro» towards the
 // accounts.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +47,9 @@ const ITEM_PARTS = [
   './reconciliation-state',
 ];
 const ITEM_TERMS = ['Saldo (con risultato aperto)', 'Capitale libero'];
-const ACCOUNT_TABS = ['Panoramica', 'Riconciliazione', 'Capitale', 'Impostazioni'];
+// The tab Totale, after the overview, is shown to an account with two or more flows (ADR
+// scheda-totale-nella-pagina-del-conto).
+const ACCOUNT_TABS = ['Panoramica', 'Totale', 'Riconciliazione', 'Capitale', 'Impostazioni'];
 
 const fileNamed = (files: readonly SourceFile[], path: string): SourceFile | undefined =>
   files.find((file) => file.path === path);
@@ -133,7 +135,7 @@ const conforming = (): SourceFile[] => [
   file(
     TABS,
     `import { ViewTabs } from '@/components/ui/view-tabs';
-     [{ name: 'Panoramica' }, { name: 'Riconciliazione' }, { name: 'Capitale' }, { name: 'Impostazioni' }]`,
+     [{ name: 'Panoramica' }, { name: 'Totale' }, { name: 'Riconciliazione' }, { name: 'Capitale' }, { name: 'Impostazioni' }]`,
   ),
   file(
     SETTINGS,

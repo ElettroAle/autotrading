@@ -239,12 +239,3 @@ Then(
     expect(configurationOf(fakePlatform.flowNamed(name)).version).toBe(version);
   },
 );
-
-Then(
-  'la dashboard mostra che {string} è già usato dal flusso {string}',
-  async ({ dashboard }, asset: string, flow: string) => {
-    await expect(dashboard.field('Asset')).toHaveAccessibleDescription(
-      `asset già assegnati al flusso ${flow} sullo stesso conto: ${asset}`,
-    );
-  },
-);

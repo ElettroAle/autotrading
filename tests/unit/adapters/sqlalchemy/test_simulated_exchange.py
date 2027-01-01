@@ -139,6 +139,7 @@ def test_a_protection_reads_back_with_its_kind_by_name_and_its_client_order_id()
             "closing_direction": "long",
             "trigger_price": Decimal(85000),
             "client_order_id": client_order_id,
+            "size": None,
         }
     )
 

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import cast
 
 from sqlalchemy import Engine, func, select
@@ -33,13 +34,22 @@ class SqlAlchemyFlowWaitingOrdersAdapter:
 
 
 def flow_waiting_order_of(row: _WaitingOrderRow) -> FlowWaitingOrder:
+    closing_quota = row["quota_entry_price"] is not None
     return FlowWaitingOrder(
         row["coin"],
-        TradeSide(row["direction"]),
-        not row["reduce_only"],
+        position_side(row["direction"], row["quota_entry_price"]),
+        not row["reduce_only"] and not closing_quota,
         row["price"],
         row["size"],
         row["filled_size"],
         row["leverage"],
         row["expires_at"],
     )
+
+
+def position_side(direction: str, quota_entry_price: Decimal | None) -> TradeSide:
+    """The side of the position an order is about: the closing of a quota is sent on the side opposite to the one it
+    closes, and is told as the reduce only one it stands for (R1.1.10).
+    """
+    side = TradeSide(direction)
+    return side if quota_entry_price is None else side.opposite

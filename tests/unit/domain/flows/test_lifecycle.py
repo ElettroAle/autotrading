@@ -1,20 +1,17 @@
 from dataclasses import replace
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 
-from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference, differences
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
 from autotrading.domain.flows.cycle_interval import CycleInterval
 from autotrading.domain.flows.errors import (
     ArchivedFlowNotModifiableError,
     ArchiveOnlyStoppedError,
-    AssetsAssignedToOtherFlowError,
     FlowCommandNotAllowedError,
 )
-from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_memory import FlowMemory
 from autotrading.domain.flows.flow_status import FlowStatus
@@ -105,40 +102,6 @@ def test_an_archived_flow_is_not_reconfigured() -> None:
         flow.reconfigured(a_configuration())
     with pytest.raises(ArchivedFlowNotModifiableError):
         flow.require_modifiable()
-
-
-def on_account(name: str, *assets: str, status: FlowStatus = FlowStatus.STOPPED, account: UUID = ACCOUNT) -> Flow:
-    return a_flow(TENANT, name=name, status=status, account_id=account, configuration=a_configuration(assets=assets))
-
-
-def test_assets_shared_with_another_flow_of_the_account_are_refused_with_that_flow_and_those_assets() -> None:
-    flows = [on_account("alfa", "BTC", "ETH", "SOL")]
-    expected = r"^asset già assegnati al flusso alfa sullo stesso conto: SOL, ETH$"
-
-    with pytest.raises(AssetsAssignedToOtherFlowError, match=expected) as refused:
-        require_assets_free(ACCOUNT, ("SOL", "DOGE", "ETH"), flows)
-
-    assert (refused.value.flow, refused.value.assets, refused.value.status_code) == ("alfa", ("SOL", "ETH"), 409)
-
-
-@pytest.mark.parametrize(
-    "other",
-    [
-        on_account("alfa", "BTC", account=uuid4()),
-        on_account("alfa", "BTC", status=FlowStatus.ARCHIVED),
-        on_account("alfa", "ETH"),
-    ],
-)
-def test_assets_are_free_on_other_accounts_beside_archived_flows_and_disjoint_ones(other: Flow) -> None:
-    require_assets_free(ACCOUNT, ("BTC",), [other])
-
-
-def test_the_flow_being_changed_does_not_conflict_with_itself() -> None:
-    flow = on_account("alfa", "BTC")
-
-    require_assets_free(ACCOUNT, ("BTC", "ETH"), [flow], excluding=flow.id)
-    with pytest.raises(AssetsAssignedToOtherFlowError):
-        require_assets_free(ACCOUNT, ("BTC", "ETH"), [flow])
 
 
 def test_two_equal_versions_have_no_difference() -> None:

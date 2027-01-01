@@ -9,6 +9,7 @@ from autotrading.application.flows.ports import (
     FlowRepositoryPort,
     OpenPositionRecords,
 )
+from autotrading.application.flows.quota_book import read_quota_book
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.capital_change import CapitalChange
 from autotrading.domain.flows.exit_plan import ExitPlan
@@ -85,10 +86,17 @@ class ReadFlowStateUseCase:
         if not flow.status.holds_account:
             return self._off_account(flow)
         activity = self._account.activity.execute(account_id)
-        plans = self._exit_plans_of(flow, activity)
-        state = FlowState.attributed(flow, activity, self._totals_of(flow), self._capital_changes_of(flow), plans)
+        quotas = read_quota_book(self._flows.list(), self._ledger, account_id, activity)
+        own = quotas.activity_of(flow, activity)
+        plans = self._exit_plans_of(flow, own)
+        state = FlowState.attributed(flow, own, self._totals_of(flow), self._capital_changes_of(flow), plans)
         waiting = self._records.waiting_orders.waiting_of(flow.id)
-        return state.watching(self._watched_of(flow)).blocking(self._reopening_blocks_of(flow)).waiting(waiting)
+        return (
+            state.sharing(quotas, flow, activity.positions)
+            .watching(self._watched_of(flow))
+            .blocking(self._reopening_blocks_of(flow))
+            .waiting(waiting)
+        )
 
     def _off_account(self, flow: Flow) -> FlowState:
         currency = self._account.settlement_currency

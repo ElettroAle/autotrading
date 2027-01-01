@@ -1,10 +1,12 @@
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { DETAIL_VALUE, DETAILS_GRID } from '@/components/ui/details-list';
 import { DirectionLabel } from '@/components/ui/direction-label';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
+import { paths } from '@/config/paths';
+import { useAccountOfFlow } from '@/hooks/use-account-flows';
 import { formatAmount, formatPrice } from '@/utils/format-amount';
 
 import { useFlowState, type OpenPosition } from '../api/get-flow-state';
@@ -15,8 +17,38 @@ const NONE = '—';
 
 const priceOrNone = (price: string | null): string => (price === null ? NONE : formatPrice(price));
 
-const columnsIn = (currency: string): DataTableColumn<OpenPosition>[] => [
-  { header: 'Asset', cell: (position) => position.asset },
+const SHARED = 'ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600';
+
+// On an asset shared with other flows the row is the quota of this one alone (R1.1.10), and «condiviso» leads to the
+// row of the asset in the total of the account (R2.2.9, ADR scheda-totale-nella-pagina-del-conto).
+const AssetName = ({
+  position,
+  accountId,
+}: {
+  readonly position: OpenPosition;
+  readonly accountId: string | null;
+}) => (
+  <>
+    {position.asset}
+    {position.shared &&
+      (accountId === null ? (
+        <span className={SHARED}>condiviso</span>
+      ) : (
+        <Link
+          to={paths.accountTotal.getHref(accountId, position.asset)}
+          className={`${SHARED} text-blue-800 underline`}
+        >
+          condiviso
+        </Link>
+      ))}
+  </>
+);
+
+const columnsIn = (currency: string, accountId: string | null): DataTableColumn<OpenPosition>[] => [
+  {
+    header: 'Asset',
+    cell: (position) => <AssetName position={position} accountId={accountId} />,
+  },
   { header: 'Direzione', cell: (position) => <DirectionLabel value={position.side} /> },
   { header: 'Dimensione', cell: (position) => formatAmount(position.size) },
   { header: 'Leva', cell: (position) => position.leverage },
@@ -52,6 +84,7 @@ const invalidationOf = ({ invalidation }: OpenPosition) =>
  */
 export const OpenPositions = ({ flowId }: { flowId: string }) => {
   const state = useFlowState(flowId);
+  const accountId = useAccountOfFlow(flowId);
   // The link of a notification points at the position by its asset (ADR posizione-evidenziata-dall-indirizzo).
   const [search] = useSearchParams();
   const asset = search.get('asset');
@@ -65,7 +98,7 @@ export const OpenPositions = ({ flowId }: { flowId: string }) => {
   return (
     <DataTable
       label="Posizioni aperte"
-      columns={columnsIn(state.data.currency)}
+      columns={columnsIn(state.data.currency, accountId)}
       rows={state.data.positions}
       rowKey={(position) => position.asset}
       rowDetail={invalidationOf}

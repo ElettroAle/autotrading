@@ -25,7 +25,8 @@ class ReadCycleFlowStateUseCase:
     Without a reconciliation the ledger may lag behind the exchange, so the comparison waits for the next cycle. The
     flow pauses only for a difference the executions published meanwhile do not explain: the account is reconciled
     once more and the positions compared again (Bug 165, ADR 0075). If the executions cannot be read again the cycle
-    fails without pausing the flow, and the next cycle compares them.
+    fails without pausing the flow, and the next cycle compares them. A shared asset whose position is not the sum of
+    the quotas is read again the same way: what stays takes no opening, and the flow keeps going (R1.1.10).
     """
 
     def __init__(self, read_flow_state: ReadFlowStateUseCase, reconcile: ReconcileAccountForCycleUseCase) -> None:
@@ -34,7 +35,7 @@ class ReadCycleFlowStateUseCase:
 
     def execute(self, command: ReadCycleFlowStateCommand) -> FlowState:
         state = self._read_flow_state.execute(ReadFlowStateCommand(command.flow_id))
-        if not command.reconciled or state.position_mismatch() is None:
+        if not command.reconciled or (state.position_mismatch() is None and not state.unmatched_assets):
             return state
         return self._compared_again(command.flow_id)
 

@@ -300,10 +300,10 @@ def replaced_by_the_next(universes: UniverseSteps, asset: str) -> None:
     assert next_one in universes.universe()
 
 
-@then(quoted('"{asset}" non è nell\'universo di "{flow}" e al suo posto c\'è il successivo per volume'))
-def other_flow_asset_replaced(universes: UniverseSteps, asset: str, flow: str) -> None:
+@then(quoted('"{asset}" è nell\'universo di "{flow}" al suo posto per volume'))
+def other_flow_asset_kept(universes: UniverseSteps, asset: str, flow: str) -> None:
     assert flow == FLOW
-    replaced_by_the_next(universes, asset)
+    assert universes.universe()[:1] == (asset,)
 
 
 @then(quoted('l\'universo di "{flow}" si aggiorna'))

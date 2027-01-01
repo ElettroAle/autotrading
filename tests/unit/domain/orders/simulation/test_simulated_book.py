@@ -534,3 +534,38 @@ def test_a_stop_beyond_the_balance_closes_the_last_position_in_common_leaving_no
     settlement = book.settled(ENGINE, {"BTC": a_market(Decimal(60000))}, AT)
 
     assert settlement.book.account.balance == 0
+
+
+def sized(order_id: str, trigger: int, size: str, direction: Direction = Direction.LONG) -> SimulatedProtection:
+    order = ProtectionOrder("BTC", ProtectionKind.STOP_LOSS, direction, Decimal(trigger), size=Decimal(size))
+    return SimulatedProtection(order_id, order)
+
+
+def test_the_protections_of_the_quotas_execute_each_for_its_quantity() -> None:
+    waiting = (sized("1", 89000, "0.004"), sized("2", 88500, "0.002"), sized("3", 80000, "0.001"))
+
+    settlement = a_book(a_long(), protections=waiting).settled(ENGINE, {"BTC": a_market(Decimal(88000))}, AT)
+
+    left = settlement.book.account.position_of("BTC")
+    assert left is not None
+    assert (left.size, left.mark) == (Decimal("0.004"), Decimal(88000))
+    assert [settled.fill.size for settled in settlement.fills] == [Decimal("0.004"), Decimal("0.002")]
+    assert [protection.order_id for protection in settlement.book.protections] == ["3"]
+
+
+def test_a_protection_beyond_the_position_left_has_nothing_to_close() -> None:
+    waiting = (sized("1", 89000, "0.01"), sized("2", 88500, "0.002"))
+
+    settlement = a_book(a_long(), protections=waiting).settled(ENGINE, {"BTC": a_market(Decimal(88000))}, AT)
+
+    assert settlement.book.account.position_of("BTC") is None
+    assert settlement.book.protections == ()
+    assert len(settlement.fills) == 1
+
+
+def test_a_protection_of_the_side_the_position_turned_from_closes_nothing() -> None:
+    waiting = (sized("1", 95000, "0.004", Direction.SHORT),)
+
+    settlement = a_book(a_long(), protections=waiting).settled(ENGINE, {"BTC": a_market(Decimal(96000))}, AT)
+
+    assert settlement.fills == ()

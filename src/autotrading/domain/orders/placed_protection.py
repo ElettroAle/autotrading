@@ -19,5 +19,9 @@ class PlacedProtection:
     asset: str
     kind: ProtectionKind
     trigger_price: Decimal
-    exchange_order_id: str
+    # None when nothing waits on the exchange: the level of a quota of a shared asset the platform watches itself
+    # (R1.1.10, ADR stop-delle-quote-sull-exchange-e-sorvegliati).
+    exchange_order_id: str | None
     client_order_id: ClientOrderId
+    # The quantity the order on the exchange takes; None for the whole position.
+    size: Decimal | None = None
