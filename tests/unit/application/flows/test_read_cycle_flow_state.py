@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
@@ -16,6 +17,7 @@ from autotrading.application.flows.reconcile_account_for_cycle import (
     ReconcileAccountForCycleUseCase,
 )
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
+from autotrading.domain.flows.asset_quota import AssetQuota
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.flows.ledger import ExecutionsWindow
@@ -75,7 +77,7 @@ class Bench:
         self.ledger = InMemoryFlowLedgerAdapter()
         self.notices = RecordedNotices()
         flows = InMemoryFlowRepositoryAdapter(self.store, TENANT)
-        record = RecordAccountExecutionsUseCase(flows, self.activity, self.orders, self.ledger)
+        record = RecordAccountExecutionsUseCase(flows, self.activity, self.orders, self.ledger, self.activity)
         thresholds = FakeAccountThresholdsAdapter({ACCOUNT: "test-1"})
         reconcile_account = ReconcileAccountUseCase(
             flows,
@@ -182,3 +184,17 @@ def test_executions_out_of_reach_fail_the_cycle_without_pausing_the_flow(bench: 
 
     with pytest.raises(FlowExchangeUnavailableError):
         started(bench)
+
+
+def test_a_shared_asset_that_does_not_match_its_quotas_is_reconciled_again_and_the_flow_goes_on(
+    bench: Bench,
+) -> None:
+    other = a_flow(TENANT, account_id=ACCOUNT, status=FlowStatus.ACTIVE, configuration=a_configuration(assets=("BTC",)))
+    bench.store.flows.append(other)
+    bench.ledger.quotas[ACCOUNT] = (AssetQuota(other.id, "BTC", Decimal(1), Decimal(100), 1),)
+    bench.activity.activities[ACCOUNT] = an_activity(positions=(a_position("BTC", size=Decimal(3)),))
+
+    state = bench.read.execute(ReadCycleFlowStateCommand(bench.flow.id, reconciled=True))
+
+    assert state.unmatched_assets == {"BTC"}
+    assert [item.reference for item in bench.notices.items] == ["BTC"]

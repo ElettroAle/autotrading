@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -8,8 +9,12 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from autotrading.adapters.outbound.sqlalchemy.account_repository import SqlAlchemyAccountRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.flow_ledger import SqlAlchemyFlowLedgerAdapter
+from autotrading.adapters.outbound.sqlalchemy.flow_repository import SqlAlchemyFlowRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.tenant_repository import SqlAlchemyTenantRepositoryAdapter
+from autotrading.application.flows.errors import FlowQuotaConflictError
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
+from autotrading.domain.flows.asset_quota import AssetQuota
+from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.ledger import (
     AccountLedger,
@@ -21,11 +26,13 @@ from autotrading.domain.flows.ledger import (
     FundingPayment,
     LedgerEntry,
     LedgerKeys,
+    QuotaChange,
 )
 from autotrading.domain.tenancy.tenant import Tenant
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
 from tests.support.accounts import an_account
+from tests.support.flows import a_flow
 
 pytestmark = pytest.mark.integration
 
@@ -306,3 +313,103 @@ def test_the_history_cannot_be_changed_by_the_application(database: Engine) -> N
             connection.execute(select(func.set_config("app.tenant_id", str(tenant_id.value), True)))
             with pytest.raises(ProgrammingError, match="permission denied"):
                 connection.execute(text(statement))
+
+
+def two_flows_of(database: Engine) -> tuple[TenantId, UUID, FlowId, FlowId]:
+    tenant_id, account_id = new_account(database)
+    flows = SqlAlchemyFlowRepositoryAdapter(database, tenant_id)
+    first, second = (a_flow(tenant_id, name=name, account_id=account_id) for name in ("alfa", "beta"))
+    flows.add(first)
+    flows.add(second)
+    return tenant_id, account_id, first.id, second.id
+
+
+def a_quota(flow_id: FlowId, size: str) -> AssetQuota:
+    return AssetQuota(flow_id, "BTC", Decimal(size), Decimal("100.5"), 3)
+
+
+def test_the_quotas_of_an_account_are_replaced_with_the_ledger_and_seen_by_their_tenant_only(
+    database: Engine,
+) -> None:
+    """ADR quote-dei-flussi-su-un-asset-condiviso."""
+    tenant_id, account_id, alfa, beta = two_flows_of(database)
+    ledger = SqlAlchemyFlowLedgerAdapter(database, tenant_id)
+    first = (a_quota(alfa, "10"), a_quota(beta, "-4"))
+    ledger.record(account_id, AccountLedger((), (), quotas=QuotaChange((), first)), EARLIER)
+
+    ledger.record(account_id, AccountLedger((), (), quotas=QuotaChange(first, first[1:])), READ_AT)
+
+    other, _ = new_account(database)
+    assert ledger.quotas_of(account_id) == first[1:]
+    assert SqlAlchemyFlowLedgerAdapter(database, other).quotas_of(account_id) == ()
+
+
+def test_quotas_moved_meanwhile_record_nothing(database: Engine) -> None:
+    tenant_id, account_id, alfa, _ = two_flows_of(database)
+    ledger = SqlAlchemyFlowLedgerAdapter(database, tenant_id)
+    stale = AccountLedger(
+        (LedgerEntry(an_execution("1"), alfa, ExecutionKind.FLOW_ORDER, True),),
+        (),
+        quotas=QuotaChange((a_quota(alfa, "1"),), (a_quota(alfa, "2"),)),
+    )
+
+    with pytest.raises(FlowQuotaConflictError):
+        ledger.record(account_id, stale, READ_AT)
+
+    assert (ledger.cursor(account_id), ledger.totals_of([alfa])) == (None, {})
+
+
+def test_the_totals_take_the_pnl_of_the_quota_and_a_payment_enters_once_for_each_share(database: Engine) -> None:
+    tenant_id, account_id, alfa, beta = two_flows_of(database)
+    ledger = SqlAlchemyFlowLedgerAdapter(database, tenant_id)
+    entry = LedgerEntry(
+        an_execution("1", realized_pnl=Decimal(7)), alfa, ExecutionKind.FLOW_ORDER, True, quota_pnl=Decimal(200)
+    )
+    shares = tuple(
+        FundingEntry(FundingPayment("BTC", Decimal(amount), READ_AT), flow_id, share=True)
+        for flow_id, amount in ((alfa, "-1"), (beta, "0.4"))
+    )
+    recorded = AccountLedger((entry,), shares)
+
+    added = ledger.record(account_id, recorded, READ_AT)
+    again = ledger.record(account_id, recorded, READ_AT)
+
+    totals = ledger.totals_of([alfa, beta])
+    assert (added.funding, again.funding) == (shares, ())
+    assert (totals[alfa].realized_pnl, totals[alfa].funding, totals[beta].funding) == (
+        Decimal(200),
+        Decimal(-1),
+        Decimal("0.4"),
+    )
+    assert ledger.recomputed_totals(alfa) == totals[alfa]
+    read = ledger.recorded_after(account_id, EARLIER)
+    assert ([e.flow_pnl for e in read.entries], read.funding) == ([Decimal(200)], shares)
+
+
+def test_an_execution_divided_among_quotas_enters_once_for_each_part_with_its_protection(database: Engine) -> None:
+    """ADR comandi-liquidazione-e-riconciliazione-sulle-quote."""
+    tenant_id, account_id, alfa, beta = two_flows_of(database)
+    ledger = SqlAlchemyFlowLedgerAdapter(database, tenant_id)
+    execution = an_execution("shared", size=Decimal(-3))
+    parts = tuple(
+        LedgerEntry(
+            replace(execution, size=Decimal(size)),
+            flow_id,
+            ExecutionKind.FLOW_ORDER,
+            platform_order=True,
+            protection=CloseReason.STOP_LOSS,
+            quota_pnl=Decimal(size),
+            share=True,
+        )
+        for flow_id, size in ((alfa, -2), (beta, -1))
+    )
+
+    first = ledger.record(account_id, AccountLedger(parts, ()), READ_AT)
+    again = ledger.record(account_id, AccountLedger(parts, ()), READ_AT)
+
+    read = ledger.recorded_after(account_id, EARLIER).entries
+    assert (len(first.entries), again.entries) == (2, ())
+    assert {(entry.flow_id, entry.share, entry.protection, entry.flow_pnl) for entry in read} == {
+        (alfa, True, CloseReason.STOP_LOSS, Decimal(-2)),
+        (beta, True, CloseReason.STOP_LOSS, Decimal(-1)),
+    }

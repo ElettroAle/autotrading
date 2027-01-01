@@ -12,6 +12,7 @@ from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.account_reconciliation import AccountReading, OutsideClosing, ProtectionClosing
 from autotrading.domain.flows.account_reference import AccountReference
+from autotrading.domain.flows.asset_quota import AssetQuota
 from autotrading.domain.flows.asset_universe import AssetHistory, UniverseUpdate
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.capital_change import CapitalChange
@@ -215,7 +216,7 @@ class AccountRemovalPorts:
 
 @dataclass(frozen=True, slots=True)
 class PositionToClose:
-    """The position of a flow to close: the whole position of its account on one of its assets (R1.1.2).
+    """The position of a flow to close on one of its assets: its quota on a shared asset (R1.1.10).
 
     The closing order carries the flow, so its executions are of the flow whatever flow holds the asset when the ledger
     records them (ADR chiusure-dei-flussi-con-il-flusso-nell-ordine).
@@ -447,6 +448,36 @@ class RunningCyclePort(Protocol):
 class MarketsPort(Protocol):
     def tradable_assets(self) -> frozenset[str]:
         """The assets the exchange trades now. Raises FlowExchangeUnavailableError."""
+        ...
+
+
+class ExchangePositionPort(Protocol):
+    """A position of an account as the exchange reports it: size positive, whichever the side."""
+
+    @property
+    def coin(self) -> str: ...
+
+    @property
+    def side(self) -> str: ...
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def leverage(self) -> int: ...
+
+    @property
+    def entry_price(self) -> Decimal: ...
+
+    @property
+    def mark_price(self) -> Decimal: ...
+
+
+class AssetPricePort(Protocol):
+    """The market price of one exchange, without credentials (R1.1.10)."""
+
+    def price_of(self, asset: str) -> Decimal:
+        """Raises FlowExchangeUnavailableError."""
         ...
 
 
@@ -861,9 +892,15 @@ class FlowLedgerPort(Protocol):
         ...
 
     def record(self, account_id: UUID, ledger: AccountLedger, cursor: datetime) -> AccountLedger:
-        """Records what is new and adds it to the totals of its flows in the same transaction; returns what was new,
-        executions, funding and movements.
+        """Records what is new and adds it to the totals of its flows in the same transaction, and replaces the quotas
+        of the account when the ledger changes them; returns what was new, executions, funding and movements.
+
+        Raises FlowQuotaConflictError, recording nothing, when the quotas are no longer those the change starts from.
         """
+        ...
+
+    def quotas_of(self, account_id: UUID) -> tuple[AssetQuota, ...]:
+        """The quotas of the flows on the shared assets of the account (R1.1.10)."""
         ...
 
     def totals_of(self, flow_ids: Iterable[FlowId]) -> Mapping[FlowId, FlowTotals]:
@@ -997,10 +1034,13 @@ class ProtectionClosingRecorderPort(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ProtectedPosition:
-    """The position of the account of a flow on an asset, whose protections its closing leaves behind (R3.1.2)."""
+    """The position of the account of a flow on an asset, whose protections its closing leaves behind (R3.1.2). With a
+    flow, only its protections are left behind: the quotas of the other flows stay open (R1.1.10).
+    """
 
     account_id: UUID
     asset: str
+    flow_id: UUID | None = None
 
 
 class ProtectionCancellationPort(Protocol):
@@ -1086,6 +1126,11 @@ class ExecutedFillPort(Protocol):
 
 class ReportedFillPort(Protocol):
     """What the exchange reported of a closing a user asked: every value missing while it is not confirmed."""
+
+    @property
+    def order_id(self) -> UUID:
+        """The client order id of the closing, which its executions in the ledger carry."""
+        ...
 
     @property
     def average_price(self) -> Decimal | None: ...

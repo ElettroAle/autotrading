@@ -12,6 +12,7 @@ from autotrading.application.flows.ports import (
 from autotrading.application.flows.read_cycle_account import ReadCycleAccountUseCase
 from autotrading.application.flows.read_cycle_flow_state import ReadCycleFlowStateCommand, ReadCycleFlowStateUseCase
 from autotrading.domain.flows.account_exposure_reading import AccountExposureReading
+from autotrading.domain.flows.asset_quota import QuotaBook
 from autotrading.domain.flows.cycle_account import CycleAccount
 from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.flow import Flow
@@ -75,7 +76,7 @@ class ReadCycleFlowUseCase:
         attributed = self._read_state.execute(ReadCycleFlowStateCommand(flow.id, command.reconciled))
         alarm = self._readings.open_alarm(flow.assigned_account_id)
         started_at = self._timing.timings().get(flow.id, UNSTAMPED).beginning(command.anchor)
-        exposure = self._exposure_of(flow, reading.account)
+        exposure = self._exposure_of(flow, reading.account, attributed.quotas)
         return CycleFlow(
             flow.tenant_id,
             flow,
@@ -88,11 +89,11 @@ class ReadCycleFlowUseCase:
             exposure,
         )
 
-    def _exposure_of(self, flow: Flow, account: CycleAccount) -> AccountExposureReading:
+    def _exposure_of(self, flow: Flow, account: CycleAccount, quotas: QuotaBook) -> AccountExposureReading:
         percent = self._account.exposure_limits.max_direction_exposure_percent(flow.assigned_account_id)
         if percent is None and not flow.configuration.account_exposure_for_agent:
             return AccountExposureReading()
-        return AccountExposureReading.of(flow, self._flows.list(), account, percent)
+        return AccountExposureReading.of(flow, self._flows.list(), account, percent, quotas)
 
 
 def _held_assets(flow: Flow, account: CycleAccount) -> FlowHeldAssets:

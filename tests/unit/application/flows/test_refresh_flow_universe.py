@@ -93,7 +93,7 @@ def test_the_first_cycle_chooses_the_universe_and_saves_it(bench: Bench) -> None
     assert bench.closing.exits == []
 
 
-def test_the_universe_leaves_out_the_assets_of_another_flow_of_the_account(bench: Bench) -> None:
+def test_the_universe_takes_the_assets_another_flow_of_the_account_has(bench: Bench) -> None:
     bench.flow("gamma", None, ("SOL",))
     flow = bench.flow("beta", AssetUniverse(size=2))
     for asset, value in (("SOL", 300), ("BTC", 200), ("ETH", 100)):
@@ -101,7 +101,7 @@ def test_the_universe_leaves_out_the_assets_of_another_flow_of_the_account(bench
 
     bench.refresh(flow)
 
-    assert bench.assets_of(flow) == ("BTC", "ETH")
+    assert bench.assets_of(flow) == ("SOL", "BTC")
 
 
 def test_a_cycle_before_the_next_monday_leaves_the_universe_as_it_is(bench: Bench) -> None:

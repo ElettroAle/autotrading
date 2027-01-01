@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 
+import { accountTotalOf } from './account-total';
 import { enteredExpiryOf, keyExpiryResponse, type FakeKeyExpiry } from './key-expiry';
 import {
   EXCHANGE_REFUSAL,
@@ -121,6 +122,7 @@ const accountStateResponse = (account: FakeAccount) => ({
   available_margin: amountOf(String(account.balance)),
   positions: [],
   read_at: '2026-11-14T09:00:00+00:00',
+  shared_assets: account.sharedAssets ?? [],
 });
 
 // The flows of the fake platform earn nothing: their value is the capital allocated to them (Bug 601).
@@ -324,6 +326,13 @@ export const accountHandlers = [
     withUser(request, (user) =>
       withAccountOnExchange(user, String(params.accountId), (account) =>
         HttpResponse.json(accountStateResponse(account)),
+      ),
+    ),
+  ),
+  http.get('*/accounts/:accountId/total', ({ request, params }) =>
+    withUser(request, (user) =>
+      withAccountOnExchange(user, String(params.accountId), (account) =>
+        HttpResponse.json(accountTotalOf(user, account, new URL(request.url).searchParams)),
       ),
     ),
   ),

@@ -349,19 +349,6 @@ class CapitalNotChangeableError(FlowSettingError):
         )
 
 
-class AssetsAssignedToOtherFlowError(FlowSettingError):
-    """Two flows of one account never share an asset: each position stays attributable to one flow (R1.1.2)."""
-
-    status_code = 409
-
-    def __init__(self, flow: str, assets: tuple[str, ...]) -> None:
-        super().__init__(
-            f"asset già assegnati al flusso {flow} sullo stesso conto: " + ", ".join(assets), FlowSetting.ASSETS
-        )
-        self.flow = flow
-        self.assets = assets
-
-
 class InvalidClosedPositionError(DomainError):
     """A closed position the exchange cannot have shown: a defect of whoever reads it."""
 
@@ -683,3 +670,12 @@ class CalmAndAgitatedBeyondAssetsError(StrategyParameterError):
 
     def __init__(self, parameter: str) -> None:
         super().__init__("calmi più agitati non superano gli asset del flusso", parameter)
+
+
+class QuotaPriceUnknownError(DomainError):
+    """A quota cannot be valued without the market price of its asset: never at a past price (R1.1.10)."""
+
+    status_code = 503
+
+    def __init__(self, asset: str) -> None:
+        super().__init__(f"prezzo di mercato di {asset} non disponibile per valutare le quote")

@@ -616,34 +616,6 @@ const accountOf = (user: FakeUser, accountId: string): FakeAccount => {
   return account;
 };
 
-// The flows that hold the account, neither draft nor archived, share neither assets nor capital (R1.1.1, R1.1.2).
-const othersOnAccount = (user: FakeUser, accountId: string, excluding?: FakeFlow): FakeFlow[] =>
-  user.flows.filter(
-    (flow) =>
-      flow !== excluding &&
-      flow.accountId === accountId &&
-      flow.status !== 'bozza' &&
-      flow.status !== 'archiviato',
-  );
-
-const requireAssetsFree = (
-  user: FakeUser,
-  accountId: string,
-  assets: string[],
-  excluding?: FakeFlow,
-): void => {
-  for (const flow of othersOnAccount(user, accountId, excluding)) {
-    const shared = assets.filter((asset) => flow.assets.includes(asset));
-    if (shared.length > 0) {
-      throw new Refusal(
-        409,
-        `asset già assegnati al flusso ${flow.name} sullo stesso conto: ${shared.join(', ')}`,
-        'assets',
-      );
-    }
-  }
-};
-
 // A parameter of the universe out of its values is refused with the reason and the setting, as the API does (R7.2.4).
 const refusedAsTheApi = <T>(read: () => T): T => {
   try {
@@ -673,12 +645,8 @@ const assetsWith = (
   return Array.isArray(requested) && requested.length > 0 ? assetsOf(requested) : current;
 };
 
-/** GET /accounts/{id}/asset-universe: the list of today of the parameters, a flow being modified keeping its own. */
-export const assetUniversePreview = (
-  user: FakeUser,
-  accountId: string,
-  search: URLSearchParams,
-): FakeUniverseEntry[] => {
+/** GET /accounts/{id}/asset-universe: the list of today of the parameters. */
+export const assetUniversePreview = (search: URLSearchParams): FakeUniverseEntry[] => {
   const universe = refusedAsTheApi(() =>
     universeParametersOf({
       size: search.get('size'),
@@ -686,8 +654,7 @@ export const assetUniversePreview = (
       minimum_age_days: search.get('minimum_age_days'),
     }),
   );
-  const excluding = user.flows.find((flow) => flow.id === search.get('flow_id'));
-  return universeEntriesOf(universe, othersOnAccount(user, accountId, excluding));
+  return universeEntriesOf(universe);
 };
 
 const freeCapitalOf = (user: FakeUser, account: FakeAccount): number =>
@@ -838,7 +805,6 @@ export const createFlow = (user: FakeUser, request: ConfigurationRequest): FakeF
     : modelOf(user, request.model, request.model_parameters);
   const sources = classic ? RELATIVE_STRENGTH_SOURCES : sourcesOf(request.sources, user.account);
   const account = accountOf(user, textOf(request.account_id));
-  requireAssetsFree(user, account.id, assets);
   const free = freeCapitalOf(user, account);
   if (capital > free) {
     throw new Refusal(
@@ -1070,10 +1036,6 @@ export const modifyFlow = (
       cycleMinutes,
     ),
   };
-  // A draft takes nothing on its account until it starts: the conflict on the assets waits for the start (ADR 0124).
-  if (flow.status !== DRAFT) {
-    requireAssetsFree(user, flow.accountId ?? '', assets, flow);
-  }
   return nextVersionOf(flow, { ...changes, ...assignment, name });
 };
 

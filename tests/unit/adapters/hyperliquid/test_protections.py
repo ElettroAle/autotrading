@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 import pytest
@@ -128,6 +128,15 @@ def test_a_stop_loss_is_a_reduce_only_trigger_at_the_market_over_the_whole_posit
     assert request["limit_px"] == 51300.0
     assert str(request["cloid"]) == STOP.client_order_id.hex
     assert ("exchange", (WALLET.address, BASE_URL, ADDRESS, TIMEOUT_SECONDS)) in sdk.calls
+
+
+def test_the_protection_of_a_quota_names_its_quantity_and_stands_on_its_own() -> None:
+    sdk = FakeSdk()
+
+    adapter(sdk).place(ACCESS, replace(STOP, size=Decimal("0.0001")))
+
+    request, grouping = sent(sdk)
+    assert (grouping, request["sz"], request["reduce_only"]) == ("na", 0.0001, True)
 
 
 def test_a_take_profit_of_a_short_buys_with_its_limit_above_the_trigger() -> None:

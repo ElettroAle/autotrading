@@ -130,3 +130,10 @@ def test_any_other_decision_has_the_pnl_of_the_position_it_closed_and_opens_noth
 
     assert (past.realized_pnl, past.position_open) == (Decimal(-7), False)
     assert (past.closed_by, past.opened_at, past.closed_at) == (None, None, None)
+
+
+def test_the_execution_of_an_opening_is_never_the_closing_of_a_quota() -> None:
+    # R1.1.10: the closing of a quota is not reduce only, and opened nothing.
+    statement = past_decisions_statement(uuid4(), TimeWindow(PLANNED - timedelta(days=1), PLANNED), EVERY_DECISION)
+
+    assert "quota_entry_price IS NULL" in str(statement)

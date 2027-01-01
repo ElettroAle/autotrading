@@ -169,6 +169,7 @@ AN_ORDER_ROW = {
     "status": "PARTIALLY_FILLED",
     "origin": "MANUAL",
     "limit_price": None,
+    "quota_entry_price": None,
 }
 
 
@@ -189,6 +190,15 @@ def test_an_order_row_sent_at_limit_reads_the_price_it_waited_at() -> None:
     row = {**AN_ORDER_ROW, "limit_price": Decimal(90000)}
 
     assert order_entry_of(row, []).limit_price == Decimal(90000)
+
+
+def test_the_closing_of_a_quota_is_told_as_a_closing_of_the_position_it_closes() -> None:
+    # R1.1.10: sent on the side opposite to the quota, not reduce only.
+    row = {**AN_ORDER_ROW, "reduce_only": False, "quota_entry_price": Decimal(90000)}
+
+    entry = order_entry_of(row, [])
+
+    assert (entry.closing, entry.direction) == (True, "long")
 
 
 def where_of(sql: str) -> str:

@@ -41,6 +41,8 @@ def _executed_openings(flow_id: FlowId, asset: str) -> Select[tuple[object, ...]
         orders.c.flow_id == flow_id.value,
         orders.c.coin == asset,
         orders.c.reduce_only.is_(False),
+        # The closing of a quota is not reduce only, and is no opening (R1.1.10).
+        orders.c.quota_entry_price.is_(None),
         orders.c.status.in_(EXECUTED),
     )
 

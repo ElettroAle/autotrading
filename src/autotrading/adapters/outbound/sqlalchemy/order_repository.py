@@ -31,6 +31,7 @@ def _row_of(order: Order, tenant_id: TenantId) -> dict[str, object]:
         "coin": market_order.coin,
         "direction": market_order.direction.value,
         "reduce_only": market_order.reduce_only,
+        "quota_entry_price": market_order.quota_entry_price,
         "leverage": request.leverage,
         "requested_size": market_order.size,
         "slippage": market_order.slippage.fraction,

@@ -66,7 +66,7 @@ class RefreshFlowUniverseUseCase:
         return universe_due(None if latest is None else latest.updated_at, at)
 
     def _chosen(self, flow: Flow, universe: AssetUniverse, at: datetime) -> tuple[str, ...]:
-        entries = self._ports.markets.entries(self._flows, flow.assigned_account_id, universe, flow.id, at)
+        entries = self._ports.markets.entries(flow.assigned_account_id, universe, at)
         return tuple(entry.asset for entry in entries)
 
     def _close_exits(self, flow: Flow, update: UniverseUpdate) -> None:

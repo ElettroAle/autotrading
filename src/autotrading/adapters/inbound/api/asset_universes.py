@@ -82,8 +82,8 @@ def asset_universes_router(use_cases_of_request: Callable[..., TenantUseCases]) 
         minimum_age_days: int | None = None,
         flow_id: UUID | None = None,
     ) -> list[UniverseEntryResponse]:
-        """The universe the parameters choose today on the account, also before the flow exists; the flow being
-        modified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume)."""
+        """The universe the parameters choose today on the account, also before the flow exists, the assets of the
+        other flows included (R7.2.4, R1.1.10, ADR universo-automatico-degli-asset-per-volume)."""
         command = PreviewAssetUniverseCommand(
             account_id, size, volume_days, minimum_age_days, None if flow_id is None else FlowId(flow_id)
         )

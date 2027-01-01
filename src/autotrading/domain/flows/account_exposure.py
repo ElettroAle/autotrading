@@ -2,6 +2,7 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
+from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.cycle_account import CyclePosition
 from autotrading.domain.flows.risk_limits import HUNDRED
 from autotrading.domain.flows.trade_side import TradeSide
@@ -21,8 +22,11 @@ class AccountExposure:
     long: Decimal = ZERO
     short: Decimal = ZERO
 
+    def plus(self, other: AccountExposure) -> AccountExposure:
+        return AccountExposure(self.long + other.long, self.short + other.short)
+
     @classmethod
-    def of(cls, positions: Iterable[CyclePosition], assets: Collection[str]) -> AccountExposure:
+    def of(cls, positions: Iterable[CyclePosition | AccountPosition], assets: Collection[str]) -> AccountExposure:
         """The positions of the account on the assets of the flows counted."""
         held = [position for position in positions if position.asset in assets]
         return cls(_value_on(held, TradeSide.LONG), _value_on(held, TradeSide.SHORT))
@@ -45,7 +49,7 @@ class AccountExposure:
         )
 
 
-def _value_on(positions: Sequence[CyclePosition], side: TradeSide) -> Decimal:
+def _value_on(positions: Sequence[CyclePosition | AccountPosition], side: TradeSide) -> Decimal:
     return sum((position.size * position.mark_price for position in positions if position.side is side), ZERO)
 
 

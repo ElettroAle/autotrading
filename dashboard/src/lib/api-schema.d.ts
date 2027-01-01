@@ -210,6 +210,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account_id}/total": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Account Total */
+        get: operations["read_account_total_accounts__account_id__total_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account_id}/deviation-threshold": {
         parameters: {
             query?: never;
@@ -1371,8 +1388,8 @@ export interface paths {
         };
         /**
          * Preview Asset Universe
-         * @description The universe the parameters choose today on the account, also before the flow exists; the flow being
-         *     modified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume).
+         * @description The universe the parameters choose today on the account, also before the flow exists, the assets of the
+         *     other flows included (R7.2.4, R1.1.10, ADR universo-automatico-degli-asset-per-volume).
          */
         get: operations["preview_asset_universe_accounts__account_id__asset_universe_get"];
         put?: never;
@@ -1679,6 +1696,49 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * AccountFlowShareResponse
+         * @description A flow in the total of its account: value now, gain in the period, weight on the total, null when the total has
+         *     no value, and its values in the period.
+         */
+        AccountFlowShareResponse: {
+            /**
+             * Flow Id
+             * Format: uuid
+             */
+            flow_id: string;
+            /** Flow Name */
+            flow_name: string;
+            /** Value */
+            value: string;
+            /** Gain */
+            gain: string;
+            /** Weight Percent */
+            weight_percent: string | null;
+            /** Points */
+            points: components["schemas"]["ValuePointResponse"][];
+        };
+        /**
+         * AccountQuotaResponse
+         * @description The quota of a flow on a shared asset: its own side, quantity, entry price and leverage (R1.1.10).
+         */
+        AccountQuotaResponse: {
+            /**
+             * Flow Id
+             * Format: uuid
+             */
+            flow_id: string;
+            /** Flow Name */
+            flow_name: string;
+            /** Side */
+            side: string;
+            /** Size */
+            size: string;
+            /** Entry Price */
+            entry_price: string;
+            /** Leverage */
+            leverage: number;
+        };
         /** AccountReadingResponse */
         AccountReadingResponse: {
             /** Balance */
@@ -1750,6 +1810,8 @@ export interface components {
             positions: components["schemas"]["PositionResponse"][];
             /** Read At */
             read_at: string;
+            /** Shared Assets */
+            shared_assets: components["schemas"]["SharedPositionResponse"][];
         };
         /**
          * AccountSummaryResponse
@@ -1792,6 +1854,27 @@ export interface components {
             /** Reconciliation Interval Minutes */
             reconciliation_interval_minutes: number;
             margin_mode: components["schemas"]["MarginMode"];
+        };
+        /**
+         * AccountTotalResponse
+         * @description The flows of an account together (R2.2.9): amounts as texts without trailing zeros (ADR 0018), the percent of
+         *     the gain on the capital of the flows, null without capital.
+         */
+        AccountTotalResponse: {
+            /** Currency */
+            currency: string;
+            /** Value */
+            value: string;
+            /** Gain */
+            gain: string;
+            /** Gain Percent */
+            gain_percent: string | null;
+            /** Points */
+            points: components["schemas"]["ValuePointResponse"][];
+            /** Flows */
+            flows: components["schemas"]["AccountFlowShareResponse"][];
+            /** Assets */
+            assets: components["schemas"]["AssetTotalResponse"][];
         };
         /** AdapterSelectionRequest */
         AdapterSelectionRequest: {
@@ -1965,6 +2048,26 @@ export interface components {
              * @default []
              */
             other_assets: string[];
+        };
+        /**
+         * AssetTotalResponse
+         * @description What the flows hold on an asset: long and short apart, their sum without a side when they cancel out.
+         */
+        AssetTotalResponse: {
+            /** Asset */
+            asset: string;
+            /** Side */
+            side: string | null;
+            /** Size */
+            size: string;
+            /** Long Size */
+            long_size: string;
+            /** Short Size */
+            short_size: string;
+            /** Unrealized Pnl */
+            unrealized_pnl: string;
+            /** Quotas */
+            quotas: components["schemas"]["FlowHeldPositionResponse"][];
         };
         /**
          * AssetUniverseRequest
@@ -2850,6 +2953,26 @@ export interface components {
             /** Forecasts */
             forecasts: components["schemas"]["ForecastAccuracyResponse"][];
         };
+        /** FlowHeldPositionResponse */
+        FlowHeldPositionResponse: {
+            /**
+             * Flow Id
+             * Format: uuid
+             */
+            flow_id: string;
+            /** Flow Name */
+            flow_name: string;
+            /** Side */
+            side: string;
+            /** Size */
+            size: string;
+            /** Entry Price */
+            entry_price: string;
+            /** Stop Price */
+            stop_price: string | null;
+            /** Unrealized Pnl */
+            unrealized_pnl: string;
+        };
         /**
          * FlowMemory
          * @description Whether the agent receives its previous decisions on every asset of the flow, how many from how far back, how
@@ -3067,6 +3190,8 @@ export interface components {
             invalidation: string | null;
             /** Max Profit Reached */
             max_profit_reached: string | null;
+            /** Shared */
+            shared: boolean;
         };
         /**
          * FlowRankingResponse
@@ -4223,6 +4348,20 @@ export interface components {
             max_total_value_exposure_percent: string | null;
         };
         /**
+         * SharedPositionResponse
+         * @description The net position of a shared asset, without a side when the quotas cancel each other out, and its quotas.
+         */
+        SharedPositionResponse: {
+            /** Asset */
+            asset: string;
+            /** Side */
+            side: string | null;
+            /** Size */
+            size: string;
+            /** Quotas */
+            quotas: components["schemas"]["AccountQuotaResponse"][];
+        };
+        /**
          * SourceAdapterResponse
          * @description An adapter of a source as it declares itself: no configuration field means no configuration needed (R4.1.1).
          *
@@ -4920,6 +5059,16 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** ValuePointResponse */
+        ValuePointResponse: {
+            /**
+             * Instant
+             * Format: date-time
+             */
+            instant: string;
+            /** Value */
+            value: string;
+        };
         /** VerificationRequest */
         VerificationRequest: {
             /** Amount */
@@ -5357,6 +5506,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountStateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_account_total_accounts__account_id__total_get: {
+        parameters: {
+            query?: {
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
+                period?: string;
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                from?: string | null;
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountTotalResponse"];
                 };
             };
             /** @description Validation Error */

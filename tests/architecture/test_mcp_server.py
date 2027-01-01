@@ -63,6 +63,8 @@ TOOLS_OF_THE_ADR = {
     "preview_asset_universe",
     # The equity curve of a flow with its values between the cycles (R2.2.8).
     "read_flow_equity",
+    # The flows of an account together (R2.2.9, ADR-vista-complessiva-del-conto-come-lettura-dalle-letture-registrate).
+    "read_account_total",
 }
 # The only tool besides the readings and operations on the flows (ADR-strumento-mcp-per-la-notifica-di-un-agente).
 NOTIFICATION_TOOLS = {"send_notification"}

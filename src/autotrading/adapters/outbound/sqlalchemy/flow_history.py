@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from autotrading.adapters.outbound.sqlalchemy.closed_position_repository import CLOSED_POSITION_PNL, position_of
 from autotrading.adapters.outbound.sqlalchemy.cycle_repository import RECORDED, record_of
+from autotrading.adapters.outbound.sqlalchemy.flow_waiting_orders import position_side
 from autotrading.adapters.outbound.sqlalchemy.tables import (
     account_fills,
     accounts,
@@ -87,6 +88,7 @@ class _OrderRow(TypedDict):
     coin: str
     direction: str
     reduce_only: bool
+    quota_entry_price: Decimal | None
     leverage: int
     requested_size: Decimal
     status: str
@@ -261,8 +263,8 @@ def order_entry_of(columns: Row, executions: Sequence[OrderExecution]) -> OrderH
         flow_id=row["flow_id"],
         flow_name=row["flow_name"],
         asset=row["coin"],
-        direction=row["direction"],
-        closing=row["reduce_only"],
+        direction=position_side(row["direction"], row["quota_entry_price"]).value,
+        closing=row["reduce_only"] or row["quota_entry_price"] is not None,
         leverage=row["leverage"],
         requested_size=row["requested_size"],
         status=OrderStatus[row["status"]].value,

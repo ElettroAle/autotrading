@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
+from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.account_exposure_reading import AccountExposureReading
 from autotrading.domain.flows.asset_universe import UniverseRefresh
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
@@ -49,7 +50,13 @@ class CycleFlow:
 
     @property
     def positions(self) -> tuple[CyclePosition, ...]:
-        return self.configuration.held(self.account.positions, lambda position: position.asset)
+        """The positions of the account on the assets the flow has alone, its quotas on the shared ones (R1.1.10)."""
+        shared = self.attributed.quotas.shared
+        held = self.configuration.held(self.account.positions, lambda position: position.asset)
+        alone = tuple(position for position in held if position.asset not in shared)
+        return alone + tuple(
+            _quota_position(position) for position in self.attributed.positions if position.asset in shared
+        )
 
     @property
     def available_liquidity(self) -> Decimal:
@@ -99,6 +106,7 @@ class CycleFlow:
             account_exposure=self.account_exposure.of_account,
             account_exposure_limit=self.account_exposure.limit,
             waiting_openings=attributed.waiting_openings,
+            unmatched_assets=attributed.unmatched_assets,
             open_sizes=frozendict(
                 {
                     position.asset: PositionSize(position.size, position.mark_price)
@@ -177,3 +185,17 @@ class CycleFlow:
         esposizione-degli-altri-flussi-nel-contesto-dell-agente)."""
         others = self.account_exposure.of_others
         return None if others is None else others.others_text(self.account.currency)
+
+
+def _quota_position(position: AccountPosition) -> CyclePosition:
+    """A quota as the cycle reads a position: the exchange gives it no liquidation price of its own."""
+    return CyclePosition(
+        position.asset,
+        position.side,
+        position.size,
+        position.leverage,
+        position.entry_price,
+        position.mark_price,
+        position.unrealized_pnl,
+        None,
+    )

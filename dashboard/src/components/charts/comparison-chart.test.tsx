@@ -1,14 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 
 import { MIN_DOT_RADIUS } from './chart-frame';
-import {
-  COMPARISON_COLORS,
-  ComparisonChart,
-  curveStyleOf,
-  percentText,
-  tooltipLabel,
-  tooltipValue,
-} from './comparison-chart';
+import { ComparisonChart, percentText } from './comparison-chart';
+import { COMPARISON_COLORS, curveStyleOf, tooltipLabel, tooltipValueOf } from './time-lines';
 
 const ALFA = {
   id: 'flow-alfa',
@@ -118,7 +112,7 @@ describe('ComparisonChart', () => {
 
   it('writes the tooltip with the instant, then the change of the flow', () => {
     expect(tooltipLabel(Date.parse('2026-11-11T09:15:00Z'))).toBe('11/11/2026, 10:15');
-    expect(tooltipValue(10, 'alfa')).toEqual(['+10,00%', 'alfa']);
+    expect(tooltipValueOf(percentText)(10, 'alfa')).toEqual(['+10,00%', 'alfa']);
   });
 
   it('signs a change and keeps two decimals', () => {

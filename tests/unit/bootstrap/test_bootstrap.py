@@ -48,7 +48,7 @@ from autotrading.application.flows.ports import (
     PositionClosedNoticePort,
     RunningCyclePort,
 )
-from autotrading.application.flows.record_manual_closing import RecordManualClosingUseCase
+from autotrading.application.flows.record_manual_closing import QuotaClosings, RecordManualClosingUseCase
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleCommand
 from autotrading.application.notifications.notify_position_closed import NotifyPositionClosedUseCase
 from autotrading.application.orders.close_position import ClosePositionCommand
@@ -108,6 +108,7 @@ ACTIVITY_BODY = {
     "available_margin": "800",
     "positions": [],
     "read_at": "2026-11-20T10:00:00+00:00",
+    "marks": {},
 }
 
 
@@ -663,6 +664,7 @@ def test_the_api_notifies_stops_and_manual_closings_with_the_same_notice(
             ClosedPositionRepositoryPort,
             PositionClosedNoticePort,
             ExitPlanRepositoryPort,
+            QuotaClosings,
         ],
     ) -> RecordManualClosingUseCase:
         notices.append(ports[3])

@@ -5,7 +5,6 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.errors import (
     AccountNotChangeableError,
     AllocatedCapitalNotPositiveError,
@@ -259,12 +258,6 @@ def test_an_assigned_flow_gives_its_account_and_capital() -> None:
     flow = a_strategy_flow()
 
     assert (flow.assigned_account_id, flow.configuration.assigned_capital) == (ACCOUNT, Decimal(300))
-
-
-def test_a_draft_assigned_to_the_account_leaves_its_assets_to_the_other_flows() -> None:
-    draft = assigned(a_draft(), ACCOUNT, Decimal(200), ("BTC",))
-
-    require_assets_free(ACCOUNT, ("BTC",), [draft])
 
 
 def test_a_draft_assigned_to_the_account_leaves_its_capital_free() -> None:

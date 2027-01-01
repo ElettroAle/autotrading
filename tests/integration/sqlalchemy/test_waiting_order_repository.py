@@ -188,7 +188,7 @@ def test_a_waiting_order_is_known_to_the_platform_with_its_flow_from_the_moment_
 
     known = SqlAlchemyPlatformOrdersAdapter(database, tenant_id).orders_among(account_id, [order.id.value, uuid4()])
 
-    assert known == {order.id.value: PlatformOrder(flow_id)}
+    assert known == {order.id.value: PlatformOrder(flow_id, leverage=order.leverage)}
     assert SqlAlchemyPlatformOrdersAdapter(database, tenant_id).orders_among(uuid4(), [order.id.value]) == {}
 
 

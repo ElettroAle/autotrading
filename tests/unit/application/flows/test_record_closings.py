@@ -287,3 +287,38 @@ def test_a_cycle_closing_at_limit_the_flow_never_opened_is_told_with_how_it_was_
     bench.close_in_cycle(TOLD)
 
     assert bench.notices.shares == [TOLD]
+
+
+@pytest.mark.parametrize(("partial", "plan_kept"), [(True, True), (False, False)])
+def test_a_protection_of_a_quota_leaves_the_protections_of_what_stays_open(partial: bool, plan_kept: bool) -> None:
+    bench = Bench()
+    cancelled = FakeProtectionCancellationAdapter()
+    bench.openings.openings[bench.flow.id, "BTC"] = OPENING
+    exit_plans = InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT)
+    exit_plans.save(bench.flow.id, "BTC", PLAN)
+    use_case = RecordProtectionClosingUseCase(
+        InMemoryFlowRepositoryAdapter(bench.flows, TENANT),
+        bench.openings,
+        InMemoryClosedPositionRepositoryAdapter(bench.history, TENANT),
+        bench.notices,
+        exit_plans,
+        cancelled,
+    )
+    closing = ProtectionClosing(
+        bench.flow.id,
+        "BTC",
+        CloseReason.STOP_LOSS,
+        Decimal(-5),
+        Decimal("0.1"),
+        CLOSED,
+        of_quota=True,
+        partial=partial,
+    )
+
+    use_case.execute(closing)
+
+    assert len(bench.history.positions) == 1
+    assert (exit_plans.current(bench.flow.id, "BTC") is not None) is plan_kept
+    position = ProtectedPosition(bench.flow.assigned_account_id, "BTC", bench.flow.id.value)
+    expected = ([], []) if partial else ([position], [bench.flow.id.value])
+    assert (cancelled.cancelled, cancelled.of_flows) == expected

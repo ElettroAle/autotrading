@@ -6,9 +6,10 @@ import { paths } from '@/config/paths';
 import { EmergencyClosingCommand } from '@/features/emergency-closing/components/emergency-closing-command';
 import { ArchiveFlowCommand } from '@/features/flow-commands/components/archive-flow-command';
 import { FlowVersions } from '@/features/flow-versions/components/flow-versions';
-import { DRAFT_STATUS, useFlows } from '@/features/flows/api/get-flows';
+import { useFlows } from '@/features/flows/api/get-flows';
 import { FlowConfiguration } from '@/features/flows/components/flow-configuration';
 import { useFlowTitle } from '@/features/flows/hooks/use-flow-title';
+import { DRAFT_STATUS } from '@/types/flow-status';
 
 // The commands of danger of a flow found, from the same reading of the flows as the page: the emergency closing for a
 // flow that may hold positions, not a draft, and Archivia for a stopped flow or a draft (ADR

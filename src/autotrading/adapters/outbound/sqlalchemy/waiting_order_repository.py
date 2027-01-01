@@ -38,6 +38,7 @@ class _WaitingOrderRow(TypedDict):
     coin: str
     direction: str
     reduce_only: bool
+    quota_entry_price: Decimal | None
     leverage: int
     size: Decimal
     price: Decimal
@@ -142,6 +143,7 @@ def row_of(order: WaitingOrder, tenant_id: TenantId) -> dict[str, object]:
         "coin": limit.coin,
         "direction": limit.direction.value,
         "reduce_only": limit.reduce_only,
+        "quota_entry_price": limit.quota_entry_price,
         "leverage": order.leverage,
         "size": limit.size,
         "price": limit.price,
@@ -161,6 +163,7 @@ def waiting_order_of(row: _WaitingOrderRow) -> WaitingOrder:
         row["price"],
         reduce_only=row["reduce_only"],
         id=ClientOrderId(row["id"]),
+        quota_entry_price=row["quota_entry_price"],
     )
     following = _following_of(row, limit)
     return WaitingOrder(
@@ -181,7 +184,9 @@ def _following_of(row: _WaitingOrderRow, closing: LimitOrder) -> FlowOpening | N
     value, leverage, protection = row["following_value"], row["following_leverage"], _protection_of(row)
     if value is None or leverage is None or protection is None:
         return None
-    return FlowOpening(closing.coin, closing.direction.opposite, value, leverage, protection)
+    # A closing of a quota is sent on the side it goes to, which is the side of the opening that follows it (R1.1.10).
+    side = closing.direction.opposite if closing.quota_entry_price is None else closing.direction
+    return FlowOpening(closing.coin, side, value, leverage, protection)
 
 
 def _source_of(row: _WaitingOrderRow) -> OrderSource:
