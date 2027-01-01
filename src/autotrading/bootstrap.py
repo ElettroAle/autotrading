@@ -1397,6 +1397,7 @@ def mcp_use_cases(for_tenant: Callable[[TenantId], TenantUseCases]) -> Callable[
             preview_asset_universe=use_cases.preview_asset_universe,
             read_flow_universe=use_cases.read_flow_universe,
             read_flow_equity=use_cases.read_flow_equity,
+            read_account_total=use_cases.read_account_total,
         )
 
     return mcp_for_tenant
