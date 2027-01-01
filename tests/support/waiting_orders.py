@@ -30,7 +30,7 @@ from autotrading.domain.orders.slippage import Slippage
 from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter
-from tests.support.shared_assets import no_shared_assets
+from tests.support.shared_assets import alignment, no_shared_assets
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,10 +51,14 @@ class WaitingOrdersWorker:
 
     def follow_with(self, followers: FlowOrderFollowers) -> FollowWaitingOrdersUseCase:
         retry = TransientRetry(FakePauseAdapter(), self.clock)
+        align = alignment(self.exchanges, self.protections, self.shared)
         protection = FlowOrderProtection(
-            ProtectFlowPositionUseCase(self.exchanges, self.protections, self.orders, self.slippage, self.shared),
+            ProtectFlowPositionUseCase(
+                self.exchanges, self.protections, self.orders, self.slippage, self.shared, align
+            ),
             CancelProtectionsUseCase(self.access, self.exchanges, self.protections),
-            UpdateFlowProtectionUseCase(self.exchanges, self.protections),
+            UpdateFlowProtectionUseCase(self.exchanges, self.protections, self.shared, align),
+            align,
         )
         placing = PlaceWaitingOrderUseCase(self.exchanges, self.waiting, self.orders, self.slippage, self.clock)
         execute = ExecuteFlowOrdersUseCase(

@@ -1,8 +1,15 @@
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from uuid import UUID
 
-from autotrading.application.orders.ports import AssetOrdersExclusionPort, AssetSharePort, OrderExchangePort
+from autotrading.application.orders.ports import (
+    AssetOrdersExclusionPort,
+    AssetQuotasPort,
+    AssetSharePort,
+    HeldQuotaPort,
+    OrderExchangePort,
+)
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.trading_access import TradingAccess
@@ -17,6 +24,11 @@ class SharedAssets:
 
     shares: AssetSharePort
     exclusion: AssetOrdersExclusionPort
+    every_quota: AssetQuotasPort
+
+    def quotas(self, account_id: UUID, asset: str) -> Sequence[HeldQuotaPort] | None:
+        """The quotas of the flows on a shared asset of the account; None for an asset not shared."""
+        return self.every_quota.execute(account_id, asset)
 
     def held(self, account_id: UUID, asset: str) -> AbstractContextManager[None]:
         return self.exclusion.hold(account_id, asset)
@@ -37,7 +49,7 @@ class SharedAssets:
             return exchange.position(access, asset)
         if not share.size:
             return None
-        direction = Direction.LONG if share.size > 0 else Direction.SHORT
+        direction = Direction.of_size(share.size)
         return HeldPosition(asset, direction, abs(share.size), share.leverage, share.entry_price, quota=True)
 
     def leverage(self, account_id: UUID, flow_id: UUID, asset: str, wanted: int) -> int:

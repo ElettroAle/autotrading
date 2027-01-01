@@ -11,6 +11,7 @@ from autotrading.domain.flows.asset_quota import AssetShare
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.held_position import HeldPosition
 from tests.fakes.asset_orders_exclusion import InMemoryAssetOrdersExclusionAdapter
+from tests.fakes.asset_quotas import FakeAssetQuotasAdapter
 from tests.fakes.asset_share import FakeAssetShareAdapter
 from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.support.trading import new_access
@@ -23,7 +24,7 @@ class Bench:
     def __init__(self) -> None:
         self.shares = FakeAssetShareAdapter()
         self.exclusion = InMemoryAssetOrdersExclusionAdapter()
-        self.shared = SharedAssets(self.shares, self.exclusion)
+        self.shared = SharedAssets(self.shares, self.exclusion, FakeAssetQuotasAdapter())
         self.exchange = FakeOrderExchangeAdapter()
         self.access = new_access()
         self.exchange.hold(self.access, ON_EXCHANGE)

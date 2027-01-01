@@ -5,6 +5,10 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.application.orders.align_quota_protections import (
+    AlignQuotaProtectionsCommand,
+    AlignQuotaProtectionsUseCase,
+)
 from autotrading.application.orders.cancel_protections import CancelProtectionsCommand, CancelProtectionsUseCase
 from autotrading.application.orders.open_trading_access import OpenTradingAccessCommand, OpenTradingAccessUseCase
 from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderCommand, PlaceWaitingOrderUseCase
@@ -80,12 +84,14 @@ class FlowOrdersOutcome:
 @dataclass(frozen=True, slots=True)
 class FlowOrderProtection:
     """Who protects a position a flow opens, who cancels what is left of it when the flow closes it (R3.1.2), and who
-    replaces it when the agent updates its exit plan (R3.1.3).
+    replaces it when the agent updates its exit plan (R3.1.3); on a shared asset, who sets what waits on the exchange
+    for the quotas after every order (R1.1.10).
     """
 
     protect: ProtectFlowPositionUseCase
     cancel: CancelProtectionsUseCase
     update: UpdateFlowProtectionUseCase
+    align: AlignQuotaProtectionsUseCase
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,9 +138,9 @@ class ExecuteFlowOrdersUseCase:
     change (R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma). A closing of a part waits as a closing
     of a part, told by the same rule as at the market price (ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte).
     On a shared asset a flow opens and closes its own quota: a closing takes the quota with an order that is not reduce
-    only, an opening takes the lowest leverage of the flows of the asset, one flow at a time sends its order, and a
-    closed quota cancels the protections of its flow alone (R1.1.10, ADR
-    aperture-e-chiusure-di-un-flusso-sulla-sua-quota).
+    only, an opening takes the lowest leverage of the flows of the asset, one flow at a time sends its order, a closed
+    quota cancels the protections of its flow alone, and after every order those of the quotas are set again (R1.1.10,
+    ADR aperture-e-chiusure-di-un-flusso-sulla-sua-quota).
     """
 
     def __init__(  # noqa: PLR0913, PLR0917 - the exchanges and the record of the orders, their protection and retry
@@ -172,9 +178,15 @@ class ExecuteFlowOrdersUseCase:
         if isinstance(order, FlowUpdate):
             return self._updated(sending, order)
         with self._shared.held(sending.command.account_id, order.asset):
-            if isinstance(order, FlowClosing):
-                return self._closed(sending, order)
-            return self._opened(sending, order)
+            outcome = self._closed(sending, order) if isinstance(order, FlowClosing) else self._opened(sending, order)
+            if outcome.orders:
+                self._aligned(sending, order.asset)
+            return outcome
+
+    def _aligned(self, sending: _Sending, asset: str) -> None:
+        """The protections of a shared asset follow the quotas the order just moved."""
+        command = AlignQuotaProtectionsCommand(sending.access, sending.command.account_id, asset, sending.calls)
+        self._protection.align.execute(command)
 
     def _updated(self, sending: _Sending, update: FlowUpdate) -> FlowOrdersOutcome:
         """An update sends no order: it replaces the protections the position has waiting (R3.1.3)."""

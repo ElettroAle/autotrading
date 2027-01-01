@@ -26,6 +26,7 @@ from autotrading.application.flows.ports import AccountRemovalPorts, FlowAccount
 from autotrading.application.flows.read_account_activity import ReadAccountActivityUseCase
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
 from autotrading.application.flows.read_account_transfers import ReadAccountTransfersUseCase
+from autotrading.application.flows.read_asset_quotas import ReadAssetQuotasUseCase
 from autotrading.application.flows.read_asset_share import ReadAssetShareUseCase
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
 from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
@@ -160,6 +161,7 @@ from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
 from tests.fakes.outbox import InMemoryOutboxAdapter
 from tests.fakes.past_decisions import InMemoryPastDecisionsAdapter
+from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
 from tests.fakes.position_closing import FakePositionClosingAdapter
 from tests.fakes.protection_exchange import FakeProtectionExchangeAdapter
@@ -204,6 +206,8 @@ from tests.support.model_catalog import PLATFORM_MODELS
 from tests.support.notifications import notification_inbox, notification_routes
 from tests.support.openings import OpeningRegister
 from tests.support.procedure_orders import procedure_orders
+from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import alignment
 from tests.support.source_selections import platform_systems
 from tests.support.waiting_orders import WaitingOrdersWorker
 
@@ -563,6 +567,12 @@ class Platform:
             self.slippage,
             self.cancel_protections(tenant_id),
             self.shared_assets(tenant_id),
+            alignment(
+                self.order_connections(tenant_id),
+                InMemoryProtectionRepositoryAdapter(self.protections, tenant_id),
+                self.shared_assets(tenant_id),
+            ),
+            unlimited_retry(FakePauseAdapter()),
         )
         open_position = OpenPositionUseCase(access, order_exchanges, orders, self.slippage)
         return WorkerUseCases(
@@ -664,7 +674,11 @@ class Platform:
             self.ledger,
             ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader, **simulated}),
         )
-        return SharedAssets(ReadAssetShareUseCase(flows, recording, self.ledger), self.asset_locks)
+        return SharedAssets(
+            ReadAssetShareUseCase(flows, recording, self.ledger),
+            self.asset_locks,
+            ReadAssetQuotasUseCase(flows, recording, self.ledger),
+        )
 
     def cancel_protections(self, tenant_id: TenantId) -> CancelProtectionsUseCase:
         """What the worker runs after every closing: the protections of the position leave the exchange (R3.1.2)."""

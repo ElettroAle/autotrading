@@ -1,19 +1,32 @@
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from autotrading.application.orders.align_quota_protections import (
+    AlignQuotaProtectionsCommand,
+    AlignQuotaProtectionsUseCase,
+)
 from autotrading.application.orders.cancel_protections import CancelProtectionsCommand, CancelProtectionsUseCase
 from autotrading.application.orders.errors import NoOpenPositionError
 from autotrading.application.orders.open_trading_access import OpenTradingAccessCommand, OpenTradingAccessUseCase
-from autotrading.application.orders.ports import ExchangeConnection, OrderExchangePort, OrderRepositoryPort
-from autotrading.application.orders.sending import send_order, supported_exchange
+from autotrading.application.orders.ports import (
+    ExchangeConnection,
+    OrderExchangePort,
+    OrderRepositoryPort,
+    SendingRetryPort,
+)
+from autotrading.application.orders.sending import RetriedCalls, send_order, supported_exchange
 from autotrading.application.orders.shared_assets import SharedAssets
+from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.closing_share import ClosingShare
 from autotrading.domain.orders.held_position import HeldPosition
 from autotrading.domain.orders.order import Order, OrderRequest, OrderSource
 from autotrading.domain.orders.order_outcome import OrderOutcome
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.trading_access import TradingAccess
+
+operations = logging.getLogger("autotrading.orders")
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +77,8 @@ class CloseExchangePositionUseCase:
         slippage: Slippage,
         protections: CancelProtectionsUseCase,
         shared: SharedAssets,
+        align: AlignQuotaProtectionsUseCase,
+        retry: SendingRetryPort,
     ) -> None:
         self._access = access
         self._exchanges = exchanges
@@ -71,6 +86,8 @@ class CloseExchangePositionUseCase:
         self._slippage = slippage
         self._protections = protections
         self._shared = shared
+        self._align = align
+        self._retry = retry
 
     def execute(self, command: CloseExchangePositionCommand) -> ExchangeClosing:
         with self._shared.held(command.account_id, command.coin):
@@ -90,7 +107,22 @@ class CloseExchangePositionUseCase:
         if order.execution is not None and whole_position:
             of_flow = command.source.flow_id if position.quota else None
             self._protections.execute(CancelProtectionsCommand(command.account_id, command.coin), of_flow)
+        if order.execution is not None:
+            self._aligned(command, access)
         return ExchangeClosing(order, whole_position)
+
+    def _aligned(self, command: CloseExchangePositionCommand, access: TradingAccess) -> None:
+        """The protections of a shared asset follow the quota just closed. The closing is done: a failure here is not
+        its outcome, and the check of the quotas sets them at its next turn (R1.1.10).
+        """
+        aligning = AlignQuotaProtectionsCommand(access, command.account_id, command.coin, RetriedCalls(self._retry))
+        try:
+            self._align.execute(aligning)
+        except AutotradingError as error:
+            operations.warning(
+                "protezioni delle quote lasciate al controllo successivo",
+                extra={"coin": command.coin, "error": str(error)},
+            )
 
     def _open_position(
         self, exchange: OrderExchangePort, access: TradingAccess, command: CloseExchangePositionCommand

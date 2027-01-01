@@ -7,6 +7,7 @@ from decimal import Decimal
 from autotrading.application.flows.ports import (
     AccountActivityPort,
     ClockPort,
+    FlowLedgerPort,
     FlowLockPort,
     FlowOpeningsPort,
     FlowProtectionLevelsPort,
@@ -15,6 +16,7 @@ from autotrading.application.flows.ports import (
     FlowStopMovePort,
     WatchedPositionsPort,
 )
+from autotrading.application.flows.quota_book import read_quota_book
 from autotrading.application.flows.transient_retry import TransientRetry
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.account_activity import AccountPosition
@@ -43,6 +45,7 @@ class WatchedPositionReadings:
     activity: AccountActivityPort
     openings: FlowOpeningsPort
     protection_levels: FlowProtectionLevelsPort
+    ledger: FlowLedgerPort
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +107,10 @@ class FollowTrailingStopsUseCase:
     def _follow(self, flow: Flow) -> None:
         self._moves.retry.limit_to(self._moves.clock.now() + RETRY_WINDOW)
         activity = self._readings.activity.execute(flow.assigned_account_id)
-        held = flow.configuration.held(activity.positions, lambda position: position.asset)
+        account_id = flow.assigned_account_id
+        # On a shared asset the stop follows the quota of the flow, not the position of the account (R1.1.10).
+        book = read_quota_book(self._flows.list(), self._readings.ledger, account_id, activity.positions)
+        held = book.positions_of(flow, activity.positions)
         watched = {position.asset: position for position in self._watched.watched_of(flow.id)}
         self._forget_closed(flow, watched, held)
         for position in held:

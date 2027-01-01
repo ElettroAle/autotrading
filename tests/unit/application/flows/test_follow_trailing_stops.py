@@ -20,6 +20,7 @@ from autotrading.application.flows.ports import FlowStopMove
 from autotrading.application.flows.transient_retry import TransientRetry
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.account_activity import AccountActivity
+from autotrading.domain.flows.asset_quota import AssetQuota
 from autotrading.domain.flows.closed_position import PositionEnd
 from autotrading.domain.flows.exit_plan import PlacedLevels
 from autotrading.domain.flows.flow import Flow
@@ -32,6 +33,7 @@ from autotrading.domain.flows.watched_position import WatchedPosition
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.account_activity import FakeAccountActivityAdapter
 from tests.fakes.cycles import FakeClockAdapter, InMemoryFlowLockAdapter
+from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
@@ -98,6 +100,7 @@ class RecordedRetry(TransientRetry):
 class Bench:
     def __init__(self) -> None:
         self.store = FlowStore()
+        self.ledger = InMemoryFlowLedgerAdapter()
         self.activity = FakeAccountActivityAdapter()
         self.openings = FakeOpenings()
         self.levels = FakeProtectionLevels()
@@ -111,7 +114,7 @@ class Bench:
             InMemoryFlowRepositoryAdapter(self.store, TENANT),
             self.watched,
             self.lock,
-            WatchedPositionReadings(self.activity, self.openings, self.levels),
+            WatchedPositionReadings(self.activity, self.openings, self.levels, self.ledger),
             StopMoves(self.move, self.retry, self.clock),
         )
 
@@ -292,3 +295,18 @@ def test_a_move_that_cannot_reach_the_exchange_leaves_the_position_as_it_was(ben
 
     assert bench.stop_of(flow) == Decimal(57000)
     assert bench.watched.watched_of(flow.id) == ()
+
+
+def test_on_a_shared_asset_the_stop_follows_the_quota_of_the_flow_not_the_position_of_the_account(bench: Bench) -> None:
+    alfa = bench.add(name="alfa")
+    beta = replace(bench.add(name="beta", trailing=TrailingStop(None, None)), account_id=alfa.account_id)
+    bench.store.flows[1] = beta
+    bench.hold(alfa, 63000, TradeSide.SHORT, stop=57000)
+    bench.ledger.quotas[alfa.assigned_account_id] = (
+        AssetQuota(alfa.id, "BTC", SIZE, ENTRY, 1, ENTRY),
+        AssetQuota(beta.id, "BTC", -SIZE * 2, ENTRY, 1, ENTRY),
+    )
+
+    bench.check()
+
+    assert bench.stop_of(alfa) == Decimal(61740)

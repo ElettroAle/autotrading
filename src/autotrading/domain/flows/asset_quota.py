@@ -72,6 +72,24 @@ class AssetShare:
 
 
 @dataclass(frozen=True, slots=True)
+class HeldQuota:
+    """The quota of a flow as its protections and their closings work on it: size signed, positive for a long one."""
+
+    flow_id: UUID
+    size: Decimal
+    entry_price: Decimal
+    leverage: int
+
+
+@dataclass(frozen=True, slots=True)
+class SharedAsset:
+    """An asset of an account with quotas of its flows."""
+
+    account_id: UUID
+    asset: str
+
+
+@dataclass(frozen=True, slots=True)
 class QuotaBook:
     """The shared assets of an account and the quotas of its flows on them: the one place that says which positions
     are of a flow. An asset not shared stays with the position of the exchange.
@@ -120,6 +138,14 @@ class QuotaBook:
         if quota is None:
             return AssetShare(ZERO, ZERO, lowest, lowest)
         return AssetShare(quota.size, quota.entry_price, quota.leverage, lowest)
+
+    def held_on(self, asset: str) -> tuple[HeldQuota, ...]:
+        """The quotas of the flows on the asset."""
+        return tuple(
+            HeldQuota(quota.flow_id.value, quota.size, quota.entry_price, quota.leverage)
+            for quota in self.quotas
+            if quota.asset == asset
+        )
 
     def filled(
         self, flow_id: FlowId, asset: str, size: Decimal, price: Decimal, leverage: int | None = None

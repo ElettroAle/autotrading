@@ -3,6 +3,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.application.orders.align_quota_protections import (
+    AlignQuotaProtectionsCommand,
+    AlignQuotaProtectionsUseCase,
+    LevelChange,
+    ProtectionRefusal,
+)
 from autotrading.application.orders.ports import ExchangeConnection, ProtectionExchangePort, ProtectionRepositoryPort
 from autotrading.application.orders.sending import (
     ProtectionPlacing,
@@ -10,6 +16,7 @@ from autotrading.application.orders.sending import (
     cancel_protection,
     supported_exchange,
 )
+from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.domain.italian_text import number_text
 from autotrading.domain.orders.flow_order import FlowUpdate
 from autotrading.domain.orders.held_position import HeldPosition
@@ -38,7 +45,7 @@ class UpdateFlowProtectionCommand:
     calls: RetriedCalls
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class _Replacement:
     """The protections of one position, replaced level by level on the exchange and in the record."""
 
@@ -84,6 +91,40 @@ class _Replacement:
         self.protections.remove(self.command.account_id, previous.asset, kind)
 
 
+@dataclass(frozen=True)
+class _QuotaReplacement(_Replacement):
+    """The protections of the quota of a flow on a shared asset: the level changes, and what waits on the exchange is
+    set together with the protections of the other quotas (R1.1.10, ADR stop-delle-quote-sull-exchange-e-sorvegliati).
+    """
+
+    align: AlignQuotaProtectionsUseCase
+
+    def replaced(
+        self, kind: ProtectionKind, price: Decimal, previous: PlacedProtection | None
+    ) -> tuple[ProtectionNote, ...]:
+        asset, level = self.position.coin, self.market.rounded_price(price)
+        if previous is not None and previous.trigger_price == level:
+            return ()
+        refusals = self._aligned(LevelChange(self.command.flow_id, kind, level))
+        refused = next((each for each in refusals if (each.flow_id, each.kind) == (self.command.flow_id, kind)), None)
+        if refused is not None:
+            note = f"{LEVEL_LABELS[kind]} {asset} non aggiornato, {refused.message}"
+            return (ProtectionNote(asset, note, refused=True),)
+        return (ProtectionNote(asset, _change(kind, asset, previous, level)),)
+
+    def removed(self, kind: ProtectionKind, previous: PlacedProtection | None) -> None:
+        if previous is not None:
+            self._aligned(LevelChange(self.command.flow_id, kind, None))
+
+    def _aligned(self, change: LevelChange) -> tuple[ProtectionRefusal, ...]:
+        command = self.command
+        aligning = AlignQuotaProtectionsCommand(
+            command.access, command.account_id, self.position.coin, command.calls, (change,)
+        )
+        # Never None: a quota is replaced only on a shared asset.
+        return self.align.execute(aligning) or ()
+
+
 class UpdateFlowProtectionUseCase:
     """Replaces on the exchange the stop loss and the take profit of an open position of a flow with the levels of the
     update of its exit plan (R3.1.3, ADR aggiornamento-del-piano-di-uscita-di-una-posizione-aperta).
@@ -99,14 +140,26 @@ class UpdateFlowProtectionUseCase:
         self,
         exchanges: Mapping[str, ExchangeConnection],
         protections: ProtectionRepositoryPort,
+        shared: SharedAssets,
+        align: AlignQuotaProtectionsUseCase,
     ) -> None:
         self._exchanges = exchanges
         self._protections = protections
+        self._shared = shared
+        self._align = align
 
     def execute(self, command: UpdateFlowProtectionCommand) -> tuple[ProtectionNote, ...]:
+        with self._shared.held(command.account_id, command.update.asset):
+            return self._updated(command)
+
+    def _updated(self, command: UpdateFlowProtectionCommand) -> tuple[ProtectionNote, ...]:
         update, access, calls = command.update, command.access, command.calls
         exchange = supported_exchange(self._exchanges, access.exchange)
-        position = calls.run(update.asset, lambda: exchange.account.position(access, update.asset))
+        shared = calls.run(update.asset, lambda: self._shared.quotas(command.account_id, update.asset)) is not None
+        holder = (command.account_id, command.flow_id)
+        position = calls.run(
+            update.asset, lambda: self._shared.position(exchange.account, access, holder, update.asset)
+        )
         if position is None:
             # Closed meanwhile, by its protection or by hand: there is nothing left to protect.
             return ()
@@ -117,13 +170,22 @@ class UpdateFlowProtectionUseCase:
             exchange.protections,
             self._protections,
         )
+        if shared:
+            replacement = _QuotaReplacement(
+                command, position, replacement.market, exchange.protections, self._protections, self._align
+            )
         return self._replaced(replacement, update, position)
 
     def _replaced(
         self, replacement: _Replacement, update: FlowUpdate, position: HeldPosition
     ) -> tuple[ProtectionNote, ...]:
         recorded = self._protections.placed(replacement.command.account_id, update.asset)
-        placed = {protection.kind: protection for protection in recorded}
+        placed = {
+            protection.kind: protection
+            for protection in recorded
+            # On a shared asset the other flows have their own.
+            if protection.flow_id == replacement.command.flow_id or not position.quota
+        }
         levels = update.protection.levels_at(position.direction, position.entry_price)
         notes: tuple[ProtectionNote, ...] = ()
         if update.protection.stop is not None and levels.stop is not None:

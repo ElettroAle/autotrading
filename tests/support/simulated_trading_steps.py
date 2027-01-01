@@ -24,6 +24,7 @@ from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapte
 from tests.fakes.simulated_exchange import SIMULATED
 from tests.support.platform import Platform
 from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import alignment
 from tests.support.steps import quoted
 
 # What Hyperliquid takes of the value of an order at the market price, as the reading of the real market declares it.
@@ -44,10 +45,12 @@ def flow_orders(platform: Platform, tenant_id: TenantId) -> ExecuteFlowOrdersUse
     protections = InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id)
     orders = platform.orders_of(tenant_id)
     shared = platform.shared_assets(tenant_id)
+    align = alignment(connections, protections, shared)
     protection = FlowOrderProtection(
-        ProtectFlowPositionUseCase(connections, protections, orders, platform.slippage, shared),
+        ProtectFlowPositionUseCase(connections, protections, orders, platform.slippage, shared, align),
         CancelProtectionsUseCase(access, connections, protections),
-        UpdateFlowProtectionUseCase(connections, protections),
+        UpdateFlowProtectionUseCase(connections, protections, shared, align),
+        align,
     )
     return ExecuteFlowOrdersUseCase(
         access,

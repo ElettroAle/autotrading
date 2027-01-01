@@ -1017,7 +1017,9 @@ class ProtectionCancellationPort(Protocol):
     access to the account, as every order of a flow.
     """
 
-    def execute(self, position: ProtectedPosition) -> None: ...
+    def execute(self, position: ProtectedPosition, of_flow: UUID | None = None) -> None:
+        """With a flow, only its protections go: the quotas of the other flows stay open (R1.1.10)."""
+        ...
 
 
 class ClosedPositionRepositoryPort(Protocol):

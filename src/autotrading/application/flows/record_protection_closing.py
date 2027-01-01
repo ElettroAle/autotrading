@@ -40,11 +40,13 @@ class RecordProtectionClosingUseCase:
         self._exit_plans = exit_plans
         self._protections = protections
 
-    def execute(self, closing: ProtectionClosing) -> None:
+    def execute(self, closing: ProtectionClosing, *, of_quota: bool = False) -> None:
+        """Of the quota of a flow on a shared asset, only the protections of the flow go (R1.1.10)."""
         flow = self._flows.get(closing.flow_id)
         self._exit_plans.remove(flow.id, closing.asset)
         self._record(flow, closing)
-        self._protections.execute(ProtectedPosition(flow.assigned_account_id, closing.asset))
+        position = ProtectedPosition(flow.assigned_account_id, closing.asset)
+        self._protections.execute(position, flow.id.value if of_quota else None)
 
     def _record(self, flow: Flow, closing: ProtectionClosing) -> None:
         opening = self._openings.last_opening(flow.id, closing.asset)

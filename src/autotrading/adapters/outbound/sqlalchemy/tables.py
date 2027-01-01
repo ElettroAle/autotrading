@@ -669,7 +669,10 @@ flow_protections = Table(
     Column("asset", Text, nullable=False),
     Column("kind", Text, nullable=False),
     Column("trigger_price", Numeric, nullable=False),
-    Column("exchange_order_id", Text, nullable=False),
+    # Empty for the level of a quota nothing waits for on the exchange (R1.1.10).
+    Column("exchange_order_id", Text),
+    # The quantity the order on the exchange takes; empty for the whole position.
+    Column("size", Numeric),
     Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("removed_at", DateTime(timezone=True)),
     ForeignKeyConstraint(["account_id", "tenant_id"], ["accounts.id", "accounts.tenant_id"]),
@@ -824,6 +827,8 @@ simulated_protections = Table(
     Column("closing_direction", Text, nullable=False),
     Column("trigger_price", Numeric, nullable=False),
     Column("client_order_id", Uuid, nullable=False, unique=True),
+    # The quantity of the position the protection closes; empty for the whole position (R1.1.10).
+    Column("size", Numeric),
     Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     # Set once the protection stops waiting: executed, cancelled, or gone with its position.
     Column("closed_at", DateTime(timezone=True)),

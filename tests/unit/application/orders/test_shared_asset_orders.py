@@ -38,6 +38,7 @@ from autotrading.domain.orders.protection_request import ProtectionRequest
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.waiting_order import WaitingOrder
 from tests.fakes.asset_orders_exclusion import InMemoryAssetOrdersExclusionAdapter
+from tests.fakes.asset_quotas import FakeAssetQuotasAdapter
 from tests.fakes.asset_share import FakeAssetShareAdapter
 from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.flow_closing_recorder import FakeFlowClosingRecorderAdapter
@@ -52,6 +53,7 @@ from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import alignment
 from tests.support.trading import HYPERLIQUID, new_access
 from tests.support.waiting_orders import WaitingOrdersWorker
 
@@ -76,15 +78,17 @@ class Bench:
         self.accesses.accesses[ACCOUNT] = self.access
         self.shares = FakeAssetShareAdapter()
         self.exclusion = InMemoryAssetOrdersExclusionAdapter()
-        self.shared = SharedAssets(self.shares, self.exclusion)
+        self.shared = SharedAssets(self.shares, self.exclusion, FakeAssetQuotasAdapter())
         self.shares.shares[ACCOUNT, ALFA, "ETH"] = AssetShare(Decimal(2), Decimal(3000), 3, 2)
         self.shares.shares[ACCOUNT, BETA, "ETH"] = AssetShare(Decimal(0), Decimal(0), 2, 2)
         exchanges = {HYPERLIQUID: connection_of(self.exchange, self.protection_exchange)}
         self.cancel = CancelProtectionsUseCase(self.accesses.use_case, exchanges, self.protections)
+        align = alignment(exchanges, self.protections, self.shared)
         protection = FlowOrderProtection(
-            ProtectFlowPositionUseCase(exchanges, self.protections, self.orders, SLIPPAGE, self.shared),
+            ProtectFlowPositionUseCase(exchanges, self.protections, self.orders, SLIPPAGE, self.shared, align),
             self.cancel,
-            UpdateFlowProtectionUseCase(exchanges, self.protections),
+            UpdateFlowProtectionUseCase(exchanges, self.protections, self.shared, align),
+            align,
         )
         self.waiting_store = WaitingOrderStore({ALFA: "alfa"}.get)
         self.waiting = InMemoryWaitingOrderRepositoryAdapter(self.waiting_store, TENANT)
@@ -100,7 +104,14 @@ class Bench:
             self.shared,
         )
         self.close = CloseExchangePositionUseCase(
-            self.accesses.use_case, exchanges, self.orders, SLIPPAGE, self.cancel, self.shared
+            self.accesses.use_case,
+            exchanges,
+            self.orders,
+            SLIPPAGE,
+            self.cancel,
+            self.shared,
+            align,
+            unlimited_retry(FakePauseAdapter()),
         )
         self.closings = FakeFlowClosingRecorderAdapter()
         self.follow = WaitingOrdersWorker(
@@ -232,4 +243,19 @@ def test_what_is_left_of_a_closing_of_a_quota_goes_to_the_market_one_flow_at_a_t
 
     (sent,) = bench.exchange.sent
     assert (sent.direction, sent.size, sent.quota_entry_price) == (Direction.SHORT, order.order.size, Decimal(3000))
+    assert bench.exclusion.held == [(ACCOUNT, "ETH")]
+
+
+def test_a_quota_opened_at_limit_is_protected_although_another_flow_has_its_stop(bench: Bench) -> None:
+    stopped = ProtectionRequest(Decimal(3300), None, Decimal(0), None)
+    bench.send(BETA, FlowOpening("ETH", Direction.SHORT, Decimal(40), 2, stopped), wait_minutes=30)
+    ((_, order),) = bench.waiting_store.orders
+    bench.protections.remove(ACCOUNT, "ETH", ProtectionKind.STOP_LOSS)
+    bench.protections.add(_stop_of(bench, ALFA))
+    bench.exchange.fill_limit(order.order, order.order.size)
+    bench.exclusion.held.clear()
+
+    bench.follow.execute(FollowWaitingOrdersCommand(account_id=ACCOUNT))
+
+    assert BETA in bench.protected_flows()
     assert bench.exclusion.held == [(ACCOUNT, "ETH")]

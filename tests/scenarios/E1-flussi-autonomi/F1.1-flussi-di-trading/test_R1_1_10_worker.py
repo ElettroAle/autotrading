@@ -6,6 +6,7 @@ A closing is sent here as an order of the size of the quota the platform reads: 
 are of the orders of a flow on a shared asset.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
@@ -58,6 +59,7 @@ from tests.support.exchange_connections import connection_of
 from tests.support.flows import a_configuration, a_flow, scenario_catalog
 from tests.support.lifecycle_steps import Lifecycle, add_flow
 from tests.support.platform import Platform
+from tests.support.quota_stops import QuotaStops
 from tests.support.shared_positions import SharedPositions
 from tests.support.trading import HYPERLIQUID, new_access
 
@@ -206,6 +208,12 @@ def bench() -> SharedAccount:
     return SharedAccount()
 
 
+@pytest.fixture
+def net_of(bench: SharedAccount) -> Callable[[], Decimal]:
+    """The one position of the exchange, signed, of the account the scenario moves."""
+    return lambda: bench.net
+
+
 @given(parsers.re(r'^i flussi "(?P<first>\w+)" e "(?P<second>\w+)" sullo stesso conto con l\'asset "(?P<asset>\w+)"$'))
 def two_flows(bench: SharedAccount, first: str, second: str, asset: str) -> None:
     bench.add_flow(first, asset)
@@ -250,13 +258,13 @@ def closes_quota(bench: SharedAccount, name: str, price: str) -> None:
 
 
 @then(parsers.re(rf"^la posizione sull'exchange è al rialzo di {number('size')} SOL$"))
-def exchange_long(bench: SharedAccount, size: str) -> None:
-    assert bench.net == amount(size)
+def exchange_long(net_of: Callable[[], Decimal], size: str) -> None:
+    assert net_of() == amount(size)
 
 
 @then(parsers.re(rf"^la posizione sull'exchange è al ribasso di {number('size')} SOL$"))
-def exchange_short(bench: SharedAccount, size: str) -> None:
-    assert bench.net == -amount(size)
+def exchange_short(net_of: Callable[[], Decimal], size: str) -> None:
+    assert net_of() == -amount(size)
 
 
 @then(
@@ -374,3 +382,70 @@ def as_for_a_flow_alone(platform: Platform, positions: SharedPositions, only_flo
     assert platform.ledger.quotas_of(only_flow.assigned_account_id) == ()
     history = platform.orders_of(only_flow.tenant_id).orders
     assert [order.flow_execution == order.execution for order in history] == [True, True]
+
+
+@pytest.fixture
+def stops(platform: Platform, bench: SharedAccount) -> QuotaStops:
+    """The flows of the background of the rule, on the platform, which sends their orders with their protections."""
+    return QuotaStops(platform, tuple(flow.name.value for flow in bench.store.flows))
+
+
+@given(parsers.re(rf'^"(?P<name>\w+)" con {number("size")} SOL al rialzo, stop a {number("stop")}$'))
+def long_quota_with_stop(stops: QuotaStops, name: str, size: str, stop: str) -> None:
+    stops.opens(name, Direction.LONG, amount(size), amount(stop))
+
+
+@given(parsers.re(rf'^"(?P<name>\w+)" con {number("size")} SOL al ribasso, stop a {number("stop")}$'))
+def short_quota_with_stop(stops: QuotaStops, name: str, size: str, stop: str) -> None:
+    stops.opens(name, Direction.SHORT, amount(size), amount(stop))
+
+
+@given(parsers.re(rf'^"(?P<name>\w+)" con {number("size")} SOL al rialzo senza stop, oltre alla quota di "alfa"$'))
+def long_quota_without_stop(stops: QuotaStops, name: str, size: str) -> None:
+    # In place of the quota of the background, which the flow closes first.
+    stops.closes(name)
+    stops.opens(name, Direction.LONG, amount(size), None)
+
+
+@when(parsers.re(rf"^il prezzo (?:scende|sale) a {number('price')}$"), target_fixture="net_of")
+def price_moves(stops: QuotaStops, price: str) -> Callable[[], Decimal]:
+    stops.reaches(amount(price))
+    return stops.exchange_size
+
+
+@when("le quote sono aperte")
+def quotas_open(stops: QuotaStops) -> None:
+    stops.check()
+
+
+@when(parsers.re(r'^"(?P<name>\w+)" chiude la sua quota$'))
+def closes_its_quota(stops: QuotaStops, name: str) -> None:
+    stops.closes(name)
+
+
+@then(parsers.re(r'^la quota di "(?P<name>\w+)" è chiusa$'))
+def quota_closed(stops: QuotaStops, name: str) -> None:
+    assert stops.quota(name) is None
+    assert [(told[0], told[3]) for told in stops.notices.told] == [(name, "stop loss")]
+
+
+@then(parsers.re(r'^la quota di "(?P<name>\w+)" resta aperta$'))
+def quota_open(stops: QuotaStops, name: str) -> None:
+    assert stops.quota(name) == Decimal(-4)
+
+
+@then(parsers.re(r"^sull'exchange c'è uno stop per l'intera posizione complessiva$"))
+def stop_for_the_net_position(stops: QuotaStops) -> None:
+    assert stops.stops_on_exchange() == {"alfa": stops.exchange_size()}
+    assert stops.exchange_size() == Decimal(6)
+
+
+@then("lo stop sull'exchange copre al più la quantità dei flussi che hanno lo stop")
+def stop_only_for_who_has_one(stops: QuotaStops) -> None:
+    assert stops.stops_on_exchange() == {"alfa": Decimal(10)}
+    assert stops.exchange_size() == Decimal(15)
+
+
+@then(parsers.re(rf"^lo stop sull'exchange copre i {number('size')} SOL rimasti$"))
+def stop_covers_what_is_left(stops: QuotaStops, size: str) -> None:
+    assert stops.stops_on_exchange() == {"alfa": amount(size)}

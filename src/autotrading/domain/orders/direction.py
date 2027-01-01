@@ -1,3 +1,4 @@
+from decimal import Decimal
 from enum import StrEnum
 
 
@@ -6,6 +7,11 @@ class Direction(StrEnum):
 
     LONG = "long"
     SHORT = "short"
+
+    @classmethod
+    def of_size(cls, size: Decimal) -> Direction:
+        """The direction of a quantity held, signed: positive for a long one."""
+        return cls.LONG if size > 0 else cls.SHORT
 
     def buys(self, *, reduce_only: bool) -> bool:
         """Opening a long buys and closing it sells; the other way round for a short."""

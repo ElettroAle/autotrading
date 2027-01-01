@@ -65,6 +65,37 @@ Funzionalità: R1.1.10 Più flussi sullo stesso asset dello stesso conto
       Quando l'exchange addebita il funding sulla posizione di 6 SOL
       Allora "alfa" paga 1 USDC e "beta" incassa 0,40 USDC
 
+  Regola: gli stop valgono per quota
+
+    Contesto:
+      Dato i flussi "alfa" e "beta" sullo stesso conto con l'asset "SOL"
+      E "alfa" con 10 SOL al rialzo, stop a 80
+      E "beta" con 4 SOL al ribasso, stop a 130
+
+    Scenario: Scatta lo stop di un flusso
+      Quando il prezzo scende a 80
+      Allora la quota di "alfa" è chiusa
+      E la quota di "beta" resta aperta
+      E la posizione sull'exchange è al ribasso di 4 SOL
+
+    Scenario: Scatta lo stop della quota contraria alla posizione complessiva
+      Quando il prezzo sale a 130
+      Allora la quota di "beta" è chiusa
+      E la posizione sull'exchange è al rialzo di 10 SOL
+
+    Scenario: La posizione complessiva è protetta sull'exchange
+      Quando le quote sono aperte
+      Allora sull'exchange c'è uno stop per l'intera posizione complessiva
+
+    Scenario: Un flusso senza stop non riceve uno stop
+      Dato "beta" con 5 SOL al rialzo senza stop, oltre alla quota di "alfa"
+      Quando le quote sono aperte
+      Allora lo stop sull'exchange copre al più la quantità dei flussi che hanno lo stop
+
+    Scenario: Protezione aggiornata quando cambia la somma
+      Quando "beta" chiude la sua quota
+      Allora lo stop sull'exchange copre i 10 SOL rimasti
+
   Regola: chi non condivide non vede differenze
 
     Scenario: Un solo flusso sul conto

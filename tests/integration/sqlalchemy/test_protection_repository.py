@@ -1,5 +1,6 @@
 """The protections the platform placed for the flows, in PostgreSQL under row level security (R3.1.2)."""
 
+from dataclasses import replace
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -142,3 +143,15 @@ def test_the_protections_of_one_flow_are_removed_and_those_of_the_others_stay(da
     protections.remove(account_id, "BTC", flow_id=flow_id.value)
 
     assert protections.placed(account_id, "BTC") == (theirs,)
+
+
+def test_the_quantity_and_a_level_watched_by_the_platform_read_back(database: Engine) -> None:
+    # R1.1.10: the protections of the quotas of a shared asset.
+    tenant_id, account_id, flow_id = new_flow(database)
+    protections = SqlAlchemyProtectionRepositoryAdapter(database, tenant_id)
+    sized = replace(a_protection(account_id, flow_id, ProtectionKind.STOP_LOSS), size=Decimal("0.5"))
+    watched = replace(a_protection(account_id, flow_id, ProtectionKind.TAKE_PROFIT), exchange_order_id=None)
+    for protection in (sized, watched):
+        protections.add(protection)
+
+    assert protections.placed(account_id, "BTC") == (sized, watched)

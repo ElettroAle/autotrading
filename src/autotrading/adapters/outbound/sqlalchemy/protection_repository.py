@@ -22,7 +22,8 @@ class _ProtectionRow(TypedDict):
     asset: str
     kind: str
     trigger_price: Decimal
-    exchange_order_id: str
+    exchange_order_id: str | None
+    size: Decimal | None
 
 
 class SqlAlchemyProtectionRepositoryAdapter:
@@ -93,6 +94,7 @@ def row_of(protection: PlacedProtection) -> dict[str, object]:
         "kind": kind_name(protection.kind),
         "trigger_price": protection.trigger_price,
         "exchange_order_id": protection.exchange_order_id,
+        "size": protection.size,
     }
 
 
@@ -110,4 +112,5 @@ def protection_of(columns: RowMapping | Mapping[str, object]) -> PlacedProtectio
         trigger_price=row["trigger_price"],
         exchange_order_id=row["exchange_order_id"],
         client_order_id=ClientOrderId(row["client_order_id"]),
+        size=row["size"],
     )

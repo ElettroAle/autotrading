@@ -36,17 +36,17 @@ class SharedPositions:
         self.platform.order_exchange.observers.append(self._followed)
 
     def opens(self, flow: Flow, value: Decimal, protection: ProtectionRequest = WITH_STOP) -> None:
-        self._send(flow, FlowOpening(ASSET, Direction.LONG, value, 2, protection))
+        self.send(flow, FlowOpening(ASSET, Direction.LONG, value, 2, protection))
 
     def closes(self, flow: Flow) -> None:
-        self._send(flow, FlowClosing(ASSET))
+        self.send(flow, FlowClosing(ASSET))
 
     def held(self) -> HeldPosition | None:
         """The one position the exchange keeps on the asset."""
         positions = [held for (_, coin), held in self.platform.order_exchange.positions.items() if coin == ASSET]
         return positions[0] if positions else None
 
-    def _send(self, flow: Flow, order: FlowOrder) -> None:
+    def send(self, flow: Flow, order: FlowOrder) -> None:
         command = ExecuteFlowOrdersCommand(flow.assigned_account_id, flow.id.value, STARTED_AT, (order,))
         outcome = flow_orders(self.platform, flow.tenant_id).execute(command)
         assert [sent.execution is not None for sent in outcome.orders] == [True]

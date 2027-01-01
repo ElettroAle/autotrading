@@ -64,7 +64,7 @@ class Bench:
         order = ProtectionOrder(asset, kind, Direction.SHORT, Decimal(price))
         return self.protection_exchange.place(self.accesses.accesses[self.account_id], order)
 
-    def recorded(self, asset: str) -> list[tuple[UUID, ProtectionKind, Decimal, str]]:
+    def recorded(self, asset: str) -> list[tuple[UUID, ProtectionKind, Decimal, str | None]]:
         return [
             (each.flow_id, each.kind, each.trigger_price, each.exchange_order_id)
             for each in self.protections.placed(self.account_id, asset)

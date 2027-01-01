@@ -1,12 +1,9 @@
 from uuid import UUID
 
 from autotrading.application.flows.ports import FlowLedgerPort, FlowRepositoryPort
-from autotrading.application.flows.record_account_executions import (
-    RecordAccountExecutionsCommand,
-    RecordAccountExecutionsUseCase,
-)
-from autotrading.domain.flows.asset_quota import AssetShare, QuotaBook
-from autotrading.domain.flows.flow import Flow
+from autotrading.application.flows.quota_book import recorded_quota_book
+from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
+from autotrading.domain.flows.asset_quota import AssetShare
 from autotrading.domain.flows.flow_id import FlowId
 
 
@@ -28,13 +25,5 @@ class ReadAssetShareUseCase:
 
     def execute(self, account_id: UUID, flow_id: UUID, asset: str) -> AssetShare | None:
         flows = tuple(flow for flow in self._flows.list() if flow.belongs_to(account_id))
-        if asset not in self._book_of(account_id, flows).shared:
-            return None
-        self._recording.execute(RecordAccountExecutionsCommand(account_id))
-        book = self._book_of(account_id, flows)
-        if asset not in book.shared:
-            return None
-        return book.share_of(FlowId(flow_id), asset, flows)
-
-    def _book_of(self, account_id: UUID, flows: tuple[Flow, ...]) -> QuotaBook:
-        return QuotaBook.of(account_id, flows, self._ledger.quotas_of(account_id))
+        book = recorded_quota_book(flows, self._recording, self._ledger, (account_id, asset))
+        return None if book is None else book.share_of(FlowId(flow_id), asset, flows)

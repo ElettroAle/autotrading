@@ -419,11 +419,14 @@ class FollowWaitingOrdersUseCase:
         command = ProtectFlowPositionCommand(
             run.access, order.account_id, flow_id, order.source, opening, executed.average_price, market, run.calls
         )
-        return self._actions.protection.protect.execute(command)
+        with run.shared.held(order.account_id, coin):
+            return self._actions.protection.protect.execute(command)
 
     def _has_stop(self, order: WaitingOrder) -> bool:
         placed = self._records.protections.placed(order.account_id, order.order.coin)
-        return any(protection.kind is ProtectionKind.STOP_LOSS for protection in placed)
+        return any(
+            protection.kind is ProtectionKind.STOP_LOSS and protection.flow_id == order.flow_id for protection in placed
+        )
 
     def _open_following(self, run: _Run, order: WaitingOrder, *, in_time: bool) -> None:
         """The opening of a reversal, once its closing closed the position: at limit until the instant the wait of the

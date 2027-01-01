@@ -200,7 +200,8 @@ class SendingRetryPort(Protocol):
 
 
 class ProtectionExchangePort(Protocol):
-    """Stop loss and take profit on the exchange, over the whole position of an asset (R3.1.2).
+    """Stop loss and take profit on the exchange, over the whole position of an asset (R3.1.2), or over the quantity
+    the order names on a shared asset (R1.1.10).
 
     Raises OrderExchangeUnavailableError when the exchange cannot be reached.
     """
@@ -273,6 +274,56 @@ class AssetOrdersExclusionPort(Protocol):
 
     def hold(self, account_id: UUID, asset: str) -> AbstractContextManager[None]:
         """Waits for whoever holds the asset, then holds it until the block ends."""
+        ...
+
+
+class HeldQuotaPort(Protocol):
+    """The quota of a flow on a shared asset, signed, with its entry price and leverage (R1.1.10)."""
+
+    @property
+    def flow_id(self) -> UUID: ...
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def entry_price(self) -> Decimal: ...
+
+    @property
+    def leverage(self) -> int: ...
+
+
+class AssetQuotasPort(Protocol):
+    """Bound to the tenant of the request: every quota of a shared asset of an account (R1.1.10, ADR
+    stop-delle-quote-sull-exchange-e-sorvegliati).
+    """
+
+    def execute(self, account_id: UUID, asset: str) -> Sequence[HeldQuotaPort] | None:
+        """The quotas, with what the exchange executed so far; None for an asset not shared."""
+        ...
+
+
+class SharedAssetPort(Protocol):
+    @property
+    def account_id(self) -> UUID: ...
+
+    @property
+    def asset(self) -> str: ...
+
+
+class SharedAssetsListPort(Protocol):
+    """Bound to the tenant: the assets of its accounts with quotas of its flows."""
+
+    def execute(self) -> Sequence[SharedAssetPort]: ...
+
+
+class QuotaStopClosingPort(Protocol):
+    """Records in the history of the flow the quota its stop loss or take profit closed while the platform watched it,
+    and tells the user (R1.1.10, R1.7.2).
+    """
+
+    def execute(self, flow_id: UUID, asset: str, protection: str, fill: Execution) -> None:
+        """The protection is the name of its kind; the fill has the PnL on the entry price of the quota."""
         ...
 
 
