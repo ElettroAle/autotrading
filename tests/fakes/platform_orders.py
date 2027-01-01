@@ -36,8 +36,16 @@ class InMemoryPlatformOrdersAdapter:
         self._recorded = recorded
         self._waiting = waiting or WaitingOrderStore()
 
-    def add(self, order_id: UUID, account_id: UUID, flow_id: FlowId | None, *, verification: bool = False) -> None:
-        self.orders[order_id] = (account_id, PlatformOrder(flow_id, verification))
+    def add(
+        self,
+        order_id: UUID,
+        account_id: UUID,
+        flow_id: FlowId | None,
+        *,
+        verification: bool = False,
+        leverage: int | None = None,
+    ) -> None:
+        self.orders[order_id] = (account_id, PlatformOrder(flow_id, verification, leverage=leverage))
 
     def orders_among(self, account_id: UUID, order_ids: Iterable[UUID]) -> PlatformOrders:
         wanted = set(order_ids)

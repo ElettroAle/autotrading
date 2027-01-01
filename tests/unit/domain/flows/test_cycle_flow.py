@@ -7,6 +7,7 @@ from decimal import Decimal
 from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.account_exposure import AccountExposure, AccountExposureLimit
 from autotrading.domain.flows.account_exposure_reading import AccountExposureReading
+from autotrading.domain.flows.asset_quota import QuotaBook
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
 from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.exit_plan import ExitPlan
@@ -334,3 +335,19 @@ def test_the_risk_of_a_reversal_keeps_the_positions_no_closing_waits_on() -> Non
     assert (risk.open_margin, risk.open_value) == (Decimal(70), Decimal(210))
     assert risk.open_positions == {"BTC": TradeSide.LONG}
     assert risk.available_liquidity == Decimal(430)
+
+
+def test_on_a_shared_asset_the_cycle_sees_the_quota_of_the_flow_and_not_the_net_position() -> None:
+    """ADR quote-dei-flussi-su-un-asset-condiviso."""
+    quota = AccountPosition("BTC", TradeSide.SHORT, Decimal(4), Decimal(40), Decimal(-1), 2, Decimal(110), Decimal(111))
+    shared = attributed().sharing(QuotaBook(frozenset({"BTC"})))
+
+    cycle = cycle_flow(replace(shared, positions=(quota,)))
+
+    (seen,) = (position for position in cycle.positions if position.asset == "BTC")
+    assert (seen.side, seen.size, seen.entry_price, seen.liquidation_price) == (
+        TradeSide.SHORT,
+        Decimal(4),
+        Decimal(110),
+        None,
+    )

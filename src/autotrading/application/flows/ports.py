@@ -12,6 +12,7 @@ from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.account_reconciliation import AccountReading, OutsideClosing, ProtectionClosing
 from autotrading.domain.flows.account_reference import AccountReference
+from autotrading.domain.flows.asset_quota import AssetQuota
 from autotrading.domain.flows.asset_universe import AssetHistory, UniverseUpdate
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.capital_change import CapitalChange
@@ -861,9 +862,15 @@ class FlowLedgerPort(Protocol):
         ...
 
     def record(self, account_id: UUID, ledger: AccountLedger, cursor: datetime) -> AccountLedger:
-        """Records what is new and adds it to the totals of its flows in the same transaction; returns what was new,
-        executions, funding and movements.
+        """Records what is new and adds it to the totals of its flows in the same transaction, and replaces the quotas
+        of the account when the ledger changes them; returns what was new, executions, funding and movements.
+
+        Raises FlowQuotaConflictError, recording nothing, when the quotas are no longer those the change starts from.
         """
+        ...
+
+    def quotas_of(self, account_id: UUID) -> tuple[AssetQuota, ...]:
+        """The quotas of the flows on the shared assets of the account (R1.1.10)."""
         ...
 
     def totals_of(self, flow_ids: Iterable[FlowId]) -> Mapping[FlowId, FlowTotals]:

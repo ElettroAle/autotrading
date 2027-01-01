@@ -433,6 +433,7 @@ class FlowCycles:
             ReadAccountExecutionsUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
             platform.platform_orders,
             platform.ledger,
+            ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
         )
 
     def reconciliation_of(

@@ -5,6 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
+from autotrading.domain.flows.asset_quota import AssetQuota, QuotaBook
 from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
@@ -20,6 +21,8 @@ class PlatformOrder:
     flow_id: FlowId | None
     verification: bool = False
     protection: CloseReason | None = None
+    # The leverage the order was sent with, the one of the quota it opens on a shared asset (R1.1.10).
+    leverage: int | None = None
 
 
 type PlatformOrders = Mapping[UUID, PlatformOrder]
@@ -126,12 +129,33 @@ class LedgerEntry:
     platform_order: bool = False
     # The stop loss or take profit of the flow that executed, when the execution is one (R3.1.2).
     protection: CloseReason | None = None
+    # The PnL on the entry price of the quota of the flow, on a shared asset: the exchange's is on the net position.
+    quota_pnl: Decimal | None = None
+
+    @property
+    def flow_pnl(self) -> Decimal:
+        """The PnL of the flow: on a shared asset that of its quota, otherwise the one of the exchange (R1.1.10)."""
+        return self.execution.realized_pnl if self.quota_pnl is None else self.quota_pnl
 
 
 @dataclass(frozen=True, slots=True)
 class FundingEntry:
     payment: FundingPayment
     flow_id: FlowId | None
+    # The part of a payment divided among the quotas of a shared asset, one entry for each flow (R1.1.10).
+    share: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class QuotaChange:
+    """The quotas of an account as they were recorded and as the new executions leave them."""
+
+    before: tuple[AssetQuota, ...] = ()
+    after: tuple[AssetQuota, ...] = ()
+
+    @property
+    def changed(self) -> bool:
+        return frozenset(self.before) != frozenset(self.after)
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,11 +171,12 @@ class FlowTotals:
     def expected(self, asset: str) -> Decimal:
         return self.positions.get(asset, ZERO)
 
-    def with_execution(self, execution: Execution) -> FlowTotals:
+    def with_execution(self, entry: LedgerEntry) -> FlowTotals:
+        execution = entry.execution
         positions = {**self.positions, execution.asset: self.expected(execution.asset) + execution.size}
         return replace(
             self,
-            realized_pnl=self.realized_pnl + execution.realized_pnl,
+            realized_pnl=self.realized_pnl + entry.flow_pnl,
             fees=self.fees + execution.fee,
             positions=frozendict(positions),
         )
@@ -168,11 +193,14 @@ class AccountLedger:
     An order of the platform belongs to its flow; one sent for no flow (a manual command) belongs to the flow
     that owns the asset. Without an order of the platform, a liquidation and a closing of exactly the position the
     flow expects belong to that flow; anything else belongs to no flow.
+    On a shared asset only an order of a flow is of a flow: it moves the quota of the flow, and the funding is divided
+    among the quotas (R1.1.10).
     """
 
     entries: tuple[LedgerEntry, ...]
     funding: tuple[FundingEntry, ...]
     movements: tuple[BalanceMovement, ...] = ()
+    quotas: QuotaChange = field(default_factory=QuotaChange)
 
     @property
     def latest(self) -> datetime | None:
@@ -188,28 +216,76 @@ class AccountLedger:
         window: ExecutionsWindow,
         orders: PlatformOrders,
         totals: Mapping[FlowId, FlowTotals],
+        book: QuotaBook | None = None,
     ) -> AccountLedger:
-        owners = _owners_of(flows_of_account)
-        running = dict(totals)
-        entries: list[LedgerEntry] = []
-        funding: list[FundingEntry] = []
+        attribution = _Attribution(_owners_of(flows_of_account), orders, dict(totals), book or QuotaBook())
         events: list[Execution | FundingPayment] = [*window.executions, *window.funding]
         for event in sorted(events, key=_instant_of):
             if isinstance(event, Execution):
-                entry = _entry_of(event, owners, orders, running)
-                entries.append(entry)
-                if entry.flow_id is not None:
-                    running[entry.flow_id] = _totals(running, entry.flow_id).with_execution(event)
+                attribution.execution(event)
                 continue
-            holder = _holder_of(event, owners, running)
-            funding.append(FundingEntry(event, holder))
-            if holder is not None:
-                running[holder] = _totals(running, holder).with_funding(event)
-        return cls(tuple(entries), tuple(funding), window.movements)
+            attribution.payment(event)
+        return cls(
+            tuple(attribution.entries),
+            tuple(attribution.funding),
+            window.movements,
+            QuotaChange(after=attribution.book.quotas),
+        )
+
+
+class _Attribution:
+    """The events of an account given to its flows one after the other, as totals and quotas move with them."""
+
+    def __init__(
+        self,
+        owners: Mapping[str, FlowId],
+        orders: PlatformOrders,
+        running: dict[FlowId, FlowTotals],
+        book: QuotaBook,
+    ) -> None:
+        self._owners = {asset: owner for asset, owner in owners.items() if asset not in book.shared}
+        self._orders = orders
+        self._running = running
+        self.book = book
+        self.entries: list[LedgerEntry] = []
+        self.funding: list[FundingEntry] = []
+
+    def execution(self, execution: Execution) -> None:
+        entry = self._on_quota(_entry_of(execution, self._owners, self._orders, self._running))
+        self.entries.append(entry)
+        if entry.flow_id is not None:
+            self._running[entry.flow_id] = _totals(self._running, entry.flow_id).with_execution(entry)
+
+    def payment(self, payment: FundingPayment) -> None:
+        shares = self.book.shares(payment.asset, payment.amount) if payment.asset in self.book.shared else ()
+        if shares:
+            for flow_id, amount in shares:
+                self._paid(FundingEntry(replace(payment, amount=amount), flow_id, share=True))
+            return
+        self._paid(FundingEntry(payment, _holder_of(payment, self._owners, self._running)))
+
+    def _paid(self, entry: FundingEntry) -> None:
+        self.funding.append(entry)
+        if entry.flow_id is not None:
+            self._running[entry.flow_id] = _totals(self._running, entry.flow_id).with_funding(entry.payment)
+
+    def _on_quota(self, entry: LedgerEntry) -> LedgerEntry:
+        execution = entry.execution
+        if entry.flow_id is None or execution.asset not in self.book.shared:
+            return entry
+        sent = self._orders.get(execution.order_id) if execution.order_id is not None else None
+        self.book, realized = self.book.filled(
+            entry.flow_id,
+            execution.asset,
+            execution.size,
+            execution.price,
+            None if sent is None else sent.leverage,
+        )
+        return replace(entry, quota_pnl=realized)
 
 
 def _owners_of(flows: Iterable[Flow]) -> dict[str, FlowId]:
-    # The conflict rule gives every asset of an account at most one flow in use (R1.1.2).
+    # A shared asset has no single owner: the attribution leaves it out (R1.1.10).
     return {asset: flow.id for flow in flows if flow.status.holds_account for asset in flow.configuration.assets}
 
 

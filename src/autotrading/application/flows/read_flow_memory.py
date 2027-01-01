@@ -2,7 +2,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from autotrading.application.flows.ports import AccountActivityPort, FlowRepositoryPort
+from autotrading.application.flows.ports import AccountActivityPort, FlowLedgerPort, FlowRepositoryPort
+from autotrading.application.flows.quota_book import read_quota_book
 from autotrading.application.flows.remembered_decisions import MemoryReadings, remembered_decisions
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.flow import Flow
@@ -44,11 +45,13 @@ class ReadFlowMemoryUseCase:
         memory: MemoryReadings,
         activity: AccountActivityPort,
         clock: Callable[[], datetime],
+        ledger: FlowLedgerPort,
     ) -> None:
         self._flows = flows
         self._memory = memory
         self._activity = activity
         self._clock = clock
+        self._ledger = ledger
 
     def execute(self, command: ReadFlowMemoryCommand) -> FlowMemoryReading:
         flow = self._flows.get(command.flow_id)
@@ -61,4 +64,6 @@ class ReadFlowMemoryUseCase:
         """A draft has no account."""
         if flow.account_id is None:
             return None
-        return self._activity.execute(flow.account_id)
+        activity = self._activity.execute(flow.account_id)
+        quotas = read_quota_book(self._flows.list(), self._ledger, flow.account_id, activity.positions)
+        return quotas.activity_of(flow, activity)

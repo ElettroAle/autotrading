@@ -169,7 +169,7 @@ def test_the_flow_reads_a_closing_as_not_an_opening() -> None:
 def test_a_waiting_order_is_a_platform_order_with_its_flow() -> None:
     of_flow, of_user = uuid4(), uuid4()
 
-    assert waiting_platform_orders([(of_flow, FLOW_ID), (of_user, None)]) == {
-        of_flow: PlatformOrder(FlowId(FLOW_ID)),
-        of_user: PlatformOrder(None),
+    assert waiting_platform_orders([(of_flow, FLOW_ID, 3), (of_user, None, 2)]) == {
+        of_flow: PlatformOrder(FlowId(FLOW_ID), leverage=3),
+        of_user: PlatformOrder(None, leverage=2),
     }

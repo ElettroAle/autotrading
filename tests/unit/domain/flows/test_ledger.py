@@ -14,6 +14,7 @@ from autotrading.domain.flows.ledger import (
     FlowTotals,
     FundingEntry,
     FundingPayment,
+    LedgerEntry,
     LedgerKeys,
     PlatformOrder,
     PlatformOrders,
@@ -197,8 +198,8 @@ def test_the_totals_add_realized_pnl_fees_funding_and_the_signed_size() -> None:
     flow = flow_on("BTC")
     totals = (
         FlowTotals(flow.id)
-        .with_execution(a_fill("BTC", None, size=Decimal(2), realized_pnl=Decimal(5), fee=Decimal(1)))
-        .with_execution(a_fill("BTC", None, size=Decimal(-1), realized_pnl=Decimal(-2), fee=Decimal(1)))
+        .with_execution(_entry(a_fill("BTC", None, size=Decimal(2), realized_pnl=Decimal(5), fee=Decimal(1))))
+        .with_execution(_entry(a_fill("BTC", None, size=Decimal(-1), realized_pnl=Decimal(-2), fee=Decimal(1))))
         .with_funding(a_payment("BTC", Decimal("-0.5")))
     )
 
@@ -249,3 +250,7 @@ def test_a_closing_of_the_size_of_the_flow_out_of_a_bigger_position_belongs_to_n
     (entry,) = attributed([flow], window_of(out_of_more), totals=holding(flow, "BTC", Decimal(2))).entries
 
     assert entry.flow_id is None
+
+
+def _entry(execution: Execution) -> LedgerEntry:
+    return LedgerEntry(execution, None, ExecutionKind.FLOW_ORDER)

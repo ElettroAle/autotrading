@@ -594,6 +594,7 @@ def worker_use_cases(
                 ReadAccountExecutionsUseCase(accounts, opener, executions_readers),
                 SqlAlchemyPlatformOrdersAdapter(engine, tenant_id),
                 SqlAlchemyFlowLedgerAdapter(engine, tenant_id),
+                ReadAccountActivityUseCase(accounts, opener, activity_readers),
             ),
             run_cycle_on_demand=RunCycleOnDemandUseCase(
                 SqlAlchemyFlowRepositoryAdapter(engine, tenant_id),
@@ -669,6 +670,7 @@ def cycle_of(
             ReadAccountExecutionsUseCase(accounts, opener, executions_readers),
             SqlAlchemyPlatformOrdersAdapter(engine, tenant_id),
             ledger,
+            activity,
         )
         readings = SqlAlchemyReconciliationRepositoryAdapter(engine, tenant_id)
         alerts = SqlAlchemyAlertRepositoryAdapter(engine, tenant_id)
@@ -990,6 +992,7 @@ def reconcile_open_accounts(
         ReadAccountExecutionsUseCase(accounts, opener, executions_readers),
         SqlAlchemyPlatformOrdersAdapter(engine, tenant_id),
         SqlAlchemyFlowLedgerAdapter(engine, tenant_id),
+        ReadAccountActivityUseCase(accounts, opener, activity_readers),
     )
     cancel_protections = CancelProtectionsUseCase(
         OpenTradingAccessUseCase(accounts, opener),

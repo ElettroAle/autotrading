@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from autotrading.domain.flows.account_exposure import AccountExposure, AccountExposureLimit
 from autotrading.domain.flows.account_exposure_reading import AccountExposureReading
+from autotrading.domain.flows.asset_quota import AssetQuota, QuotaBook
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_status import FlowStatus
@@ -89,7 +90,7 @@ def account_of(*positions: CyclePosition) -> CycleAccount:
 def test_the_flows_of_the_account_count_and_a_position_no_flow_explains_does_not() -> None:
     unexplained = position("XRP", TradeSide.SHORT, "100", "2")
 
-    reading = AccountExposureReading.of(ALFA, FLOWS, account_of(*POSITIONS, unexplained), Decimal(60))
+    reading = AccountExposureReading.of(ALFA, FLOWS, account_of(*POSITIONS, unexplained), Decimal(60), QuotaBook())
 
     assert reading.of_account == AccountExposure(Decimal(350), Decimal(1100))
 
@@ -102,19 +103,19 @@ def test_the_flows_archived_in_draft_or_of_another_account_do_not_count() -> Non
         replace(flow_on("delta", "DOGE"), account_id=uuid4()),
     )
 
-    reading = AccountExposureReading.of(ALFA, flows, account_of(*POSITIONS), Decimal(60))
+    reading = AccountExposureReading.of(ALFA, flows, account_of(*POSITIONS), Decimal(60), QuotaBook())
 
     assert reading.of_account == AccountExposure(Decimal(200), Decimal(0))
 
 
 def test_without_limit_and_option_the_cycle_reads_nothing_of_the_account() -> None:
-    reading = AccountExposureReading.of(ALFA, FLOWS, account_of(*POSITIONS), None)
+    reading = AccountExposureReading.of(ALFA, FLOWS, account_of(*POSITIONS), None, QuotaBook())
 
     assert reading == AccountExposureReading()
 
 
 def test_with_the_limit_the_cycle_reads_the_exposure_of_every_flow_and_the_limit_on_the_balance() -> None:
-    reading = AccountExposureReading.of(ALFA, FLOWS, account_of(*POSITIONS), Decimal(60))
+    reading = AccountExposureReading.of(ALFA, FLOWS, account_of(*POSITIONS), Decimal(60), QuotaBook())
 
     assert reading.limit == AccountExposureLimit(Decimal(60), Decimal(2000), "USDC")
     assert reading.of_account == AccountExposure(Decimal(350), Decimal(1100))
@@ -124,7 +125,23 @@ def test_with_the_limit_the_cycle_reads_the_exposure_of_every_flow_and_the_limit
 def test_with_the_option_the_cycle_reads_the_exposure_of_the_other_flows() -> None:
     shown = flow_on("alfa", "ETH", account_exposure=True)
 
-    reading = AccountExposureReading.of(shown, (shown, BETA, GAMMA), account_of(*POSITIONS), None)
+    reading = AccountExposureReading.of(shown, (shown, BETA, GAMMA), account_of(*POSITIONS), None, QuotaBook())
 
     assert reading.limit is None
     assert reading.of_others == AccountExposure(Decimal(150), Decimal(1100))
+
+
+def test_on_a_shared_asset_every_quota_counts_on_its_side_without_offsetting_the_others() -> None:
+    alfa, beta = flow_on("alfa", "SOL"), flow_on("beta", "SOL")
+    quotas = QuotaBook(
+        frozenset({"SOL"}),
+        (
+            AssetQuota(alfa.id, "SOL", Decimal(10), Decimal(100), 1, Decimal(100)),
+            AssetQuota(beta.id, "SOL", Decimal(-4), Decimal(100), 1, Decimal(100)),
+        ),
+    )
+    net = position("SOL", TradeSide.LONG, "6", "150")
+
+    reading = AccountExposureReading.of(alfa, (alfa, beta), account_of(net), Decimal(60), quotas)
+
+    assert reading.of_account == AccountExposure(Decimal(1500), Decimal(600))

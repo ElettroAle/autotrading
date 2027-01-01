@@ -1,0 +1,331 @@
+"""R1.1.10, the quotas of the flows on a shared asset (ADR quote-dei-flussi-su-un-asset-condiviso).
+
+The flows send their orders with the order use case of the platform to an exchange that keeps one net position for the
+account, and read their state with the use case of the flows context: the quotas in between are the production ones.
+A closing is sent here as an order of the size of the quota the platform reads: the closings of a cycle that send it
+are of the orders of a flow on a shared asset.
+"""
+
+from dataclasses import dataclass, field
+from datetime import timedelta
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import pytest
+from pytest_bdd import given, parsers, scenarios, then, when
+
+from autotrading.application.flows.ports import OpenPositionRecords
+from autotrading.application.flows.read_flow_state import ReadFlowStateCommand, ReadFlowStateUseCase
+from autotrading.application.flows.record_account_executions import (
+    RecordAccountExecutionsCommand,
+    RecordAccountExecutionsUseCase,
+)
+from autotrading.application.orders.open_position import OpenPositionCommand, OpenPositionUseCase
+from autotrading.domain.flows.account_activity import AccountPosition
+from autotrading.domain.flows.flow import Flow
+from autotrading.domain.flows.flow_id import FlowId
+from autotrading.domain.flows.flow_state import FlowState
+from autotrading.domain.flows.flow_status import FlowStatus
+from autotrading.domain.flows.ledger import Execution, FundingPayment
+from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.orders import execution as orders_execution
+from autotrading.domain.orders.direction import Direction
+from autotrading.domain.orders.market import Market
+from autotrading.domain.orders.market_order import MarketOrder
+from autotrading.domain.orders.order import OrderOrigin, OrderSource
+from autotrading.domain.orders.slippage import Slippage
+from autotrading.domain.orders.trading_access import TradingAccess
+from autotrading.domain.tenancy.tenant_id import TenantId
+from tests.fakes.account_activity import FakeAccountActivityAdapter
+from tests.fakes.exit_plan_repository import ExitPlanStore, InMemoryExitPlanRepositoryAdapter
+from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
+from tests.fakes.flow_protection_levels import InMemoryFlowProtectionLevelsAdapter
+from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.flow_waiting_orders import InMemoryFlowWaitingOrdersAdapter
+from tests.fakes.order_exchange import FakeOrderExchangeAdapter
+from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
+from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
+from tests.fakes.protection_repository import ProtectionStore
+from tests.fakes.trading_access import FakeTradingAccessAdapter
+from tests.fakes.waiting_orders import WaitingOrderStore
+from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, WatchedPositionStore
+from tests.support.activity import READ_AT, account_readings, an_activity
+from tests.support.closings import closing_readings
+from tests.support.exchange_connections import connection_of
+from tests.support.flows import a_configuration, a_flow
+from tests.support.trading import HYPERLIQUID, new_access
+
+scenarios(
+    "E1-flussi-autonomi/F1.1-flussi-di-trading/R1.1.10-piu-flussi-sullo-stesso-asset/worker/R1.1.10-piu-flussi-sullo-stesso-asset.feature"
+)
+
+TENANT = TenantId(uuid4())
+CAPITAL = Decimal(1000)
+# The price of the orders whose step names none.
+LAST_NAMED_PRICE = Decimal(110)
+
+
+def amount(text: str) -> Decimal:
+    return Decimal(text.replace(",", "."))
+
+
+def number(name: str) -> str:
+    return rf"(?P<{name}>\d+(?:,\d+)?)"
+
+
+def signed(direction: Direction, size: Decimal) -> Decimal:
+    return size if direction is Direction.LONG else -size
+
+
+@dataclass
+class SharedAccount:
+    """One account with two flows on SOL: the orders move its net position, as on the exchange."""
+
+    account_id: UUID = field(default_factory=uuid4)
+    store: FlowStore = field(default_factory=FlowStore)
+    exchange: FakeOrderExchangeAdapter = field(default_factory=FakeOrderExchangeAdapter)
+    activity: FakeAccountActivityAdapter = field(default_factory=FakeAccountActivityAdapter)
+    platform_orders: InMemoryPlatformOrdersAdapter = field(default_factory=InMemoryPlatformOrdersAdapter)
+    ledger: InMemoryFlowLedgerAdapter = field(default_factory=InMemoryFlowLedgerAdapter)
+    net: Decimal = Decimal(0)
+    entry: Decimal = Decimal(0)
+    funding_per_unit: Decimal = Decimal(0)
+    sender: UUID | None = None
+    fills: int = 0
+
+    def __post_init__(self) -> None:
+        accesses = FakeTradingAccessAdapter()
+        accesses.accesses[self.account_id] = new_access()
+        self.exchange.price_impact = Decimal(1)
+        self.exchange.observers.append(self._executed)
+        self.activity.activities[self.account_id] = an_activity()
+        flows = InMemoryFlowRepositoryAdapter(self.store, TENANT)
+        self.open = OpenPositionUseCase(
+            accesses.use_case,
+            {HYPERLIQUID: connection_of(self.exchange)},
+            InMemoryOrderRepositoryAdapter(),
+            Slippage.percent(Decimal(2)),
+        )
+        self.record = RecordAccountExecutionsUseCase(
+            flows, self.activity, self.platform_orders, self.ledger, self.activity
+        )
+        self.read_state = ReadFlowStateUseCase(
+            flows,
+            account_readings(self.activity),
+            self.ledger,
+            OpenPositionRecords(
+                InMemoryExitPlanRepositoryAdapter(ExitPlanStore(), TENANT),
+                InMemoryFlowProtectionLevelsAdapter(ProtectionStore(), TENANT),
+                InMemoryWatchedPositionsAdapter(WatchedPositionStore(), FlowStore(), TENANT),
+                InMemoryFlowWaitingOrdersAdapter(WaitingOrderStore(), TENANT),
+            ),
+            closing_readings(TENANT),
+        )
+
+    def add_flow(self, name: str, asset: str) -> None:
+        configuration = a_configuration(assets=(asset,), allocated_capital=CAPITAL)
+        self.store.flows.append(
+            a_flow(TENANT, name=name, status=FlowStatus.ACTIVE, account_id=self.account_id, configuration=configuration)
+        )
+
+    def flow(self, name: str) -> Flow:
+        (flow,) = (flow for flow in self.store.flows if flow.name.value == name)
+        return flow
+
+    def state(self, name: str) -> FlowState:
+        return self.read_state.execute(ReadFlowStateCommand(self.flow(name).id))
+
+    def position(self, name: str) -> AccountPosition:
+        (position,) = self.state(name).positions
+        return position
+
+    def send(self, name: str, direction: Direction, size: Decimal, price: Decimal) -> None:
+        """An order of the flow at the price, then the cycle records what the exchange executed."""
+        self.exchange.markets["SOL"] = Market("SOL", 20, 2, price, Decimal(10))
+        self.sender = self.flow(name).id.value
+        source = OrderSource(OrderOrigin.FLOW)
+        self.open.execute(OpenPositionCommand(self.account_id, "SOL", direction, 1, size * price, source))
+        self.record.execute(RecordAccountExecutionsCommand(self.account_id))
+
+    def pay_funding(self) -> Decimal:
+        payment = -self.net * self.funding_per_unit
+        paid_at = READ_AT + timedelta(hours=1)
+        self.activity.funding.setdefault(self.account_id, []).append(FundingPayment("SOL", payment, paid_at))
+        self.record.execute(RecordAccountExecutionsCommand(self.account_id))
+        return payment
+
+    def _executed(self, _access: TradingAccess, order: MarketOrder, execution: orders_execution.Execution) -> None:
+        size = signed(order.direction, execution.filled_size)
+        start, price = self.net, execution.average_price
+        closed = min(abs(start), abs(size)) if start * size < 0 else Decimal(0)
+        realized = closed * (price - self.entry) * (1 if start > 0 else -1)
+        self.net = start + size
+        if start * size >= 0:
+            self.entry = (start * self.entry + size * price) / self.net
+        elif start * self.net < 0:
+            self.entry = price
+        self.fills += 1
+        self.platform_orders.add(order.id.value, self.account_id, self._flow_of_sender(), leverage=1)
+        self.activity.executions.setdefault(self.account_id, []).append(
+            Execution(
+                str(self.fills),
+                str(self.fills),
+                order.id.value,
+                "SOL",
+                size,
+                price,
+                execution.fee,
+                realized,
+                start,
+                liquidation=False,
+                executed_at=READ_AT + timedelta(minutes=self.fills),
+            )
+        )
+        self._show(price)
+
+    def _flow_of_sender(self) -> FlowId:
+        (flow,) = (flow for flow in self.store.flows if flow.id.value == self.sender)
+        return flow.id
+
+    def _show(self, mark: Decimal) -> None:
+        side = TradeSide.LONG if self.net > 0 else TradeSide.SHORT
+        positions = (
+            AccountPosition("SOL", side, abs(self.net), abs(self.net) * mark, Decimal(0), 1, self.entry, mark),
+        )
+        self.activity.activities[self.account_id] = an_activity(positions=positions if self.net else ())
+
+
+@pytest.fixture
+def bench() -> SharedAccount:
+    return SharedAccount()
+
+
+@given(parsers.re(r'^i flussi "(?P<first>\w+)" e "(?P<second>\w+)" sullo stesso conto con l\'asset "(?P<asset>\w+)"$'))
+def two_flows(bench: SharedAccount, first: str, second: str, asset: str) -> None:
+    bench.add_flow(first, asset)
+    bench.add_flow(second, asset)
+
+
+@given(parsers.re(rf'^"(?P<name>\w+)" con una quota al rialzo di {number("size")} SOL entrata a {number("price")}$'))
+def long_quota(bench: SharedAccount, name: str, size: str, price: str) -> None:
+    bench.send(name, Direction.LONG, amount(size), amount(price))
+
+
+@given(parsers.re(rf'^"(?P<name>\w+)" con una quota al ribasso di {number("size")} SOL entrata a {number("price")}$'))
+def short_quota_at(bench: SharedAccount, name: str, size: str, price: str) -> None:
+    bench.send(name, Direction.SHORT, amount(size), amount(price))
+
+
+@given(parsers.re(rf'^"(?P<name>\w+)" con una quota al ribasso di {number("size")} SOL$'))
+def short_quota(bench: SharedAccount, name: str, size: str) -> None:
+    bench.send(name, Direction.SHORT, amount(size), LAST_NAMED_PRICE)
+
+
+@when(parsers.re(rf'^"(?P<name>\w+)" apre al rialzo {number("size")} SOL a {number("price")}$'))
+def opens_long(bench: SharedAccount, name: str, size: str, price: str) -> None:
+    bench.send(name, Direction.LONG, amount(size), amount(price))
+
+
+@when(parsers.re(rf'^"(?P<name>\w+)" apre al ribasso {number("size")} SOL a {number("price")}$'))
+def opens_short_at(bench: SharedAccount, name: str, size: str, price: str) -> None:
+    bench.send(name, Direction.SHORT, amount(size), amount(price))
+
+
+@when(parsers.re(rf'^"(?P<name>\w+)" apre al ribasso {number("size")} SOL$'))
+def opens_short(bench: SharedAccount, name: str, size: str) -> None:
+    bench.send(name, Direction.SHORT, amount(size), LAST_NAMED_PRICE)
+
+
+@when(parsers.re(rf'^"(?P<name>\w+)" chiude la sua quota a {number("price")}$'))
+def closes_quota(bench: SharedAccount, name: str, price: str) -> None:
+    held = bench.position(name)
+    opposite = Direction.SHORT if held.side is TradeSide.LONG else Direction.LONG
+    bench.send(name, opposite, held.size, amount(price))
+
+
+@then(parsers.re(rf"^la posizione sull'exchange è al rialzo di {number('size')} SOL$"))
+def exchange_long(bench: SharedAccount, size: str) -> None:
+    assert bench.net == amount(size)
+
+
+@then(parsers.re(rf"^la posizione sull'exchange è al ribasso di {number('size')} SOL$"))
+def exchange_short(bench: SharedAccount, size: str) -> None:
+    assert bench.net == -amount(size)
+
+
+@then(
+    parsers.re(
+        rf'^"(?P<first>\w+)" vede {number("size")} SOL entrati a {number("price")} '
+        rf'e "(?P<second>\w+)" {number("other_size")} SOL entrati a {number("other_price")}$'
+    )
+)
+def each_sees_its_entry(  # noqa: PLR0917 - the values the step names
+    bench: SharedAccount, first: str, size: str, price: str, second: str, other_size: str, other_price: str
+) -> None:
+    seen = [(bench.position(name).size, bench.position(name).entry_price) for name in (first, second)]
+    assert seen == [(amount(size), amount(price)), (amount(other_size), amount(other_price))]
+
+
+@then(parsers.re(rf"^la piattaforma vende {number('size')} SOL$"))
+def platform_sells(bench: SharedAccount, size: str) -> None:
+    order = bench.exchange.sent[-1]
+    assert (order.direction, order.size, order.reduce_only) == (Direction.SHORT, amount(size), False)
+
+
+@then(
+    parsers.re(
+        rf'^"(?P<first>\w+)" vede la sua quota al rialzo di {number("size")} SOL e '
+        rf'"(?P<second>\w+)" la sua al ribasso di {number("other_size")} SOL$'
+    )
+)
+def each_sees_its_side(bench: SharedAccount, first: str, size: str, second: str, other_size: str) -> None:
+    seen = [(bench.position(name).side, bench.position(name).size) for name in (first, second)]
+    assert seen == [(TradeSide.LONG, amount(size)), (TradeSide.SHORT, amount(other_size))]
+
+
+@then(parsers.re(r'^sull\'exchange non resta nessuna posizione su "SOL"$'))
+def nothing_on_the_exchange(bench: SharedAccount) -> None:
+    assert bench.activity.activities[bench.account_id].positions == ()
+
+
+@then(parsers.re(r'^"(?P<first>\w+)" e "(?P<second>\w+)" mantengono ciascuno la propria quota aperta$'))
+def both_keep_their_quota(bench: SharedAccount, first: str, second: str) -> None:
+    seen = [(bench.position(name).side, bench.position(name).size) for name in (first, second)]
+    assert seen == [(TradeSide.LONG, Decimal(10)), (TradeSide.SHORT, Decimal(10))]
+
+
+@then(parsers.re(rf'^"(?P<name>\w+)" realizza {number("gain")} USDC di guadagno, meno le sue commissioni$'))
+def realizes(bench: SharedAccount, name: str, gain: str) -> None:
+    state = bench.state(name)
+    own_fees = sum((entry.execution.fee for entry in bench.ledger.entries_of(bench.flow(name).id)), Decimal(0))
+    assert state.realized_pnl == amount(gain)
+    assert state.fees == own_fees > 0
+    assert state.funds == CAPITAL + amount(gain) - own_fees
+
+
+@then(parsers.re(rf'^la quota di "(?P<name>\w+)" resta aperta con ingresso a {number("price")}$'))
+def quota_stays_open(bench: SharedAccount, name: str, price: str) -> None:
+    assert (bench.position(name).side, bench.position(name).entry_price) == (TradeSide.SHORT, amount(price))
+
+
+@given(parsers.re(rf"^un funding con cui chi è al rialzo paga {number('paid')} USDC ogni {number('every')} SOL$"))
+def funding_rate(bench: SharedAccount, paid: str, every: str) -> None:
+    bench.funding_per_unit = amount(paid) / amount(every)
+
+
+@when(
+    parsers.re(rf"^l'exchange addebita il funding sulla posizione di {number('size')} SOL$"),
+    target_fixture="charged",
+)
+def charges_funding(bench: SharedAccount, size: str) -> Decimal:
+    assert bench.net == amount(size)
+    return bench.pay_funding()
+
+
+@then(parsers.re(rf'^"(?P<name>\w+)" paga {number("paid")} USDC e "(?P<other>\w+)" incassa {number("received")} USDC$'))
+def funding_divided(  # noqa: PLR0917 - the values the step names
+    bench: SharedAccount, charged: Decimal, name: str, paid: str, other: str, received: str
+) -> None:
+    shares = (bench.state(name).funding, bench.state(other).funding)
+    assert shares == (-amount(paid), amount(received))
+    assert sum(shares) == charged

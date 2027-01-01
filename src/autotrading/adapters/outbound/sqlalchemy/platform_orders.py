@@ -31,13 +31,13 @@ class SqlAlchemyPlatformOrdersAdapter:
         wanted = list(order_ids)
         if not wanted:
             return {}
-        query = select(orders.c.id, orders.c.flow_id, orders.c.origin).where(
+        query = select(orders.c.id, orders.c.flow_id, orders.c.origin, orders.c.leverage).where(
             orders.c.account_id == account_id, orders.c.id.in_(wanted)
         )
         protections = select(
             flow_protections.c.client_order_id, flow_protections.c.flow_id, flow_protections.c.kind
         ).where(flow_protections.c.account_id == account_id, flow_protections.c.client_order_id.in_(wanted))
-        waiting = select(waiting_orders.c.id, waiting_orders.c.flow_id).where(
+        waiting = select(waiting_orders.c.id, waiting_orders.c.flow_id, waiting_orders.c.leverage).where(
             waiting_orders.c.account_id == account_id, waiting_orders.c.id.in_(wanted)
         )
         with self._engine.begin() as connection:
@@ -48,19 +48,26 @@ class SqlAlchemyPlatformOrdersAdapter:
             waiting_rows = connection.execute(waiting).all()
         sent = {
             order_id: PlatformOrder(
-                None if flow_id is None else FlowId(flow_id), verification=origin == OrderOrigin.VERIFICATION.name
+                None if flow_id is None else FlowId(flow_id),
+                verification=origin == OrderOrigin.VERIFICATION.name,
+                leverage=leverage,
             )
-            for order_id, flow_id, origin in rows
+            for order_id, flow_id, origin, leverage in rows
         }
         placed = {
             order_id: PlatformOrder(FlowId(flow_id), protection=CloseReason[kind.upper()])
             for order_id, flow_id, kind in protection_rows
         }
         # A concluded order is recorded under the identifier it waited with: the recorded order is the one that counts.
-        waiting_orders_known = waiting_platform_orders((order_id, flow_id) for order_id, flow_id in waiting_rows)
+        waiting_orders_known = waiting_platform_orders(
+            (order_id, flow_id, leverage) for order_id, flow_id, leverage in waiting_rows
+        )
         return waiting_orders_known | sent | placed
 
 
-def waiting_platform_orders(rows: Iterable[tuple[UUID, UUID | None]]) -> dict[UUID, PlatformOrder]:
+def waiting_platform_orders(rows: Iterable[tuple[UUID, UUID | None, int]]) -> dict[UUID, PlatformOrder]:
     """The orders still waiting on the exchange, each with the flow that sent it."""
-    return {order_id: PlatformOrder(None if flow_id is None else FlowId(flow_id)) for order_id, flow_id in rows}
+    return {
+        order_id: PlatformOrder(None if flow_id is None else FlowId(flow_id), leverage=leverage)
+        for order_id, flow_id, leverage in rows
+    }

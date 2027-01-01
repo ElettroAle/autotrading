@@ -493,6 +493,7 @@ class TenantUseCases:
                 MemoryReadings(ports.past_decisions, ports.closed_positions),
                 ports.account_activity,
                 ports.clock,
+                ports.flow_checks.accounts.ledger,
             ),
             read_flow_results=ReadFlowResultsUseCase(
                 read_flow_state,

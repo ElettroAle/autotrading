@@ -34,7 +34,7 @@ class AssetRemoval:
         self.orders = orders or InMemoryPlatformOrdersAdapter()
         self.ledger = ledger or InMemoryFlowLedgerAdapter()
         self.recording = FakeLedgerRecordingAdapter(
-            RecordAccountExecutionsUseCase(flows, activity, self.orders, self.ledger)
+            RecordAccountExecutionsUseCase(flows, activity, self.orders, self.ledger, activity)
         )
         self.ports = AssetRemovalPorts(activity, self.recording, self.ledger)
 

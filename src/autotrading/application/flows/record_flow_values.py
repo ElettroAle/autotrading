@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from autotrading.application.flows.ports import EquityReadingRepositoryPort, FlowLedgerPort, FlowRepositoryPort
+from autotrading.application.flows.quota_book import read_quota_book
 from autotrading.domain.flows.account_activity import AccountActivity
 from autotrading.domain.flows.equity_reading import EquityReading
 from autotrading.domain.flows.flow import Flow
@@ -38,8 +39,17 @@ class RecordFlowValuesUseCase:
         flow_ids = tuple(flow.id for flow in flows)
         totals = self._ledger.totals_of(flow_ids)
         changes = self._flows.capital_changes_of(flow_ids)
+        accounts = {flow.assigned_account_id for flow in flows}
+        books = {
+            account_id: read_quota_book(flows, self._ledger, account_id, activity.positions) for account_id in accounts
+        }
         states = (
-            FlowState.attributed(flow, activity, totals.get(flow.id) or FlowTotals(flow.id), changes.get(flow.id, ()))
+            FlowState.attributed(
+                flow,
+                books[flow.assigned_account_id].activity_of(flow, activity),
+                totals.get(flow.id) or FlowTotals(flow.id),
+                changes.get(flow.id, ()),
+            )
             for flow in flows
         )
         return tuple(EquityReading.of_state(activity.read_at, state) for state in states)

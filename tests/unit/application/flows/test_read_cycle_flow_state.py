@@ -75,7 +75,7 @@ class Bench:
         self.ledger = InMemoryFlowLedgerAdapter()
         self.notices = RecordedNotices()
         flows = InMemoryFlowRepositoryAdapter(self.store, TENANT)
-        record = RecordAccountExecutionsUseCase(flows, self.activity, self.orders, self.ledger)
+        record = RecordAccountExecutionsUseCase(flows, self.activity, self.orders, self.ledger, self.activity)
         thresholds = FakeAccountThresholdsAdapter({ACCOUNT: "test-1"})
         reconcile_account = ReconcileAccountUseCase(
             flows,

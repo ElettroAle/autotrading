@@ -3,6 +3,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition
+from autotrading.domain.flows.asset_quota import QuotaBook
 from autotrading.domain.flows.capital_change import CapitalChange
 from autotrading.domain.flows.exit_plan import ExitPlan
 from autotrading.domain.flows.flow import Flow
@@ -41,8 +42,10 @@ def _signed(position: AccountPosition) -> Decimal:
 class FlowState:
     """The share of the account that belongs to a flow, attributed from what the exchange shows (R1.6.1).
 
-    Positions belong to the flow by asset, while it holds its account; realized PnL, fees and funding come from the
-    running totals of the ledger the platform keeps (ADR 0063), never from the executions the exchange still holds.
+    Positions belong to the flow by asset, while it holds its account, and on an asset shared with other flows the
+    position is its quota, in the reading of the account the flow is attributed from (R1.1.10); the quotas of the
+    account come with the state. Realized PnL, fees and funding come from the running totals of the ledger the platform
+    keeps (ADR 0063), never from the executions the exchange still holds.
     The changes of its capital, oldest first, carry the profits it cashed out and chain its return (R3.4.1, R3.4.3).
     Every open position carries the exit plan in force, while it stays open (R3.1.1), and, when the stop of the flow
     follows the price, the position as the platform watches it (R5.5.1). The openings blocked after consecutive losses
@@ -64,6 +67,7 @@ class FlowState:
     watched: Mapping[str, WatchedPosition] = field(default_factory=lambda: frozendict({}))
     reopening_blocks: tuple[ReopeningBlock, ...] = ()
     waiting_orders: tuple[FlowWaitingOrder, ...] = ()
+    quotas: QuotaBook = field(default_factory=QuotaBook)
 
     @classmethod
     def attributed(
@@ -105,6 +109,10 @@ class FlowState:
     def watching(self, watched: Mapping[str, WatchedPosition]) -> FlowState:
         """The state with the positions the platform watches among those still open (R5.5.1)."""
         return replace(self, watched=_of_held(self.positions, watched))
+
+    def sharing(self, quotas: QuotaBook) -> FlowState:
+        """The state with the quotas of the account its flow shares assets on (R1.1.10)."""
+        return replace(self, quotas=quotas)
 
     def blocking(self, blocks: Sequence[ReopeningBlock]) -> FlowState:
         """The state with the blocks of the openings in force after consecutive losses (R5.5.2)."""

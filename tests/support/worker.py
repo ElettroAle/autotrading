@@ -187,6 +187,7 @@ class Worker:
                 ReadAccountExecutionsUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader}),
                 self.platform_orders,
                 self.ledger,
+                ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader}),
             ),
             run_cycle_on_demand=RunCycleOnDemandUseCase(
                 InMemoryFlowRepositoryAdapter(self.flows, tenant_id),

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from autotrading.adapters.outbound.sqlalchemy.flow_ledger import _entry_of, _funding_of
 from autotrading.domain.flows.flow_id import FlowId
@@ -17,6 +17,7 @@ def a_fill_row(flow_id: FlowId | None, kind: ExecutionKind, *, platform_order: b
         "order_id": None,
         "kind": kind.value,
         "platform_order": platform_order,
+        "quota_pnl": None,
         "asset": "BTC",
         "size": Decimal("0.01"),
         "price": Decimal(91000),
@@ -64,7 +65,13 @@ def test_a_row_of_no_flow_reads_back_without_a_flow() -> None:
 
 def test_a_funding_row_reads_back_as_the_payment_of_its_flow() -> None:
     flow_id = FlowId(uuid4())
-    row = {"flow_id": flow_id.value, "asset": "BTC", "amount": Decimal("-0.5"), "paid_at": EXECUTED_AT}
+    row = {
+        "flow_id": flow_id.value,
+        "asset": "BTC",
+        "amount": Decimal("-0.5"),
+        "paid_at": EXECUTED_AT,
+        "share_flow_id": UUID(int=0),
+    }
 
     entry = _funding_of(row)  # type: ignore[arg-type]  # a dict stands for the row mapping of a query
 
@@ -72,7 +79,7 @@ def test_a_funding_row_reads_back_as_the_payment_of_its_flow() -> None:
 
 
 def test_a_funding_row_of_no_flow_reads_back_without_a_flow() -> None:
-    row = {"flow_id": None, "asset": "ETH", "amount": Decimal(1), "paid_at": EXECUTED_AT}
+    row = {"flow_id": None, "asset": "ETH", "amount": Decimal(1), "paid_at": EXECUTED_AT, "share_flow_id": UUID(int=0)}
 
     entry = _funding_of(row)  # type: ignore[arg-type]  # a dict stands for the row mapping of a query
 

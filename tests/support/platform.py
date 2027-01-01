@@ -457,7 +457,9 @@ class Platform:
             account_transfers=self.account_transfers,
             flow_ledger=self.ledger,
             ledger_recording=FakeLedgerRecordingAdapter(
-                RecordAccountExecutionsUseCase(flows, self.account_activity, self.platform_orders, self.ledger)
+                RecordAccountExecutionsUseCase(
+                    flows, self.account_activity, self.platform_orders, self.ledger, self.account_activity
+                )
             ),
             on_demand_cycles=on_demand_cycles,
             flow_operations=InMemoryFlowOperationsAdapter(
@@ -585,6 +587,7 @@ class Platform:
                 ReadAccountExecutionsUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader, **simulated}),
                 self.platform_orders,
                 self.ledger,
+                ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader, **simulated}),
             ),
             run_cycle_on_demand=RunCycleOnDemandUseCase(
                 InMemoryFlowRepositoryAdapter(self.flows, tenant_id),

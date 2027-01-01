@@ -54,7 +54,7 @@ class Bench:
         flows = InMemoryFlowRepositoryAdapter(self.store, TENANT)
         self.thresholds = FakeAccountThresholdsAdapter({ACCOUNT: "test-1"})
         self.notices = FakeReconciliationAlarmNoticeAdapter()
-        record = RecordAccountExecutionsUseCase(flows, self.activity, self.orders, self.ledger)
+        record = RecordAccountExecutionsUseCase(flows, self.activity, self.orders, self.ledger, self.activity)
         alarms = ReconciliationAlarmPorts(self.thresholds, self.thresholds, self.notices)
         self.alerts = InMemoryAlertRepositoryAdapter({}, TENANT)
         self.use_case = ReconcileAccountUseCase(

@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import replace
 from uuid import UUID
 
 from autotrading.application.flows.ports import (
@@ -58,7 +59,13 @@ class ComposeCycleContextUseCase:
             return StrategyContext(cycle_flow, strategy, data)
         model = configuration.assigned_model
         now = self._clock.now()
-        memory = remembered_decisions(self._memory, flow_id, configuration, now, lambda: cycle_flow.account)
+        memory = remembered_decisions(
+            self._memory,
+            flow_id,
+            configuration,
+            now,
+            lambda: replace(cycle_flow.account, positions=cycle_flow.positions),
+        )
         question = CycleQuestion(
             model=model.name,
             settings=model.parameters,
