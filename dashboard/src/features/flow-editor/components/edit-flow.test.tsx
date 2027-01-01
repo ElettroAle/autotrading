@@ -808,30 +808,6 @@ describe('EditFlow', () => {
     expect(configurationOf(fakePlatform.flowNamed('alfa')).version).toBe(1);
   });
 
-  it('shows beside the assets that one is already used by another flow of the account', async () => {
-    giveAlfa();
-    fakePlatform.addConfiguredFlow('anna', 'beta', {
-      account_id: 'account-principale',
-      assets: ['ETH'],
-    });
-    await renderApp({ account: 'anna', url: EDIT_ALFA });
-
-    await userEvent.type(await screen.findByLabelText('Asset'), 'ETH');
-    await userEvent.click(
-      within(screen.getByRole('list', { name: 'Asset negoziabili' })).getByRole('button', {
-        name: 'ETH',
-      }),
-    );
-    await userEvent.click(screen.getByRole('button', { name: SAVE }));
-
-    await waitFor(() =>
-      expect(field('Asset')).toHaveAccessibleDescription(
-        'asset già assegnati al flusso beta sullo stesso conto: ETH',
-      ),
-    );
-    expect(configurationOf(fakePlatform.flowNamed('alfa')).version).toBe(1);
-  });
-
   it('shows beside the capital why the new capital is refused', async () => {
     giveAlfa();
     await renderApp({ account: 'anna', url: EDIT_ALFA });

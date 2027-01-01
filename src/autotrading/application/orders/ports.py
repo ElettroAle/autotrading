@@ -238,6 +238,44 @@ class ExchangeConnection:
     protections: ProtectionExchangePort
 
 
+class QuotaSharePort(Protocol):
+    """The share of a flow on a shared asset of its account: its quota, signed, none when zero, with its entry price
+    and leverage, and the lowest leverage among the flows that have the asset (R1.1.10).
+    """
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def entry_price(self) -> Decimal: ...
+
+    @property
+    def leverage(self) -> int: ...
+
+    @property
+    def lowest_leverage(self) -> int: ...
+
+
+class AssetSharePort(Protocol):
+    """Bound to the tenant of the request: the quotas of the flows on the assets they share (R1.1.10, ADR
+    aperture-e-chiusure-di-un-flusso-sulla-sua-quota).
+    """
+
+    def execute(self, account_id: UUID, flow_id: UUID, asset: str) -> QuotaSharePort | None:
+        """The share of the flow, read with what the exchange executed so far; None for an asset the flow has alone."""
+        ...
+
+
+class AssetOrdersExclusionPort(Protocol):
+    """Holds an asset of an account while an order of a flow is sent: two flows never send orders on it together
+    (R1.1.10, ADR aperture-e-chiusure-di-un-flusso-sulla-sua-quota).
+    """
+
+    def hold(self, account_id: UUID, asset: str) -> AbstractContextManager[None]:
+        """Waits for whoever holds the asset, then holds it until the block ends."""
+        ...
+
+
 class TradedRangePort(Protocol):
     """The real trades of an asset, read without the access of any account (R6.3.4, ADR
     ordini-a-limite-del-simulato-eseguiti-sugli-scambi-reali).
@@ -322,11 +360,15 @@ class ProtectionRepositoryPort(Protocol):
     def add(self, protection: PlacedProtection) -> None: ...
 
     def placed(self, account_id: UUID, asset: str) -> tuple[PlacedProtection, ...]:
-        """The protections recorded for the position of the account on the asset: one flow at most has it (R1.1.2)."""
+        """The protections recorded for the position of the account on the asset: of every flow that has it."""
         ...
 
-    def remove(self, account_id: UUID, asset: str, kind: ProtectionKind | None = None) -> None:
-        """Forgets the protections of the position, or only the one of the kind when it is replaced (R3.1.3)."""
+    def remove(
+        self, account_id: UUID, asset: str, kind: ProtectionKind | None = None, flow_id: UUID | None = None
+    ) -> None:
+        """Forgets the protections of the position, or only the one of the kind when it is replaced (R3.1.3), or only
+        those of the flow when it closes its quota of a shared asset (R1.1.10).
+        """
         ...
 
 

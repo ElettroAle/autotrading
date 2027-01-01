@@ -60,6 +60,18 @@ class AssetQuota:
 
 
 @dataclass(frozen=True, slots=True)
+class AssetShare:
+    """What an order of a flow on a shared asset is sent with: the quota of the flow, signed, its entry price and
+    leverage, none without a quota, and the lowest leverage among the flows that have the asset (R1.1.10).
+    """
+
+    size: Decimal
+    entry_price: Decimal
+    leverage: int
+    lowest_leverage: int
+
+
+@dataclass(frozen=True, slots=True)
 class QuotaBook:
     """The shared assets of an account and the quotas of its flows on them: the one place that says which positions
     are of a flow. An asset not shared stays with the position of the exchange.
@@ -70,17 +82,17 @@ class QuotaBook:
 
     @classmethod
     def of(cls, account_id: UUID, flows: Iterable[Flow], recorded: Iterable[AssetQuota]) -> QuotaBook:
-        """An asset is shared when two or more flows holding the account have it; the quotas recorded of an asset no
-        longer shared are gone.
+        """An asset is shared when two or more flows holding the account have it, in their configuration or with a
+        quota still open: a flow whose asset left its universe keeps its quota until it is closed. The quotas recorded
+        of an asset no longer shared are gone.
         """
-        holders = Counter(
-            asset
-            for flow in flows
-            if flow.account_id == account_id and flow.status.holds_account
-            for asset in flow.configuration.assets
-        )
-        shared = frozenset(asset for asset, count in holders.items() if count > 1)
-        return cls(shared, tuple(quota for quota in recorded if quota.asset in shared))
+        quotas = tuple(recorded)
+        holding = tuple(flow for flow in flows if flow.account_id == account_id and flow.status.holds_account)
+        holders = {(flow.id, asset) for flow in holding for asset in flow.configuration.assets}
+        holding_ids = {flow.id for flow in holding}
+        holders |= {(quota.flow_id, quota.asset) for quota in quotas if quota.flow_id in holding_ids}
+        shared = frozenset(asset for asset, count in Counter(asset for _, asset in holders).items() if count > 1)
+        return cls(shared, tuple(quota for quota in quotas if quota.asset in shared))
 
     @property
     def unborn(self) -> frozenset[str]:
@@ -99,6 +111,15 @@ class QuotaBook:
             if sizes.get(asset, ZERO) != ZERO
         )
         return replace(self, quotas=self.quotas + born)
+
+    def share_of(self, flow_id: FlowId, asset: str, flows: Iterable[Flow]) -> AssetShare:
+        """The share of the flow on a shared asset, with the flows of the account that may hold it (R1.1.10)."""
+        maxima = [flow.configuration.risk_limits.max_leverage for flow in flows if _has(flow, asset)]
+        lowest = min(maxima + [quota.leverage for quota in self.quotas if quota.asset == asset])
+        quota = self._quota_of(flow_id, asset)
+        if quota is None:
+            return AssetShare(ZERO, ZERO, lowest, lowest)
+        return AssetShare(quota.size, quota.entry_price, quota.leverage, lowest)
 
     def filled(
         self, flow_id: FlowId, asset: str, size: Decimal, price: Decimal, leverage: int | None = None
@@ -147,3 +168,7 @@ class QuotaBook:
 
     def _quota_of(self, flow_id: FlowId, asset: str) -> AssetQuota | None:
         return next((quota for quota in self.quotas if quota.flow_id == flow_id and quota.asset == asset), None)
+
+
+def _has(flow: Flow, asset: str) -> bool:
+    return flow.status.holds_account and asset in flow.configuration.assets

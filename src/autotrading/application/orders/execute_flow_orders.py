@@ -11,6 +11,7 @@ from autotrading.application.orders.place_waiting_order import PlaceWaitingOrder
 from autotrading.application.orders.ports import ExchangeConnection, OrderRepositoryPort, SendingRetryPort
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionCommand, ProtectFlowPositionUseCase
 from autotrading.application.orders.sending import OrderSending, RetriedCalls, leverage_refusal, supported_exchange
+from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.application.orders.update_flow_protection import (
     UpdateFlowProtectionCommand,
     UpdateFlowProtectionUseCase,
@@ -130,6 +131,10 @@ class ExecuteFlowOrdersUseCase:
     until the exchange executes it and with the protections of the position left where they are; the updates do not
     change (R1.5.6, ADR ordine-a-limite-in-attesa-registrato-dalla-piattaforma). A closing of a part waits as a closing
     of a part, told by the same rule as at the market price (ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte).
+    On a shared asset a flow opens and closes its own quota: a closing takes the quota with an order that is not reduce
+    only, an opening takes the lowest leverage of the flows of the asset, one flow at a time sends its order, and a
+    closed quota cancels the protections of its flow alone (R1.1.10, ADR
+    aperture-e-chiusure-di-un-flusso-sulla-sua-quota).
     """
 
     def __init__(  # noqa: PLR0913, PLR0917 - the exchanges and the record of the orders, their protection and retry
@@ -141,6 +146,7 @@ class ExecuteFlowOrdersUseCase:
         protection: FlowOrderProtection,
         retry: SendingRetryPort,
         waiting: PlaceWaitingOrderUseCase,
+        shared: SharedAssets,
     ) -> None:
         self._access = access
         self._exchanges = exchanges
@@ -149,6 +155,7 @@ class ExecuteFlowOrdersUseCase:
         self._protection = protection
         self._retry = retry
         self._waiting = waiting
+        self._shared = shared
 
     def execute(self, command: ExecuteFlowOrdersCommand) -> FlowOrdersOutcome:
         if not command.orders:
@@ -162,11 +169,12 @@ class ExecuteFlowOrdersUseCase:
         return replace(outcome, failed_attempts=calls.failed)
 
     def _executed(self, sending: _Sending, order: FlowOrder) -> FlowOrdersOutcome:
-        if isinstance(order, FlowClosing):
-            return self._closed(sending, order)
         if isinstance(order, FlowUpdate):
             return self._updated(sending, order)
-        return self._opened(sending, order)
+        with self._shared.held(sending.command.account_id, order.asset):
+            if isinstance(order, FlowClosing):
+                return self._closed(sending, order)
+            return self._opened(sending, order)
 
     def _updated(self, sending: _Sending, update: FlowUpdate) -> FlowOrdersOutcome:
         """An update sends no order: it replaces the protections the position has waiting (R3.1.3)."""
@@ -177,8 +185,11 @@ class ExecuteFlowOrdersUseCase:
         return FlowOrdersOutcome(notes=notes)
 
     def _closed(self, sending: _Sending, closing: FlowClosing) -> FlowOrdersOutcome:
+        holder = (sending.command.account_id, sending.command.flow_id)
         position = self._retried(
-            sending, closing.asset, lambda: sending.exchange.account.position(sending.access, closing.asset)
+            sending,
+            closing.asset,
+            lambda: self._shared.position(sending.exchange.account, sending.access, holder, closing.asset),
         )
         if position is None:
             # Closed on the exchange meanwhile, by a liquidation or by hand: there is nothing left to close.
@@ -197,7 +208,8 @@ class ExecuteFlowOrdersUseCase:
         if order.execution is not None:
             # A cancellation tried again finds gone what the lost attempt cancelled: the whole of it goes again.
             cancellation = CancelProtectionsCommand(sending.command.account_id, closing.asset)
-            self._retried(sending, closing.asset, lambda: self._protection.cancel.execute(cancellation))
+            of_flow = sending.command.flow_id if position.quota else None
+            self._retried(sending, closing.asset, lambda: self._protection.cancel.execute(cancellation, of_flow))
         return FlowOrdersOutcome((order,))
 
     def _closing_size(self, sending: _Sending, closing: FlowClosing, position: HeldPosition) -> Decimal:
@@ -208,6 +220,13 @@ class ExecuteFlowOrdersUseCase:
         return position.closing_size(closing.fraction, market)
 
     def _opened(self, sending: _Sending, opening: FlowOpening) -> FlowOrdersOutcome:
+        account_id, flow_id = sending.command.account_id, sending.command.flow_id
+        leverage = self._retried(
+            sending,
+            opening.asset,
+            lambda: self._shared.leverage(account_id, flow_id, opening.asset, opening.leverage),
+        )
+        opening = replace(opening, leverage=leverage)
         wait = sending.command.limit_wait_minutes
         if wait is not None:
             placement = LimitPlacement.opening(opening.asset, opening.direction, opening.value)

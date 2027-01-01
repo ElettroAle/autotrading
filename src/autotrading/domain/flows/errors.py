@@ -349,19 +349,6 @@ class CapitalNotChangeableError(FlowSettingError):
         )
 
 
-class AssetsAssignedToOtherFlowError(FlowSettingError):
-    """Two flows of one account never share an asset: each position stays attributable to one flow (R1.1.2)."""
-
-    status_code = 409
-
-    def __init__(self, flow: str, assets: tuple[str, ...]) -> None:
-        super().__init__(
-            f"asset già assegnati al flusso {flow} sullo stesso conto: " + ", ".join(assets), FlowSetting.ASSETS
-        )
-        self.flow = flow
-        self.assets = assets
-
-
 class InvalidClosedPositionError(DomainError):
     """A closed position the exchange cannot have shown: a defect of whoever reads it."""
 

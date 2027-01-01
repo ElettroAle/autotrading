@@ -12,7 +12,6 @@ from pytest_bdd import then, when
 
 from autotrading.application.flows.change_flow_status import ChangeFlowStatusCommand
 from autotrading.application.flows.modify_flow import ModifyFlowCommand
-from autotrading.domain.flows.errors import AssetsAssignedToOtherFlowError
 from autotrading.domain.flows.flow_action import FlowAction
 from tests.support.flows import account_id_of
 from tests.support.lifecycle_steps import Lifecycle, attempt, flow_named
@@ -59,15 +58,3 @@ def assign(
 def start(platform: Platform, lifecycle: Lifecycle, user: str, name: str) -> None:
     change = ChangeFlowStatusCommand(flow_named(platform, user, name).id, FlowAction.START)
     attempt(lifecycle, lambda: platform.use_cases_of(user).change_flow_status.execute(change))
-
-
-@then(quoted('l\'avvio è rifiutato perché "{asset}" è già usato dal flusso "{other}" sul conto "{account}"'))
-def start_refused_for_asset(
-    platform: Platform, lifecycle: Lifecycle, draft: Draft, *, asset: str, other: str, account: str
-) -> None:
-    error = lifecycle.error
-    assert isinstance(error, AssetsAssignedToOtherFlowError)
-    assert (error.flow, error.assets) == (other, (asset,))
-    account_id = account_id_of(platform, lifecycle.user, account)
-    assert flow_named(platform, lifecycle.user, other).account_id == account_id
-    assert flow_named(platform, lifecycle.user, draft.name).account_id == account_id

@@ -4414,7 +4414,7 @@
           "flussi"
         ],
         "summary": "Preview Asset Universe",
-        "description": "The universe the parameters choose today on the account, also before the flow exists; the flow being\nmodified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume).",
+        "description": "The universe the parameters choose today on the account, also before the flow exists, the assets of the\nother flows included (R7.2.4, R1.1.10, ADR universo-automatico-degli-asset-per-volume).",
         "operationId": "preview_asset_universe_accounts__account_id__asset_universe_get",
         "security": [
           {

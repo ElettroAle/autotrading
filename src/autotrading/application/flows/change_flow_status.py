@@ -9,7 +9,6 @@ from autotrading.application.flows.ports import (
     FlowWaitingOrdersCancellationPort,
     RunningVerificationsPort,
 )
-from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_id import FlowId
@@ -30,8 +29,8 @@ class ChangeFlowStatusUseCase:
     A flow that would trade does not start or resume while the procedure of verification runs on one of its assets:
     the assets stay free of procedures until the new status is recorded (R0.4.1, ADR 0079).
 
-    A draft starts only with account, capital and assets assigned, an account still of the tenant, its capital within
-    the free capital read now and no asset already used by another flow of the account (R2.4.1, ADR 0124).
+    A draft starts only with account, capital and assets assigned, an account still of the tenant and its capital
+    within the free capital read now (R2.4.1, ADR 0124). Other flows of the account may have its assets (R1.1.10).
 
     A stopped flow starts only with its capital within the free capital of its account read now, its own capital left
     out: the balance may have dropped while it was stopped (RF-02.05, ADR 0142). A resumed flow asks for no capital.
@@ -60,7 +59,7 @@ class ChangeFlowStatusUseCase:
         current = self._flows.get(command.flow_id)
         flow = current.after(command.command)
         if command.command is FlowAction.START:
-            self._require_startable(current.status, flow)
+            self._require_startable(flow)
         if command.command is FlowAction.PAUSE:
             self._waiting.execute(flow.id.value)
         self._record_status(flow)
@@ -69,12 +68,10 @@ class ChangeFlowStatusUseCase:
         operations.info("stato del flusso cambiato", extra={"flow_id": str(flow.id.value), "status": flow.status.name})
         return flow
 
-    def _require_startable(self, status: FlowStatus, flow: Flow) -> None:
+    def _require_startable(self, flow: Flow) -> None:
         account_id = flow.assigned_account_id
         # An account the tenant removed meanwhile is not found before anything of it is read.
         self._accounts.directory.exchange_of(account_id)
-        if status is FlowStatus.DRAFT:
-            require_assets_free(account_id, flow.configuration.assets, self._flows.list(), excluding=flow.id)
         free_capital = read_free_capital(self._flows, self._accounts, account_id, excluding=flow.id)
         free_capital.require_room_for(flow.configuration.assigned_capital)
 

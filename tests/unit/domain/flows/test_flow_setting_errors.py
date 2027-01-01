@@ -4,7 +4,6 @@ from autotrading.domain.errors import DomainError
 from autotrading.domain.flows.errors import (
     AccountNotChangeableError,
     AllocatedCapitalNotPositiveError,
-    AssetsAssignedToOtherFlowError,
     AssetsRequiredError,
     CapitalAboveAvailableCapitalError,
     CapitalAboveFreeCapitalError,
@@ -45,7 +44,6 @@ from autotrading.domain.flows.risk_limits import LEVERAGE, VALUE_EXPOSURE
         (CapitalAboveAvailableCapitalError("500 USDC"), "allocated_capital"),
         (CapitalBelowFlowMinimumError("10 USDC"), "allocated_capital"),
         (AccountNotChangeableError(), "account_id"),
-        (AssetsAssignedToOtherFlowError("beta", ("ETH",)), "assets"),
     ],
 )
 def test_a_refused_setting_names_the_setting_in_its_answer(error: DomainError, setting: str) -> None:
@@ -56,7 +54,3 @@ def test_an_invalid_risk_limit_tells_the_limit_by_its_label() -> None:
     assert (
         str(InvalidRiskLimitError(LEVERAGE, FlowSetting.MAX_LEVERAGE)) == "limite di rischio non valido: leva massima"
     )
-
-
-def test_a_conflict_on_the_assets_keeps_its_status() -> None:
-    assert AssetsAssignedToOtherFlowError("beta", ("ETH",)).status_code == 409

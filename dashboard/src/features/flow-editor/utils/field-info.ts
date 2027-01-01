@@ -13,7 +13,7 @@ export const FLOW_FIELD_INFO = {
   account:
     'Conto di trading su cui il flusso apre e chiude le posizioni. Uno dei tuoi conti. Obbligatorio; dopo la creazione non cambia.',
   assets:
-    "Asset su cui il flusso opera: l'agente decide per ciascuno a ogni ciclo. Gli asset che l'exchange negozia, non già usati da un altro flusso dello stesso conto. Almeno uno.",
+    "Asset su cui il flusso opera: l'agente decide per ciascuno a ogni ciclo. Gli asset che l'exchange negozia, anche se li ha già un altro flusso dello stesso conto. Almeno uno.",
   cycleMinutes:
     "Minuti tra un ciclo decisionale e il successivo: a ogni ciclo l'agente legge le fonti e decide. Da 1 a 1440. Predefinito: 15.",
   cycleStartTime:
@@ -95,7 +95,7 @@ export const FLOW_FIELD_INFO = {
   assetChoice:
     "Come il flusso sceglie i suoi asset: la lista che scegli tu, oppure l'universo automatico, i primi asset negoziabili sul conto per volume, aggiornato al primo ciclo e poi ogni lunedì alle 00:00 UTC; un asset che esce con una posizione aperta si chiude. Lista o universo automatico. Predefinita: lista.",
   universeSize:
-    "Quanti asset ha l'universo: i primi per volume, esclusi quelli non negoziabili sul conto e quelli di un altro flusso dello stesso conto. Intero da 1 a 100. Vuoto: 34.",
+    "Quanti asset ha l'universo: i primi per volume, esclusi quelli non negoziabili sul conto. Intero da 1 a 100. Vuoto: 34.",
   universeVolumeDays:
     'Giorni chiusi su cui si somma il volume di ogni asset, prezzo di chiusura per volume di ciascun giorno. Intero da 7 a 90. Vuoto: 30.',
   universeMinimumAge:

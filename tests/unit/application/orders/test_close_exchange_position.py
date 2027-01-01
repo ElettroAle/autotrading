@@ -26,6 +26,7 @@ from tests.fakes.protection_exchange import FakeProtectionExchangeAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.support.exchange_connections import connection_of
+from tests.support.shared_assets import no_shared_assets
 from tests.support.trading import HYPERLIQUID, ORDER_BOOK, new_access
 
 MANUAL = OrderSource(OrderOrigin.MANUAL, "oid-anna")
@@ -76,7 +77,7 @@ def use_case(
 ) -> CloseExchangePositionUseCase:
     exchanges = {HYPERLIQUID: connection_of(exchange, protection_exchange)}
     cancel = CancelProtectionsUseCase(accesses.use_case, exchanges, protections)
-    return CloseExchangePositionUseCase(accesses.use_case, exchanges, orders, SLIPPAGE, cancel)
+    return CloseExchangePositionUseCase(accesses.use_case, exchanges, orders, SLIPPAGE, cancel, no_shared_assets())
 
 
 def test_closes_the_whole_position_with_a_reduce_only_order(

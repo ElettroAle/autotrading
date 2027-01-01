@@ -74,6 +74,7 @@ def test_an_opening_of_a_cycle_is_saved_with_who_sent_it_and_what_the_exchange_d
         "following_value": None,
         "following_leverage": None,
         "closes_part": False,
+        "quota_entry_price": None,
     }
 
 
@@ -173,3 +174,15 @@ def test_a_waiting_order_is_a_platform_order_with_its_flow() -> None:
         of_flow: PlatformOrder(FlowId(FLOW_ID), leverage=3),
         of_user: PlatformOrder(None, leverage=2),
     }
+
+
+def test_the_closing_of_a_quota_reads_back_whole_with_the_opening_on_the_side_it_goes_to() -> None:
+    """A closing of a quota is sent on the side of the reversal that follows it (R1.1.10)."""
+    limit = LimitOrder("BTC", Direction.SHORT, Decimal("0.5"), Decimal(90010), quota_entry_price=Decimal(88000))
+    following = FlowOpening("BTC", Direction.SHORT, Decimal(180), 3, PROTECTION)
+    closing = WaitingOrder(uuid4(), OF_A_CYCLE, 2, limit, EXPIRES_AT, following=following)
+
+    row = read_back(closing, TenantId.new())
+
+    assert row["quota_entry_price"] == Decimal(88000)
+    assert waiting_order_of(row) == closing

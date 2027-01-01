@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
+from functools import cached_property
 from secrets import token_hex
 from uuid import UUID
 
@@ -25,6 +26,7 @@ from autotrading.application.flows.ports import AccountRemovalPorts, FlowAccount
 from autotrading.application.flows.read_account_activity import ReadAccountActivityUseCase
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
 from autotrading.application.flows.read_account_transfers import ReadAccountTransfersUseCase
+from autotrading.application.flows.read_asset_share import ReadAssetShareUseCase
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
 from autotrading.application.flows.record_flow_closing import RecordFlowClosingUseCase
 from autotrading.application.flows.record_manual_closing import RecordManualClosingUseCase
@@ -55,6 +57,7 @@ from autotrading.application.orders.open_trading_access import OpenTradingAccess
 from autotrading.application.orders.place_waiting_order import PlaceWaitingOrderUseCase
 from autotrading.application.orders.ports import ExchangeConnection
 from autotrading.application.orders.read_market import ReadMarketUseCase
+from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.application.sources.list_sources import ListSourcesUseCase
 from autotrading.application.sources.open_source_credentials import OpenSourceCredentialsUseCase
 from autotrading.application.sources.try_source_adapter import TrialServices, TrySourceAdapterUseCase
@@ -85,6 +88,7 @@ from tests.fakes.account_state import FakeAccountStateAdapter
 from tests.fakes.account_transfers import FakeAccountTransfersAdapter
 from tests.fakes.activity_reader import FakeActivityReaderAdapter
 from tests.fakes.alert_repository import AlertStore, InMemoryAlertRepositoryAdapter
+from tests.fakes.asset_orders_exclusion import InMemoryAssetOrdersExclusionAdapter
 from tests.fakes.bot_identity import FakeBotIdentityAdapter
 from tests.fakes.bot_inbox import FakeBotInboxAdapter
 from tests.fakes.channel_preferences_repository import (
@@ -553,7 +557,12 @@ class Platform:
         simulated = self.simulated_exchanges(tenant_id)
         read_exchange_state = ReadExchangeStateUseCase(accounts, opener, {**self.exchanges, **simulated})
         close_exchange_position = CloseExchangePositionUseCase(
-            access, order_exchanges, orders, self.slippage, self.cancel_protections(tenant_id)
+            access,
+            order_exchanges,
+            orders,
+            self.slippage,
+            self.cancel_protections(tenant_id),
+            self.shared_assets(tenant_id),
         )
         open_position = OpenPositionUseCase(access, order_exchanges, orders, self.slippage)
         return WorkerUseCases(
@@ -638,6 +647,25 @@ class Platform:
         )
         PauseFlowsOnExpiredKeysUseCase(keys, flows, pause, self.worker_clock).execute(PauseFlowsOnExpiredKeysCommand())
 
+    @cached_property
+    def asset_locks(self) -> InMemoryAssetOrdersExclusionAdapter:
+        return InMemoryAssetOrdersExclusionAdapter()
+
+    def shared_assets(self, tenant_id: TenantId) -> SharedAssets:
+        """The assets the flows of a tenant share, as the worker composes them (bootstrap.shared_assets_of)."""
+        accounts = InMemoryAccountRepositoryAdapter(self.accounts, tenant_id)
+        opener = self.credential_opener()
+        simulated = self.simulated_exchanges(tenant_id)
+        flows = InMemoryFlowRepositoryAdapter(self.flows, tenant_id)
+        recording = RecordAccountExecutionsUseCase(
+            flows,
+            ReadAccountExecutionsUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader, **simulated}),
+            self.platform_orders,
+            self.ledger,
+            ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: self.activity_reader, **simulated}),
+        )
+        return SharedAssets(ReadAssetShareUseCase(flows, recording, self.ledger), self.asset_locks)
+
     def cancel_protections(self, tenant_id: TenantId) -> CancelProtectionsUseCase:
         """What the worker runs after every closing: the protections of the position leave the exchange (R3.1.2)."""
         access = OpenTradingAccessUseCase(
@@ -689,6 +717,7 @@ class Platform:
             self.slippage,
             self.worker_clock,
             self.account_locks,
+            self.shared_assets(tenant_id),
         )
         return worker.follow_with(
             FlowOrderFollowers(

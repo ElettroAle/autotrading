@@ -614,11 +614,11 @@ export const handlers = [
     withUser(request, () => HttpResponse.json(fakePlatform.tradableAssets())),
   ),
   // The list of today of the automatic universe on an account, and the universe of a flow (R7.2.4).
-  http.get('*/accounts/:accountId/asset-universe', ({ request, params }) =>
-    withUser(request, (user) => {
+  http.get('*/accounts/:accountId/asset-universe', ({ request }) =>
+    withUser(request, () => {
       try {
         const search = new URL(request.url).searchParams;
-        return HttpResponse.json(assetUniversePreview(user, String(params.accountId), search));
+        return HttpResponse.json(assetUniversePreview(search));
       } catch (error) {
         if (error instanceof Refusal) {
           return problem(error.status, 'Bad Request', error.message, { field: error.field });

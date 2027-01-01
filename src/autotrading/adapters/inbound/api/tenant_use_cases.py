@@ -484,7 +484,7 @@ class TenantUseCases:
             preview_classic_strategy=PreviewClassicStrategyUseCase(ports.flow_checks.strategy_sources),
             list_tradable_assets=ListTradableAssetsUseCase(ports.flow_checks.markets),
             preview_asset_universe=PreviewAssetUniverseUseCase(
-                ports.flows, UniverseMarkets(ports.flow_checks.accounts.directory, ports.universe_markets), ports.clock
+                UniverseMarkets(ports.flow_checks.accounts.directory, ports.universe_markets), ports.clock
             ),
             read_flow_universe=ReadFlowUniverseUseCase(ports.flows, ports.flow_universes),
             read_free_capital=ReadFreeCapitalUseCase(ports.flows, ports.flow_checks.accounts),

@@ -152,7 +152,7 @@ def _opening_execution() -> ColumnElement[datetime]:
     """When the opening of the decision was executed; none for a decision that opened nothing."""
     return (
         select(func.max(orders.c.executed_at))
-        .where(_executions_of_the_decision(), orders.c.reduce_only.is_(False))
+        .where(_executions_of_the_decision(), orders.c.reduce_only.is_(False), orders.c.quota_entry_price.is_(None))
         .scalar_subquery()
     )
 

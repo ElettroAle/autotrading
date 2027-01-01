@@ -1,10 +1,11 @@
+from dataclasses import replace
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 
 from autotrading.domain.flows.account_activity import AccountActivity
-from autotrading.domain.flows.asset_quota import AssetQuota, QuotaBook
+from autotrading.domain.flows.asset_quota import AssetQuota, AssetShare, QuotaBook
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_status import FlowStatus
@@ -149,3 +150,40 @@ def test_a_short_quota_takes_the_opposite_of_what_the_net_long_position_pays() -
     shares = book(quota(BETA, "-4"), quota(ALFA, "10")).shares("SOL", Decimal("-0.6"))
 
     assert shares == ((BETA, Decimal("0.4")), (ALFA, Decimal("-1.0")))
+
+
+def test_a_quota_of_a_flow_whose_asset_left_its_universe_keeps_the_asset_shared() -> None:
+    staying, left = flow_on("SOL"), flow_on("BTC")
+
+    assert QuotaBook.of(ACCOUNT, [staying, left], (quota(left.id, "1"),)).shared == {"SOL"}
+
+
+def test_the_quota_of_a_flow_that_holds_the_account_no_more_counts_for_nothing() -> None:
+    staying, archived = flow_on("SOL"), flow_on("SOL", status=FlowStatus.ARCHIVED)
+
+    assert QuotaBook.of(ACCOUNT, [staying, archived], (quota(archived.id, "1"),)).shared == frozenset()
+
+
+def leveraged(maximum: int, *assets: str, status: FlowStatus = FlowStatus.ACTIVE) -> Flow:
+    limits = replace(a_configuration().risk_limits, max_leverage=maximum)
+    configuration = replace(a_configuration(assets=assets), risk_limits=limits)
+    return a_flow(TENANT, account_id=ACCOUNT, status=status, configuration=configuration)
+
+
+def test_the_share_of_a_flow_is_its_quota_with_the_lowest_leverage_of_the_flows_of_the_asset() -> None:
+    flows = [
+        leveraged(5, "SOL"),
+        leveraged(3, "SOL"),
+        leveraged(1, "BTC"),
+        leveraged(1, "SOL", status=FlowStatus.DRAFT),
+    ]
+
+    share = book(quota(ALFA, "-4", entry="90", leverage=4)).share_of(ALFA, "SOL", flows)
+
+    assert share == AssetShare(Decimal(-4), Decimal(90), 4, 3)
+
+
+def test_the_leverage_of_an_open_quota_limits_the_asset_too() -> None:
+    share = book(quota(ALFA, "1", leverage=2)).share_of(BETA, "SOL", [leveraged(5, "SOL")])
+
+    assert share == AssetShare(Decimal(0), Decimal(0), 2, 2)

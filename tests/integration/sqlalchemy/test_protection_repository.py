@@ -126,3 +126,19 @@ def test_the_levels_of_a_tenant_are_invisible_to_another_tenant(database: Engine
     assert SqlAlchemyFlowProtectionLevelsAdapter(database, other_tenant).placed_levels(flow_id, "BTC") == (
         PlacedLevels(None, None)
     )
+
+
+def test_the_protections_of_one_flow_are_removed_and_those_of_the_others_stay(database: Engine) -> None:
+    # R1.1.10: closing a quota takes away only the protections of its flow.
+    tenant_id, account_id, flow_id = new_flow(database)
+    other = a_flow(tenant_id, name=f"flusso-{uuid4()}", account_id=account_id)
+    SqlAlchemyFlowRepositoryAdapter(database, tenant_id).add(other)
+    protections = SqlAlchemyProtectionRepositoryAdapter(database, tenant_id)
+    mine = a_protection(account_id, flow_id, ProtectionKind.STOP_LOSS)
+    theirs = a_protection(account_id, other.id, ProtectionKind.STOP_LOSS)
+    protections.add(mine)
+    protections.add(theirs)
+
+    protections.remove(account_id, "BTC", flow_id=flow_id.value)
+
+    assert protections.placed(account_id, "BTC") == (theirs,)

@@ -11,6 +11,7 @@ from autotrading.application.accounts.read_exchange_state import ReadExchangeSta
 from autotrading.application.flows.read_account_activity import ReadAccountActivityUseCase
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
 from autotrading.application.flows.read_account_transfers import ReadAccountTransfersUseCase
+from autotrading.application.flows.read_asset_share import ReadAssetShareUseCase
 from autotrading.application.flows.record_account_executions import RecordAccountExecutionsUseCase
 from autotrading.application.flows.run_cycle import RunCycleCommand
 from autotrading.application.flows.run_cycle_on_demand import CycleRun, RunCycleOnDemandUseCase
@@ -23,6 +24,7 @@ from autotrading.application.orders.follow_flow_orders import FlowOrderFollowers
 from autotrading.application.orders.open_position import OpenPositionUseCase
 from autotrading.application.orders.open_trading_access import OpenTradingAccessUseCase
 from autotrading.application.orders.read_market import ReadMarketUseCase
+from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.application.sources.open_source_credentials import OpenSourceCredentialsUseCase
 from autotrading.application.sources.try_source_adapter import TrialServices, TrySourceAdapterUseCase
 from autotrading.application.verification.read_account_for_verification import ReadAccountForVerificationUseCase
@@ -37,6 +39,7 @@ from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.account_repository import AccountStore, InMemoryAccountRepositoryAdapter
 from tests.fakes.activity_reader import FakeActivityReaderAdapter
+from tests.fakes.asset_orders_exclusion import InMemoryAssetOrdersExclusionAdapter
 from tests.fakes.channel_preferences_repository import ChannelPreferencesStore
 from tests.fakes.credential_opener import FakeCredentialOpenerAdapter
 from tests.fakes.credential_sealer import FakeCredentialSealerAdapter, SealedVault
@@ -119,6 +122,7 @@ class Worker:
         self.flow_closings = FakeFlowClosingRecorderAdapter()
         self.platform_orders = InMemoryPlatformOrdersAdapter(self.protections)
         self.ledger = InMemoryFlowLedgerAdapter()
+        self.asset_locks = InMemoryAssetOrdersExclusionAdapter()
         self.exchange.trades_on(self.order_exchange)
         # The cycle the worker runs on request, on its clock: none until a test gives one.
         self.clock = FakeClockAdapter(STARTED_AT)
@@ -131,6 +135,21 @@ class Worker:
         self.source_vault: SourceSecretsVault = {}
         self.forecasts = InMemoryForecastRepositoryAdapter()
 
+    def shared_assets(self, tenant_id: TenantId) -> SharedAssets:
+        """The assets the flows of a tenant share, as the worker composes them (bootstrap.shared_assets_of)."""
+        accounts = InMemoryAccountRepositoryAdapter(self.store, tenant_id)
+        opener = FakeCredentialOpenerAdapter(self.vault)
+        readers = {HYPERLIQUID: self.activity_reader}
+        flows = InMemoryFlowRepositoryAdapter(self.flows, tenant_id)
+        recording = RecordAccountExecutionsUseCase(
+            flows,
+            ReadAccountExecutionsUseCase(accounts, opener, readers),
+            self.platform_orders,
+            self.ledger,
+            ReadAccountActivityUseCase(accounts, opener, readers),
+        )
+        return SharedAssets(ReadAssetShareUseCase(flows, recording, self.ledger), self.asset_locks)
+
     def for_tenant(self, tenant_id: TenantId) -> WorkerUseCases:
         accounts = InMemoryAccountRepositoryAdapter(self.store, tenant_id)
         opener = FakeCredentialOpenerAdapter(self.vault)
@@ -139,7 +158,8 @@ class Worker:
         read_exchange_state = ReadExchangeStateUseCase(accounts, opener, {HYPERLIQUID: self.exchange})
         protections = InMemoryProtectionRepositoryAdapter(self.protections, tenant_id)
         cancel = CancelProtectionsUseCase(access, order_exchanges, protections)
-        closing = CloseExchangePositionUseCase(access, order_exchanges, self.orders, Slippage.default(), cancel)
+        shared = self.shared_assets(tenant_id)
+        closing = CloseExchangePositionUseCase(access, order_exchanges, self.orders, Slippage.default(), cancel, shared)
         opening = OpenPositionUseCase(access, order_exchanges, self.orders, Slippage.default())
         waiting_orders = WaitingOrdersWorker(
             access,
@@ -150,6 +170,7 @@ class Worker:
             Slippage.default(),
             self.clock,
             self.account_locks,
+            shared,
         )
         return WorkerUseCases(
             follow_waiting_orders=waiting_orders.follow_with(

@@ -3,7 +3,7 @@ ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from autotrading.application.flows.transient_retry import TransientRetry
 from autotrading.application.orders.cancel_protections import CancelProtectionsUseCase
@@ -24,11 +24,13 @@ from autotrading.application.orders.ports import (
     WaitingOrdersExclusionPort,
 )
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionUseCase
+from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
 from autotrading.domain.orders.slippage import Slippage
 from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter
+from tests.support.shared_assets import no_shared_assets
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,17 +47,18 @@ class WaitingOrdersWorker:
     slippage: Slippage
     clock: FakeClockAdapter
     lock: WaitingOrdersExclusionPort
+    shared: SharedAssets = field(default_factory=no_shared_assets)
 
     def follow_with(self, followers: FlowOrderFollowers) -> FollowWaitingOrdersUseCase:
         retry = TransientRetry(FakePauseAdapter(), self.clock)
         protection = FlowOrderProtection(
-            ProtectFlowPositionUseCase(self.exchanges, self.protections, self.orders, self.slippage),
+            ProtectFlowPositionUseCase(self.exchanges, self.protections, self.orders, self.slippage, self.shared),
             CancelProtectionsUseCase(self.access, self.exchanges, self.protections),
             UpdateFlowProtectionUseCase(self.exchanges, self.protections),
         )
         placing = PlaceWaitingOrderUseCase(self.exchanges, self.waiting, self.orders, self.slippage, self.clock)
         execute = ExecuteFlowOrdersUseCase(
-            self.access, self.exchanges, self.orders, self.slippage, protection, retry, placing
+            self.access, self.exchanges, self.orders, self.slippage, protection, retry, placing, self.shared
         )
         return FollowWaitingOrdersUseCase(
             self.access,
@@ -63,5 +66,5 @@ class WaitingOrdersWorker:
             self.slippage,
             WaitingOrderRecords(self.waiting, self.orders, self.protections, self.waiting),
             WaitingOrderActions(protection, execute, FollowFlowOrdersUseCase(followers)),
-            WaitingOrderGuards(self.lock, retry, self.clock),
+            WaitingOrderGuards(self.lock, retry, self.clock, self.shared),
         )

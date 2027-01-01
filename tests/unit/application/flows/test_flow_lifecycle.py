@@ -31,6 +31,7 @@ from autotrading.application.flows.get_flow_version import GetFlowVersionCommand
 from autotrading.application.flows.list_flows import ListFlowsUseCase
 from autotrading.application.flows.modify_flow import ModifyFlowCommand, ModifyFlowUseCase
 from autotrading.domain.errors import AutotradingError
+from autotrading.domain.flows.asset_quota import AssetQuota
 from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.configuration_difference import ConfigurationDifference
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit, LossCountScope
@@ -40,7 +41,6 @@ from autotrading.domain.flows.errors import (
     AccountNotChangeableError,
     ArchivedFlowNotModifiableError,
     ArchiveOnlyStoppedError,
-    AssetsAssignedToOtherFlowError,
     CapitalAboveFreeCapitalError,
     CycleIntervalOutOfRangeError,
     CycleStartTimeIntervalError,
@@ -570,16 +570,13 @@ def test_an_invalid_change_is_refused_and_the_version_in_force_stays(
         flows.get_version.execute(GetFlowVersionCommand(flow.id, 2))
 
 
-def test_assets_of_another_flow_of_the_account_are_refused(flows: Flows) -> None:
+def test_assets_of_another_flow_of_the_account_are_accepted(flows: Flows) -> None:
     flows.saved("alfa", assets=("BTC", "ETH"))
     beta = flows.saved("beta", assets=("SOL",))
 
-    with pytest.raises(
-        AssetsAssignedToOtherFlowError, match=r"^asset già assegnati al flusso alfa sullo stesso conto: BTC$"
-    ):
-        flows.modify.execute(ModifyFlowCommand(beta.id, assets=("SOL", "BTC")))
+    modified = flows.modify.execute(ModifyFlowCommand(beta.id, assets=("SOL", "BTC")))
 
-    assert flows.current(beta) == beta
+    assert modified.configuration.assets == ("SOL", "BTC")
 
 
 def test_a_flow_keeps_its_own_assets_while_adding_others(flows: Flows) -> None:
@@ -1196,3 +1193,28 @@ def test_the_parameters_of_the_model_alone_keep_the_model_in_force(flows: Flows)
     modified = flows.modify.execute(ModifyFlowCommand(flow.id, model_parameters={"temperature": "0.5"}))
 
     assert modified.configuration.assigned_model.name == flow.configuration.assigned_model.name
+
+
+def test_on_a_shared_asset_the_position_of_another_flow_does_not_keep_the_asset(flows: Flows) -> None:
+    alfa = flows.saved("alfa", assets=("SOL",))
+    beta = flows.saved("beta", assets=("BTC", "SOL"))
+    flows.hold("SOL")
+    flows.removal.ledger.quotas[flows.account_id] = (
+        AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1, Decimal(100)),
+    )
+
+    modified = flows.modify.execute(ModifyFlowCommand(beta.id, assets=("BTC",)))
+
+    assert modified.configuration.assets == ("BTC",)
+
+
+def test_a_flow_does_not_remove_a_shared_asset_it_has_a_quota_on(flows: Flows) -> None:
+    flows.saved("alfa", assets=("SOL",))
+    beta = flows.saved("beta", assets=("BTC", "SOL"))
+    # The two quotas cancel each other out: the exchange shows no position on the asset.
+    flows.removal.ledger.quotas[flows.account_id] = (
+        AssetQuota(beta.id, "SOL", Decimal(-1), Decimal(100), 1, Decimal(100)),
+    )
+
+    with pytest.raises(AssetWithOpenPositionError, match=r"^posizione aperta sull'asset da togliere: SOL$"):
+        flows.modify.execute(ModifyFlowCommand(beta.id, assets=("BTC",)))

@@ -17,7 +17,6 @@ from autotrading.application.flows.ports import (
     StrategySourcesPort,
 )
 from autotrading.application.flows.tradable_assets import require_tradable
-from autotrading.domain.flows.asset_conflict import require_assets_free
 from autotrading.domain.flows.asset_universe import AssetUniverse
 from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
@@ -371,7 +370,6 @@ class CreateFlowUseCase:
         configuration = self._configuration(command)
         exchange = self._checks.accounts.directory.exchange_of(command.account_id)
         require_tradable(self._checks.markets, exchange, configuration.assets)
-        require_assets_free(command.account_id, configuration.assets, self._flows.list())
         free_capital = read_free_capital(self._flows, self._checks.accounts, command.account_id)
         free_capital.require_room_for(configuration.assigned_capital)
         flow = Flow.created(self._tenant_id, command.account_id, name, configuration)

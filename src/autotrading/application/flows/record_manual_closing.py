@@ -20,8 +20,8 @@ class RecordManualClosingUseCase:
     then is told (R1.7.2, R3.1.1, ADR 0061, ADR 0070).
 
     A closing the exchange did not confirm in time leaves the position as the exchange shows it: nothing to record.
-    The asset conflict rule leaves at most one flow not archived on an asset of an account (R1.1.2): that flow takes
-    the closing. A position no flow trades, or one the flow never opened, has no history to enter.
+    The closing goes to the first flow of the account holding the asset, the only one unless the asset is shared
+    (R1.1.10). A position no flow trades, or one the flow never opened, has no history to enter.
     """
 
     def __init__(

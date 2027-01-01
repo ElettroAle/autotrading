@@ -341,6 +341,7 @@ class FlowCycles:
             self.readings,
         )
         retry = TransientRetry(self.pause, self.clock)
+        shared = platform.shared_assets(tenant_id)
         execute_flow_orders = ExecuteFlowOrdersUseCase(
             access,
             order_exchanges,
@@ -348,13 +349,14 @@ class FlowCycles:
             platform.slippage,
             FlowOrderProtection(
                 ProtectFlowPositionUseCase(
-                    order_exchanges, protections, platform.orders_of(tenant_id), platform.slippage
+                    order_exchanges, protections, platform.orders_of(tenant_id), platform.slippage, shared
                 ),
                 cancel_protections,
                 UpdateFlowProtectionUseCase(order_exchanges, protections),
             ),
             retry,
             platform.place_waiting_orders(tenant_id, order_exchanges),
+            shared,
         )
         follow_flow_orders = FollowFlowOrdersUseCase(
             FlowOrderFollowers(

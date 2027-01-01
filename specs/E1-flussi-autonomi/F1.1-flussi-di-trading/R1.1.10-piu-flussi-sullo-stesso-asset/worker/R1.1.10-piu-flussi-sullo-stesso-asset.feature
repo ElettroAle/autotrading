@@ -65,3 +65,9 @@ Funzionalità: R1.1.10 Più flussi sullo stesso asset dello stesso conto
       Quando l'exchange addebita il funding sulla posizione di 6 SOL
       Allora "alfa" paga 1 USDC e "beta" incassa 0,40 USDC
 
+  Regola: chi non condivide non vede differenze
+
+    Scenario: Un solo flusso sul conto
+      Dato un conto con un solo flusso
+      Quando il flusso apre, protegge e chiude una posizione
+      Allora ordini, stop, risultati e storico sono quelli di oggi

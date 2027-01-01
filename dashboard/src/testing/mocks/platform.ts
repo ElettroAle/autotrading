@@ -861,15 +861,6 @@ const listed = (parts: string[]): string =>
     ? `${parts[0]} mancante`
     : `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]} mancanti`;
 
-const holderOf = (user: FakeUser, flow: FakeFlow): FakeFlow | undefined =>
-  user.flows.find(
-    (other) =>
-      other.id !== flow.id &&
-      other.accountId === flow.accountId &&
-      holdsAccount(other) &&
-      other.assets.some((asset) => flow.assets.includes(asset)),
-  );
-
 export const fakePlatform = {
   reset(): void {
     fakeClock.release();
@@ -1453,14 +1444,6 @@ export const fakePlatform = {
     const missing = missingOf(flow);
     if (missing.length > 0) {
       throw new FakeRefusal(409, listed(missing));
-    }
-    const holder = holderOf(user, flow);
-    if (holder !== undefined) {
-      const shared = flow.assets.filter((asset) => holder.assets.includes(asset));
-      throw new FakeRefusal(
-        409,
-        `asset già assegnati al flusso ${holder.name} sullo stesso conto: ${shared.join(', ')}`,
-      );
     }
     requireFreeCapitalFor(user, flow);
     flow.status = ACTIVE;

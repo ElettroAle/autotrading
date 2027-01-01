@@ -10,6 +10,7 @@ from autotrading.application.orders.ports import (
     ProtectionRepositoryPort,
 )
 from autotrading.application.orders.sending import OrderSending, ProtectionPlacing, RetriedCalls, supported_exchange
+from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.domain.orders.flow_order import FlowOpening
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.order import Order, OrderRequest, OrderSource
@@ -92,11 +93,13 @@ class ProtectFlowPositionUseCase:
         protections: ProtectionRepositoryPort,
         orders: OrderRepositoryPort,
         slippage: Slippage,
+        shared: SharedAssets,
     ) -> None:
         self._exchanges = exchanges
         self._protections = protections
         self._orders = orders
         self._slippage = slippage
+        self._shared = shared
 
     def execute(self, command: ProtectFlowPositionCommand) -> ProtectionOutcome:
         asset = command.opening.asset
@@ -120,7 +123,10 @@ class ProtectFlowPositionUseCase:
     def _closed(self, command: ProtectFlowPositionCommand) -> Order | None:
         exchange = supported_exchange(self._exchanges, command.access.exchange)
         asset = command.opening.asset
-        position = command.calls.run(asset, lambda: exchange.account.position(command.access, asset))
+        holder = (command.account_id, command.flow_id)
+        position = command.calls.run(
+            asset, lambda: self._shared.position(exchange.account, command.access, holder, asset)
+        )
         if position is None:
             return None
         request = OrderRequest(

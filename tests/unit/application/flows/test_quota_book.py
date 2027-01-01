@@ -46,3 +46,12 @@ def test_a_position_of_an_asset_just_shared_is_already_the_quota_of_its_flow() -
 
     assert [(quota.flow_id, quota.size) for quota in book.quotas] == [(alfa.id, Decimal(1))]
     assert ledger.quotas == {}
+
+
+def test_a_quota_kept_by_a_flow_whose_asset_left_its_universe_is_still_read() -> None:
+    alfa, beta, ledger = flow_on("BTC"), flow_on("SOL"), InMemoryFlowLedgerAdapter()
+    ledger.quotas[ACCOUNT] = (AssetQuota(alfa.id, "SOL", Decimal(2), Decimal(100), 1, Decimal(100)),)
+
+    book = read_quota_book([alfa, beta], ledger, ACCOUNT, ())
+
+    assert book.quotas == ledger.quotas[ACCOUNT]

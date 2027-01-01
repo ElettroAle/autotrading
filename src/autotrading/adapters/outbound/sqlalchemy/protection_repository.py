@@ -55,11 +55,14 @@ class SqlAlchemyProtectionRepositoryAdapter:
             rows = connection.execute(query).mappings().all()
         return tuple(protection_of(row) for row in rows)
 
-    def remove(self, account_id: UUID, asset: str, kind: ProtectionKind | None = None) -> None:
+    def remove(
+        self, account_id: UUID, asset: str, kind: ProtectionKind | None = None, flow_id: UUID | None = None
+    ) -> None:
+        of_flow = () if flow_id is None else (flow_protections.c.flow_id == flow_id,)
         kinds = [kind_name(each) for each in ProtectionKind if kind in {None, each}]
         statement = (
             update(flow_protections)
-            .where(*_in_force(account_id, asset), flow_protections.c.kind.in_(kinds))
+            .where(*_in_force(account_id, asset), *of_flow, flow_protections.c.kind.in_(kinds))
             .values(removed_at=func.now())
         )
         with self._transaction() as connection:

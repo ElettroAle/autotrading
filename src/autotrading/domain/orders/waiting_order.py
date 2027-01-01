@@ -48,7 +48,7 @@ class WaitingOrder:
 
     @property
     def is_opening(self) -> bool:
-        return not self.order.reduce_only
+        return not self.order.closes
 
     @property
     def unfilled_size(self) -> Decimal:
@@ -93,6 +93,12 @@ class WaitingOrder:
         """
         order = self.order
         market_order = MarketOrder(
-            order.coin, order.direction, order.size, slippage, reduce_only=order.reduce_only, id=order.id
+            order.coin,
+            order.direction,
+            order.size,
+            slippage,
+            reduce_only=order.reduce_only,
+            id=order.id,
+            quota_entry_price=order.quota_entry_price,
         )
         return OrderRequest(self.account_id, self.source, self.leverage, market_order, limit_price=order.price)

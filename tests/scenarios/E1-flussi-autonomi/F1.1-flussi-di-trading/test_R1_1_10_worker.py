@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from autotrading.application.flows.change_flow_status import ChangeFlowStatusCommand
 from autotrading.application.flows.ports import OpenPositionRecords
 from autotrading.application.flows.read_flow_state import ReadFlowStateCommand, ReadFlowStateUseCase
 from autotrading.application.flows.record_account_executions import (
@@ -23,6 +24,7 @@ from autotrading.application.flows.record_account_executions import (
 from autotrading.application.orders.open_position import OpenPositionCommand, OpenPositionUseCase
 from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.flow import Flow
+from autotrading.domain.flows.flow_action import FlowAction
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_state import FlowState
 from autotrading.domain.flows.flow_status import FlowStatus
@@ -33,6 +35,7 @@ from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
 from autotrading.domain.orders.order import OrderOrigin, OrderSource
+from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.slippage import Slippage
 from autotrading.domain.orders.trading_access import TradingAccess
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -52,7 +55,10 @@ from tests.fakes.watched_positions import InMemoryWatchedPositionsAdapter, Watch
 from tests.support.activity import READ_AT, account_readings, an_activity
 from tests.support.closings import closing_readings
 from tests.support.exchange_connections import connection_of
-from tests.support.flows import a_configuration, a_flow
+from tests.support.flows import a_configuration, a_flow, scenario_catalog
+from tests.support.lifecycle_steps import Lifecycle, add_flow
+from tests.support.platform import Platform
+from tests.support.shared_positions import SharedPositions
 from tests.support.trading import HYPERLIQUID, new_access
 
 scenarios(
@@ -329,3 +335,42 @@ def funding_divided(  # noqa: PLR0917 - the values the step names
     shares = (bench.state(name).funding, bench.state(other).funding)
     assert shares == (-amount(paid), amount(received))
     assert sum(shares) == charged
+
+
+@pytest.fixture
+def platform() -> Platform:
+    platform = Platform()
+    platform.model_catalog = scenario_catalog()
+    return platform
+
+
+@pytest.fixture
+def positions(platform: Platform) -> SharedPositions:
+    return SharedPositions(platform)
+
+
+@given("un conto con un solo flusso", target_fixture="only_flow")
+def one_flow(platform: Platform) -> Flow:
+    created = add_flow(platform, Lifecycle(), "anna", "alfa", assets=("SOL",))
+    platform.use_cases_of("anna").change_flow_status.execute(ChangeFlowStatusCommand(created.id, FlowAction.START))
+    return created
+
+
+@when("il flusso apre, protegge e chiude una posizione")
+def opens_protects_and_closes(positions: SharedPositions, only_flow: Flow) -> None:
+    positions.opens(only_flow, Decimal(30))
+    positions.closes(only_flow)
+
+
+@then("ordini, stop, risultati e storico sono quelli di oggi")
+def as_for_a_flow_alone(platform: Platform, positions: SharedPositions, only_flow: Flow) -> None:
+    opening, closing = platform.order_exchange.sent
+    assert (opening.reduce_only, closing.reduce_only, closing.quota_entry_price) == (False, True, None)
+    assert (positions.held(), closing.size) == (None, opening.size)
+    ((_, stop_placed),) = platform.protections.placed
+    assert (stop_placed.kind, stop_placed.flow_id) == (ProtectionKind.STOP_LOSS, only_flow.id.value)
+    assert platform.protections.protections == []
+    assert [each for orders in platform.protection_exchange.resting.values() for each in orders] == []
+    assert platform.ledger.quotas_of(only_flow.assigned_account_id) == ()
+    history = platform.orders_of(only_flow.tenant_id).orders
+    assert [order.flow_execution == order.execution for order in history] == [True, True]

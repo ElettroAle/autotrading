@@ -1371,8 +1371,8 @@ export interface paths {
         };
         /**
          * Preview Asset Universe
-         * @description The universe the parameters choose today on the account, also before the flow exists; the flow being
-         *     modified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume).
+         * @description The universe the parameters choose today on the account, also before the flow exists, the assets of the
+         *     other flows included (R7.2.4, R1.1.10, ADR universo-automatico-degli-asset-per-volume).
          */
         get: operations["preview_asset_universe_accounts__account_id__asset_universe_get"];
         put?: never;

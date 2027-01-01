@@ -28,6 +28,7 @@ from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import no_shared_assets
 from tests.support.trading import HYPERLIQUID, new_access
 
 FLOW_ID = uuid4()
@@ -63,7 +64,7 @@ def test_closes_the_positions_of_the_assets_that_left_and_records_them_with_thei
         orders,
         slippage,
         FlowOrderProtection(
-            ProtectFlowPositionUseCase(exchanges, protections, orders, slippage),
+            ProtectFlowPositionUseCase(exchanges, protections, orders, slippage, no_shared_assets()),
             CancelProtectionsUseCase(accesses.use_case, exchanges, protections),
             UpdateFlowProtectionUseCase(exchanges, protections),
         ),
@@ -75,6 +76,7 @@ def test_closes_the_positions_of_the_assets_that_left_and_records_them_with_thei
             slippage,
             FakeClockAdapter(CYCLE),
         ),
+        no_shared_assets(),
     )
     recorder = FakeFlowClosingRecorderAdapter()
     follow = FollowFlowOrdersUseCase(FlowOrderFollowers(Silent(), Silent(), recorder))

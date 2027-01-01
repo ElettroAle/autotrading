@@ -28,12 +28,12 @@ from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.support.exchange_connections import connection_of
+from tests.support.shared_assets import no_shared_assets
 from tests.support.trading import HYPERLIQUID, new_access
 
 ANNA = UserId("oid-anna")
 VERIFICATION = OrderSource(OrderOrigin.VERIFICATION, "oid-anna")
 PROCEDURE_OPENING = Opening(coin="BTC", side="long", leverage=2, value=Decimal(12))
-
 
 NAMES = FailureNames(VerificationAccountNotFoundError, VerificationStepError)
 
@@ -98,6 +98,7 @@ class Orders:
                         exchanges,
                         InMemoryProtectionRepositoryAdapter(ProtectionStore(), TENANT),
                     ),
+                    no_shared_assets(),
                 ),
                 NAMES,
             ),

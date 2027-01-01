@@ -41,6 +41,7 @@ def test_a_row_carries_request_source_and_execution_read_from_the_exchange() -> 
         "cycle_planned_at": None,
         "decision_asset": None,
         "limit_price": None,
+        "quota_entry_price": None,
     }
 
 

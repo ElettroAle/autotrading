@@ -236,9 +236,25 @@ class FakeOrderExchangeAdapter:
             return
         held = Decimal(0) if current is None else current.size
         entry_price = price if current is None else current.entry_price
+        if current is not None and current.direction is not order.direction:
+            self._net(key, current, order, execution)
+            return
         self.positions[key] = HeldPosition(
             order.coin, order.direction, held + size, self.leverages.get(key, 1), entry_price
         )
+
+    def _net(
+        self, key: tuple[str, str], current: HeldPosition, order: MarketOrder | LimitOrder, execution: Execution
+    ) -> None:
+        """An order of the other side, not reduce only, moves the one net position of the account (R1.1.10)."""
+        remaining = current.size - execution.filled_size
+        if remaining > 0:
+            self.positions[key] = replace(current, size=remaining)
+        elif remaining < 0:
+            leverage, price = self.leverages.get(key, 1), execution.average_price
+            self.positions[key] = HeldPosition(order.coin, order.direction, -remaining, leverage, price)
+        else:
+            del self.positions[key]
 
     def _fail_reading(self) -> None:
         if self.unreached_readings > 0:

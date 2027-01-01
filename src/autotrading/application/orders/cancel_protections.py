@@ -31,12 +31,14 @@ class CancelProtectionsUseCase:
         self._exchanges = exchanges
         self._protections = protections
 
-    def execute(self, position: ProtectedPositionPort) -> None:
-        placed = self._protections.placed(position.account_id, position.asset)
+    def execute(self, position: ProtectedPositionPort, of_flow: UUID | None = None) -> None:
+        """With a flow, only its protections go: the quotas of the other flows stay open on the asset (R1.1.10)."""
+        recorded = self._protections.placed(position.account_id, position.asset)
+        placed = tuple(protection for protection in recorded if of_flow in {None, protection.flow_id})
         if not placed:
             return
         access = self._access.execute(OpenTradingAccessCommand(position.account_id))
         exchange = supported_exchange(self._exchanges, access.exchange).protections
         for protection in placed:
             cancel_protection(exchange, access, protection)
-        self._protections.remove(position.account_id, position.asset)
+        self._protections.remove(position.account_id, position.asset, flow_id=of_flow)

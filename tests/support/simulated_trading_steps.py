@@ -43,8 +43,9 @@ def flow_orders(platform: Platform, tenant_id: TenantId) -> ExecuteFlowOrdersUse
     connections = platform.order_connections(tenant_id)
     protections = InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id)
     orders = platform.orders_of(tenant_id)
+    shared = platform.shared_assets(tenant_id)
     protection = FlowOrderProtection(
-        ProtectFlowPositionUseCase(connections, protections, orders, platform.slippage),
+        ProtectFlowPositionUseCase(connections, protections, orders, platform.slippage, shared),
         CancelProtectionsUseCase(access, connections, protections),
         UpdateFlowProtectionUseCase(connections, protections),
     )
@@ -56,6 +57,7 @@ def flow_orders(platform: Platform, tenant_id: TenantId) -> ExecuteFlowOrdersUse
         protection,
         unlimited_retry(FakePauseAdapter()),
         platform.place_waiting_orders(tenant_id, connections),
+        shared,
     )
 
 

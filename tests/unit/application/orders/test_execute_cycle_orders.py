@@ -36,6 +36,7 @@ from tests.fakes.trading_access import TENANT, AccountsUnavailableError, FakeTra
 from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import no_shared_assets
 from tests.support.trading import HYPERLIQUID, new_access
 
 FLOW_ID = uuid4()
@@ -126,7 +127,7 @@ class Bench:
         access, slippage = self.accesses.use_case, Slippage.default()
         exchanges = {HYPERLIQUID: connection_of(self.exchange, self.protection_exchange)}
         cancel = CancelProtectionsUseCase(access, exchanges, self.protections)
-        protect = ProtectFlowPositionUseCase(exchanges, self.protections, self.orders, slippage)
+        protect = ProtectFlowPositionUseCase(exchanges, self.protections, self.orders, slippage, no_shared_assets())
         update = UpdateFlowProtectionUseCase(exchanges, self.protections)
         execute = ExecuteFlowOrdersUseCase(
             access,
@@ -142,6 +143,7 @@ class Bench:
                 slippage,
                 FakeClockAdapter(PLANNED_AT),
             ),
+            no_shared_assets(),
         )
         protect_open = ProtectOpenPositionsUseCase(access, exchanges, self.protections, unlimited_retry(self.waits))
         return ExecuteCycleOrdersUseCase(execute, self.told.follow(), protect_open)
