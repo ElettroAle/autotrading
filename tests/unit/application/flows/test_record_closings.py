@@ -319,6 +319,6 @@ def test_a_protection_of_a_quota_leaves_the_protections_of_what_stays_open(parti
 
     assert len(bench.history.positions) == 1
     assert (exit_plans.current(bench.flow.id, "BTC") is not None) is plan_kept
-    position = ProtectedPosition(bench.flow.assigned_account_id, "BTC")
+    position = ProtectedPosition(bench.flow.assigned_account_id, "BTC", bench.flow.id.value)
     expected = ([], []) if partial else ([position], [bench.flow.id.value])
     assert (cancelled.cancelled, cancelled.of_flows) == expected

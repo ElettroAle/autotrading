@@ -1034,10 +1034,13 @@ class ProtectionClosingRecorderPort(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ProtectedPosition:
-    """The position of the account of a flow on an asset, whose protections its closing leaves behind (R3.1.2)."""
+    """The position of the account of a flow on an asset, whose protections its closing leaves behind (R3.1.2). With a
+    flow, only its protections are left behind: the quotas of the other flows stay open (R1.1.10).
+    """
 
     account_id: UUID
     asset: str
+    flow_id: UUID | None = None
 
 
 class ProtectionCancellationPort(Protocol):
@@ -1047,9 +1050,7 @@ class ProtectionCancellationPort(Protocol):
     access to the account, as every order of a flow.
     """
 
-    def execute(self, position: ProtectedPosition, of_flow: UUID | None = None) -> None:
-        """With a flow, only its protections go: the quotas of the other flows stay open (R1.1.10)."""
-        ...
+    def execute(self, position: ProtectedPosition) -> None: ...
 
 
 class ClosedPositionRepositoryPort(Protocol):

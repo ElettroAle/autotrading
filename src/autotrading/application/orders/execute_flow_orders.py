@@ -219,9 +219,9 @@ class ExecuteFlowOrdersUseCase:
             return FlowOrdersOutcome((order,), partial=frozenset({order.id}))
         if order.execution is not None:
             # A cancellation tried again finds gone what the lost attempt cancelled: the whole of it goes again.
-            cancellation = CancelProtectionsCommand(sending.command.account_id, closing.asset)
             of_flow = sending.command.flow_id if position.quota else None
-            self._retried(sending, closing.asset, lambda: self._protection.cancel.execute(cancellation, of_flow))
+            cancellation = CancelProtectionsCommand(sending.command.account_id, closing.asset, of_flow)
+            self._retried(sending, closing.asset, lambda: self._protection.cancel.execute(cancellation))
         return FlowOrdersOutcome((order,))
 
     def _closing_size(self, sending: _Sending, closing: FlowClosing, position: HeldPosition) -> Decimal:

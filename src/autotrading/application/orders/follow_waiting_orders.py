@@ -402,9 +402,9 @@ class FollowWaitingOrdersUseCase:
         executed = parts.whole
         if not closed or executed is None:
             return _Told(parts.refused_rest)
-        cancellation = CancelProtectionsCommand(order.account_id, order.order.coin)
         of_flow = order.flow_id if order.order.quota_entry_price is not None else None
-        run.calls.run(order.order.coin, lambda: self._actions.protection.cancel.execute(cancellation, of_flow))
+        cancellation = CancelProtectionsCommand(order.account_id, order.order.coin, of_flow)
+        run.calls.run(order.order.coin, lambda: self._actions.protection.cancel.execute(cancellation))
         return _Told((Order.executed(order.request(self._slippage), executed),))
 
     def _protection_of(self, run: _Run, order: WaitingOrder, executed: Execution) -> ProtectionOutcome | None:

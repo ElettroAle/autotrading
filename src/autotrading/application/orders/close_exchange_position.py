@@ -125,7 +125,7 @@ class CloseExchangePositionUseCase:
         whole_position = size == position.size
         if order.execution is not None and whole_position:
             of_flow = command.source.flow_id if position.quota else None
-            self._protections.execute(CancelProtectionsCommand(command.account_id, command.coin), of_flow)
+            self._protections.execute(CancelProtectionsCommand(command.account_id, command.coin, of_flow))
         if order.execution is not None:
             self._aligned(command, access)
         return ExchangeClosing(order, whole_position)

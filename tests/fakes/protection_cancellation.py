@@ -11,6 +11,6 @@ class FakeProtectionCancellationAdapter:
         # The flow whose protections alone were asked to go, none for every one of the position.
         self.of_flows: list[UUID | None] = []
 
-    def execute(self, position: ProtectedPosition, of_flow: UUID | None = None) -> None:
+    def execute(self, position: ProtectedPosition) -> None:
         self.cancelled.append(position)
-        self.of_flows.append(of_flow)
+        self.of_flows.append(position.flow_id)

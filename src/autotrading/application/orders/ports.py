@@ -487,13 +487,18 @@ class StopMovePort(Protocol):
 
 
 class ProtectedPositionPort(Protocol):
-    """The position of an account on an asset whose protections are left behind by its closing (R3.1.2)."""
+    """The position of an account on an asset whose protections are left behind by its closing (R3.1.2). With a flow,
+    only its protections are left behind: the quotas of the other flows stay open on the asset (R1.1.10).
+    """
 
     @property
     def account_id(self) -> UUID: ...
 
     @property
     def asset(self) -> str: ...
+
+    @property
+    def flow_id(self) -> UUID | None: ...
 
 
 class VerificationAssetPort(Protocol):

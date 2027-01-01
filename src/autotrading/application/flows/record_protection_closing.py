@@ -48,8 +48,8 @@ class RecordProtectionClosingUseCase:
         if closing.partial:
             return
         self._exit_plans.remove(flow.id, closing.asset)
-        position = ProtectedPosition(flow.assigned_account_id, closing.asset)
-        self._protections.execute(position, flow.id.value if closing.of_quota else None)
+        of_flow = flow.id.value if closing.of_quota else None
+        self._protections.execute(ProtectedPosition(flow.assigned_account_id, closing.asset, of_flow))
 
     def _record(self, flow: Flow, closing: ProtectionClosing) -> None:
         opening = self._openings.last_opening(flow.id, closing.asset)
