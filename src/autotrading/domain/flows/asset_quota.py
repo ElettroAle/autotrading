@@ -78,6 +78,26 @@ class HeldQuota:
 
 
 @dataclass(frozen=True, slots=True)
+class FlowHolding:
+    """The quota of a flow as the account shows it, with the name of the flow: size signed (R1.1.10)."""
+
+    flow_id: UUID
+    flow_name: str
+    size: Decimal
+    entry_price: Decimal
+    leverage: int
+
+
+@dataclass(frozen=True, slots=True)
+class SharedHolding:
+    """A shared asset of an account as the account shows it: the sum of the quotas and the quotas."""
+
+    asset: str
+    size: Decimal
+    quotas: tuple[FlowHolding, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class SharedAsset:
     """An asset of an account with quotas of its flows."""
 
@@ -144,6 +164,26 @@ class QuotaBook:
             for quota in self.quotas
             if quota.asset == asset
         )
+
+    def holdings(self, names: Mapping[FlowId, str]) -> tuple[SharedHolding, ...]:
+        """The assets with quotas, by asset, each quota with the name of its flow, by name (R1.1.10)."""
+        return tuple(
+            SharedHolding(asset, self.net_of(asset), self._named(asset, names))
+            for asset in sorted({quota.asset for quota in self.quotas})
+        )
+
+    def _named(self, asset: str, names: Mapping[FlowId, str]) -> tuple[FlowHolding, ...]:
+        holdings = (
+            FlowHolding(
+                quota.flow_id.value,
+                names.get(quota.flow_id, str(quota.flow_id.value)),
+                quota.size,
+                quota.entry_price,
+                quota.leverage,
+            )
+            for quota in self._quotas_of_asset(asset)
+        )
+        return tuple(sorted(holdings, key=lambda holding: holding.flow_name))
 
     def filled(
         self, flow_id: FlowId, asset: str, size: Decimal, price: Decimal, leverage: int | None = None

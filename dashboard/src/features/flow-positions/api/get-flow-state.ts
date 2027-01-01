@@ -17,6 +17,8 @@ const openPositionSchema = z.object({
   stop_price: z.string().nullable(),
   invalidation: z.string().nullable(),
   max_profit_reached: z.string().nullable(),
+  // The asset is shared with other flows of the account: the position is the quota of this one (R1.1.10).
+  shared: z.boolean(),
 });
 
 // An order at limit still waiting on the exchange: sizes and price as text, the side and the kind in the words of the

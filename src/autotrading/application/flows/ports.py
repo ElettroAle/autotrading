@@ -451,6 +451,28 @@ class MarketsPort(Protocol):
         ...
 
 
+class ExchangePositionPort(Protocol):
+    """A position of an account as the exchange reports it: size positive, whichever the side."""
+
+    @property
+    def coin(self) -> str: ...
+
+    @property
+    def side(self) -> str: ...
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def leverage(self) -> int: ...
+
+    @property
+    def entry_price(self) -> Decimal: ...
+
+    @property
+    def mark_price(self) -> Decimal: ...
+
+
 class AssetPricePort(Protocol):
     """The market price of one exchange, without credentials (R1.1.10)."""
 

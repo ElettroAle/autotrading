@@ -121,6 +121,7 @@ const accountStateResponse = (account: FakeAccount) => ({
   available_margin: amountOf(String(account.balance)),
   positions: [],
   read_at: '2026-11-14T09:00:00+00:00',
+  shared_assets: account.sharedAssets ?? [],
 });
 
 // The flows of the fake platform earn nothing: their value is the capital allocated to them (Bug 601).

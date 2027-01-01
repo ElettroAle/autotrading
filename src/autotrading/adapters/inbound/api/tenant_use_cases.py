@@ -133,6 +133,7 @@ from autotrading.application.flows.read_last_decision import ReadLastDecisionUse
 from autotrading.application.flows.read_next_cycle import ReadNextCycleUseCase
 from autotrading.application.flows.read_openings_suspension import ReadOpeningsSuspensionUseCase
 from autotrading.application.flows.read_period_curve import ReadPeriodCurveUseCase
+from autotrading.application.flows.read_shared_holdings import ReadSharedHoldingsUseCase
 from autotrading.application.flows.remembered_decisions import MemoryReadings
 from autotrading.application.flows.remove_account_with_flows import RemoveAccountWithFlowsUseCase
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
@@ -449,7 +450,9 @@ class TenantUseCases:
             ),
             replace_credentials=ReplaceCredentialsUseCase(accounts, sealer, exchanges),
             set_account_key_expiry=SetAccountKeyExpiryUseCase(accounts, exchanges),
-            read_account_state=ReadAccountStateUseCase(accounts, ports.account_state),
+            read_account_state=ReadAccountStateUseCase(
+                accounts, ports.account_state, ReadSharedHoldingsUseCase(ports.flows, ports.flow_ledger)
+            ),
             remove_account_with_flows=RemoveAccountWithFlowsUseCase(
                 ports.flows,
                 ports.account_removal,

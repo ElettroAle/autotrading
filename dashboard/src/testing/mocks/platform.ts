@@ -11,6 +11,7 @@ import type {
   FakeClosedPosition as ClosedPositionAnswer,
   FakeOpenPosition,
   FakeWaitingOrder,
+  FakeSharedAsset,
 } from './positions';
 import { fakeReconciliation } from './reconciliation';
 import { fakeSourceCredentials } from './source-credentials';
@@ -317,6 +318,8 @@ export type FakeAccount = {
   marginMode?: 'isolated' | 'cross';
   /** The account has a position open or an order waiting, so its margin cannot change (R6.3.6). */
   hasOpenActivity?: boolean;
+  /** The assets its flows share, each with their quotas; none without sharing (R1.1.10). */
+  sharedAssets?: readonly FakeSharedAsset[];
 };
 
 /**
@@ -1235,6 +1238,11 @@ export const fakePlatform = {
   /** A value the check of the accounts read between two cycles of the flow (R2.2.8). */
   recordReading(name: string, readAt: Date, equity: number): void {
     fakePlatform.flowNamed(name).readings.push({ plannedAt: readAt, equity });
+  },
+
+  /** The flows of the account share the assets given, each with the quota of every flow. */
+  shareAssets(account: FakeAccount, assets: readonly FakeSharedAsset[]): void {
+    account.sharedAssets = assets;
   },
 
   /** The positions the flow with the name holds now on the exchange. */

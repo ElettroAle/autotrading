@@ -6,6 +6,7 @@ from autotrading.adapters.inbound.mcp.formats import instant_text, optional_text
 from autotrading.domain.accounts.account_state import AccountState
 from autotrading.domain.accounts.balance import Balance
 from autotrading.domain.accounts.position import Position
+from autotrading.domain.accounts.shared_position import AccountQuota, SharedPosition
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,48 @@ class AccountPositionView:
 
 
 @dataclass(frozen=True)
+class AccountQuotaView:
+    """The quota of a flow on a shared asset: its own side, quantity, entry price and leverage (R1.1.10)."""
+
+    flow_id: str
+    flow_name: str
+    side: str
+    size: str
+    entry_price: str
+    leverage: int
+
+    @classmethod
+    def of(cls, quota: AccountQuota) -> AccountQuotaView:
+        return cls(
+            flow_id=str(quota.flow_id),
+            flow_name=quota.flow_name,
+            side=quota.side.value,
+            size=str(quota.size),
+            entry_price=str(quota.entry_price),
+            leverage=quota.leverage,
+        )
+
+
+@dataclass(frozen=True)
+class SharedPositionView:
+    """The net position of a shared asset, without a side when the quotas cancel each other out, and its quotas."""
+
+    asset: str
+    side: str | None
+    size: str
+    quotas: list[AccountQuotaView]
+
+    @classmethod
+    def of(cls, shared: SharedPosition) -> SharedPositionView:
+        return cls(
+            asset=shared.asset,
+            side=None if shared.side is None else shared.side.value,
+            size=str(shared.size),
+            quotas=[AccountQuotaView.of(quota) for quota in shared.quotas],
+        )
+
+
+@dataclass(frozen=True)
 class AccountStateView:
     """The state of an account read from the exchange at the call (R0.2.2), never its credentials."""
 
@@ -56,6 +99,7 @@ class AccountStateView:
     available_margin: AmountView
     positions: list[AccountPositionView]
     read_at: str
+    shared_assets: list[SharedPositionView]
 
     @classmethod
     def of(cls, state: AccountState) -> AccountStateView:
@@ -64,4 +108,5 @@ class AccountStateView:
             available_margin=AmountView.of(state.available_margin),
             positions=[AccountPositionView.of(position) for position in state.positions],
             read_at=instant_text(state.read_at),
+            shared_assets=[SharedPositionView.of(shared) for shared in state.shared],
         )

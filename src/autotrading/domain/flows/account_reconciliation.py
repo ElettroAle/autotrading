@@ -344,16 +344,13 @@ def _closed_by_protection(
 def _quota_protection_closings(
     reading: AccountReading, entries: tuple[LedgerEntry, ...]
 ) -> tuple[ProtectionClosing, ...]:
-    closings = []
-    for flow_id, asset in dict.fromkeys(
-        (entry.flow_id, entry.execution.asset) for entry in entries if entry.flow_id is not None
-    ):
-        closing = _protection_closing(flow_id, asset, _of(flow_id, entries))
-        if closing is None:
-            continue
-        partial = asset in reading.open_assets.get(flow_id, frozenset())
-        closings.append(replace(closing, of_quota=True, partial=partial))
-    return tuple(closings)
+    quotas = dict.fromkeys((entry.flow_id, entry.execution.asset) for entry in entries if entry.flow_id is not None)
+    closings = (_protection_closing(flow_id, asset, _of(flow_id, entries)) for flow_id, asset in quotas)
+    return tuple(
+        replace(closing, of_quota=True, partial=closing.asset in reading.open_assets.get(closing.flow_id, frozenset()))
+        for closing in closings
+        if closing is not None
+    )
 
 
 def _protection_closing(flow_id: FlowId, asset: str, entries: tuple[LedgerEntry, ...]) -> ProtectionClosing | None:

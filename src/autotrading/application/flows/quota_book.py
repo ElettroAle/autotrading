@@ -6,7 +6,7 @@ from autotrading.application.flows.record_account_executions import (
     RecordAccountExecutionsCommand,
     RecordAccountExecutionsUseCase,
 )
-from autotrading.domain.flows.account_activity import AccountActivity
+from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition
 from autotrading.domain.flows.asset_quota import QuotaBook
 from autotrading.domain.flows.flow import Flow
 
@@ -14,8 +14,16 @@ from autotrading.domain.flows.flow import Flow
 def read_quota_book(
     flows: Iterable[Flow], ledger: FlowLedgerPort, account_id: UUID, activity: AccountActivity
 ) -> QuotaBook:
-    """The quotas of an account as its flows read them now: those recorded, and those of an asset that became shared
-    since the last recording (R1.1.10, ADR quote-dei-flussi-su-un-asset-condiviso).
+    """The quotas of an account as its flows read them now, valued at the market price (R1.1.10)."""
+    book = held_quota_book(flows, ledger, account_id, activity.positions)
+    return book.priced(activity.positions, activity.marks)
+
+
+def held_quota_book(
+    flows: Iterable[Flow], ledger: FlowLedgerPort, account_id: UUID, positions: Iterable[AccountPosition]
+) -> QuotaBook:
+    """The quotas of an account: those recorded, and those of an asset that became shared since the last recording,
+    born of the positions the account has (ADR quote-dei-flussi-su-un-asset-condiviso).
     """
     of_account = tuple(flow for flow in flows if flow.belongs_to(account_id))
     book = QuotaBook.of(account_id, of_account, ledger.quotas_of(account_id))
@@ -23,8 +31,8 @@ def read_quota_book(
         return QuotaBook()
     if book.unborn:
         totals = ledger.totals_of(flow.id for flow in of_account)
-        book = book.born({flow_id: total.positions for flow_id, total in totals.items()}, activity.positions)
-    return book.priced(activity.positions, activity.marks)
+        book = book.born({flow_id: total.positions for flow_id, total in totals.items()}, positions)
+    return book
 
 
 def recorded_quota_book(
