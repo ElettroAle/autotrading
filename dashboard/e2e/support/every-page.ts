@@ -84,6 +84,7 @@ export const preparePagesWithLongWords = (
     account: paths.account.getHref(accountId),
     accountReconciliation: paths.accountReconciliation.getHref(accountId),
     accountCapital: paths.accountCapital.getHref(accountId),
+    accountTotal: paths.accountTotal.getHref(accountId),
     accountSettings: paths.accountSettings.getHref(accountId),
     accountAlarms: paths.accountAlarms.getHref(accountId),
     alerts: paths.alerts.getHref({ state: 'all' }),
