@@ -182,6 +182,7 @@ from tests.support.exchange_connections import connection_of
 from tests.support.flows import OPENROUTER_MODEL, scenario_catalog
 from tests.support.platform import HYPERLIQUID, Platform, new_credentials, registration
 from tests.support.provider_key import api_key_of
+from tests.support.shared_assets import alignment
 from tests.support.source_selections import BEFORE_THE_ADAPTERS, reader_of
 
 DAY = datetime(2026, 11, 12, tzinfo=UTC)
@@ -304,7 +305,9 @@ class FlowCycles:
         notify_flow = NotifyFlowEventUseCase(notify, self.flow_status)
         closed_positions = InMemoryClosedPositionRepositoryAdapter(platform.closed_positions, tenant_id)
         closing_notice = hold.closed(NotifyPositionClosedUseCase(notify_flow, HYPERLIQUID_SETTLEMENT_CURRENCY))
-        activity = ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader})
+        activity = ReadAccountActivityUseCase(
+            accounts, opener, {HYPERLIQUID: platform.activity_reader}, platform.quota_prices()
+        )
         protections = InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id)
         protection_levels = InMemoryFlowProtectionLevelsAdapter(platform.protections, tenant_id)
         watched = InMemoryWatchedPositionsAdapter(platform.watched_positions, platform.flows, tenant_id)
@@ -341,6 +344,8 @@ class FlowCycles:
             self.readings,
         )
         retry = TransientRetry(self.pause, self.clock)
+        shared = platform.shared_assets(tenant_id)
+        align = alignment(order_exchanges, protections, shared)
         execute_flow_orders = ExecuteFlowOrdersUseCase(
             access,
             order_exchanges,
@@ -348,13 +353,15 @@ class FlowCycles:
             platform.slippage,
             FlowOrderProtection(
                 ProtectFlowPositionUseCase(
-                    order_exchanges, protections, platform.orders_of(tenant_id), platform.slippage
+                    order_exchanges, protections, platform.orders_of(tenant_id), platform.slippage, shared, align
                 ),
                 cancel_protections,
-                UpdateFlowProtectionUseCase(order_exchanges, protections),
+                UpdateFlowProtectionUseCase(order_exchanges, protections, shared, align),
+                align,
             ),
             retry,
             platform.place_waiting_orders(tenant_id, order_exchanges),
+            shared,
         )
         follow_flow_orders = FollowFlowOrdersUseCase(
             FlowOrderFollowers(
@@ -393,7 +400,7 @@ class FlowCycles:
                 ExecuteCycleOrdersUseCase(
                     execute_flow_orders,
                     follow_flow_orders,
-                    ProtectOpenPositionsUseCase(access, order_exchanges, protections, retry),
+                    ProtectOpenPositionsUseCase(access, order_exchanges, protections, retry, shared, align),
                 ),
                 openings,
                 flows,
@@ -433,6 +440,9 @@ class FlowCycles:
             ReadAccountExecutionsUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
             platform.platform_orders,
             platform.ledger,
+            ReadAccountActivityUseCase(
+                accounts, opener, {HYPERLIQUID: platform.activity_reader}, platform.quota_prices()
+            ),
         )
 
     def reconciliation_of(
@@ -455,7 +465,9 @@ class FlowCycles:
         alerts = platform.alerts_of(tenant_id)
         reconcile_account = ReconcileAccountUseCase(
             flows,
-            ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
+            ReadAccountActivityUseCase(
+                accounts, opener, {HYPERLIQUID: platform.activity_reader}, platform.quota_prices()
+            ),
             self.readings,
             RecordOutsideClosingUseCase(
                 flows, openings, closed_positions, closing_notice, exit_plans, cancel_protections
@@ -515,7 +527,14 @@ class FlowCycles:
         move = MoveFlowStopUseCase(
             OpenTradingAccessUseCase(accounts, opener),
             UpdateFlowProtectionUseCase(
-                order_exchanges, InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id)
+                order_exchanges,
+                InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id),
+                platform.shared_assets(tenant_id),
+                alignment(
+                    order_exchanges,
+                    InMemoryProtectionRepositoryAdapter(platform.protections, tenant_id),
+                    platform.shared_assets(tenant_id),
+                ),
             ),
             retry,
         )
@@ -524,9 +543,12 @@ class FlowCycles:
             InMemoryWatchedPositionsAdapter(platform.watched_positions, platform.flows, tenant_id),
             self.lock,
             WatchedPositionReadings(
-                ReadAccountActivityUseCase(accounts, opener, {HYPERLIQUID: platform.activity_reader}),
+                ReadAccountActivityUseCase(
+                    accounts, opener, {HYPERLIQUID: platform.activity_reader}, platform.quota_prices()
+                ),
                 InMemoryFlowOpeningsAdapter(platform.orders_of(tenant_id)),
                 InMemoryFlowProtectionLevelsAdapter(platform.protections, tenant_id),
+                platform.ledger,
             ),
             StopMoves(move, retry, self.clock),
         )

@@ -25,6 +25,7 @@ from autotrading.application.orders.ports import (
 )
 from autotrading.application.orders.protect_flow_position import ProtectFlowPositionCommand, ProtectionOutcome
 from autotrading.application.orders.sending import OrderSending, RetriedCalls, supported_exchange
+from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.execution import Execution
@@ -91,11 +92,14 @@ class WaitingOrderActions:
 
 @dataclass(frozen=True, slots=True)
 class WaitingOrderGuards:
-    """What keeps a run alone on its account, retries its temporary errors and tells it the time."""
+    """What keeps a run alone on its account, retries its temporary errors and tells it the time, and the quotas of
+    the assets the flows share (R1.1.10).
+    """
 
     exclusion: WaitingOrdersExclusionPort
     retry: SendingRetryPort
     clock: OrderClockPort
+    shared: SharedAssets
 
 
 class _OneAttempt:
@@ -123,6 +127,7 @@ class _Run:
     sending: RetriedCalls
     end: WaitingEnd
     now: datetime
+    shared: SharedAssets
 
     def state_of(self, order: WaitingOrder) -> LimitOrderState | None:
         account = self.exchange.account
@@ -132,8 +137,10 @@ class _Run:
         state = self.state_of(order)
         return None if state is None else state.execution
 
-    def position(self, coin: str) -> HeldPosition | None:
-        return self.calls.run(coin, lambda: self.exchange.account.position(self.access, coin))
+    def position(self, order: WaitingOrder) -> HeldPosition | None:
+        """The position the order works on: that of its flow, its quota on a shared asset (R1.1.10)."""
+        coin, holder = order.order.coin, (order.account_id, order.flow_id)
+        return self.calls.run(coin, lambda: self.shared.position(self.exchange.account, self.access, holder, coin))
 
     def cancel(self, order: WaitingOrder) -> None:
         account = self.exchange.account
@@ -284,14 +291,14 @@ class FollowWaitingOrdersUseCase:
         reading, sending = calls
         access = reading.run(None, lambda: self._access.execute(OpenTradingAccessCommand(account_id)))
         exchange = supported_exchange(self._exchanges, access.exchange)
-        return _Run(exchange, access, reading, sending, end, self._guards.clock.now())
+        return _Run(exchange, access, reading, sending, end, self._guards.clock.now(), self._guards.shared)
 
     def _follow(self, run: _Run, order: WaitingOrder) -> None:
         state = run.state_of(order)
         execution = None if state is None else state.execution
         if order.left_after(execution) <= 0:
             self._conclude(run, order, _Parts(execution))
-        elif not order.is_opening and run.position(order.order.coin) is None:
+        elif not order.is_opening and run.position(order) is None:
             self._end(replace(run, end=WaitingEnd.CANCELLED), order, told=False)
         elif run.ends(order, state):
             self._end(run, order)
@@ -319,7 +326,8 @@ class FollowWaitingOrdersUseCase:
         at_limit = run.executed(order)
         parts = _Parts(at_limit)
         if run.sends_rest(order) and order.left_after(at_limit) > 0:
-            parts = self._rest_at_market(run, order, at_limit)
+            with self._guards.shared.held(order.account_id, order.order.coin):
+                parts = self._rest_at_market(run, order, at_limit)
         self._conclude(run, order, parts, told=told, protection=protection)
 
     def _rest_at_market(self, run: _Run, order: WaitingOrder, at_limit: Execution | None) -> _Parts:
@@ -348,7 +356,7 @@ class FollowWaitingOrdersUseCase:
         """The whole position left by a closing of the position, whatever it is worth; what is missing of a closing of
         a part, by the rule of the part (ADR chiusura-parziale-a-limite-seguita-per-la-sola-parte).
         """
-        position = run.position(order.order.coin)
+        position = run.position(order)
         if position is None:
             return None
         if not order.closes_part:
@@ -394,7 +402,8 @@ class FollowWaitingOrdersUseCase:
         executed = parts.whole
         if not closed or executed is None:
             return _Told(parts.refused_rest)
-        cancellation = CancelProtectionsCommand(order.account_id, order.order.coin)
+        of_flow = order.flow_id if order.order.quota_entry_price is not None else None
+        cancellation = CancelProtectionsCommand(order.account_id, order.order.coin, of_flow)
         run.calls.run(order.order.coin, lambda: self._actions.protection.cancel.execute(cancellation))
         return _Told((Order.executed(order.request(self._slippage), executed),))
 
@@ -410,11 +419,14 @@ class FollowWaitingOrdersUseCase:
         command = ProtectFlowPositionCommand(
             run.access, order.account_id, flow_id, order.source, opening, executed.average_price, market, run.calls
         )
-        return self._actions.protection.protect.execute(command)
+        with run.shared.held(order.account_id, coin):
+            return self._actions.protection.protect.execute(command)
 
     def _has_stop(self, order: WaitingOrder) -> bool:
         placed = self._records.protections.placed(order.account_id, order.order.coin)
-        return any(protection.kind is ProtectionKind.STOP_LOSS for protection in placed)
+        return any(
+            protection.kind is ProtectionKind.STOP_LOSS and protection.flow_id == order.flow_id for protection in placed
+        )
 
     def _open_following(self, run: _Run, order: WaitingOrder, *, in_time: bool) -> None:
         """The opening of a reversal, once its closing closed the position: at limit until the instant the wait of the

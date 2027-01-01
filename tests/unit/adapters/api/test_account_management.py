@@ -232,6 +232,7 @@ def test_the_state_of_an_account_is_read_from_the_exchange(
             }
         ],
         "read_at": READ_AT.isoformat(),
+        "shared_assets": [],
     }
 
 

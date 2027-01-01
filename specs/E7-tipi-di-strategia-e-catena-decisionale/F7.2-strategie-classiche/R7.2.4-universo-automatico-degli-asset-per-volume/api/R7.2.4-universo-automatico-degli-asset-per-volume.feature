@@ -13,8 +13,8 @@ Funzionalità: R7.2.4 Universo automatico degli asset per volume
 
   L'universo sono i primi N asset negoziabili sul conto del flusso per volume degli ultimi G giorni chiusi (somma per
   giorno di prezzo di chiusura per volume), fra quelli quotati da almeno E giorni. Pari volume: ordine alfabetico.
-  Restano fuori gli asset non negoziabili sul conto e quelli assegnati a un altro flusso dello stesso conto (R1.1.2): si
-  prende il successivo.
+  Restano fuori gli asset non negoziabili sul conto: si prende il successivo. Quelli che hanno altri flussi dello
+  stesso conto entrano come gli altri (R1.1.10).
 
   L'universo si aggiorna nel primo ciclo dopo il lunedì alle 00:00 UTC, e al primo ciclo del flusso. Un asset uscito
   dall'universo con una posizione aperta si chiude nello stesso ciclo, con il motivo "uscito dall'universo". Se il

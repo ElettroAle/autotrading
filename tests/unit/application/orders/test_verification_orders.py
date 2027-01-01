@@ -25,15 +25,17 @@ from autotrading.domain.verification.order_result import OrderResult
 from autotrading.domain.verification.procedure import Opening
 from tests.fakes.order_exchange import FakeOrderExchangeAdapter
 from tests.fakes.order_repository import InMemoryOrderRepositoryAdapter
+from tests.fakes.pause import FakePauseAdapter
 from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapter, ProtectionStore
 from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.support.exchange_connections import connection_of
+from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import alignment, no_shared_assets
 from tests.support.trading import HYPERLIQUID, new_access
 
 ANNA = UserId("oid-anna")
 VERIFICATION = OrderSource(OrderOrigin.VERIFICATION, "oid-anna")
 PROCEDURE_OPENING = Opening(coin="BTC", side="long", leverage=2, value=Decimal(12))
-
 
 NAMES = FailureNames(VerificationAccountNotFoundError, VerificationStepError)
 
@@ -98,6 +100,9 @@ class Orders:
                         exchanges,
                         InMemoryProtectionRepositoryAdapter(ProtectionStore(), TENANT),
                     ),
+                    no_shared_assets(),
+                    alignment(exchanges, InMemoryProtectionRepositoryAdapter(ProtectionStore(), TENANT)),
+                    unlimited_retry(FakePauseAdapter()),
                 ),
                 NAMES,
             ),

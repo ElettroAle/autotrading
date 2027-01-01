@@ -19,6 +19,19 @@ describe('OpenPositions', () => {
     fakePlatform.giveFlowTo('anna', 'alfa');
   });
 
+  it('says which asset is shared with other flows, where the position is the quota (R1.1.10)', async () => {
+    fakePlatform.holdPositions('alfa', [
+      anOpenPosition({ asset: 'SOL', shared: true }),
+      anOpenPosition({ asset: 'BTC' }),
+    ]);
+    await renderApp({ account: 'anna', url: URL });
+
+    const table = await screen.findByRole('table', { name: 'Posizioni aperte' });
+    const [, shared, alone] = within(table).getAllByRole('row');
+    expect(within(shared as HTMLElement).getByText('condiviso')).toBeInTheDocument();
+    expect(within(alone as HTMLElement).queryByText('condiviso')).not.toBeInTheDocument();
+  });
+
   it('shows asset, direction, size, leverage, entry, margin and PnL in value and percent', async () => {
     fakePlatform.holdPositions('alfa', [
       anOpenPosition({

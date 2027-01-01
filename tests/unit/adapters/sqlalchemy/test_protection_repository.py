@@ -27,8 +27,20 @@ def test_a_protection_is_saved_with_its_kind_by_name_and_reads_back_whole(kind: 
         "kind": name,
         "trigger_price": Decimal("57000.5"),
         "exchange_order_id": "4242",
+        "size": None,
     }
     assert protection_of(row) == protection
+
+
+def test_the_level_of_a_quota_reads_back_with_its_quantity_or_without_an_order_on_the_exchange() -> None:
+    covered = PlacedProtection(
+        uuid4(), uuid4(), "SOL", ProtectionKind.STOP_LOSS, Decimal(80), "7", ClientOrderId.new(), Decimal(6)
+    )
+    watched = PlacedProtection(
+        uuid4(), uuid4(), "SOL", ProtectionKind.STOP_LOSS, Decimal(130), None, ClientOrderId.new()
+    )
+
+    assert (protection_of(row_of(covered)), protection_of(row_of(watched))) == (covered, watched)
 
 
 def test_the_levels_in_force_are_the_prices_of_the_stop_loss_and_of_the_take_profit() -> None:

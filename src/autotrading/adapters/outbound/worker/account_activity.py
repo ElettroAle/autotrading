@@ -43,6 +43,7 @@ class _ActivityBody(TypedDict):
     available_margin: str
     positions: list[_PositionBody]
     read_at: str
+    marks: dict[str, str]
 
 
 class WorkerAccountActivityAdapter:
@@ -102,6 +103,7 @@ def _activity_of(body: _ActivityBody) -> AccountActivity:
         available_margin=Decimal(body["available_margin"]),
         positions=tuple(_position_of(position) for position in body["positions"]),
         read_at=datetime.fromisoformat(body["read_at"]),
+        marks=frozendict({str(asset): Decimal(price) for asset, price in body["marks"].items()}),
     )
 
 

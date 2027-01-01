@@ -29,6 +29,7 @@ from tests.fakes.trading_access import TENANT
 from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import alignment, no_shared_assets
 from tests.support.steps import quoted
 from tests.support.trading import HYPERLIQUID, Trading
 
@@ -63,10 +64,14 @@ class FlowExecution:
         trading = self.trading
         exchanges = {HYPERLIQUID: connection_of(trading.exchange)}
         protections = InMemoryProtectionRepositoryAdapter(ProtectionStore(), TENANT)
+        align = alignment(exchanges, protections)
         protection = FlowOrderProtection(
-            ProtectFlowPositionUseCase(exchanges, protections, trading.orders, trading.slippage),
+            ProtectFlowPositionUseCase(
+                exchanges, protections, trading.orders, trading.slippage, no_shared_assets(), align
+            ),
             CancelProtectionsUseCase(trading.accesses.use_case, exchanges, protections),
-            UpdateFlowProtectionUseCase(exchanges, protections),
+            UpdateFlowProtectionUseCase(exchanges, protections, no_shared_assets(), align),
+            align,
         )
         use_case = ExecuteFlowOrdersUseCase(
             trading.accesses.use_case,
@@ -82,6 +87,7 @@ class FlowExecution:
                 trading.slippage,
                 FakeClockAdapter(self.cycle(cycle)),
             ),
+            no_shared_assets(),
         )
         command = ExecuteFlowOrdersCommand(
             trading.accounts[self.account], self.flows[flow], self.cycle(cycle), tuple(self.approved)

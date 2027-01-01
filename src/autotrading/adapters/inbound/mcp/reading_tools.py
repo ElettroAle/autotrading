@@ -8,6 +8,7 @@ from fastmcp import FastMCP
 from mcp.types import CallToolResult, ToolAnnotations
 
 from autotrading.adapters.inbound.mcp.account_state_views import AccountStateView
+from autotrading.adapters.inbound.mcp.account_total_views import AccountTotalView
 from autotrading.adapters.inbound.mcp.equity_views import FlowEquityView
 from autotrading.adapters.inbound.mcp.flow_views import FlowView
 from autotrading.adapters.inbound.mcp.operations_page_views import OperationsPageView
@@ -42,6 +43,7 @@ from autotrading.application.flows.list_flow_operations import ListFlowOperation
 from autotrading.application.flows.list_flow_overviews import ListFlowOverviewsCommand
 from autotrading.application.flows.operations_cursor import cursor_of
 from autotrading.application.flows.rank_flows import RankFlowsCommand
+from autotrading.application.flows.read_account_total import ReadAccountTotalCommand
 from autotrading.application.flows.read_cycle import ReadCycleCommand
 from autotrading.application.flows.read_flow_equity import ReadFlowEquityCommand
 from autotrading.application.flows.read_flow_memory import FlowMemoryReading, ReadFlowMemoryCommand
@@ -62,6 +64,7 @@ def install_reading_tools(server: FastMCP[object], use_cases: Callable[[], McpUs
     _install_equity_readings(server, use_cases)
     _install_universe_readings(server, use_cases)
     _install_account_readings(server, use_cases)
+    _install_account_total_readings(server, use_cases)
     _install_source_readings(server, use_cases)
 
 
@@ -144,7 +147,8 @@ def _install_account_readings(server: FastMCP[object], use_cases: Callable[[], M
     @server.tool(
         description=(
             "Stato di un conto letto ora dall'exchange: saldo, margine disponibile, posizioni aperte con leva, prezzi, "
-            "PnL non realizzato e prezzo di liquidazione, e istante della lettura."
+            "PnL non realizzato e prezzo di liquidazione, e istante della lettura; per gli asset condivisi fra flussi "
+            "anche la posizione complessiva con la quota di ogni flusso."
         ),
         annotations=READING,
         output_schema=output_of(AccountStateView),
@@ -170,6 +174,24 @@ def _install_account_readings(server: FastMCP[object], use_cases: Callable[[], M
             return OperationsPageView.of(
                 use_cases().list_flow_operations.execute(ListFlowOperationsCommand(flow_id, query))
             )
+
+        return answer_of(read)
+
+
+def _install_account_total_readings(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:
+    @server.tool(
+        description="Vista complessiva di un conto, la somma dei suoi flussi né in bozza né archiviati: valore, "
+        "guadagno nel periodo e in percentuale sul capitale dei flussi, linea del valore, ogni flusso col suo peso e "
+        f"posizioni per asset, al rialzo e al ribasso, con le quote di ogni flusso. {PERIOD}",
+        annotations=READING,
+        output_schema=output_of(AccountTotalView),
+    )
+    def read_account_total(
+        account_id: UUID, period: str = "all", since: datetime | None = None, until: datetime | None = None
+    ) -> CallToolResult:
+        def read() -> AccountTotalView:
+            command = ReadAccountTotalCommand(account_id, period, since, until)
+            return AccountTotalView.of(use_cases().read_account_total.execute(command))
 
         return answer_of(read)
 

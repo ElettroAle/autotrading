@@ -21,6 +21,7 @@ from tests.fakes.account_repository import InMemoryAccountRepositoryAdapter
 from tests.fakes.credential_opener import FakeCredentialOpenerAdapter
 from tests.support.accounts import SIMULATED, a_simulated_account
 from tests.support.activity import an_activity
+from tests.support.quota_prices import quota_prices
 from tests.support.worker import TENANT, Worker
 
 
@@ -62,7 +63,7 @@ def test_the_activity_of_an_account_without_credentials_is_read_by_its_identifie
     reader = RecordingReader()
     account = worker.store.accounts[-1]
 
-    ReadAccountActivityUseCase(accounts, opener, {SIMULATED: reader}).execute(account.id.value)
+    ReadAccountActivityUseCase(accounts, opener, {SIMULATED: reader}, quota_prices()).execute(account.id.value)
 
     assert reader.references == [AccountReference.without_credentials(account.id.value)]
     assert opener.opened_addresses == []

@@ -98,6 +98,7 @@ class _ProtectionRow(TypedDict):
     closing_direction: str
     trigger_price: Decimal
     client_order_id: UUID
+    size: Decimal | None
 
 
 class _LimitOrderRow(TypedDict):
@@ -310,6 +311,7 @@ class SqlAlchemySimulatedExchangeAdapter:
                     closing_direction=order.closing_direction.value,
                     trigger_price=order.trigger_price,
                     client_order_id=order.client_order_id.value,
+                    size=order.size,
                 )
             )
         return order_id
@@ -700,6 +702,7 @@ def protection_of(row: _ProtectionRow) -> SimulatedProtection:
         Direction(row["closing_direction"]),
         row["trigger_price"],
         ClientOrderId(row["client_order_id"]),
+        row["size"],
     )
     return SimulatedProtection(row["order_id"], order)
 

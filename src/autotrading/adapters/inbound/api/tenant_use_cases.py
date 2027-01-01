@@ -114,6 +114,7 @@ from autotrading.application.flows.query_cycle_history import QueryCycleHistoryU
 from autotrading.application.flows.query_order_history import QueryOrderHistoryUseCase
 from autotrading.application.flows.rank_flows import RankFlowsUseCase
 from autotrading.application.flows.read_account_reconciliation import ReadAccountReconciliationUseCase
+from autotrading.application.flows.read_account_total import AccountTotalReadings, ReadAccountTotalUseCase
 from autotrading.application.flows.read_cycle import ReadCycleUseCase
 from autotrading.application.flows.read_default_system_prompt import ReadDefaultSystemPromptUseCase
 from autotrading.application.flows.read_flow_cost import ReadFlowCostUseCase
@@ -133,6 +134,7 @@ from autotrading.application.flows.read_last_decision import ReadLastDecisionUse
 from autotrading.application.flows.read_next_cycle import ReadNextCycleUseCase
 from autotrading.application.flows.read_openings_suspension import ReadOpeningsSuspensionUseCase
 from autotrading.application.flows.read_period_curve import ReadPeriodCurveUseCase
+from autotrading.application.flows.read_shared_holdings import ReadSharedHoldingsUseCase
 from autotrading.application.flows.remembered_decisions import MemoryReadings
 from autotrading.application.flows.remove_account_with_flows import RemoveAccountWithFlowsUseCase
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
@@ -390,6 +392,8 @@ class TenantUseCases:
     read_forecast_accuracy: ReadForecastAccuracyUseCase
     list_flow_overviews: ListFlowOverviewsUseCase
     read_flow_equity: ReadFlowEquityUseCase
+    # The flows of an account together (R2.2.9).
+    read_account_total: ReadAccountTotalUseCase
     duplicate_flow: DuplicateFlowUseCase
     query_cycle_history: QueryCycleHistoryUseCase
     query_closed_position_history: QueryClosedPositionHistoryUseCase
@@ -449,7 +453,9 @@ class TenantUseCases:
             ),
             replace_credentials=ReplaceCredentialsUseCase(accounts, sealer, exchanges),
             set_account_key_expiry=SetAccountKeyExpiryUseCase(accounts, exchanges),
-            read_account_state=ReadAccountStateUseCase(accounts, ports.account_state),
+            read_account_state=ReadAccountStateUseCase(
+                accounts, ports.account_state, ReadSharedHoldingsUseCase(ports.flows, ports.flow_ledger)
+            ),
             remove_account_with_flows=RemoveAccountWithFlowsUseCase(
                 ports.flows,
                 ports.account_removal,
@@ -484,7 +490,7 @@ class TenantUseCases:
             preview_classic_strategy=PreviewClassicStrategyUseCase(ports.flow_checks.strategy_sources),
             list_tradable_assets=ListTradableAssetsUseCase(ports.flow_checks.markets),
             preview_asset_universe=PreviewAssetUniverseUseCase(
-                ports.flows, UniverseMarkets(ports.flow_checks.accounts.directory, ports.universe_markets), ports.clock
+                UniverseMarkets(ports.flow_checks.accounts.directory, ports.universe_markets), ports.clock
             ),
             read_flow_universe=ReadFlowUniverseUseCase(ports.flows, ports.flow_universes),
             read_free_capital=ReadFreeCapitalUseCase(ports.flows, ports.flow_checks.accounts),
@@ -493,6 +499,7 @@ class TenantUseCases:
                 MemoryReadings(ports.past_decisions, ports.closed_positions),
                 ports.account_activity,
                 ports.clock,
+                ports.flow_checks.accounts.ledger,
             ),
             read_flow_results=ReadFlowResultsUseCase(
                 read_flow_state,
@@ -599,6 +606,13 @@ class TenantUseCases:
             ),
             read_flow_equity=ReadFlowEquityUseCase(
                 ports.flows, ports.equity_snapshots, ports.equity_readings, ports.clock
+            ),
+            read_account_total=ReadAccountTotalUseCase(
+                ports.flows,
+                ports.flow_checks.accounts.directory,
+                AccountTotalReadings(read_flow_state, ports.equity_snapshots),
+                ports.settlement_currency,
+                ports.clock,
             ),
             duplicate_flow=DuplicateFlowUseCase(ports.flows),
             query_cycle_history=QueryCycleHistoryUseCase(ports.historical_cycles, ports.clock),

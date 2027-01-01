@@ -144,17 +144,14 @@ describe('Draft flows', () => {
     expect(screen.getByText('Bozza')).toBeInTheDocument();
   });
 
-  it('tells why the draft does not start', async () => {
+  it('starts the copy with an asset another flow of its account has', async () => {
     const copy = fakePlatform.duplicate(fakePlatform.user('anna'), 'flow-alfa');
     fakePlatform.changeFlow(copy.name, { assets: ['BTC'] });
     await renderApp({ account: 'anna', url: '/flows/flow-alfa%20(copia)' });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Avvia' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Avvio rifiutato: asset già assegnati al flusso alfa sullo stesso conto: BTC',
-    );
-    expect(screen.getByText('Bozza')).toBeInTheDocument();
+    await waitFor(() => expect(fakePlatform.flowNamed(copy.name).status).toBe('attivo'));
   });
 
   // ADR mancanze-della-bozza-dichiarate-dall-api: what the draft lacks comes from the API, which disables Avvia.

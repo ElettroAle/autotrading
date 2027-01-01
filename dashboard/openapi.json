@@ -587,6 +587,104 @@
         }
       }
     },
+    "/accounts/{account_id}/total": {
+      "get": {
+        "tags": [
+          "conti"
+        ],
+        "summary": "Read Account Total",
+        "operationId": "read_account_total_accounts__account_id__total_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range",
+              "default": "all",
+              "title": "Period"
+            },
+            "description": "30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC",
+              "title": "From"
+            },
+            "description": "inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC",
+              "title": "To"
+            },
+            "description": "fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountTotalResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/accounts/{account_id}/deviation-threshold": {
       "put": {
         "tags": [
@@ -4414,7 +4512,7 @@
           "flussi"
         ],
         "summary": "Preview Asset Universe",
-        "description": "The universe the parameters choose today on the account, also before the flow exists; the flow being\nmodified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume).",
+        "description": "The universe the parameters choose today on the account, also before the flow exists, the assets of the\nother flows included (R7.2.4, R1.1.10, ADR universo-automatico-degli-asset-per-volume).",
         "operationId": "preview_asset_universe_accounts__account_id__asset_universe_get",
         "security": [
           {
@@ -6381,6 +6479,96 @@
         "title": "AccountDetailsResponse",
         "description": "An account as its owner reads it: secret credentials are only declared present, never returned (R0.2.3); the\npublic fields the exchange declares are shown by name (Bug 401)."
       },
+      "AccountFlowShareResponse": {
+        "properties": {
+          "flow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Flow Id"
+          },
+          "flow_name": {
+            "type": "string",
+            "title": "Flow Name"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "gain": {
+            "type": "string",
+            "title": "Gain"
+          },
+          "weight_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Percent"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ValuePointResponse"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flow_id",
+          "flow_name",
+          "value",
+          "gain",
+          "weight_percent",
+          "points"
+        ],
+        "title": "AccountFlowShareResponse",
+        "description": "A flow in the total of its account: value now, gain in the period, weight on the total, null when the total has\nno value, and its values in the period."
+      },
+      "AccountQuotaResponse": {
+        "properties": {
+          "flow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Flow Id"
+          },
+          "flow_name": {
+            "type": "string",
+            "title": "Flow Name"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "leverage": {
+            "type": "integer",
+            "title": "Leverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flow_id",
+          "flow_name",
+          "side",
+          "size",
+          "entry_price",
+          "leverage"
+        ],
+        "title": "AccountQuotaResponse",
+        "description": "The quota of a flow on a shared asset: its own side, quantity, entry price and leverage (R1.1.10)."
+      },
       "AccountReadingResponse": {
         "properties": {
           "balance": {
@@ -6556,6 +6744,13 @@
           "read_at": {
             "type": "string",
             "title": "Read At"
+          },
+          "shared_assets": {
+            "items": {
+              "$ref": "#/components/schemas/SharedPositionResponse"
+            },
+            "type": "array",
+            "title": "Shared Assets"
           }
         },
         "type": "object",
@@ -6563,7 +6758,8 @@
           "balance",
           "available_margin",
           "positions",
-          "read_at"
+          "read_at",
+          "shared_assets"
         ],
         "title": "AccountStateResponse",
         "description": "The state of an account read from the exchange at the request (R0.2.2): the same body from worker and API."
@@ -6677,6 +6873,66 @@
         ],
         "title": "AccountSummaryResponse",
         "description": "An account in the list of its owner (R2.2.1, ADR 0126): network and capital its flows hold, never the balance,\nwhich the exchange gives at /accounts/{id}/state; the expiry of its credentials as of today, with its state\n(`unknown`, `valid`, `expiring` within 30 days, `expired`) and the days left, and whether the user may give it\n(R6.2.2); the largest exposure its flows may have together on one side, in percent of its balance, null without a\nlimit (R5.5.5); how often, in minutes, the periodic check reconciles it, the default included (ADR\nintervallo-di-riconciliazione-del-conto); the margin mode chosen for it, `isolated` or `cross` (R6.3.6)."
+      },
+      "AccountTotalResponse": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "gain": {
+            "type": "string",
+            "title": "Gain"
+          },
+          "gain_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gain Percent"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ValuePointResponse"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "flows": {
+            "items": {
+              "$ref": "#/components/schemas/AccountFlowShareResponse"
+            },
+            "type": "array",
+            "title": "Flows"
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/AssetTotalResponse"
+            },
+            "type": "array",
+            "title": "Assets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "value",
+          "gain",
+          "gain_percent",
+          "points",
+          "flows",
+          "assets"
+        ],
+        "title": "AccountTotalResponse",
+        "description": "The flows of an account together (R2.2.9): amounts as texts without trailing zeros (ADR 0018), the percent of\nthe gain on the capital of the flows, null without capital."
       },
       "AdapterSelectionRequest": {
         "properties": {
@@ -7063,6 +7319,60 @@
         ],
         "title": "AssetMemory",
         "description": "The previous decisions of the flow on one of its assets, from the most recent (R5.3.4); before them, with the\noptions of the memory on, the summary lines of the asset and those of the other assets of the flow (R5.3.7)."
+      },
+      "AssetTotalResponse": {
+        "properties": {
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "long_size": {
+            "type": "string",
+            "title": "Long Size"
+          },
+          "short_size": {
+            "type": "string",
+            "title": "Short Size"
+          },
+          "unrealized_pnl": {
+            "type": "string",
+            "title": "Unrealized Pnl"
+          },
+          "quotas": {
+            "items": {
+              "$ref": "#/components/schemas/FlowHeldPositionResponse"
+            },
+            "type": "array",
+            "title": "Quotas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset",
+          "side",
+          "size",
+          "long_size",
+          "short_size",
+          "unrealized_pnl",
+          "quotas"
+        ],
+        "title": "AssetTotalResponse",
+        "description": "What the flows hold on an asset: long and short apart, their sum without a side when they cancel out."
       },
       "AssetUniverseRequest": {
         "properties": {
@@ -9447,6 +9757,57 @@
         "title": "FlowForecastAccuracyResponse",
         "description": "The error of the forecasts of a flow in the period, one for every asset and horizon it forecast (ADR\nerrore-medio-della-previsione-nell-api)."
       },
+      "FlowHeldPositionResponse": {
+        "properties": {
+          "flow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Flow Id"
+          },
+          "flow_name": {
+            "type": "string",
+            "title": "Flow Name"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Price"
+          },
+          "unrealized_pnl": {
+            "type": "string",
+            "title": "Unrealized Pnl"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flow_id",
+          "flow_name",
+          "side",
+          "size",
+          "entry_price",
+          "stop_price",
+          "unrealized_pnl"
+        ],
+        "title": "FlowHeldPositionResponse"
+      },
       "FlowMemory": {
         "properties": {
           "active": {
@@ -10199,6 +10560,10 @@
               }
             ],
             "title": "Max Profit Reached"
+          },
+          "shared": {
+            "type": "boolean",
+            "title": "Shared"
           }
         },
         "type": "object",
@@ -10215,7 +10580,8 @@
           "target_price",
           "stop_price",
           "invalidation",
-          "max_profit_reached"
+          "max_profit_reached",
+          "shared"
         ],
         "title": "FlowPositionResponse",
         "description": "An open position of the flow (R1.6.1, R2.2.4) with its exit plan in force (R3.1.1); the percent is absent for a\nposition without margin, each level of the plan when the agent declared none. The largest profit the position\nreached is null unless the stop of the flow follows the price (R5.5.1)."
@@ -13319,6 +13685,45 @@
         ],
         "title": "RiskLimitsResponse"
       },
+      "SharedPositionResponse": {
+        "properties": {
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "quotas": {
+            "items": {
+              "$ref": "#/components/schemas/AccountQuotaResponse"
+            },
+            "type": "array",
+            "title": "Quotas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset",
+          "side",
+          "size",
+          "quotas"
+        ],
+        "title": "SharedPositionResponse",
+        "description": "The net position of a shared asset, without a side when the quotas cancel each other out, and its quotas."
+      },
       "SourceAdapterResponse": {
         "properties": {
           "name": {
@@ -15250,6 +15655,25 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ValuePointResponse": {
+        "properties": {
+          "instant": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Instant"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instant",
+          "value"
+        ],
+        "title": "ValuePointResponse"
       },
       "VerificationRequest": {
         "properties": {

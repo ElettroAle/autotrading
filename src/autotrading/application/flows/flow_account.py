@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from autotrading.application.flows.ports import FlowAccountPorts, FlowRepositoryPort
+from autotrading.application.flows.quota_book import read_quota_book
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_state import FlowState
 from autotrading.domain.flows.free_capital import FreeCapital
@@ -17,17 +18,20 @@ def read_free_capital(
     comes from the totals of the ledger, net of the profits it cashed out.
     """
     activity = accounts.activity.execute(account_id)
+    every = flows.list()
     holding = [
-        flow
-        for flow in flows.list()
-        if flow.belongs_to(account_id) and flow.status.holds_account and flow.id != excluding
+        flow for flow in every if flow.belongs_to(account_id) and flow.status.holds_account and flow.id != excluding
     ]
     flow_ids = [flow.id for flow in holding]
     totals = accounts.ledger.totals_of(flow_ids)
     changes = flows.capital_changes_of(flow_ids)
+    quotas = read_quota_book(every, accounts.ledger, account_id, activity)
     states = [
         FlowState.attributed(
-            flow, activity, totals.get(flow.id) or FlowTotals(flow.id), capital_changes=changes.get(flow.id, ())
+            flow,
+            quotas.activity_of(flow, activity),
+            totals.get(flow.id) or FlowTotals(flow.id),
+            capital_changes=changes.get(flow.id, ()),
         )
         for flow in holding
     ]

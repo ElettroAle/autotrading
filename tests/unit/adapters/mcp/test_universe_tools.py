@@ -75,10 +75,10 @@ def test_the_list_of_today_is_the_one_of_the_api(universes: Universes) -> None:
     entries = json_objects(universes.read("preview_asset_universe", arguments)["entries"])
 
     assert entries == universes.shown(f"/accounts/{universes.account_id}/asset-universe?size=3&volume_days=7")
-    assert [entry["asset"] for entry in entries] == ["SOL"]
+    assert [entry["asset"] for entry in entries] == ["BTC", "ETH", "SOL"]
 
 
-def test_the_list_of_today_of_the_flow_being_modified_keeps_its_assets(universes: Universes) -> None:
+def test_the_list_of_today_of_the_flow_being_modified_has_its_assets(universes: Universes) -> None:
     arguments = {"account_id": universes.account_id, "flow_id": universes.beta}
 
     entries = json_objects(universes.read("preview_asset_universe", arguments)["entries"])

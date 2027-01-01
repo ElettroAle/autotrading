@@ -200,7 +200,8 @@ class SendingRetryPort(Protocol):
 
 
 class ProtectionExchangePort(Protocol):
-    """Stop loss and take profit on the exchange, over the whole position of an asset (R3.1.2).
+    """Stop loss and take profit on the exchange, over the whole position of an asset (R3.1.2), or over the quantity
+    the order names on a shared asset (R1.1.10).
 
     Raises OrderExchangeUnavailableError when the exchange cannot be reached.
     """
@@ -236,6 +237,121 @@ class ExchangeConnection:
     market: MarketReaderPort
     account: OrderExchangePort
     protections: ProtectionExchangePort
+
+
+class QuotaSharePort(Protocol):
+    """The share of a flow on a shared asset of its account: its quota, signed, none when zero, with its entry price
+    and leverage, and the lowest leverage among the flows that have the asset (R1.1.10).
+    """
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def entry_price(self) -> Decimal: ...
+
+    @property
+    def leverage(self) -> int: ...
+
+    @property
+    def lowest_leverage(self) -> int: ...
+
+
+class AssetSharePort(Protocol):
+    """Bound to the tenant of the request: the quotas of the flows on the assets they share (R1.1.10, ADR
+    aperture-e-chiusure-di-un-flusso-sulla-sua-quota).
+    """
+
+    def execute(self, account_id: UUID, flow_id: UUID, asset: str) -> QuotaSharePort | None:
+        """The share of the flow, read with what the exchange executed so far; None for an asset the flow has alone."""
+        ...
+
+
+class AssetOrdersExclusionPort(Protocol):
+    """Holds an asset of an account while an order of a flow is sent: two flows never send orders on it together
+    (R1.1.10, ADR aperture-e-chiusure-di-un-flusso-sulla-sua-quota).
+    """
+
+    def hold(self, account_id: UUID, asset: str) -> AbstractContextManager[None]:
+        """Waits for whoever holds the asset, then holds it until the block ends."""
+        ...
+
+
+class HeldQuotaPort(Protocol):
+    """The quota of a flow on a shared asset, signed, with its entry price and leverage (R1.1.10)."""
+
+    @property
+    def flow_id(self) -> UUID: ...
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def entry_price(self) -> Decimal: ...
+
+    @property
+    def leverage(self) -> int: ...
+
+
+class AssetQuotasPort(Protocol):
+    """Bound to the tenant of the request: every quota of a shared asset of an account (R1.1.10, ADR
+    stop-delle-quote-sull-exchange-e-sorvegliati).
+    """
+
+    def execute(self, account_id: UUID, asset: str) -> Sequence[HeldQuotaPort] | None:
+        """The quotas, with what the exchange executed so far; None for an asset not shared."""
+        ...
+
+
+class OffsetClosingPort(Protocol):
+    """What closing quotas that cancel each other out gave, without an order to the exchange (R1.1.10)."""
+
+    @property
+    def order_id(self) -> UUID: ...
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def realized_pnl(self) -> Decimal: ...
+
+    @property
+    def executed_at(self) -> datetime: ...
+
+
+class OffsetQuotasClosingPort(Protocol):
+    """Bound to the tenant of the request: closes in the ledger the fraction of the quotas of a shared asset of an
+    account that cancel each other out, at the price given (R1.1.10, ADR
+    comandi-liquidazione-e-riconciliazione-sulle-quote).
+    """
+
+    def execute(self, account_id: UUID, asset: str, fraction: Decimal, price: Decimal) -> OffsetClosingPort | None:
+        """None without quotas that cancel each other out on the asset."""
+        ...
+
+
+class SharedAssetPort(Protocol):
+    @property
+    def account_id(self) -> UUID: ...
+
+    @property
+    def asset(self) -> str: ...
+
+
+class SharedAssetsListPort(Protocol):
+    """Bound to the tenant: the assets of its accounts with quotas of its flows."""
+
+    def execute(self) -> Sequence[SharedAssetPort]: ...
+
+
+class QuotaStopClosingPort(Protocol):
+    """Records in the history of the flow the quota its stop loss or take profit closed while the platform watched it,
+    and tells the user (R1.1.10, R1.7.2).
+    """
+
+    def execute(self, flow_id: UUID, asset: str, protection: str, fill: Execution) -> None:
+        """The protection is the name of its kind; the fill has the PnL on the entry price of the quota."""
+        ...
 
 
 class TradedRangePort(Protocol):
@@ -322,11 +438,15 @@ class ProtectionRepositoryPort(Protocol):
     def add(self, protection: PlacedProtection) -> None: ...
 
     def placed(self, account_id: UUID, asset: str) -> tuple[PlacedProtection, ...]:
-        """The protections recorded for the position of the account on the asset: one flow at most has it (R1.1.2)."""
+        """The protections recorded for the position of the account on the asset: of every flow that has it."""
         ...
 
-    def remove(self, account_id: UUID, asset: str, kind: ProtectionKind | None = None) -> None:
-        """Forgets the protections of the position, or only the one of the kind when it is replaced (R3.1.3)."""
+    def remove(
+        self, account_id: UUID, asset: str, kind: ProtectionKind | None = None, flow_id: UUID | None = None
+    ) -> None:
+        """Forgets the protections of the position, or only the one of the kind when it is replaced (R3.1.3), or only
+        those of the flow when it closes its quota of a shared asset (R1.1.10).
+        """
         ...
 
 
@@ -367,13 +487,18 @@ class StopMovePort(Protocol):
 
 
 class ProtectedPositionPort(Protocol):
-    """The position of an account on an asset whose protections are left behind by its closing (R3.1.2)."""
+    """The position of an account on an asset whose protections are left behind by its closing (R3.1.2). With a flow,
+    only its protections are left behind: the quotas of the other flows stay open on the asset (R1.1.10).
+    """
 
     @property
     def account_id(self) -> UUID: ...
 
     @property
     def asset(self) -> str: ...
+
+    @property
+    def flow_id(self) -> UUID | None: ...
 
 
 class VerificationAssetPort(Protocol):

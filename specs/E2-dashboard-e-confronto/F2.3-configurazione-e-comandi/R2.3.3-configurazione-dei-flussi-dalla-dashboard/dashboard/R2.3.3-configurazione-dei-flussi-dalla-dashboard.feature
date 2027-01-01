@@ -35,8 +35,3 @@ Funzionalità: R2.3.3 Creazione e modifica dei flussi dalla dashboard
     Dato che il flusso "alfa" è alla versione 1
     Quando "anna" rinomina il flusso "alfa" in "gamma"
     Allora il flusso "gamma" compare nell'elenco nello stato "fermo" alla versione 1
-
-  Scenario: Asset già in uso sullo stesso conto
-    Dato che il flusso "beta" usa "ETH" sul conto "principale"
-    Quando "anna" aggiunge "ETH" al flusso "alfa"
-    Allora la dashboard mostra che "ETH" è già usato dal flusso "beta"

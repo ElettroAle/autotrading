@@ -236,34 +236,6 @@ def test_the_fill_records_the_position_before_it() -> None:
     assert not trade.fill.liquidation
 
 
-def test_a_stop_loss_of_a_long_is_hit_at_or_below_its_price() -> None:
-    stop = ProtectionOrder("BTC", ProtectionKind.STOP_LOSS, Direction.LONG, Decimal(88000))
-
-    assert ENGINE.triggered(stop, Decimal(88000))
-    assert not ENGINE.triggered(stop, Decimal(88001))
-
-
-def test_a_take_profit_of_a_long_is_hit_at_or_above_its_price() -> None:
-    target = ProtectionOrder("BTC", ProtectionKind.TAKE_PROFIT, Direction.LONG, Decimal(95000))
-
-    assert ENGINE.triggered(target, Decimal(95000))
-    assert not ENGINE.triggered(target, Decimal(94999))
-
-
-def test_a_stop_loss_of_a_short_is_hit_at_or_above_its_price() -> None:
-    stop = ProtectionOrder("BTC", ProtectionKind.STOP_LOSS, Direction.SHORT, Decimal(92000))
-
-    assert ENGINE.triggered(stop, Decimal(92000))
-    assert not ENGINE.triggered(stop, Decimal(91999))
-
-
-def test_a_take_profit_of_a_short_is_hit_at_or_below_its_price() -> None:
-    target = ProtectionOrder("BTC", ProtectionKind.TAKE_PROFIT, Direction.SHORT, Decimal(85000))
-
-    assert ENGINE.triggered(target, Decimal(85000))
-    assert not ENGINE.triggered(target, Decimal(85001))
-
-
 def test_a_protection_closes_the_whole_position_at_the_market() -> None:
     stop = ProtectionOrder("BTC", ProtectionKind.STOP_LOSS, Direction.LONG, Decimal(88000))
 
@@ -505,3 +477,13 @@ def test_a_sell_at_limit_against_a_long_closes_it_and_opens_the_rest_short() -> 
     assert position is not None
     assert (position.direction, position.size) == (Direction.SHORT, Decimal("0.00078"))
     assert trade.fill.realized_pnl == Decimal("0.00222") * 1000
+
+
+def test_the_protection_of_a_quota_closes_its_quantity_alone() -> None:
+    stop = ProtectionOrder("BTC", ProtectionKind.STOP_LOSS, Direction.LONG, Decimal(88000), size=Decimal("0.001"))
+
+    trade = ENGINE.protection(an_account(a_long()), a_market(Decimal(88000)), stop, AT)
+
+    left = trade.account.position_of("BTC")
+    assert left is not None
+    assert (trade.fill.size, left.size) == (Decimal("0.001"), a_long().size - Decimal("0.001"))

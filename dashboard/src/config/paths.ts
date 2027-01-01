@@ -20,6 +20,14 @@ export const paths = {
     path: '/accounts/:accountId',
     getHref: (accountId: string) => `/accounts/${encodeURIComponent(accountId)}`,
   },
+  // The flows of the account together, the tab Totale; with an asset, its row is the one in sight (R2.2.9).
+  accountTotal: {
+    path: '/accounts/:accountId/total',
+    getHref: (accountId: string, asset?: string) => {
+      const search = asset === undefined ? '' : `?${new URLSearchParams({ asset }).toString()}`;
+      return `/accounts/${encodeURIComponent(accountId)}/total${search}`;
+    },
+  },
   accountReconciliation: {
     path: '/accounts/:accountId/reconciliation',
     getHref: (accountId: string) => `/accounts/${encodeURIComponent(accountId)}/reconciliation`,

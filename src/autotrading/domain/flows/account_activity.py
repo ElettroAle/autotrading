@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
@@ -41,6 +42,9 @@ class AccountActivity:
     available_margin: Decimal
     positions: tuple[AccountPosition, ...]
     read_at: datetime
+    # The market price of the assets with quotas of the flows and no position on the account, as the quotas cancel
+    # each other out (R1.1.10).
+    marks: Mapping[str, Decimal] = field(default_factory=lambda: frozendict({}))
 
     @property
     def open_assets(self) -> frozenset[str]:

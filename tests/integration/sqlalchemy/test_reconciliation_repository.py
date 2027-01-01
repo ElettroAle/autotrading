@@ -144,9 +144,9 @@ def test_the_orders_of_the_platform_are_those_of_the_account_with_their_flow_and
 
     asked = (manual.id.value, of_flow.id.value, verification.id.value, uuid4())
     assert orders.orders_among(account_id, asked) == {
-        manual.id.value: PlatformOrder(None),
-        of_flow.id.value: PlatformOrder(flow.id),
-        verification.id.value: PlatformOrder(None, verification=True),
+        manual.id.value: PlatformOrder(None, leverage=2),
+        of_flow.id.value: PlatformOrder(flow.id, leverage=2),
+        verification.id.value: PlatformOrder(None, verification=True, leverage=2),
     }
     assert orders.orders_among(other_account, asked) == {}
     assert orders.orders_among(account_id, ()) == {}

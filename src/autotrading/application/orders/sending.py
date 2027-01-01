@@ -163,10 +163,17 @@ def held_protections(exchange: ExchangeConnection, access: TradingAccess, asset:
     return HeldProtections(position, exchange.protections.active(access, asset))
 
 
+def waiting_order_ids(exchange: ProtectionExchangePort, access: TradingAccess, asset: str) -> frozenset[str]:
+    """The identifiers the exchange gave the protections still waiting on the asset."""
+    return frozenset(protection.order_id for protection in exchange.active(access, asset))
+
+
 def cancel_protection(exchange: ProtectionExchangePort, access: TradingAccess, protection: PlacedProtection) -> None:
     """A protection executed or cancelled already, also by an attempt whose answer was lost, has nothing left to
     cancel, only to forget.
     """
+    if protection.exchange_order_id is None:
+        return
     try:
         exchange.cancel(access, protection.asset, protection.exchange_order_id)
     except ExchangeRejectedOrderError:

@@ -55,12 +55,13 @@ Il flusso di trading: che cosa opera, con quali regole e con quale capitale.
 
 ## Regole
 
-- **Conflitto sugli asset**: due flussi dello stesso conto che lo tengono (né in bozza né archiviati) non hanno
-  asset in comune (R1.1.2, ADR 0124); per un flusso a universo contano gli asset del suo universo corrente, e la
-  scelta dell'universo salta quelli degli altri flussi (R7.2.4). È ciò che rende una posizione attribuibile al flusso
-  per asset. Le regole sono in `domain/flows/asset_conflict.py`.
+- **Asset condivisi** (R1.1.10, ADR quote-dei-flussi-su-un-asset-condiviso, che supera il divieto di R1.1.2): più
+  flussi dello stesso conto possono avere lo stesso asset. Con un solo flusso la posizione dell'asset è quella
+  dell'exchange; con due o più ogni flusso ha la sua quota, registrata dalla piattaforma, e la somma con segno delle
+  quote è la posizione dell'exchange. Le posizioni di un flusso si leggono da un solo punto del domain, quota o
+  exchange: nessun lettore le ricava da sé.
 - **Nessuna liquidità propria**: lo stato del flusso si ricava da ciò che l'exchange mostra e dal registro delle
-  operazioni. Le posizioni si attribuiscono per asset. Un'esecuzione è del flusso del suo ordine; un ordine della
+  operazioni. Le posizioni si attribuiscono per asset, e per quota se l'asset è condiviso. Un'esecuzione è del flusso del suo ordine; un ordine della
   piattaforma senza flusso è del flusso che ha l'asset; senza ordine della piattaforma solo liquidazione e chiusura
   esatta della posizione attesa sono del flusso dell'asset; il funding è del flusso che ha la posizione (ADR 0063).
   La piattaforma non tocca ciò che non attribuisce.

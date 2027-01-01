@@ -24,6 +24,7 @@ from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapte
 from tests.fakes.trading_access import TENANT
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import alignment, no_shared_assets
 from tests.support.trading import HYPERLIQUID, new_access
 
 ENTRY_PRICE = Decimal(60000)
@@ -32,11 +33,10 @@ ENTRY_PRICE = Decimal(60000)
 def test_without_a_default_stop_the_position_stays_open_with_its_take_profit_alone() -> None:
     exchange, protections = FakeOrderExchangeAdapter(), FakeProtectionExchangeAdapter()
     orders = InMemoryOrderRepositoryAdapter()
+    exchanges = {HYPERLIQUID: connection_of(exchange, protections)}
+    recorded = InMemoryProtectionRepositoryAdapter(ProtectionStore(), TENANT)
     use_case = ProtectFlowPositionUseCase(
-        {HYPERLIQUID: connection_of(exchange, protections)},
-        InMemoryProtectionRepositoryAdapter(ProtectionStore(), TENANT),
-        orders,
-        Slippage.default(),
+        exchanges, recorded, orders, Slippage.default(), no_shared_assets(), alignment(exchanges, recorded)
     )
     flow_id, planned_at = uuid4(), datetime(2026, 12, 29, 10, 0, tzinfo=UTC)
     opening = FlowOpening(

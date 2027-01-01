@@ -11,6 +11,7 @@ import type {
   FakeClosedPosition as ClosedPositionAnswer,
   FakeOpenPosition,
   FakeWaitingOrder,
+  FakeSharedAsset,
 } from './positions';
 import { fakeReconciliation } from './reconciliation';
 import { fakeSourceCredentials } from './source-credentials';
@@ -317,6 +318,8 @@ export type FakeAccount = {
   marginMode?: 'isolated' | 'cross';
   /** The account has a position open or an order waiting, so its margin cannot change (R6.3.6). */
   hasOpenActivity?: boolean;
+  /** The assets its flows share, each with their quotas; none without sharing (R1.1.10). */
+  sharedAssets?: readonly FakeSharedAsset[];
 };
 
 /**
@@ -861,15 +864,6 @@ const listed = (parts: string[]): string =>
     ? `${parts[0]} mancante`
     : `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]} mancanti`;
 
-const holderOf = (user: FakeUser, flow: FakeFlow): FakeFlow | undefined =>
-  user.flows.find(
-    (other) =>
-      other.id !== flow.id &&
-      other.accountId === flow.accountId &&
-      holdsAccount(other) &&
-      other.assets.some((asset) => flow.assets.includes(asset)),
-  );
-
 export const fakePlatform = {
   reset(): void {
     fakeClock.release();
@@ -1246,6 +1240,11 @@ export const fakePlatform = {
     fakePlatform.flowNamed(name).readings.push({ plannedAt: readAt, equity });
   },
 
+  /** The flows of the account share the assets given, each with the quota of every flow. */
+  shareAssets(account: FakeAccount, assets: readonly FakeSharedAsset[]): void {
+    account.sharedAssets = assets;
+  },
+
   /** The positions the flow with the name holds now on the exchange. */
   holdPositions(flowName: string, positions: FakeOpenPosition[]): void {
     state.openPositions.set(flowIdOf(flowName), positions);
@@ -1453,14 +1452,6 @@ export const fakePlatform = {
     const missing = missingOf(flow);
     if (missing.length > 0) {
       throw new FakeRefusal(409, listed(missing));
-    }
-    const holder = holderOf(user, flow);
-    if (holder !== undefined) {
-      const shared = flow.assets.filter((asset) => holder.assets.includes(asset));
-      throw new FakeRefusal(
-        409,
-        `asset già assegnati al flusso ${holder.name} sullo stesso conto: ${shared.join(', ')}`,
-      );
     }
     requireFreeCapitalFor(user, flow);
     flow.status = ACTIVE;

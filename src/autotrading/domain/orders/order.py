@@ -95,3 +95,10 @@ class Order:
     @property
     def id(self) -> ClientOrderId:
         return self.request.market_order.id
+
+    @property
+    def flow_execution(self) -> Execution | None:
+        """What was executed, as the flow of the order reads it."""
+        if self.execution is None:
+            return None
+        return self.request.market_order.flow_execution(self.execution)

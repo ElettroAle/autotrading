@@ -27,7 +27,7 @@ class OrderOutcome:
 
     @classmethod
     def of(cls, order: Order, *, whole_position: bool | None = None) -> OrderOutcome:
-        execution, rejection = order.execution, order.rejection
+        execution, rejection = order.flow_execution, order.rejection
         return cls(
             order.id.value,
             order.status,

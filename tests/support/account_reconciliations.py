@@ -78,7 +78,7 @@ class Bench:
             self.activity,
             self.readings,
             InMemoryClosedPositionsAdapter(),
-            RecordAccountExecutionsUseCase(flows, self.activity, self.orders, ledger),
+            RecordAccountExecutionsUseCase(flows, self.activity, self.orders, ledger, self.activity),
             ledger,
             InMemoryProtectionClosingsAdapter(),
             ReconciliationAlarmPorts(thresholds, thresholds, FakeReconciliationAlarmNoticeAdapter()),

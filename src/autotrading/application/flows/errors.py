@@ -194,6 +194,17 @@ class FlowPositionMismatchError(ApplicationError):
         self.mismatch = mismatch
 
 
+class FlowQuotaConflictError(ApplicationError):
+    """Another reading of the account moved the quotas of its shared assets meanwhile: nothing was recorded, and the
+    next reading starts from what is there (R1.1.10).
+    """
+
+    status_code = 409
+
+    def __init__(self) -> None:
+        super().__init__("quote del conto aggiornate nel frattempo, riprovare")
+
+
 class FlowLedgerIncompleteError(ApplicationError):
     """Part of the executions of the account is gone from the exchange before the platform recorded it: the totals of
     its flows can no longer be trusted, so every active flow of the account pauses (ADR 0063).

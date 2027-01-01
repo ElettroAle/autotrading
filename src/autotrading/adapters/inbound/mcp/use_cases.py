@@ -19,6 +19,7 @@ from autotrading.application.flows.list_flow_overviews import ListFlowOverviewsU
 from autotrading.application.flows.modify_flow import ModifyFlowUseCase
 from autotrading.application.flows.preview_asset_universe import PreviewAssetUniverseUseCase
 from autotrading.application.flows.rank_flows import RankFlowsUseCase
+from autotrading.application.flows.read_account_total import ReadAccountTotalUseCase
 from autotrading.application.flows.read_cycle import ReadCycleUseCase
 from autotrading.application.flows.read_flow_equity import ReadFlowEquityUseCase
 from autotrading.application.flows.read_flow_memory import ReadFlowMemoryUseCase
@@ -79,3 +80,5 @@ class McpUseCases:
     read_flow_universe: ReadFlowUniverseUseCase
     # The equity curve of a flow with its values between the cycles, as the dashboard draws it (R2.2.8).
     read_flow_equity: ReadFlowEquityUseCase
+    # The flows of an account together, as the tab of its page reads them (R2.2.9).
+    read_account_total: ReadAccountTotalUseCase

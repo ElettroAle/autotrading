@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, RowMapping, func, select
+from sqlalchemy import Connection, Engine, RowMapping, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from autotrading.adapters.outbound.sqlalchemy.tables import (
@@ -13,9 +13,13 @@ from autotrading.adapters.outbound.sqlalchemy.tables import (
     account_fills,
     account_funding,
     account_movements,
+    flow_asset_quotas,
     flow_position_totals,
     flow_totals,
 )
+from autotrading.application.flows.errors import FlowQuotaConflictError
+from autotrading.domain.flows.asset_quota import AssetQuota
+from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.ledger import (
     AccountLedger,
@@ -27,10 +31,13 @@ from autotrading.domain.flows.ledger import (
     FundingPayment,
     LedgerEntry,
     LedgerKeys,
+    QuotaChange,
 )
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 ZERO = Decimal(0)
+# The share of a payment, or of an execution, that is not divided among quotas.
+WHOLE_PAYMENT = WHOLE_EXECUTION = UUID(int=0)
 
 
 class SqlAlchemyFlowLedgerAdapter:
@@ -91,6 +98,8 @@ class SqlAlchemyFlowLedgerAdapter:
 
     def record(self, account_id: UUID, ledger: AccountLedger, cursor: datetime) -> AccountLedger:
         with self._transaction() as connection:
+            if ledger.quotas.changed:
+                self._replace_quotas(connection, account_id, ledger.quotas)
             added = tuple(entry for entry in ledger.entries if self._add_execution(connection, account_id, entry))
             paid = tuple(payment for payment in ledger.funding if self._add_funding(connection, account_id, payment))
             moved = tuple(
@@ -98,6 +107,10 @@ class SqlAlchemyFlowLedgerAdapter:
             )
             self._move_cursor(connection, account_id, cursor)
         return AccountLedger(added, paid, moved)
+
+    def quotas_of(self, account_id: UUID) -> tuple[AssetQuota, ...]:
+        with self._transaction() as connection:
+            return self._quotas_on(connection, account_id)
 
     def totals_of(self, flow_ids: Iterable[FlowId]) -> Mapping[FlowId, FlowTotals]:
         identifiers = [flow_id.value for flow_id in flow_ids]
@@ -122,7 +135,7 @@ class SqlAlchemyFlowLedgerAdapter:
     def recomputed_totals(self, flow_id: FlowId) -> FlowTotals:
         """The totals summed again from the whole ledger: a check run on demand, never by the cycle."""
         executions = select(
-            func.coalesce(func.sum(account_fills.c.realized_pnl), ZERO),
+            func.coalesce(func.sum(func.coalesce(account_fills.c.quota_pnl, account_fills.c.realized_pnl)), ZERO),
             func.coalesce(func.sum(account_fills.c.fee), ZERO),
         ).where(account_fills.c.flow_id == flow_id.value)
         funding = select(func.coalesce(func.sum(account_funding.c.amount), ZERO)).where(
@@ -158,6 +171,9 @@ class SqlAlchemyFlowLedgerAdapter:
                 price=execution.price,
                 fee=execution.fee,
                 realized_pnl=execution.realized_pnl,
+                quota_pnl=entry.quota_pnl,
+                protection=None if entry.protection is None else entry.protection.name,
+                share_flow_id=flow_id if entry.share else WHOLE_EXECUTION,
                 start_position=execution.start_position,
                 liquidation=execution.liquidation,
                 executed_at=execution.executed_at,
@@ -168,7 +184,7 @@ class SqlAlchemyFlowLedgerAdapter:
         if connection.execute(statement).first() is None:
             return False
         if flow_id is not None:
-            self._add_to_totals(connection, flow_id, execution.realized_pnl, execution.fee, ZERO)
+            self._add_to_totals(connection, flow_id, entry.flow_pnl, execution.fee, ZERO)
             self._add_to_position(connection, flow_id, execution.asset, execution.size)
         return True
 
@@ -184,6 +200,7 @@ class SqlAlchemyFlowLedgerAdapter:
                 asset=payment.asset,
                 amount=payment.amount,
                 paid_at=payment.paid_at,
+                share_flow_id=flow_id if entry.share else WHOLE_PAYMENT,
             )
             .on_conflict_do_nothing(constraint="account_funding_once")
             .returning(account_funding.c.id)
@@ -193,6 +210,43 @@ class SqlAlchemyFlowLedgerAdapter:
         if flow_id is not None:
             self._add_to_totals(connection, flow_id, ZERO, ZERO, payment.amount)
         return True
+
+    def _replace_quotas(self, connection: Connection, account_id: UUID, change: QuotaChange) -> None:
+        # Held until the end of the transaction: two readings of an account never move its quotas together.
+        connection.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"quotas:{account_id}", 0))))
+        moved = frozenset(self._quotas_on(connection, account_id)) ^ frozenset(change.before)
+        if moved:
+            raise FlowQuotaConflictError
+        connection.execute(delete(flow_asset_quotas).where(flow_asset_quotas.c.account_id == account_id))
+        for quota in change.after:
+            connection.execute(
+                insert(flow_asset_quotas).values(
+                    tenant_id=self._tenant_id.value,
+                    account_id=account_id,
+                    flow_id=quota.flow_id.value,
+                    asset=quota.asset,
+                    size=quota.size,
+                    entry_price=quota.entry_price,
+                    leverage=quota.leverage,
+                )
+            )
+
+    def _quotas_on(self, connection: Connection, account_id: UUID) -> tuple[AssetQuota, ...]:
+        query = (
+            select(flow_asset_quotas)
+            .where(flow_asset_quotas.c.account_id == account_id)
+            .order_by(flow_asset_quotas.c.asset, flow_asset_quotas.c.flow_id)
+        )
+        return tuple(
+            AssetQuota(
+                FlowId(row["flow_id"]),
+                row["asset"],
+                row["size"],
+                row["entry_price"],
+                row["leverage"],
+            )
+            for row in connection.execute(query).mappings()
+        )
 
     def _add_movement(self, connection: Connection, account_id: UUID, movement: BalanceMovement) -> bool:
         statement = (
@@ -276,11 +330,20 @@ def _entry_of(row: RowMapping) -> LedgerEntry:
         liquidation=row["liquidation"],
         executed_at=row["executed_at"],
     )
-    return LedgerEntry(execution, _flow_of(row), ExecutionKind(row["kind"]), platform_order=row["platform_order"])
+    return LedgerEntry(
+        execution,
+        _flow_of(row),
+        ExecutionKind(row["kind"]),
+        platform_order=row["platform_order"],
+        protection=None if row["protection"] is None else CloseReason[row["protection"]],
+        quota_pnl=row["quota_pnl"],
+        share=row["share_flow_id"] != WHOLE_EXECUTION,
+    )
 
 
 def _funding_of(row: RowMapping) -> FundingEntry:
-    return FundingEntry(FundingPayment(row["asset"], row["amount"], row["paid_at"]), _flow_of(row))
+    payment = FundingPayment(row["asset"], row["amount"], row["paid_at"])
+    return FundingEntry(payment, _flow_of(row), share=row["share_flow_id"] != WHOLE_PAYMENT)
 
 
 def _movement_of(row: RowMapping) -> BalanceMovement:

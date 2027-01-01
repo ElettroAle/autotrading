@@ -28,6 +28,10 @@ paths:
   errori-temporanei-ritentati-in-ogni-passo-del-ciclo); lo stesso vale per piazzamento, aggiornamento e cancellazione
   delle protezioni, e una cancellazione di un ordine che l'exchange non ha più vale come riuscita (ADR
   protezioni-ritentate-nel-ciclo).
+- Su un asset condiviso un flusso apre e chiude la sua quota con un ordine della quantità chiesta, non reduce-only; le
+  protezioni hanno la quantità della quota nella direzione della posizione, e le altre le sorveglia la piattaforma (ADR
+  aperture-e-chiusure-di-un-flusso-sulla-sua-quota, stop-delle-quote-sull-exchange-e-sorvegliati). Vale quanto segue
+  per gli asset di un solo flusso.
 - La chiusura è reduce-only, totale o di una percentuale da 1 a 100 della posizione (`HeldPosition`, arrotondata ai
   passi dell'exchange), dal ciclo e dal comando manuale; la risposta dice se la posizione è chiusa tutta. Dopo una
   chiusura parziale eseguita le protezioni restano legate alla posizione ridotta; dopo una totale si cancellano (R5.4.1,

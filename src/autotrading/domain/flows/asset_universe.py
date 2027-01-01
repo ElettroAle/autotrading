@@ -94,18 +94,14 @@ class AssetUniverse:
             DEFAULT_MINIMUM_AGE_DAYS if minimum_age_days is None else minimum_age_days,
         )
 
-    def chosen(
-        self, histories: Iterable[AssetHistory], taken: frozenset[str], today: date
-    ) -> tuple[UniverseEntry, ...]:
-        """The first assets by volume of the last closed days, the oldest enough, alphabetical at equal volume; an asset
-        another flow of the account has is left out and the next one takes its place (R1.1.2).
-        """
+    def chosen(self, histories: Iterable[AssetHistory], today: date) -> tuple[UniverseEntry, ...]:
+        """The first assets by volume of the last closed days, the oldest enough, alphabetical at equal volume."""
         first_day = today - timedelta(days=self.volume_days)
         candidates = sorted(
             (
                 (history.volume_over(first_day, today), history.asset, history.age_days(today))
                 for history in histories
-                if history.asset not in taken and history.age_days(today) >= self.minimum_age_days
+                if history.age_days(today) >= self.minimum_age_days
             ),
             key=lambda candidate: (-candidate[0], candidate[1]),
         )

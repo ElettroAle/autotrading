@@ -1,5 +1,6 @@
+import { DRAFT_STATUS } from '@/types/flow-status';
+
 import { useFlow } from '../api/get-flow';
-import { DRAFT_STATUS } from '../api/get-flows';
 
 import { DraftReadiness } from './draft-readiness';
 import { FlowResults } from './flow-results';

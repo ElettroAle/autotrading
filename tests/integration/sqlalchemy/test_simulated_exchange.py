@@ -508,3 +508,19 @@ def test_the_settlement_liquidates_the_positions_in_common_without_owing_anythin
     assert liquidated == 1
     assert (state.positions, state.balance.amount) == ((), Decimal(0))
     assert window.executions[-1].liquidation
+
+
+def test_the_protection_of_a_quota_closes_its_quantity_alone(database: Engine) -> None:
+    # R1.1.10: on a shared asset each protection names the part of the position it closes.
+    simulated, account_id = opened_account(database)
+    long_btc(simulated, account_id)
+    held = simulated.position(access_of(account_id), "BTC")
+    assert held is not None
+    half = held.size / 2
+    simulated.place(access_of(account_id), replace(a_stop(Decimal(85000)), size=half))
+
+    simulated.settle({"BTC": btc_at(Decimal(84000))})
+
+    left = simulated.position(access_of(account_id), "BTC")
+    assert left is not None
+    assert left.size == half
