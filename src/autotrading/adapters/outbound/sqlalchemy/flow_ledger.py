@@ -214,7 +214,8 @@ class SqlAlchemyFlowLedgerAdapter:
     def _replace_quotas(self, connection: Connection, account_id: UUID, change: QuotaChange) -> None:
         # Held until the end of the transaction: two readings of an account never move its quotas together.
         connection.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"quotas:{account_id}", 0))))
-        if frozenset(self._quotas_on(connection, account_id)) != frozenset(change.before):
+        moved = frozenset(self._quotas_on(connection, account_id)) ^ frozenset(change.before)
+        if moved:
             raise FlowQuotaConflictError
         connection.execute(delete(flow_asset_quotas).where(flow_asset_quotas.c.account_id == account_id))
         for quota in change.after:

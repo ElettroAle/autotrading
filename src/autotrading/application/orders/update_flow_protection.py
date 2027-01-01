@@ -102,15 +102,20 @@ class _QuotaReplacement(_Replacement):
     def replaced(
         self, kind: ProtectionKind, price: Decimal, previous: PlacedProtection | None
     ) -> tuple[ProtectionNote, ...]:
-        asset, level = self.position.coin, self.market.rounded_price(price)
-        if previous is not None and previous.trigger_price == level:
-            return ()
+        level = self.market.rounded_price(price)
+        notes: tuple[ProtectionNote, ...] = ()
+        if previous is None or previous.trigger_price != level:
+            notes = (self._moved(kind, level, previous),)
+        return notes
+
+    def _moved(self, kind: ProtectionKind, level: Decimal, previous: PlacedProtection | None) -> ProtectionNote:
+        asset = self.position.coin
         refusals = self._aligned(LevelChange(self.command.flow_id, kind, level))
         refused = next((each for each in refusals if (each.flow_id, each.kind) == (self.command.flow_id, kind)), None)
         if refused is not None:
             note = f"{LEVEL_LABELS[kind]} {asset} non aggiornato, {refused.message}"
-            return (ProtectionNote(asset, note, refused=True),)
-        return (ProtectionNote(asset, _change(kind, asset, previous, level)),)
+            return ProtectionNote(asset, note, refused=True)
+        return ProtectionNote(asset, _change(kind, asset, previous, level))
 
     def removed(self, kind: ProtectionKind, previous: PlacedProtection | None) -> None:
         if previous is not None:

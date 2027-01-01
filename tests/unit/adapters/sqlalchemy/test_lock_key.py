@@ -19,7 +19,9 @@ def test_the_lock_of_an_asset_of_an_account_is_the_same_in_every_process_and_apa
         pair = asset_orders_key(account_id, asset)
         return [str(select(part).compile(compile_kwargs={"literal_binds": True})) for part in pair]
 
-    assert key(account, "SOL") == key(account, "SOL")
+    first, again = key(account, "SOL"), key(account, "SOL")
+
+    assert first == again
     assert key(account, "SOL")[0] == key(account, "BTC")[0]
     assert "779" in key(account, "SOL")[0]
     assert key(account, "SOL")[1] != key(account, "BTC")[1]
