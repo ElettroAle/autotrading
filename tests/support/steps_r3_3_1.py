@@ -69,7 +69,7 @@ class LateRows:
         self.recorded_at: datetime | None = None
         flows = InMemoryFlowRepositoryAdapter(self.store, self.tenant_id)
         accounts = FakeAccountThresholdsAdapter({self.account_id: "principale"})
-        record = RecordAccountExecutionsUseCase(flows, self.exchange, self.orders, self.ledger)
+        record = RecordAccountExecutionsUseCase(flows, self.exchange, self.orders, self.ledger, self.exchange)
         alarms = ReconciliationAlarmPorts(accounts, accounts, FakeReconciliationAlarmNoticeAdapter())
         self.reconcile = ReconcileAccountUseCase(
             flows,

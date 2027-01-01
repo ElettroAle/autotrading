@@ -33,7 +33,7 @@ Funzionalità: R2.5.2 Esportazione e importazione della configurazione
     Dato che "anna" ha importato il flusso "alfa bis"
     Quando "anna" assegna al flusso "alfa bis" il conto "principale", 100 USDC e l'asset "BTC"
     E "anna" avvia il flusso "alfa bis"
-    Allora l'avvio è rifiutato perché "BTC" è già usato dal flusso "alfa" sul conto "principale"
+    Allora il flusso "alfa bis" è nello stato "attivo"
 
   Scenario: File non valido
     Quando "anna" importa un file senza modello

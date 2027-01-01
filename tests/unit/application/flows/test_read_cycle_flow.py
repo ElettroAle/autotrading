@@ -106,7 +106,7 @@ class Bench:
         flows = InMemoryFlowRepositoryAdapter(self.store, TENANT)
         accounts = Accounts()
         thresholds = FakeAccountThresholdsAdapter({ACCOUNT: "test-1", OTHER_ACCOUNT: "test-2"})
-        record = RecordAccountExecutionsUseCase(flows, activity, InMemoryPlatformOrdersAdapter(), ledger)
+        record = RecordAccountExecutionsUseCase(flows, activity, InMemoryPlatformOrdersAdapter(), ledger, activity)
         reconcile = ReconcileAccountUseCase(
             flows,
             activity,

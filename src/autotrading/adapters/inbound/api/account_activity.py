@@ -37,6 +37,8 @@ class AccountActivityResponse(BaseModel):
     available_margin: str
     positions: list[ActivityPositionResponse]
     read_at: str
+    # The market price of the assets with quotas of the flows and no position (R1.1.10).
+    marks: dict[str, str]
 
     @classmethod
     def of(cls, activity: AccountActivity) -> AccountActivityResponse:
@@ -46,6 +48,7 @@ class AccountActivityResponse(BaseModel):
             available_margin=str(activity.available_margin),
             positions=[ActivityPositionResponse.of(position) for position in activity.positions],
             read_at=activity.read_at.isoformat(),
+            marks={asset: str(price) for asset, price in activity.marks.items()},
         )
 
 

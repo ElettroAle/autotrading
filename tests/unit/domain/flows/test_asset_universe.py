@@ -83,7 +83,7 @@ def test_the_volume_of_a_day_is_its_close_times_its_volume() -> None:
 def test_chooses_the_first_assets_by_volume_with_place_volume_and_age() -> None:
     histories = [history("ETH", 200), history("BTC", 300), history("SOL", 100)]
 
-    chosen = AssetUniverse(size=2).chosen(histories, frozenset(), TODAY)
+    chosen = AssetUniverse(size=2).chosen(histories, TODAY)
 
     assert chosen == (
         UniverseEntry(1, "BTC", Decimal(9000), 400),
@@ -95,13 +95,13 @@ def test_sums_only_the_closed_days_of_the_universe() -> None:
     long_history = history("BTC", 10, days=60, close=2)
     today_too = replace(long_history, days=(*long_history.days, DailyVolume(TODAY, Decimal(1), Decimal(10**6))))
 
-    [entry] = AssetUniverse(size=1, volume_days=7).chosen([today_too], frozenset(), TODAY)
+    [entry] = AssetUniverse(size=1, volume_days=7).chosen([today_too], TODAY)
 
     assert entry.volume == Decimal(70)
 
 
 def test_equal_volumes_go_in_alphabetical_order() -> None:
-    chosen = AssetUniverse(size=2).chosen([history("SOL", 5), history("ARB", 5), history("ETH", 5)], frozenset(), TODAY)
+    chosen = AssetUniverse(size=2).chosen([history("SOL", 5), history("ARB", 5), history("ETH", 5)], TODAY)
 
     assert [entry.asset for entry in chosen] == ["ARB", "ETH"]
 
@@ -109,7 +109,7 @@ def test_equal_volumes_go_in_alphabetical_order() -> None:
 def test_an_asset_younger_than_the_minimum_age_is_left_out() -> None:
     young = history("NUOVO", 10**6, listed_on=TODAY - timedelta(days=40))
 
-    chosen = AssetUniverse(size=2, minimum_age_days=90).chosen([young, history("BTC", 1)], frozenset(), TODAY)
+    chosen = AssetUniverse(size=2, minimum_age_days=90).chosen([young, history("BTC", 1)], TODAY)
 
     assert [entry.asset for entry in chosen] == ["BTC"]
 
@@ -117,15 +117,7 @@ def test_an_asset_younger_than_the_minimum_age_is_left_out() -> None:
 def test_an_asset_exactly_as_old_as_the_minimum_age_stays() -> None:
     aged = history("NUOVO", 10, listed_on=TODAY - timedelta(days=90))
 
-    assert [entry.asset for entry in AssetUniverse(minimum_age_days=90).chosen([aged], frozenset(), TODAY)] == ["NUOVO"]
-
-
-def test_an_asset_of_another_flow_is_left_out_and_the_next_takes_its_place() -> None:
-    histories = [history("SOL", 300), history("BTC", 200), history("ETH", 100)]
-
-    chosen = AssetUniverse(size=2).chosen(histories, frozenset({"SOL"}), TODAY)
-
-    assert [entry.asset for entry in chosen] == ["BTC", "ETH"]
+    assert [entry.asset for entry in AssetUniverse(minimum_age_days=90).chosen([aged], TODAY)] == ["NUOVO"]
 
 
 def test_the_update_names_the_assets_that_entered_and_left() -> None:

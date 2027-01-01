@@ -30,6 +30,7 @@ from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapte
 from tests.fakes.trading_access import TENANT
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import alignment, no_shared_assets
 from tests.support.trading import HYPERLIQUID, new_access
 
 FLOW_ID = UUID("7d0c6a52-4b0e-4f7e-9c55-2f1d0b8e6a11")
@@ -50,8 +51,9 @@ class Bench:
         self.protections = InMemoryProtectionRepositoryAdapter(self.store, TENANT)
         self.waits = FakePauseAdapter()
         self.calls = RetriedCalls(unlimited_retry(self.waits))
+        exchanges = {HYPERLIQUID: connection_of(self.exchange, self.protection_exchange)}
         self.use_case = UpdateFlowProtectionUseCase(
-            {HYPERLIQUID: connection_of(self.exchange, self.protection_exchange)}, self.protections
+            exchanges, self.protections, no_shared_assets(), alignment(exchanges, self.protections)
         )
         self.hold(Direction.LONG, Decimal(60000))
 

@@ -144,7 +144,8 @@ def _install_account_readings(server: FastMCP[object], use_cases: Callable[[], M
     @server.tool(
         description=(
             "Stato di un conto letto ora dall'exchange: saldo, margine disponibile, posizioni aperte con leva, prezzi, "
-            "PnL non realizzato e prezzo di liquidazione, e istante della lettura."
+            "PnL non realizzato e prezzo di liquidazione, e istante della lettura; per gli asset condivisi fra flussi "
+            "anche la posizione complessiva con la quota di ogni flusso."
         ),
         annotations=READING,
         output_schema=output_of(AccountStateView),

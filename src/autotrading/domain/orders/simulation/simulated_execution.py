@@ -14,7 +14,6 @@ from autotrading.domain.orders.errors import (
 from autotrading.domain.orders.limit_order import LimitOrder
 from autotrading.domain.orders.market import Market
 from autotrading.domain.orders.market_order import MarketOrder
-from autotrading.domain.orders.protection_kind import ProtectionKind
 from autotrading.domain.orders.protection_order import ProtectionOrder
 from autotrading.domain.orders.simulation.simulated_account import SimulatedAccount
 from autotrading.domain.orders.simulation.simulated_fill import SimulatedFill, SimulatedTrade
@@ -141,13 +140,15 @@ class SimulatedExecution:
     def protection(
         self, account: SimulatedAccount, market: Market, protection: ProtectionOrder, at: datetime
     ) -> SimulatedTrade:
-        """The whole position closed at the market, the price of the protection being reached: always with the
-        slippage of the simulation, whatever order book the market carries (R6.3.3).
+        """The position, or the quantity the protection of a quota names, closed at the market, the price of the
+        protection being reached: always with the slippage of the simulation, whatever order book the market carries
+        (R6.3.3, R1.1.10).
         """
         held = account.position_of(protection.asset)
         if held is None or held.direction is not protection.closing_direction:
             raise ReduceOnlyWithoutPositionError(protection.asset)
-        closing = held.held.closing_order(self._slippage)
+        size = held.size if protection.size is None else min(protection.size, held.size)
+        closing = held.held.closing_order(self._slippage, size)
         return self.market_order(account, replace(market, depth=None), closing, held.leverage, at)
 
     @staticmethod
@@ -164,15 +165,6 @@ class SimulatedExecution:
         """
         price = position.mark
         return _liquidated(account, position, _Liquidation(price, position.unrealized_pnl(price)), at)
-
-    @staticmethod
-    def triggered(protection: ProtectionOrder, price: Decimal) -> bool:
-        """Whether the price reached the protection: a stop loss against the position, a take profit in its favour."""
-        protects_long = protection.closing_direction is Direction.LONG
-        limits_loss = protection.kind is ProtectionKind.STOP_LOSS
-        if protects_long == limits_loss:
-            return price <= protection.trigger_price
-        return price >= protection.trigger_price
 
     def _price(self, market: Market, order: MarketOrder, size: Decimal) -> Decimal:
         """The price of the size the order executes, never beyond the slippage the order accepts."""

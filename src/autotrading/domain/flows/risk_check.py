@@ -61,8 +61,9 @@ class RiskState:
     losses stops the openings on its side, on its asset or on every asset of the flow (R5.5.2). With a limit on the
     account, the exposure of every flow of the account on each side is what an opening adds its value to (R5.5.5).
     An opening at limit still waiting counts as an open position: its margin and its value are in those of the open
-    positions, and its asset takes no other opening (R1.5.6). The size and the price of each open position measure a
-    close of a part of it against the exchange minimum (R5.4.1).
+    positions, and its asset takes no other opening (R1.5.6). A shared asset whose position on the account is not the
+    sum of the quotas takes no opening until they match again (R1.1.10). The size and the price of each open position
+    measure a close of a part of it against the exchange minimum (R5.4.1).
     """
 
     currency: str
@@ -78,6 +79,7 @@ class RiskState:
     account_exposure_limit: AccountExposureLimit | None = None
     waiting_openings: frozenset[str] = frozenset()
     open_sizes: Mapping[str, PositionSize] = field(default_factory=lambda: frozendict({}))
+    unmatched_assets: frozenset[str] = frozenset()
 
     @property
     def open_assets(self) -> frozenset[str]:
@@ -219,14 +221,24 @@ class RiskCheck:
             return BlockedDecision.zero_quota(intent.asset)
         if self._opens_after_closes:
             return DeferredOpening(intent.asset, intent)
-        if self._state.openings_suspended is not None:
-            return BlockedDecision.opening(intent.asset, self._state.openings_suspended)
+        suspended = self._suspension_of(intent.asset)
+        if suspended is not None:
+            return BlockedDecision.opening(intent.asset, suspended)
         block = self._state.reopening_block_of(intent.side, intent.asset)
         if block is not None:
             return BlockedDecision(intent.asset, block.opening_reason(intent.asset))
         if limits is None:
             return HeldPosition(intent.asset)
         return self._committed(self._within_account(self._open(intent, limits)))
+
+    def _suspension_of(self, asset: str) -> str | None:
+        """Why no opening is taken now: the flow's openings are suspended, or the asset is shared and its position on
+        the account is not the sum of the quotas."""
+        if self._state.openings_suspended is not None:
+            return self._state.openings_suspended
+        if asset in self._state.unmatched_assets:
+            return f"posizione su {asset} sul conto diversa dalla somma delle quote dei flussi"
+        return None
 
     def _within_account(self, outcome: RiskOutcome) -> RiskOutcome:
         """An opening that would bring the exposure of the account on its side beyond the limit is blocked: exactly at

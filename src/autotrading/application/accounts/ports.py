@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from typing import Protocol
+from uuid import UUID
 
 from autotrading.domain.accounts.account import Account
 from autotrading.domain.accounts.account_id import AccountId
@@ -8,6 +9,7 @@ from autotrading.domain.accounts.account_name import AccountName
 from autotrading.domain.accounts.account_state import AccountState
 from autotrading.domain.accounts.credential_field import CredentialField
 from autotrading.domain.accounts.credentials import Credentials
+from autotrading.domain.accounts.position import Position
 from autotrading.domain.accounts.sealed_credentials import SealedCredentials
 from autotrading.domain.accounts.virtual_balance import VirtualBalance
 
@@ -81,6 +83,46 @@ class AccountStatePort(Protocol):
     def read_state(self, account_id: AccountId) -> AccountState:
         """Raises the errors of ExchangePort, AccountNotFoundError, or WorkerUnavailableError."""
         ...
+
+
+class FlowQuotaPort(Protocol):
+    """The quota of a flow on a shared asset: size signed, positive for a long one (R1.1.10)."""
+
+    @property
+    def flow_id(self) -> UUID: ...
+
+    @property
+    def flow_name(self) -> str: ...
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def entry_price(self) -> Decimal: ...
+
+    @property
+    def leverage(self) -> int: ...
+
+
+class SharedHoldingPort(Protocol):
+    """A shared asset of an account: the signed sum of the quotas and the quotas (R1.1.10)."""
+
+    @property
+    def asset(self) -> str: ...
+
+    @property
+    def size(self) -> Decimal: ...
+
+    @property
+    def quotas(self) -> tuple[FlowQuotaPort, ...]: ...
+
+
+class AccountQuotasPort(Protocol):
+    """Bound to the tenant of the request: the quotas of the flows on the assets one of its accounts shares, given the
+    positions the exchange shows of it (R1.1.10, ADR quote-leggibili-da-dashboard-api-e-mcp).
+    """
+
+    def execute(self, account_id: UUID, positions: tuple[Position, ...]) -> tuple[SharedHoldingPort, ...]: ...
 
 
 class AccountRepositoryPort(Protocol):

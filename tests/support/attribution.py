@@ -81,7 +81,7 @@ class AttributionBench:
         self.closed_by_protection = InMemoryProtectionClosingsAdapter()
         flows = InMemoryFlowRepositoryAdapter(self.store, TENANT)
         self.ledger = InMemoryFlowLedgerAdapter()
-        self.record = RecordAccountExecutionsUseCase(flows, self.exchange, self.orders, self.ledger)
+        self.record = RecordAccountExecutionsUseCase(flows, self.exchange, self.orders, self.ledger, self.exchange)
         self.read_state = ReadFlowStateUseCase(
             flows,
             account_readings(self.exchange),

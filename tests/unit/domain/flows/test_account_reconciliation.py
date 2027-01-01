@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -10,6 +11,7 @@ from autotrading.domain.flows.account_reconciliation import (
     AccountReconciliation,
     OutsideClosing,
 )
+from autotrading.domain.flows.asset_quota import AssetQuota, QuotaBook
 from autotrading.domain.flows.balance_comparison import BalanceComparison
 from autotrading.domain.flows.closed_position import CloseReason
 from autotrading.domain.flows.flow import Flow
@@ -606,3 +608,92 @@ def test_a_reading_without_open_positions_is_never_due() -> None:
     reading = previous({FlowId.new(): frozenset(), FlowId.new(): frozenset()})
 
     assert not reading.due_for_reconciliation(BEFORE + INTERVAL * 100, INTERVAL)
+
+
+def shared_book(alfa: Flow, beta: Flow, *, alfa_size: str = "10", beta_size: str = "5") -> QuotaBook:
+    quotas = tuple(
+        AssetQuota(flow.id, "SOL", Decimal(size), Decimal(100), 1)
+        for flow, size in ((alfa, alfa_size), (beta, beta_size))
+        if Decimal(size)
+    )
+    return QuotaBook(frozenset({"SOL"}), quotas)
+
+
+def reconcile_shared(
+    flows: list[Flow],
+    book: QuotaBook,
+    size: str,
+    *,
+    new: tuple[LedgerEntry, ...] = (),
+    booked: tuple[LedgerEntry, ...] = (),
+    last: AccountReading | None = None,
+) -> AccountReconciliation:
+    positions = (a_position("SOL", size=Decimal(size)),) if Decimal(size) else ()
+    ledger = AccountLedger(new, ())
+    activity = an_activity(positions=positions)
+    return AccountReconciliation.of(ACCOUNT, flows, activity, last, ledger, AccountLedger(booked, ()), Decimal(1), book)
+
+
+def of_quota(execution: Execution, flow: Flow, pnl: str, protection: CloseReason | None = None) -> LedgerEntry:
+    return LedgerEntry(
+        execution,
+        flow.id,
+        ExecutionKind.FLOW_ORDER,
+        platform_order=protection is not None,
+        protection=protection,
+        quota_pnl=Decimal(pnl),
+        share=True,
+    )
+
+
+def test_a_shared_position_that_is_not_the_sum_of_the_quotas_is_unattributable() -> None:
+    alfa, beta = flow_on("SOL"), flow_on("SOL")
+
+    result = reconcile_shared([alfa, beta], shared_book(alfa, beta), "17")
+
+    assert result.items == (
+        UnattributableItem(ACCOUNT, UnattributableKind.POSITION, "SOL", "SOL", Decimal(2), READ_AT),
+    )
+    assert "SOL" in result.open_assets
+
+
+def test_a_shared_position_equal_to_the_sum_of_the_quotas_is_of_each_flow_with_its_quota() -> None:
+    alfa, beta = flow_on("SOL"), flow_on("SOL")
+
+    result = reconcile_shared([alfa, beta], shared_book(alfa, beta, beta_size="0"), "10")
+
+    assert result.items == ()
+    assert result.reading.open_assets == {alfa.id: frozenset({"SOL"}), beta.id: frozenset()}
+
+
+@pytest.mark.parametrize(("left", "partial"), [("0", False), ("4", True)])
+def test_a_protection_of_a_quota_enters_the_history_of_its_flow_alone(left: str, partial: bool) -> None:
+    alfa, beta = flow_on("SOL"), flow_on("SOL")
+    fill = a_fill("SOL", uuid4(), size=Decimal(-6), executed_at=BEFORE + timedelta(minutes=1))
+    entry = of_quota(fill, alfa, "-30", CloseReason.STOP_LOSS)
+    last = previous({alfa.id: frozenset({"SOL"}), beta.id: frozenset({"SOL"})})
+    book = shared_book(alfa, beta, alfa_size=left)
+
+    result = reconcile_shared([alfa, beta], book, str(Decimal(left) + 5), booked=(entry,), last=last)
+
+    (closing,) = result.closed_by_protection
+    assert (closing.flow_id, closing.reason, closing.realized_pnl) == (alfa.id, CloseReason.STOP_LOSS, Decimal(-30))
+    assert (closing.of_quota, closing.partial) == (True, partial)
+    assert result.closed_outside == ()
+
+
+def test_a_shared_position_closed_outside_gives_each_flow_the_pnl_and_fee_of_its_quota() -> None:
+    alfa, beta = flow_on("SOL"), flow_on("SOL")
+    entries = tuple(
+        of_quota(replace(a_fill("SOL", None, size=Decimal(size)), fee=Decimal(fee)), flow, pnl)
+        for flow, size, fee, pnl in ((alfa, "-10", "2", "50"), (beta, "-5", "1", "-25"))
+    )
+    last = previous({alfa.id: frozenset({"SOL"}), beta.id: frozenset({"SOL"})})
+    book = shared_book(alfa, beta, alfa_size="0", beta_size="0")
+
+    result = reconcile_shared([alfa, beta], book, "0", new=entries, booked=entries, last=last)
+
+    assert [(c.flow_id, c.realized_pnl, c.fee) for c in result.closed_outside] == [
+        (alfa.id, Decimal(50), Decimal(2)),
+        (beta.id, Decimal(-25), Decimal(1)),
+    ]

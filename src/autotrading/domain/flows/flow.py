@@ -89,7 +89,7 @@ class Flow(TenantOwned):
 
     def duplicated(self) -> Flow:
         """A new draft with the strategy, the account and the capital of the version in force, its own history and no
-        asset: two flows of one account never share an asset (R2.4.1, RF-02.05, ADR
+        asset, which the user chooses (R2.4.1, RF-02.05, ADR
         bozza-configurata-dall-editor-e-duplica-con-conto)."""
         name = FlowName(self.name.value + COPY_SUFFIX)
         draft = Flow.drafted(self.tenant_id, name, FlowStrategy.of(self.configuration))

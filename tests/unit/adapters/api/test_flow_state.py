@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from autotrading.adapters.inbound.api.app import HealthReport, create_api
 from autotrading.adapters.inbound.api.flow_state import FlowStateResponse
 from autotrading.application.tenancy.resolve_tenant import ResolveTenantUseCase
+from autotrading.domain.flows.asset_quota import AssetQuota
 from autotrading.domain.flows.balance_comparison import BalanceComparison
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
 from autotrading.domain.flows.consecutive_loss_limit import ConsecutiveLossLimit
@@ -125,6 +126,7 @@ def test_the_state_of_a_flow_answers_its_attributed_values(client_of: Client, pl
                 "stop_price": None,
                 "invalidation": None,
                 "max_profit_reached": None,
+                "shared": False,
             }
         ],
         "summary": {
@@ -234,6 +236,19 @@ def test_a_position_whose_stop_follows_the_price_answers_the_largest_profit_it_r
     [position] = anna.get(f"/flows/{flow.id.value}/state").json()["positions"]
 
     assert position["max_profit_reached"] == "30.5"
+
+
+def test_the_position_on_an_asset_shared_with_another_flow_says_so(client_of: Client, platform: Platform) -> None:
+    anna = client_of("anna")
+    flow, other = flow_of(platform, "anna"), flow_of(platform, "anna")
+    for sharing in (flow, other):
+        platform.flows.flows[platform.flows.flows.index(sharing)] = replace(sharing, status=FlowStatus.ACTIVE)
+    platform.account_activity.activities[flow.assigned_account_id] = an_activity(positions=(a_position("BTC"),))
+    platform.ledger.quotas[flow.assigned_account_id] = (AssetQuota(flow.id, "BTC", Decimal(1), Decimal(100), 1),)
+
+    [position] = anna.get(f"/flows/{flow.id.value}/state").json()["positions"]
+
+    assert (position["shared"], position["size"]) == (True, "1")
 
 
 def test_a_flow_of_another_tenant_is_not_found(client_of: Client, platform: Platform) -> None:

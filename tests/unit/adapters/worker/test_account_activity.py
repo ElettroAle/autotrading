@@ -10,9 +10,12 @@ import pytest
 from autotrading.adapters.inbound.api.worker import create_worker_api
 from autotrading.adapters.outbound.worker.account_activity import TIMEOUT_SECONDS, WorkerAccountActivityAdapter
 from autotrading.application.flows.errors import FlowAccountNotFoundError, FlowExchangeUnavailableError
+from autotrading.domain.flows.asset_quota import AssetQuota
+from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.support.activity import a_position, an_activity
+from tests.support.platform import HYPERLIQUID
 from tests.support.served_in_memory import served_in_memory
 from tests.support.worker import TENANT, TOKEN, Worker
 
@@ -52,6 +55,16 @@ def test_the_activity_read_by_the_worker_arrives_unchanged(worker: Worker) -> No
     worker.activity_reader.activities[address] = activity
 
     assert adapter_on(worker).execute(account.id.value) == activity
+
+
+def test_the_market_prices_of_the_quotas_without_a_position_arrive_from_the_worker(worker: Worker) -> None:
+    account = worker.saved_account()
+    address = worker.vault[account.credentials.ciphertext][2].value("account_address")
+    worker.activity_reader.activities[address] = an_activity()
+    worker.markets[HYPERLIQUID].prices["SOL"] = Decimal("150.25")
+    worker.ledger.quotas[account.id.value] = (AssetQuota(FlowId.new(), "SOL", Decimal(1), Decimal(100), 1),)
+
+    assert adapter_on(worker).execute(account.id.value).marks == {"SOL": Decimal("150.25")}
 
 
 def test_the_worker_no_longer_sends_the_movements_of_the_balance(worker: Worker) -> None:

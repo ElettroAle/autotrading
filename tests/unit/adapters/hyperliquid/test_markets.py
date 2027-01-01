@@ -209,3 +209,13 @@ def test_candles_that_cannot_be_read_are_volumes_not_available(failure: Exceptio
         HyperliquidMarketsAdapter(TESTNET_API_URL, sdk).histories(7, TODAY)
 
     assert refusal.value.__cause__ is failure
+
+
+def test_the_price_of_an_asset_is_its_mid_price() -> None:
+    assert HyperliquidMarketsAdapter(TESTNET_API_URL, FakeSdk()).price_of("ETH") == Decimal("3100.0")
+
+
+@pytest.mark.parametrize("mids", [{}, {"ETH": "many"}])
+def test_a_price_of_unexpected_shape_is_unavailable(mids: object) -> None:
+    with pytest.raises(FlowExchangeUnavailableError):
+        HyperliquidMarketsAdapter(TESTNET_API_URL, FakeSdk(mids_answer=mids)).price_of("ETH")

@@ -23,6 +23,7 @@ from tests.fakes.protection_repository import InMemoryProtectionRepositoryAdapte
 from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import alignment, no_shared_assets
 from tests.support.trading import HYPERLIQUID, new_access
 
 FLOW_ID = uuid4()
@@ -66,7 +67,9 @@ class Bench:
     @property
     def use_case(self) -> MoveFlowStopUseCase:
         exchanges = {HYPERLIQUID: connection_of(self.exchange, self.protection_exchange)}
-        update = UpdateFlowProtectionUseCase(exchanges, self.protections)
+        update = UpdateFlowProtectionUseCase(
+            exchanges, self.protections, no_shared_assets(), alignment(exchanges, self.protections)
+        )
         return MoveFlowStopUseCase(self.accesses.use_case, update, unlimited_retry(self.waits))
 
     def move(self, stop: int) -> str | None:

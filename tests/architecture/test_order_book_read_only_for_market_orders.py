@@ -25,6 +25,9 @@ SENDING_MARKET_ORDERS = frozenset(
         # The rest of an order at limit goes to the market when its wait ends (ADR
         # ordini-in-attesa-seguiti-dal-controllo-periodico-dei-conti).
         "application/orders/follow_waiting_orders.py",
+        # The closing of a quota whose stop or take profit the price reached is a market order (ADR
+        # stop-delle-quote-sull-exchange-e-sorvegliati).
+        "application/orders/guard_quota_stops.py",
     }
 )
 SETTLEMENT = "application/orders/settle_simulated_positions.py"

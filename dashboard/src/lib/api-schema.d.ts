@@ -1371,8 +1371,8 @@ export interface paths {
         };
         /**
          * Preview Asset Universe
-         * @description The universe the parameters choose today on the account, also before the flow exists; the flow being
-         *     modified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume).
+         * @description The universe the parameters choose today on the account, also before the flow exists, the assets of the
+         *     other flows included (R7.2.4, R1.1.10, ADR universo-automatico-degli-asset-per-volume).
          */
         get: operations["preview_asset_universe_accounts__account_id__asset_universe_get"];
         put?: never;
@@ -1679,6 +1679,27 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * AccountQuotaResponse
+         * @description The quota of a flow on a shared asset: its own side, quantity, entry price and leverage (R1.1.10).
+         */
+        AccountQuotaResponse: {
+            /**
+             * Flow Id
+             * Format: uuid
+             */
+            flow_id: string;
+            /** Flow Name */
+            flow_name: string;
+            /** Side */
+            side: string;
+            /** Size */
+            size: string;
+            /** Entry Price */
+            entry_price: string;
+            /** Leverage */
+            leverage: number;
+        };
         /** AccountReadingResponse */
         AccountReadingResponse: {
             /** Balance */
@@ -1750,6 +1771,8 @@ export interface components {
             positions: components["schemas"]["PositionResponse"][];
             /** Read At */
             read_at: string;
+            /** Shared Assets */
+            shared_assets: components["schemas"]["SharedPositionResponse"][];
         };
         /**
          * AccountSummaryResponse
@@ -3067,6 +3090,8 @@ export interface components {
             invalidation: string | null;
             /** Max Profit Reached */
             max_profit_reached: string | null;
+            /** Shared */
+            shared: boolean;
         };
         /**
          * FlowRankingResponse
@@ -4221,6 +4246,20 @@ export interface components {
             max_total_margin_exposure_percent: string | null;
             /** Max Total Value Exposure Percent */
             max_total_value_exposure_percent: string | null;
+        };
+        /**
+         * SharedPositionResponse
+         * @description The net position of a shared asset, without a side when the quotas cancel each other out, and its quotas.
+         */
+        SharedPositionResponse: {
+            /** Asset */
+            asset: string;
+            /** Side */
+            side: string | null;
+            /** Size */
+            size: string;
+            /** Quotas */
+            quotas: components["schemas"]["AccountQuotaResponse"][];
         };
         /**
          * SourceAdapterResponse

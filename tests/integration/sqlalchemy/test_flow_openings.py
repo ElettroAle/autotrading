@@ -155,3 +155,21 @@ def test_the_openings_of_another_tenant_are_never_read(database: Engine) -> None
     record(database, tenant_id, executed(a_request(flow)))
 
     assert SqlAlchemyFlowOpeningsAdapter(database, other_tenant).last_opening(flow.id, "BTC") is None
+
+
+def test_the_closing_of_a_quota_is_never_the_opening_of_a_position(database: Engine) -> None:
+    # R1.1.10, ADR aperture-e-chiusure-di-un-flusso-sulla-sua-quota: sent not reduce only, it still closes.
+    tenant_id, flow = new_flow(database)
+    closing = a_request(flow, direction=Direction.SHORT)
+    quota_closing = replace(closing, market_order=replace(closing.market_order, quota_entry_price=Decimal(90000)))
+    record(
+        database,
+        tenant_id,
+        executed(a_request(flow)),
+        executed(quota_closing, later_by=timedelta(hours=1), price="102000"),
+    )
+
+    opening = SqlAlchemyFlowOpeningsAdapter(database, tenant_id).last_opening(flow.id, "BTC")
+
+    assert opening is not None
+    assert (opening.side, opening.end.price) == (TradeSide.LONG, Decimal("100030.5"))

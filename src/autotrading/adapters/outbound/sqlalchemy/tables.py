@@ -93,6 +93,7 @@ orders = Table(
     Column("coin", Text, nullable=False),
     Column("direction", Text, nullable=False),
     Column("reduce_only", Boolean, nullable=False),
+    Column("quota_entry_price", Numeric),
     Column("leverage", Integer, nullable=False),
     Column("requested_size", Numeric, nullable=False),
     Column("slippage", Numeric, nullable=False),
@@ -528,7 +529,16 @@ account_fills = Table(
     Column("liquidation", Boolean, nullable=False),
     Column("executed_at", DateTime(timezone=True), nullable=False),
     Column("recorded_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
-    UniqueConstraint("tenant_id", "account_id", "fill_id", "exchange_order_id", name="account_fills_once"),
+    # The PnL on the quota of the flow, for an execution on a shared asset (R1.1.10).
+    Column("quota_pnl", Numeric),
+    # The stop loss or take profit of the flow that executed, when the execution is one.
+    Column("protection", Text),
+    # The flow of a part of an execution on the account divided among quotas, the zero identifier otherwise: an
+    # execution enters once, or once for each of its parts (R1.1.10).
+    Column("share_flow_id", Uuid, nullable=False, server_default=text("'00000000-0000-0000-0000-000000000000'")),
+    UniqueConstraint(
+        "tenant_id", "account_id", "fill_id", "exchange_order_id", "share_flow_id", name="account_fills_once"
+    ),
 )
 
 account_funding = Table(
@@ -542,7 +552,10 @@ account_funding = Table(
     Column("amount", Numeric, nullable=False),
     Column("paid_at", DateTime(timezone=True), nullable=False),
     Column("recorded_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
-    UniqueConstraint("tenant_id", "account_id", "asset", "paid_at", name="account_funding_once"),
+    # The flow of a share of a payment divided among the quotas of a shared asset, the zero identifier otherwise: a
+    # payment enters once, or once for each of its shares (R1.1.10).
+    Column("share_flow_id", Uuid, nullable=False, server_default=text("'00000000-0000-0000-0000-000000000000'")),
+    UniqueConstraint("tenant_id", "account_id", "asset", "paid_at", "share_flow_id", name="account_funding_once"),
 )
 
 # The deposits, withdrawals and transfers of every account, read with the executions from the same cursor (ADR
@@ -587,6 +600,21 @@ flow_position_totals = Table(
     Column("asset", Text, primary_key=True),
     Column("tenant_id", Uuid, ForeignKey("tenants.id"), nullable=False),
     Column("size", Numeric, nullable=False),
+)
+
+# The quota of each flow on an asset it shares with other flows of the account (R1.1.10, ADR
+# quote-dei-flussi-su-un-asset-condiviso).
+flow_asset_quotas = Table(
+    "flow_asset_quotas",
+    metadata,
+    Column("flow_id", Uuid, primary_key=True),
+    Column("asset", Text, primary_key=True),
+    Column("tenant_id", Uuid, ForeignKey("tenants.id"), nullable=False),
+    Column("account_id", Uuid, nullable=False),
+    Column("size", Numeric, nullable=False),
+    Column("entry_price", Numeric, nullable=False),
+    Column("leverage", Integer, nullable=False),
+    ForeignKeyConstraint(["flow_id", "tenant_id"], ["flows.id", "flows.tenant_id"]),
 )
 
 # The messages to external systems until they are delivered: the queue of the outbox carries only their identity (ADR
@@ -647,7 +675,10 @@ flow_protections = Table(
     Column("asset", Text, nullable=False),
     Column("kind", Text, nullable=False),
     Column("trigger_price", Numeric, nullable=False),
-    Column("exchange_order_id", Text, nullable=False),
+    # Empty for the level of a quota nothing waits for on the exchange (R1.1.10).
+    Column("exchange_order_id", Text),
+    # The quantity the order on the exchange takes; empty for the whole position.
+    Column("size", Numeric),
     Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("removed_at", DateTime(timezone=True)),
     ForeignKeyConstraint(["account_id", "tenant_id"], ["accounts.id", "accounts.tenant_id"]),
@@ -671,6 +702,7 @@ waiting_orders = Table(
     Column("coin", Text, nullable=False),
     Column("direction", Text, nullable=False),
     Column("reduce_only", Boolean, nullable=False),
+    Column("quota_entry_price", Numeric),
     Column("leverage", Integer, nullable=False),
     Column("size", Numeric, nullable=False),
     Column("price", Numeric, nullable=False),
@@ -801,6 +833,8 @@ simulated_protections = Table(
     Column("closing_direction", Text, nullable=False),
     Column("trigger_price", Numeric, nullable=False),
     Column("client_order_id", Uuid, nullable=False, unique=True),
+    # The quantity of the position the protection closes; empty for the whole position (R1.1.10).
+    Column("size", Numeric),
     Column("placed_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     # Set once the protection stops waiting: executed, cancelled, or gone with its position.
     Column("closed_at", DateTime(timezone=True)),

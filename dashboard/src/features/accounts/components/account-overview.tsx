@@ -10,6 +10,7 @@ import { CredentialsExpiry } from './credentials-expiry';
 import { Detail } from './detail';
 import { FlowsValue } from './flows-value';
 import { PublicFields } from './public-fields';
+import { SharedPositions } from './shared-positions';
 
 const AccountOnExchange = ({ account }: { readonly account: Account }) => {
   const exchanges = useSupportedExchanges();
@@ -33,26 +34,29 @@ export const AccountOverview = ({ accountId }: { readonly accountId: string }) =
     return null;
   }
   return (
-    <Card as="section" aria-label={`Panoramica del conto ${account.name}`} className="min-w-0">
-      <dl className={DETAILS_GRID}>
-        {hasPublicFields(account) && (
-          <Detail term="Conto sull'exchange">
-            <AccountOnExchange account={account} />
+    <>
+      <Card as="section" aria-label={`Panoramica del conto ${account.name}`} className="min-w-0">
+        <dl className={DETAILS_GRID}>
+          {hasPublicFields(account) && (
+            <Detail term="Conto sull'exchange">
+              <AccountOnExchange account={account} />
+            </Detail>
+          )}
+          <Detail term="Saldo (con risultato aperto)">
+            <AccountBalance account={account} />
           </Detail>
-        )}
-        <Detail term="Saldo (con risultato aperto)">
-          <AccountBalance account={account} />
-        </Detail>
-        <Detail term="Valore dei flussi">
-          <FlowsValue account={account} />
-        </Detail>
-        <Detail term="Capitale libero">
-          <AccountFreeCapital account={account} />
-        </Detail>
-        <Detail term="Scadenza delle credenziali">
-          <CredentialsExpiry account={account} />
-        </Detail>
-      </dl>
-    </Card>
+          <Detail term="Valore dei flussi">
+            <FlowsValue account={account} />
+          </Detail>
+          <Detail term="Capitale libero">
+            <AccountFreeCapital account={account} />
+          </Detail>
+          <Detail term="Scadenza delle credenziali">
+            <CredentialsExpiry account={account} />
+          </Detail>
+        </dl>
+      </Card>
+      <SharedPositions accountId={accountId} />
+    </>
   );
 };

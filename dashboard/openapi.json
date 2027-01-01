@@ -4414,7 +4414,7 @@
           "flussi"
         ],
         "summary": "Preview Asset Universe",
-        "description": "The universe the parameters choose today on the account, also before the flow exists; the flow being\nmodified keeps its own assets in it (R7.2.4, ADR universo-automatico-degli-asset-per-volume).",
+        "description": "The universe the parameters choose today on the account, also before the flow exists, the assets of the\nother flows included (R7.2.4, R1.1.10, ADR universo-automatico-degli-asset-per-volume).",
         "operationId": "preview_asset_universe_accounts__account_id__asset_universe_get",
         "security": [
           {
@@ -6381,6 +6381,46 @@
         "title": "AccountDetailsResponse",
         "description": "An account as its owner reads it: secret credentials are only declared present, never returned (R0.2.3); the\npublic fields the exchange declares are shown by name (Bug 401)."
       },
+      "AccountQuotaResponse": {
+        "properties": {
+          "flow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Flow Id"
+          },
+          "flow_name": {
+            "type": "string",
+            "title": "Flow Name"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "leverage": {
+            "type": "integer",
+            "title": "Leverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flow_id",
+          "flow_name",
+          "side",
+          "size",
+          "entry_price",
+          "leverage"
+        ],
+        "title": "AccountQuotaResponse",
+        "description": "The quota of a flow on a shared asset: its own side, quantity, entry price and leverage (R1.1.10)."
+      },
       "AccountReadingResponse": {
         "properties": {
           "balance": {
@@ -6556,6 +6596,13 @@
           "read_at": {
             "type": "string",
             "title": "Read At"
+          },
+          "shared_assets": {
+            "items": {
+              "$ref": "#/components/schemas/SharedPositionResponse"
+            },
+            "type": "array",
+            "title": "Shared Assets"
           }
         },
         "type": "object",
@@ -6563,7 +6610,8 @@
           "balance",
           "available_margin",
           "positions",
-          "read_at"
+          "read_at",
+          "shared_assets"
         ],
         "title": "AccountStateResponse",
         "description": "The state of an account read from the exchange at the request (R0.2.2): the same body from worker and API."
@@ -10199,6 +10247,10 @@
               }
             ],
             "title": "Max Profit Reached"
+          },
+          "shared": {
+            "type": "boolean",
+            "title": "Shared"
           }
         },
         "type": "object",
@@ -10215,7 +10267,8 @@
           "target_price",
           "stop_price",
           "invalidation",
-          "max_profit_reached"
+          "max_profit_reached",
+          "shared"
         ],
         "title": "FlowPositionResponse",
         "description": "An open position of the flow (R1.6.1, R2.2.4) with its exit plan in force (R3.1.1); the percent is absent for a\nposition without margin, each level of the plan when the agent declared none. The largest profit the position\nreached is null unless the stop of the flow follows the price (R5.5.1)."
@@ -13318,6 +13371,45 @@
           "max_total_value_exposure_percent"
         ],
         "title": "RiskLimitsResponse"
+      },
+      "SharedPositionResponse": {
+        "properties": {
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "quotas": {
+            "items": {
+              "$ref": "#/components/schemas/AccountQuotaResponse"
+            },
+            "type": "array",
+            "title": "Quotas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset",
+          "side",
+          "size",
+          "quotas"
+        ],
+        "title": "SharedPositionResponse",
+        "description": "The net position of a shared asset, without a side when the quotas cancel each other out, and its quotas."
       },
       "SourceAdapterResponse": {
         "properties": {

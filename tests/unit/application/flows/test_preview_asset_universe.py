@@ -20,7 +20,7 @@ from autotrading.domain.flows.flow_status import FlowStatus
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.cycles import FakeClockAdapter
 from tests.fakes.flow_account import FakeFlowAccountAdapter
-from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.flow_repository import FlowStore
 from tests.fakes.universe_markets import FakeUniverseMarketsAdapter
 from tests.support.flows import a_configuration, a_flow
 
@@ -33,7 +33,6 @@ def world() -> tuple[FlowStore, FakeUniverseMarketsAdapter, PreviewAssetUniverse
     store, accounts, markets = FlowStore(), FakeFlowAccountAdapter(), FakeUniverseMarketsAdapter()
     accounts.add(ACCOUNT, Decimal(1000))
     use_case = PreviewAssetUniverseUseCase(
-        InMemoryFlowRepositoryAdapter(store, TENANT),
         UniverseMarkets(accounts, {"Hyperliquid": markets}),
         FakeClockAdapter(datetime(2025, 12, 22, 10, tzinfo=UTC)).now,
     )
@@ -66,7 +65,7 @@ def test_the_parameters_not_given_take_their_defaults(
     assert "NUOVO" not in {entry.asset for entry in entries}
 
 
-def test_the_flow_being_modified_keeps_its_own_assets_in_the_list(
+def test_the_assets_of_the_flows_of_the_account_are_in_the_list(
     world: tuple[FlowStore, FakeUniverseMarketsAdapter, PreviewAssetUniverseUseCase],
 ) -> None:
     store, markets, use_case = world
@@ -76,10 +75,7 @@ def test_the_flow_being_modified_keeps_its_own_assets_in_the_list(
     store.flows.append(flow)
     markets.trade("SOL", Decimal(10))
 
-    assert use_case.execute(PreviewAssetUniverseCommand(ACCOUNT, size=1)) == ()
-    assert [
-        entry.asset for entry in use_case.execute(PreviewAssetUniverseCommand(ACCOUNT, size=1, flow_id=flow.id))
-    ] == ["SOL"]
+    assert [entry.asset for entry in use_case.execute(PreviewAssetUniverseCommand(ACCOUNT, size=1))] == ["SOL"]
 
 
 def test_refuses_a_parameter_out_of_its_range(

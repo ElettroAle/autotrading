@@ -130,7 +130,9 @@ class Bench:
             )
         )
         self.recording = FakeLedgerRecordingAdapter(
-            RecordAccountExecutionsUseCase(self.flows, self.activity, InMemoryPlatformOrdersAdapter(), self.ledger)
+            RecordAccountExecutionsUseCase(
+                self.flows, self.activity, InMemoryPlatformOrdersAdapter(), self.ledger, self.activity
+            )
         )
         flow_state = ReadFlowStateUseCase(
             self.flows,

@@ -4,21 +4,26 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from autotrading.application.flows.errors import FlowExchangeUnavailableError, FlowLedgerIncompleteError
+from autotrading.application.flows.errors import (
+    FlowExchangeUnavailableError,
+    FlowLedgerIncompleteError,
+    FlowQuotaConflictError,
+)
 from autotrading.application.flows.record_account_executions import (
     OVERLAP,
     RecordAccountExecutionsCommand,
     RecordAccountExecutionsUseCase,
 )
+from autotrading.domain.flows.asset_quota import AssetQuota
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.flow_status import FlowStatus
-from autotrading.domain.flows.ledger import ExecutionKind
+from autotrading.domain.flows.ledger import AccountLedger, ExecutionKind, QuotaChange
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.account_activity import FakeAccountActivityAdapter
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
 from tests.fakes.platform_orders import InMemoryPlatformOrdersAdapter
-from tests.support.activity import READ_AT, a_fill, a_movement, a_payment
+from tests.support.activity import READ_AT, a_fill, a_movement, a_payment, a_position, an_activity
 from tests.support.flows import a_configuration, a_flow
 
 TENANT = TenantId(uuid4())
@@ -33,7 +38,7 @@ class Bench:
         self.orders = InMemoryPlatformOrdersAdapter()
         self.ledger = InMemoryFlowLedgerAdapter()
         self.use_case = RecordAccountExecutionsUseCase(
-            InMemoryFlowRepositoryAdapter(self.store, TENANT), self.exchange, self.orders, self.ledger
+            InMemoryFlowRepositoryAdapter(self.store, TENANT), self.exchange, self.orders, self.ledger, self.exchange
         )
 
     def flow(self, *assets: str, account_id: UUID = ACCOUNT) -> Flow:
@@ -235,3 +240,63 @@ def test_what_the_overlap_reads_again_does_not_move_the_position_the_flow_expect
     )
 
     assert bench.record() == [("3", ExecutionKind.OUTSIDE_CLOSING)]
+
+
+def test_the_first_recording_after_an_asset_becomes_shared_gives_the_position_to_the_flow_that_had_it() -> None:
+    bench = Bench()
+    alfa, _beta = bench.flow("SOL"), bench.flow("SOL")
+    bench.ledger.expect(alfa.id, "SOL", Decimal(10))
+    bench.exchange.activities[ACCOUNT] = an_activity(
+        positions=(a_position("SOL", size=Decimal(10), entry_price=Decimal(90)),)
+    )
+    bench.ledger.cursors[ACCOUNT] = READ_AT
+
+    bench.record()
+
+    assert [(q.flow_id, q.size, q.entry_price) for q in bench.ledger.quotas_of(ACCOUNT)] == [
+        (alfa.id, Decimal(10), Decimal(90))
+    ]
+
+
+def test_the_quotas_are_removed_when_the_asset_is_of_one_flow_again() -> None:
+    bench = Bench()
+    alfa = bench.flow("SOL")
+    bench.ledger.quotas[ACCOUNT] = (AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1),)
+    bench.ledger.cursors[ACCOUNT] = READ_AT
+
+    bench.record()
+
+    assert bench.ledger.quotas_of(ACCOUNT) == ()
+
+
+def test_quotas_moved_by_another_reading_meanwhile_record_nothing() -> None:
+    bench = Bench()
+    alfa, _beta = bench.flow("SOL"), bench.flow("SOL")
+    stale = AssetQuota(alfa.id, "SOL", Decimal(1), Decimal(100), 1)
+    change = AccountLedger((), (), quotas=QuotaChange((stale,), ()))
+
+    with pytest.raises(FlowQuotaConflictError):
+        bench.ledger.record(ACCOUNT, change, READ_AT)
+
+    assert ACCOUNT not in bench.ledger.cursors
+
+
+def test_the_order_of_a_flow_on_a_shared_asset_opens_its_quota_with_the_leverage_sent() -> None:
+    bench = Bench()
+    alfa, _beta = bench.flow("SOL"), bench.flow("SOL")
+    order = uuid4()
+    bench.orders.add(order, ACCOUNT, alfa.id, leverage=3)
+    bench.exchange.executions[ACCOUNT] = [a_fill("SOL", order)]
+
+    bench.record()
+
+    assert [(q.leverage, q.size) for q in bench.ledger.quotas_of(ACCOUNT)] == [(3, Decimal(1))]
+
+
+def test_an_execution_of_no_flow_on_a_shared_asset_belongs_to_none() -> None:
+    bench = Bench()
+    bench.flow("SOL")
+    bench.flow("SOL")
+    bench.exchange.executions[ACCOUNT] = [a_fill("SOL", None, liquidation=True)]
+
+    assert bench.record() == [("1", ExecutionKind.UNATTRIBUTED)]

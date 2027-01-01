@@ -15,8 +15,20 @@ const NONE = '—';
 
 const priceOrNone = (price: string | null): string => (price === null ? NONE : formatPrice(price));
 
+// On an asset shared with other flows the row is the quota of this one alone (R1.1.10).
+const AssetName = ({ position }: { readonly position: OpenPosition }) => (
+  <>
+    {position.asset}
+    {position.shared && (
+      <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+        condiviso
+      </span>
+    )}
+  </>
+);
+
 const columnsIn = (currency: string): DataTableColumn<OpenPosition>[] => [
-  { header: 'Asset', cell: (position) => position.asset },
+  { header: 'Asset', cell: (position) => <AssetName position={position} /> },
   { header: 'Direzione', cell: (position) => <DirectionLabel value={position.side} /> },
   { header: 'Dimensione', cell: (position) => formatAmount(position.size) },
   { header: 'Leva', cell: (position) => position.leverage },

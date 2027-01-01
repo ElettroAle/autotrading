@@ -7,11 +7,10 @@ Funzionalità: R2.4.1 Duplicazione di un flusso
 
   La duplicazione crea un nuovo flusso nello stato "bozza" (RF-03.05) con la strategia dell'originale
   (intervallo, fonti con pesi e parametri, modello con i suoi parametri, istruzioni e regole di rischio), il
-  suo conto e il suo capitale allocato, e nessun asset: due flussi sullo stesso conto non hanno asset in comune
-  (RF-02.05). Il nome è quello dell'originale seguito da " (copia)". Una bozza non esegue cicli e non impegna
+  suo conto e il suo capitale allocato, e nessun asset, che sceglie l'utente (RF-02.05). Il nome è quello dell'originale seguito da " (copia)". Una bozza non esegue cicli e non impegna
   capitale. Finché il flusso è una bozza, conto, capitale allocato e asset si impostano nella sua
   configurazione e si salvano con lei; l'avvio di una bozza verifica che conto, capitale e almeno un asset ci
-  siano e che nessun asset sia già usato da un altro flusso sullo stesso conto (RF-02.05, R1.1.2), poi il
+  siano, anche con asset che altri flussi dello stesso conto hanno già (R1.1.10), poi il
   flusso diventa attivo. Nella dashboard Avvia resta disattivato finché manca qualcosa, con accanto l'elenco di ciò
   che manca e il rimando "Configura" alla configurazione del flusso (Bug 560). La copia ha storia propria e parte
   dalla versione 1. Disponibile dalla dashboard e dall'interfaccia programmatica.
@@ -58,12 +57,11 @@ Funzionalità: R2.4.1 Duplicazione di un flusso
     Quando "anna" apre la bozza "alfa (copia)"
     Allora Avvia è disattivato con accanto "Per avviarla manca: asset" e il rimando "Configura"
 
-  Scenario: Stesso asset sullo stesso conto rifiutato all'avvio
+  Scenario: Stesso asset sullo stesso conto ammesso all'avvio
     Dato che "anna" ha duplicato il flusso "alfa"
     Quando "anna" sceglie per il flusso "alfa (copia)" l'asset "BTC"
     E "anna" avvia il flusso "alfa (copia)"
-    Allora l'avvio è rifiutato perché "BTC" è già usato dal flusso "alfa" sul conto "principale"
-    E il flusso "alfa (copia)" resta nello stato "bozza"
+    Allora il flusso "alfa (copia)" è nello stato "attivo"
 
   Scenario: Flusso di un altro utente
     Quando "bruno" chiede di duplicare il flusso "alfa"

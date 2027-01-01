@@ -48,7 +48,7 @@ class PlaceWaitingOrderCommand:
     def opening(self) -> FlowOpening | None:
         """The opening the order is, with the protection of its executions; none for a closing."""
         placement = self.placement
-        if placement.reduce_only or self.protection is None:
+        if placement.closes or self.protection is None:
             return None
         return FlowOpening(placement.coin, placement.direction, placement.amount, self.leverage, self.protection)
 
@@ -126,7 +126,7 @@ class PlaceWaitingOrderUseCase:
         identifier.
         """
         placement, market = command.placement, command.market()
-        if not placement.reduce_only:
+        if not placement.closes:
             market.require_leverage(command.leverage)
         order = WaitingOrder(
             command.account_id,
@@ -145,7 +145,7 @@ class PlaceWaitingOrderUseCase:
     ) -> Rejection | None:
         """A closing keeps the leverage of its position."""
         placement = command.placement
-        if placement.reduce_only:
+        if placement.closes:
             return None
         return command.calls.run(
             placement.coin,

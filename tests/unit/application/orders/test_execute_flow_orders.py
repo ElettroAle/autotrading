@@ -39,6 +39,7 @@ from tests.fakes.trading_access import TENANT, FakeTradingAccessAdapter
 from tests.fakes.waiting_orders import InMemoryWaitingOrderRepositoryAdapter, WaitingOrderStore
 from tests.support.exchange_connections import connection_of
 from tests.support.retries import unlimited_retry
+from tests.support.shared_assets import alignment, no_shared_assets
 from tests.support.trading import HYPERLIQUID, ORDER_BOOK, new_access
 
 SLIPPAGE = Slippage.percent(Decimal(2))
@@ -121,9 +122,12 @@ def a_use_case(
         orders,
         SLIPPAGE,
         FlowOrderProtection(
-            ProtectFlowPositionUseCase(exchanges, protections, orders, SLIPPAGE),
+            ProtectFlowPositionUseCase(
+                exchanges, protections, orders, SLIPPAGE, no_shared_assets(), alignment(exchanges, protections)
+            ),
             CancelProtectionsUseCase(accesses.use_case, exchanges, protections),
-            UpdateFlowProtectionUseCase(exchanges, protections),
+            UpdateFlowProtectionUseCase(exchanges, protections, no_shared_assets(), alignment(exchanges, protections)),
+            alignment(exchanges, protections),
         ),
         unlimited_retry(waits),
         PlaceWaitingOrderUseCase(
@@ -133,6 +137,7 @@ def a_use_case(
             SLIPPAGE,
             FakeClockAdapter(PLANNED_AT),
         ),
+        no_shared_assets(),
     )
 
 

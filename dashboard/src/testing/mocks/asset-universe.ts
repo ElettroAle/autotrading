@@ -121,14 +121,9 @@ export type FakeUniverseEntry = {
   readonly age_days: number;
 };
 
-/** The list of today of the parameters on an account, without the assets of its other flows (R1.1.2, R7.2.4). */
-export const universeEntriesOf = (
-  universe: FakeAssetUniverse,
-  othersOnAccount: readonly FakeFlow[],
-): FakeUniverseEntry[] => {
-  const taken = new Set(othersOnAccount.flatMap((flow) => flow.assets));
+/** The list of today of the parameters on an account, the assets of its other flows included (R7.2.4, R1.1.10). */
+export const universeEntriesOf = (universe: FakeAssetUniverse): FakeUniverseEntry[] => {
   return FAKE_MARKET.filter((asset) => asset.ageDays >= universe.minimum_age_days)
-    .filter((asset) => !taken.has(asset.asset))
     .slice(0, universe.size)
     .map((asset, index) => ({
       rank: index + 1,
