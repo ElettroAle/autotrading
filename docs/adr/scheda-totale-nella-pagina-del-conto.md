@@ -3,6 +3,8 @@
 - Stato: proposta (1 gennaio 2027)
 - Requisiti: US 908 R2.2.9, Task 915
 - Collegate: ADR elenco-dei-conti-e-pagina-del-conto, vista-complessiva-del-conto-come-lettura-dalle-letture-registrate
+- Supera in parte: ADR elenco-dei-conti-e-pagina-del-conto, dove le schede della pagina del conto sono quattro: con
+  due o più flussi sono cinque
 - Verifica: prove della dashboard
 
 ## Contesto e problema
