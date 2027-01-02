@@ -107,7 +107,7 @@ describe('DashboardLayout', () => {
       within(main as HTMLElement)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href')),
-    ).toEqual(['/', '/accounts', '/history', '/alerts', '/fonti']);
+    ).toEqual(['/', '/trials', '/accounts', '/history', '/alerts', '/fonti']);
   });
 
   it('gathers the settings under a visible heading', () => {

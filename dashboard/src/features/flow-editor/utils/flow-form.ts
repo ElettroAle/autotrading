@@ -3,6 +3,9 @@ import { z } from 'zod';
 
 import { isListText, LIST_SHAPE, listOf, listTextOf } from '@/lib/parameter-lists';
 import { strategyKindSchema } from '@/types/classic-strategy';
+import type { StrategyChoice, TrialChanges } from '@/types/trial-changes';
+import { decimalOf, isBlank } from '@/utils/decimal-text';
+import { changesBetween, savedChoiceOf, textsOf } from '@/utils/trial-changes';
 
 import { isDraft, type Flow } from '../api/get-flow';
 
@@ -19,7 +22,7 @@ const withinMaxLoss = (text: string): boolean => {
   if (text.trim() === '') {
     return true;
   }
-  const percent = Number(text.trim().replace(',', '.'));
+  const percent = Number(decimalOf(text));
   return percent >= 0.1 && percent <= 100;
 };
 const maxLossText = numberText.refine(withinMaxLoss, MAX_LOSS_RANGE);
@@ -332,10 +335,6 @@ export const emptyFormValues = (): FlowFormValues => ({
   asset_universe: { mode: 'list', size: '', volume_days: '', minimum_age_days: '' },
 });
 
-const decimalOf = (text: string): string => text.trim().replace(',', '.');
-
-const isBlank = (text: string): boolean => text.trim() === '';
-
 const decimalOrNull = (text: string): string | null => (isBlank(text) ? null : decimalOf(text));
 
 const numberOrNull = (text: string): number | null =>
@@ -556,9 +555,6 @@ const valuesOfParameters = (
   };
 };
 
-const textsOf = (parameters: Record<string, string | null>): Record<string, string> =>
-  Object.fromEntries(Object.entries(parameters).map(([key, value]) => [key, value ?? '']));
-
 // A flow of a kind the form cannot choose yet keeps it out of the form: its settings stay those of the agent.
 const kindOf = (flow: Flow): StrategyKindChoice =>
   flow.strategy_kind === CLASSIC ? CLASSIC : DISCRETIONARY;
@@ -770,19 +766,13 @@ export const decisionChanged = (flow: Flow, values: FlowFormValues): boolean => 
 export const decidesWithStrategy = (values: Pick<FlowFormValues, 'strategy_kind'>): boolean =>
   values.strategy_kind === CLASSIC;
 
-/** The values of the parameters a strategy starts from: those of the preset chosen, or its defaults. */
-export const startingParametersOf = (
-  strategy: {
-    parameters: { key: string; default: string | null }[];
-    presets: { name: string; parameters: Record<string, string | null> }[];
-  },
-  preset: string,
-): Record<string, string> => {
-  const chosen = strategy.presets.find((candidate) => candidate.name === preset);
-  return Object.fromEntries(
-    strategy.parameters.map((parameter) => [
-      parameter.key,
-      (chosen === undefined ? parameter.default : chosen.parameters[parameter.key]) ?? '',
-    ]),
-  );
-};
+const strategyChoiceOf = (values: FlowFormValues): StrategyChoice => ({
+  strategy: values.classic_strategy,
+  preset: values.strategy_preset,
+  parameters: values.strategy_parameters,
+  assets: values.asset_universe.mode === 'list' ? values.assets : [],
+});
+
+/** What the form changes of the saved flow and a trial can try: strategy, parameters and assets (R4.2.4). */
+export const trialChangesOf = (flow: Flow, values: FlowFormValues): TrialChanges =>
+  changesBetween(savedChoiceOf(flow), strategyChoiceOf(values));

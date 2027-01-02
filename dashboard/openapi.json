@@ -3173,6 +3173,18 @@
               "title": "To"
             },
             "description": "fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC"
+          },
+          {
+            "name": "include_trials",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "anche le prove concluse, marcate",
+              "default": false,
+              "title": "Include Trials"
+            },
+            "description": "anche le prove concluse, marcate"
           }
         ],
         "responses": {
@@ -3333,7 +3345,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/TrialResponse"
+                    "$ref": "#/components/schemas/ListedTrialResponse"
                   },
                   "type": "array",
                   "title": "Response List Trials Trials Get"
@@ -3371,6 +3383,56 @@
               "format": "uuid",
               "title": "Trial Id"
             }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range",
+              "default": "all",
+              "title": "Period"
+            },
+            "description": "30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC",
+              "title": "From"
+            },
+            "description": "inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC",
+              "title": "To"
+            },
+            "description": "fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC"
           }
         ],
         "responses": {
@@ -11017,6 +11079,45 @@
               }
             ],
             "title": "Strategy Preset"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "trial_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Id"
+          },
+          "trial_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Since"
+          },
+          "trial_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Until"
           }
         },
         "type": "object",
@@ -11033,7 +11134,11 @@
           "model_calls_without_cost",
           "strategy_kind",
           "decider",
-          "strategy_preset"
+          "strategy_preset",
+          "kind",
+          "trial_id",
+          "trial_since",
+          "trial_until"
         ],
         "title": "FlowRankingResponse",
         "description": "A row of the ranking of the flows (R2.4.2): amounts as text (ADR 0018), percentages with two decimals, null\nwhen not available (ADR 0135)."
@@ -12520,6 +12625,208 @@
         ],
         "title": "LinkedChatResponse",
         "description": "Whether the tenant has a linked chat, and which one as Telegram numbers it, for the dashboard to show it."
+      },
+      "ListedTrialResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "flow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Flow Id"
+          },
+          "flow_name": {
+            "type": "string",
+            "title": "Flow Name"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Until"
+          },
+          "capital": {
+            "type": "string",
+            "title": "Capital"
+          },
+          "slippage_percent": {
+            "type": "string",
+            "title": "Slippage Percent"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classic Strategy"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "assets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assets"
+          },
+          "cycle_minutes": {
+            "type": "integer",
+            "title": "Cycle Minutes"
+          },
+          "cycles_done": {
+            "type": "integer",
+            "title": "Cycles Done"
+          },
+          "cycles_total": {
+            "type": "integer",
+            "title": "Cycles Total"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "return_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Percent"
+          },
+          "max_drawdown_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "flow_id",
+          "flow_name",
+          "version",
+          "status",
+          "since",
+          "until",
+          "capital",
+          "slippage_percent",
+          "classic_strategy",
+          "parameters",
+          "preset",
+          "assets",
+          "cycle_minutes",
+          "cycles_done",
+          "cycles_total",
+          "requested_at",
+          "started_at",
+          "finished_at",
+          "failure",
+          "notes",
+          "return_percent",
+          "max_drawdown_percent"
+        ],
+        "title": "ListedTrialResponse"
       },
       "LossCountScope": {
         "type": "string",
@@ -15980,6 +16287,17 @@
             "type": "string",
             "title": "Equity"
           },
+          "change_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Percent"
+          },
           "btc_value": {
             "anyOf": [
               {
@@ -15996,6 +16314,7 @@
         "required": [
           "at",
           "equity",
+          "change_percent",
           "btc_value"
         ],
         "title": "TrialEquityResponse"

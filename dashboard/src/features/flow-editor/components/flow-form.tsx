@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form';
 
 import { Card } from '@/components/ui/card';
+import { CommandButton } from '@/components/ui/command-button';
 import { AssetPicker } from '@/components/ui/form/asset-picker';
 import { CheckboxField } from '@/components/ui/form/checkbox-field';
 import { FORM_CONTROL, FORM_TEXT_AREA, FormField } from '@/components/ui/form/form-field';
@@ -57,6 +58,8 @@ type FlowFormProps = {
   /** The flow being modified, which keeps its own assets in the list of today of its universe (R7.2.4). */
   readonly flowId?: string;
   readonly onSave: (values: FlowFormValues) => Promise<unknown>;
+  /** Tries the classic strategy as the form holds it, saved or not, on the past (R4.2.4). */
+  readonly onTry?: (values: FlowFormValues) => void;
 };
 
 /** The account of the flow, read and not chosen, by its name when the accounts are read (R1.1.1). */
@@ -136,6 +139,7 @@ export const FlowForm = ({
   accountChosen = true,
   flowId,
   onSave,
+  onTry,
 }: FlowFormProps) => {
   const form = useForm<FlowFormValues>({ resolver: zodResolver(flowFormSchema), values });
   // Without the list of the tradable assets the user cannot choose them: the form waits for it (ADR 0147).
@@ -460,6 +464,17 @@ export const FlowForm = ({
               >
                 {submitLabel}
               </button>
+              {strategy !== undefined && onTry !== undefined && (
+                <div className="space-y-1">
+                  <CommandButton tone="secondary" onClick={() => onTry(form.getValues())}>
+                    Prova sullo storico
+                  </CommandButton>
+                  <p className="text-sm text-slate-600">
+                    La prova usa strategia, parametri e asset del form, anche non salvati; il resto
+                    è quello del flusso salvato.
+                  </p>
+                </div>
+              )}
             </>
           )}
         </form>

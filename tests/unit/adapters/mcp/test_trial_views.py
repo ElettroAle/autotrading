@@ -94,3 +94,12 @@ def test_a_cycle_gives_its_decisions_with_the_direction_only_of_an_opening() -> 
         ("BTC", "apri", "long", "forte"),
         ("ETH", "mantieni", None, "stabile"),
     ]
+
+
+def test_the_change_of_the_curve_is_written_with_two_decimals_and_never_as_a_loss_of_nothing() -> None:
+    trial = a_trial(TenantId.new())
+    points = tuple(TrialEquity(a_snapshot(at, "-600"), None) for at in (SINCE, UNTIL))
+
+    view = TrialDetailView.of(TrialView(trial, TrialResults(points, ()), None))
+
+    assert [point.change_percent for point in view.equity] == ["0.00", "0.00"]

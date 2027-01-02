@@ -3,25 +3,17 @@ import { z } from 'zod';
 
 import { readData, useApiClient } from '@/lib/api-client';
 import { pageDataQuery } from '@/lib/react-query';
-import { assignedStrategySchema, strategyKindSchema } from '@/types/classic-strategy';
-
-/** An archived flow is final: its page opens in read only, out of the list (R1.1.6, Bug 690). */
-export const ARCHIVED_STATUS = 'archiviato';
+import { strategyKindSchema } from '@/types/classic-strategy';
+import { flowSummarySchema } from '@/types/flow-summary';
 
 export const FLOWS_QUERY_KEY = ['flows'];
 
-export const flowSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  status: z.string(),
+export const flowSchema = flowSummarySchema.extend({
   account_id: z.string().nullable(),
   version: z.number(),
-  assets: z.array(z.string()),
-  allocated_capital: z.string().nullable(),
   // None for a flow that decides with a classic strategy, which the header names instead (R7.1.1).
   model: z.object({ name: z.string() }).nullable(),
   strategy_kind: strategyKindSchema,
-  classic_strategy: assignedStrategySchema.nullable(),
   sources: z.array(
     z.object({
       name: z.string(),

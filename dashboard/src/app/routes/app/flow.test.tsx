@@ -36,4 +36,14 @@ describe('FlowRoute', () => {
     expect(screen.queryByRole('button', { name: 'Archivia' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Zona pericolosa' })).toBeNull();
   });
+
+  it('leads to a new trial of the flow (R4.2.4)', async () => {
+    fakePlatform.addFlow('anna', 'alfa');
+    await renderApp({ account: 'anna', url: '/flows/flow-alfa' });
+
+    expect(await screen.findByRole('link', { name: 'Prova sullo storico' })).toHaveAttribute(
+      'href',
+      '/trials/new?flow=flow-alfa',
+    );
+  });
 });

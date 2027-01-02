@@ -3328,6 +3328,14 @@ export interface components {
             decider: string | null;
             /** Strategy Preset */
             strategy_preset: string | null;
+            /** Kind */
+            kind: string;
+            /** Trial Id */
+            trial_id: string | null;
+            /** Trial Since */
+            trial_since: string | null;
+            /** Trial Until */
+            trial_until: string | null;
         };
         /**
          * FlowResponse
@@ -3870,6 +3878,72 @@ export interface components {
             linked: boolean;
             /** Chat Id */
             chat_id: number | null;
+        };
+        /** ListedTrialResponse */
+        ListedTrialResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Flow Id
+             * Format: uuid
+             */
+            flow_id: string;
+            /** Flow Name */
+            flow_name: string;
+            /** Version */
+            version: number;
+            /** Status */
+            status: string;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+            /** Capital */
+            capital: string;
+            /** Slippage Percent */
+            slippage_percent: string;
+            /** Classic Strategy */
+            classic_strategy: string | null;
+            /** Parameters */
+            parameters: {
+                [key: string]: string | null;
+            };
+            /** Preset */
+            preset: string | null;
+            /** Assets */
+            assets: string[] | null;
+            /** Cycle Minutes */
+            cycle_minutes: number;
+            /** Cycles Done */
+            cycles_done: number;
+            /** Cycles Total */
+            cycles_total: number;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Failure */
+            failure: string | null;
+            /** Notes */
+            notes: string[];
+            /** Return Percent */
+            return_percent: string | null;
+            /** Max Drawdown Percent */
+            max_drawdown_percent: string | null;
         };
         /**
          * LossCountScope
@@ -5142,6 +5216,8 @@ export interface components {
             at: string;
             /** Equity */
             equity: string;
+            /** Change Percent */
+            change_percent: string | null;
             /** Btc Value */
             btc_value: string | null;
         };
@@ -7400,6 +7476,8 @@ export interface operations {
                 from?: string | null;
                 /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
                 to?: string | null;
+                /** @description anche le prove concluse, marcate */
+                include_trials?: boolean;
             };
             header?: never;
             path?: never;
@@ -7512,14 +7590,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TrialResponse"][];
+                    "application/json": components["schemas"]["ListedTrialResponse"][];
                 };
             };
         };
     };
     read_trial_trials__trial_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range */
+                period?: string;
+                /** @description inizio dell'intervallo, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                from?: string | null;
+                /** @description fine dell'intervallo, minuto compreso, istante ISO 8601 letto al minuto; senza fuso vale UTC, una data sola vale la mezzanotte UTC */
+                to?: string | null;
+            };
             header?: never;
             path: {
                 trial_id: string;

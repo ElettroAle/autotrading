@@ -1,4 +1,6 @@
-import { withComparedFlows } from '@/utils/compared-flows';
+import type { TrialChanges } from '@/types/trial-changes';
+import { withComparedFlows, withComparedTrials } from '@/utils/compared-flows';
+import { searchOfChanges } from '@/utils/trial-changes';
 
 export const paths = {
   home: {
@@ -168,7 +170,38 @@ export const paths = {
   // The compared flows and the period travel in the query string, so the ranking links the comparison (ADR 0136).
   comparison: {
     path: '/comparison',
-    getHref: (flowIds: readonly string[], periodSearch = '') =>
-      `/comparison?${withComparedFlows(new URLSearchParams(periodSearch), flowIds).toString()}`,
+    getHref: (flowIds: readonly string[], periodSearch = '', trialIds: readonly string[] = []) => {
+      const flows = withComparedFlows(new URLSearchParams(periodSearch), flowIds);
+      return `/comparison?${withComparedTrials(flows, trialIds).toString()}`;
+    },
+  },
+  // The trials of the flows on the past (R4.2.4, ADR sezione-prove-della-dashboard); the chosen ones of the list ride
+  // in the query string.
+  trials: {
+    path: '/trials',
+    getHref: (chosen: readonly string[] = []) =>
+      chosen.length === 0
+        ? '/trials'
+        : `/trials?${withComparedTrials(new URLSearchParams(), chosen).toString()}`,
+  },
+  newTrial: {
+    path: '/trials/new',
+    getHref: (flowId?: string, changes: TrialChanges = { parameters: {} }) => {
+      const search = searchOfChanges(changes);
+      if (flowId !== undefined) {
+        search.set('flow', flowId);
+      }
+      const query = search.toString();
+      return query === '' ? '/trials/new' : `/trials/new?${query}`;
+    },
+  },
+  trialComparison: {
+    path: '/trials/comparison',
+    getHref: (trialIds: readonly string[]) =>
+      `/trials/comparison?${withComparedTrials(new URLSearchParams(), trialIds).toString()}`,
+  },
+  trial: {
+    path: '/trials/:trialId',
+    getHref: (trialId: string) => `/trials/${encodeURIComponent(trialId)}`,
   },
 } as const;

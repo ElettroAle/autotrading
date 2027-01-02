@@ -6,7 +6,10 @@ from uuid import uuid4
 
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.loss_guard import LossReferences
+from autotrading.domain.flows.statistics_period import TimeWindow
+from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.flows.trial_results import TrialEquity, TrialResults, TrialStatistics
+from tests.support.closings import a_closing
 
 START = datetime(2026, 10, 1, tzinfo=UTC)
 
@@ -53,3 +56,48 @@ def test_the_first_equity_of_the_day_counts_when_none_precedes_it() -> None:
     equities = [_point(5, 0, None).snapshot]
     references = LossReferences.among(equities, START, START + timedelta(hours=6), START + timedelta(hours=9))
     assert (references.daily, references.peak) == (equities[0], None)
+
+
+def test_within_a_window_only_its_equity_and_the_positions_closed_in_it_are_left() -> None:
+    inside = a_closing(TradeSide.LONG, "BTC", START + timedelta(hours=1), Decimal(1))
+    outside = a_closing(TradeSide.LONG, "BTC", START, Decimal(1))
+    results = TrialResults((_point(0, 0, None), _point(1, 5, None)), (outside, inside))
+
+    shown = results.within(TimeWindow(START + timedelta(hours=1)))
+
+    assert (shown.equity, shown.positions) == (results.equity[1:], (inside,))
+
+
+def test_the_return_of_the_whole_trial_starts_from_the_virtual_money() -> None:
+    results = TrialResults((_point(0, 3, None), _point(1, 53, None)), ())
+
+    ranking = results.ranking(uuid4(), "alfa")
+
+    assert ranking is not None
+    statistics = TrialStatistics.of(results)
+    assert statistics is not None
+    assert ranking.return_percent == statistics.return_percent == Decimal("5.20")
+
+
+def test_the_return_of_a_filtered_period_starts_from_its_first_point() -> None:
+    results = TrialResults((_point(0, 3, None), _point(1, 101, None), _point(2, 211, None)), ())
+
+    ranking = results.ranking(uuid4(), "alfa", TimeWindow(START + timedelta(hours=1)))
+
+    assert ranking is not None
+    assert ranking.return_percent == Decimal("10.00")
+
+
+def test_a_period_ending_early_still_holds_the_start_of_the_trial_and_its_money() -> None:
+    results = TrialResults((_point(0, 3, None), _point(1, 103, None), _point(2, 213, None)), ())
+
+    ranking = results.ranking(uuid4(), "alfa", TimeWindow(until=START + timedelta(hours=2)))
+
+    assert ranking is not None
+    assert ranking.return_percent == Decimal("10.20")
+
+
+def test_a_trial_without_points_in_the_period_has_no_row() -> None:
+    results = TrialResults((_point(0, 3, None),), ())
+
+    assert results.ranking(uuid4(), "alfa", TimeWindow(START + timedelta(hours=1))) is None

@@ -1,6 +1,8 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
+from enum import StrEnum
 from uuid import UUID
 
 from autotrading.domain.flows.capital_change import CapitalChange
@@ -9,8 +11,24 @@ from autotrading.domain.flows.errors import RankingWithoutEquityError
 from autotrading.domain.flows.flow_decider import FlowDecider
 from autotrading.domain.flows.flow_return import FlowReturn
 from autotrading.domain.flows.flow_statistics import FlowStatistics
+from autotrading.domain.flows.trial import TrialPeriod
 
 PERCENT = Decimal(100)
+
+
+@dataclass(frozen=True, slots=True)
+class RankedTrial:
+    """The completed trial a row of the ranking shows instead of a flow, with the period it replayed (R4.2.4)."""
+
+    id: UUID
+    period: TrialPeriod
+
+
+class RankedKind(StrEnum):
+    """What a row of the ranking is of, as it is told to whoever reads it."""
+
+    FLOW = "flow"
+    TRIAL = "trial"
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +49,24 @@ class FlowRanking:
     statistics: FlowStatistics
     # How the flow decides, as the ranking shows it beside its name (R7.1.1); None where nobody asked for it.
     decider: FlowDecider | None = None
+    # None for a flow; a trial is ranked with the id and the name of its flow (R4.2.4).
+    trial: RankedTrial | None = None
+
+    @property
+    def kind(self) -> RankedKind:
+        return RankedKind.FLOW if self.trial is None else RankedKind.TRIAL
+
+    @property
+    def trial_id(self) -> UUID | None:
+        return None if self.trial is None else self.trial.id
+
+    @property
+    def trial_since(self) -> datetime | None:
+        return None if self.trial is None else self.trial.period.since
+
+    @property
+    def trial_until(self) -> datetime | None:
+        return None if self.trial is None else self.trial.period.until
 
     @classmethod
     def of(

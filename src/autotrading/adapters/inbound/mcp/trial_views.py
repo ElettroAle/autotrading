@@ -1,12 +1,14 @@
 """What the tools of the trials answer: the same values the API gives (R4.2.1)."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.adapters.inbound.mcp.formats import optional_percent
 from autotrading.application.flows.estimate_trial import TrialEstimate
+from autotrading.application.flows.list_trials import ListedTrial
 from autotrading.application.flows.read_trial import TrialView
 from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.trial import Trial
@@ -78,19 +80,38 @@ class TrialSummaryView:
 
 
 @dataclass(frozen=True, slots=True)
+class ListedTrialView(TrialSummaryView):
+    # The figures of a completed trial, null before (R4.2.4).
+    return_percent: Decimal | None
+    max_drawdown_percent: Decimal | None
+
+    @classmethod
+    def listing(cls, listed: ListedTrial) -> ListedTrialView:
+        statistics = listed.statistics
+        return cls(
+            **asdict(TrialSummaryView.of(listed.trial)),
+            return_percent=None if statistics is None else statistics.return_percent,
+            max_drawdown_percent=None if statistics is None else statistics.max_drawdown_percent,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class TrialListView:
-    trials: tuple[TrialSummaryView, ...]
+    trials: tuple[ListedTrialView, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class TrialEquityView:
     at: datetime
     equity: Decimal
+    # From the first point of the period, in percent with two decimals, as on the curve of a flow (ADR 0137).
+    change_percent: str | None
     btc_value: Decimal | None
 
     @classmethod
-    def of(cls, point: TrialEquity) -> TrialEquityView:
-        return cls(point.snapshot.planned_at, point.snapshot.equity, point.btc_value)
+    def of(cls, view: TrialView, point: TrialEquity) -> TrialEquityView:
+        change = view.curve.change_percent(point.snapshot)
+        return cls(point.snapshot.planned_at, point.snapshot.equity, optional_percent(change), point.btc_value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +182,7 @@ class TrialDetailView:
         return cls(
             TrialSummaryView.of(view.trial),
             TrialStatisticsView.of(view.statistics),
-            tuple(TrialEquityView.of(point) for point in view.results.equity),
+            tuple(TrialEquityView.of(view, point) for point in view.results.equity),
             tuple(TrialPositionView.of(position) for position in view.results.positions),
         )
 

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { fakePlatform } from '@/testing/mocks/platform';
+import { fakeTrials } from '@/testing/mocks/trials';
 import { renderApp } from '@/testing/test-utils';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -259,6 +260,45 @@ describe('FlowRanking', () => {
 
     expect(await cellOf('alfa', 'Tipo')).toHaveTextContent(
       'Discrezionale · openrouter/deepseek-chat',
+    );
+  });
+
+  it('shows the completed trials only when asked, marked and opening the trial', async () => {
+    giveFlow('alfa', [100, 110]);
+    const trial = fakeTrials.add('anna', { id: 'flow-alfa', name: 'alfa' });
+    const { router } = await renderApp({ account: 'anna', url: '/ranking' });
+    expect(await rowNames()).toEqual(['alfa']);
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Mostra anche le prove' }));
+
+    await waitFor(async () => expect(await rowNames()).toHaveLength(2));
+    const link = within(await table()).getByRole('link', { name: /PROVA/ });
+    expect(link).toHaveAttribute('href', `/trials/${trial.id}`);
+    expect(await table()).toHaveTextContent('Prova 1 ott – 2 ott');
+    expect(router.state.location.search).toBe('?trials=1');
+    await userEvent.click(screen.getByRole('switch', { name: 'Mostra anche le prove' }));
+    await waitFor(async () => expect(await rowNames()).toEqual(['alfa']));
+    expect(router.state.location.search).toBe('');
+  });
+
+  it('compares the chosen trials beside the flows, one by one or all shown', async () => {
+    giveFlow('alfa', [100, 110]);
+    const trial = fakeTrials.add('anna', { id: 'flow-alfa', name: 'alfa' });
+    await renderApp({ account: 'anna', url: '/ranking?trials=1' });
+    const box = await screen.findByRole('checkbox', { name: 'Confronta alfa (prova)' });
+
+    await userEvent.click(box);
+    expect(screen.getByRole('link', { name: /Confronta le curve/ })).toHaveAttribute(
+      'href',
+      `/comparison?period=all&trial=${trial.id}`,
+    );
+    await userEvent.click(box);
+    expect(screen.queryByRole('link', { name: /Confronta le curve/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Seleziona tutti' }));
+
+    expect(screen.getByRole('link', { name: /Confronta le curve/ })).toHaveAttribute(
+      'href',
+      `/comparison?period=all&flow=flow-alfa&trial=${trial.id}`,
     );
   });
 });

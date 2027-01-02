@@ -20,6 +20,11 @@ const rowSchema = z.object({
   strategy_kind: z.string().nullish(),
   decider: z.string().nullish(),
   strategy_preset: z.string().nullish(),
+  // A completed trial ranked beside the flows, with the period it replayed (R4.2.4).
+  kind: z.string().nullish(),
+  trial_id: z.string().nullish(),
+  trial_since: z.string().nullish(),
+  trial_until: z.string().nullish(),
 });
 
 export type FlowRankingRow = z.infer<typeof rowSchema>;
@@ -27,13 +32,16 @@ export type FlowRankingRow = z.infer<typeof rowSchema>;
 const rankingSchema = z.array(rowSchema);
 
 /** The ranking of the flows over a period, as the API computes it (ADR 0135); a range waits for both its days. */
-export const useFlowRanking = (period: Period) => {
+export const useFlowRanking = (period: Period, withTrials: boolean) => {
   const api = useApiClient();
   return useQuery({
-    ...pageDataQuery('flow-ranking', period),
+    ...pageDataQuery('flow-ranking', period, withTrials),
     queryFn: async () =>
       readData(
-        await api.GET('/flows/ranking', { querySerializer: () => apiSearchOf(period) }),
+        await api.GET('/flows/ranking', {
+          querySerializer: () =>
+            `${apiSearchOf(period)}${withTrials ? '&include_trials=true' : ''}`,
+        }),
         rankingSchema,
       ),
     enabled: isComplete(period),

@@ -9,8 +9,10 @@ from uuid import UUID
 from fastmcp import FastMCP
 from mcp.types import CallToolResult, ToolAnnotations
 
+from autotrading.adapters.inbound.mcp.reading_tools import PERIOD_NAMES
 from autotrading.adapters.inbound.mcp.tool_results import answer_of, output_of
 from autotrading.adapters.inbound.mcp.trial_views import (
+    ListedTrialView,
     TrialCyclesView,
     TrialCycleView,
     TrialDeletedView,
@@ -22,6 +24,7 @@ from autotrading.adapters.inbound.mcp.trial_views import (
 from autotrading.adapters.inbound.mcp.use_cases import McpUseCases
 from autotrading.application.flows.list_trial_cycles import ListTrialCyclesCommand
 from autotrading.application.flows.plan_trial import PlanTrialCommand
+from autotrading.application.flows.read_trial import ReadTrialCommand
 from autotrading.application.flows.request_trial import RequestTrialCommand
 from autotrading.domain.flows.trial import TrialChanges
 
@@ -87,19 +90,25 @@ def install_trial_tools(server: FastMCP[object], use_cases: Callable[[], McpUseC
     )
     def list_trials() -> CallToolResult:
         return answer_of(
-            lambda: TrialListView(tuple(TrialSummaryView.of(each) for each in use_cases().list_trials.execute()))
+            lambda: TrialListView(tuple(ListedTrialView.listing(each) for each in use_cases().list_trials.execute()))
         )
 
     @server.tool(
         description=(
             "Una prova: stato, avanzamento, equity nel tempo accanto al solo detenere BTC, posizioni chiuse con il "
-            "motivo e statistiche."
+            f"motivo e statistiche. Periodo dell'equity: {PERIOD_NAMES} con since e until."
         ),
         annotations=READING,
         output_schema=output_of(TrialDetailView),
     )
-    def read_trial(trial_id: UUID) -> CallToolResult:
-        return answer_of(lambda: TrialDetailView.of(use_cases().read_trial.execute(trial_id)))
+    def read_trial(
+        trial_id: UUID,
+        period: str = "all",
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> CallToolResult:
+        command = ReadTrialCommand(trial_id, period, since, until)
+        return answer_of(lambda: TrialDetailView.of(use_cases().read_trial.execute(command)))
 
     @server.tool(
         description="I cicli di una prova con le decisioni e i motivi della strategia, 50 per pagina.",
