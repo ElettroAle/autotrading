@@ -256,3 +256,22 @@ Then(
     ).toContainText('Solo tenere BTC: +3,00%');
   },
 );
+
+// Bug 919: the scenario names no user and no flow.
+const USER = 'utente';
+const FLOW = 'alfa';
+
+Given('una prova conclusa con commissioni {string} USDC', async ({ memory }, fees: string) => {
+  fakePlatform.ensureUser(USER);
+  fakeTrials.add(USER, flowOf(FLOW), { fees });
+  memory.account = USER;
+});
+
+When("l'utente apre la prova", async ({ dashboard, memory }) => {
+  await openTrial(dashboard, memory.account);
+});
+
+Then('le commissioni sono {string}', async ({ dashboard }, fees: string) => {
+  const figures = dashboard.page.getByLabel('Statistiche');
+  await expect(figures.getByRole('definition').filter({ hasText: 'USDC' })).toHaveText(fees);
+});

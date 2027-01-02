@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { formatRoundedAmount, formatRoundedResult } from '@/utils/format-amount';
+import { formatMoney, formatSignedMoney } from '@/utils/format-amount';
 import { gainTone } from '@/utils/gain-tone';
 
 const Total = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
@@ -20,9 +20,9 @@ export const HistoryTotals = ({ pnl, fees }: HistoryTotalsProps) => (
   <dl aria-label="Totali della ricerca" className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
     {pnl === undefined ? null : (
       <Total label="Totale PnL">
-        <span className={gainTone(pnl)}>{formatRoundedResult(pnl)}</span>
+        <span className={gainTone(pnl)}>{formatSignedMoney(pnl)}</span>
       </Total>
     )}
-    <Total label="Totale commissioni">{formatRoundedAmount(fees)}</Total>
+    <Total label="Totale commissioni">{formatMoney(fees)}</Total>
   </dl>
 );

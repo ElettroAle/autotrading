@@ -1,4 +1,4 @@
-import { formatAmount, formatSignedAmount } from '@/utils/format-amount';
+import { formatMoney, formatSignedMoney } from '@/utils/format-amount';
 import { gainTone } from '@/utils/gain-tone';
 
 import type { Account } from '../api/get-accounts';
@@ -14,7 +14,7 @@ const Breakdown = ({ account }: { readonly account: Account }) => {
       <div className="inline">
         <dt className="inline">capitale allocato</dt>{' '}
         <dd aria-label="capitale allocato" className="inline">
-          {formatAmount(account.allocated_capital)}
+          {formatMoney(account.allocated_capital)}
         </dd>
       </div>
       {result !== undefined && (
@@ -25,7 +25,7 @@ const Breakdown = ({ account }: { readonly account: Account }) => {
               <span aria-hidden="true">+ </span>risultato
             </dt>{' '}
             <dd aria-label="risultato" className={`inline ${gainTone(result)}`}>
-              {formatSignedAmount(result)}
+              {formatSignedMoney(result)}
             </dd>
           </div>
         </>

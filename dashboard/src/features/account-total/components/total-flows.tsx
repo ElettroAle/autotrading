@@ -3,19 +3,19 @@ import { useId } from 'react';
 import { Card } from '@/components/ui/card';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { paths } from '@/config/paths';
-import { formatAmount, formatRate, formatSignedAmount } from '@/utils/format-amount';
+import { formatMoney, formatRate, formatSignedMoney } from '@/utils/format-amount';
 import { gainTone } from '@/utils/gain-tone';
 
 import type { TotalFlow } from '../api/get-account-total';
 
 const columnsIn = (currency: string): DataTableColumn<TotalFlow>[] => [
   { header: 'Flusso', cell: (flow) => flow.flow_name },
-  { header: 'Valore', cell: (flow) => `${formatAmount(flow.value)} ${currency}` },
+  { header: 'Valore', cell: (flow) => `${formatMoney(flow.value)} ${currency}` },
   {
     header: 'Guadagno nel periodo',
     cell: (flow) => (
       <span className={gainTone(flow.gain)}>
-        {formatSignedAmount(flow.gain)} {currency}
+        {formatSignedMoney(flow.gain)} {currency}
       </span>
     ),
   },

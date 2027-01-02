@@ -1,5 +1,5 @@
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import { formatPrice, formatRoundedResult } from '@/utils/format-amount';
+import { formatPrice, formatSignedMoney } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import type { TrialPosition } from '../api/trial-schemas';
@@ -13,7 +13,7 @@ const COLUMNS: DataTableColumn<TrialPosition>[] = [
   { header: 'Prezzo di chiusura', cell: (position) => formatPrice(position.close_price) },
   {
     header: 'Risultato netto',
-    cell: (position) => `${formatRoundedResult(position.net_pnl)} USDC`,
+    cell: (position) => `${formatSignedMoney(position.net_pnl)} USDC`,
   },
   { header: 'Motivo', cell: (position) => position.reason },
 ];

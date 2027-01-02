@@ -273,3 +273,14 @@ describe('configurationRows', () => {
     });
   });
 });
+
+describe('the capital of a configuration', () => {
+  it.each([
+    ['400.12345678', '400,12'],
+    [null, 'nessuno'],
+  ])('reads the capital %s as %s', (capital, written) => {
+    const rows = configurationRows({ ...CONFIGURATION, allocated_capital: capital });
+
+    expect(rows.find((row) => row.part === 'capitale allocato')?.value).toBe(written);
+  });
+});

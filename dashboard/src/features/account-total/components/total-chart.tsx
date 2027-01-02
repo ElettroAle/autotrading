@@ -2,13 +2,13 @@ import { useId, useState } from 'react';
 
 import { curveStyleOf, TimeLines, type ChartLine } from '@/components/charts/time-lines';
 import { Card } from '@/components/ui/card';
+import { formatMoney } from '@/utils/format-amount';
 
 import type { AccountTotalData, TotalPoint } from '../api/get-account-total';
 
 const TOTAL = 'Totale';
 
-const amountFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
-const amountText = (value: number): string => amountFormat.format(value);
+const amountText = (value: number): string => formatMoney(String(value));
 
 const pointsOf = (points: readonly TotalPoint[]) =>
   points.map((point) => ({ plannedAt: point.instant, value: Number(point.value) }));

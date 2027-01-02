@@ -70,3 +70,8 @@ Funzionalità: R6.4.1 Dashboard leggibile su mobile
     Dato uno schermo largo 360 pixel
     Quando l'utente apre l'elenco dei suoi flussi
     Allora l'elenco non ha la legenda degli esiti dei cicli recenti
+
+  Scenario: Nessun testo esce dai riquadri su uno schermo stretto
+    Dato uno schermo largo 390 pixel
+    Quando l'utente apre le pagine della dashboard con importi, nomi e valori lunghi
+    Allora nessun testo esce dal suo riquadro

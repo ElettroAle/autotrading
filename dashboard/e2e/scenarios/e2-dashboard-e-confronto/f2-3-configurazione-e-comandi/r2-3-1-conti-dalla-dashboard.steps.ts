@@ -6,7 +6,7 @@ import {
   TEST_EXCHANGE,
   fakePlatform,
 } from '@/testing/mocks/platform';
-import { formatAmount } from '@/utils/format-amount';
+import { formatMoney } from '@/utils/format-amount';
 
 import type { DashboardPages } from '../../../support/dashboard-pages';
 import { Given, Then, When, type ScenarioMemory } from '../../../support/fixtures';
@@ -200,7 +200,7 @@ Then(
   async ({ dashboard }, name: string) => {
     const { balance } = fakePlatform.accountNamed(name);
     await expect(dashboard.accountItemDetail(name, 'Saldo (con risultato aperto)')).toContainText(
-      `${formatAmount(String(balance))} USDC`,
+      `${formatMoney(String(balance))} USDC`,
     );
   },
 );

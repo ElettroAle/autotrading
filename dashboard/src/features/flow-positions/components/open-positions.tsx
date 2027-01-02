@@ -7,7 +7,7 @@ import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { paths } from '@/config/paths';
 import { useAccountOfFlow } from '@/hooks/use-account-flows';
-import { formatAmount, formatPrice } from '@/utils/format-amount';
+import { formatExactNumber, formatMoney, formatPrice } from '@/utils/format-amount';
 
 import { useFlowState, type OpenPosition } from '../api/get-flow-state';
 
@@ -50,7 +50,7 @@ const columnsIn = (currency: string, accountId: string | null): DataTableColumn<
     cell: (position) => <AssetName position={position} accountId={accountId} />,
   },
   { header: 'Direzione', cell: (position) => <DirectionLabel value={position.side} /> },
-  { header: 'Dimensione', cell: (position) => formatAmount(position.size) },
+  { header: 'Dimensione', cell: (position) => formatExactNumber(position.size) },
   { header: 'Leva', cell: (position) => position.leverage },
   { header: 'Prezzo di ingresso', cell: (position) => formatPrice(position.entry_price) },
   { header: 'Obiettivo', cell: (position) => priceOrNone(position.target_price) },
@@ -59,9 +59,9 @@ const columnsIn = (currency: string, accountId: string | null): DataTableColumn<
   {
     header: 'Massimo profitto raggiunto',
     cell: ({ max_profit_reached: reached }) =>
-      reached === null ? NONE : `${formatAmount(reached)} ${currency}`,
+      reached === null ? NONE : `${formatMoney(reached)} ${currency}`,
   },
-  { header: 'Margine', cell: (position) => `${formatAmount(position.margin)} ${currency}` },
+  { header: 'Margine', cell: (position) => `${formatMoney(position.margin)} ${currency}` },
   {
     header: 'PnL',
     cell: (position) => <PnlAmount amount={position.unrealized_pnl} unit={currency} />,

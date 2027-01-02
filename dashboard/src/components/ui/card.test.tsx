@@ -13,6 +13,12 @@ describe('Card', () => {
     expect(card).not.toHaveClass('bg-slate-50');
   });
 
+  it('wraps a long text inside its box and never grows past its room (Bug 919)', () => {
+    render(<Card aria-label="Riquadro">contenuto</Card>);
+
+    expect(screen.getByLabelText('Riquadro')).toHaveClass('min-w-0', 'wrap-anywhere');
+  });
+
   it('keeps the colour of a box of error, still apart from the background', () => {
     render(
       <Card tone="error" aria-label="Errore">

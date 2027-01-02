@@ -104,7 +104,7 @@ describe('EquityChart', () => {
     );
 
     expect(
-      screen.getByRole('img', { name: /^Equity 305,5 del \d{2}\/11\/2026, \d{2}:15/ }),
+      screen.getByRole('img', { name: /^Equity 305,50 del \d{2}\/11\/2026, \d{2}:15/ }),
     ).toBeInTheDocument();
   });
 
@@ -149,7 +149,7 @@ describe('the tooltip of a point', () => {
   });
 
   it('gives the equity in Italian', () => {
-    expect(tooltipValue(305.5)).toEqual(['305,5', 'Equity']);
+    expect(tooltipValue(305.5)).toEqual(['305,50', 'Equity']);
   });
 });
 

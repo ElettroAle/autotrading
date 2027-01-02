@@ -1,4 +1,5 @@
 import { parameterTextOf } from '@/lib/parameter-lists';
+import { formatMoney } from '@/utils/format-amount';
 
 import type { Configuration } from '../api/get-flow-version';
 
@@ -150,7 +151,13 @@ export const configurationRows = (configuration: Configuration): ConfigurationRo
       part: 'confidenza minima',
       value: String(configuration.minimum_confidence ?? NO_MINIMUM_CONFIDENCE),
     },
-    { part: 'capitale allocato', value: configuration.allocated_capital ?? NONE },
+    {
+      part: 'capitale allocato',
+      value:
+        configuration.allocated_capital === null
+          ? NONE
+          : formatMoney(configuration.allocated_capital),
+    },
     { part: 'porta al minimo', value: configuration.bring_to_minimum ? 'sì' : 'no' },
     {
       part: 'system prompt',

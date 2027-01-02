@@ -2,7 +2,7 @@ import { useId } from 'react';
 
 import { Card } from '@/components/ui/card';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import { formatAmount, formatPrice } from '@/utils/format-amount';
+import { formatExactNumber, formatPrice } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import { useFlowState, type WaitingOrder } from '../api/get-flow-state';
@@ -12,8 +12,8 @@ const COLUMNS: DataTableColumn<WaitingOrder>[] = [
   { header: 'Lato', cell: (order) => order.side },
   { header: 'Tipo', cell: (order) => order.kind },
   { header: 'Prezzo', cell: (order) => formatPrice(order.price) },
-  { header: 'Quantità', cell: (order) => formatAmount(order.size) },
-  { header: 'Quantità eseguita', cell: (order) => formatAmount(order.filled_size) },
+  { header: 'Quantità', cell: (order) => formatExactNumber(order.size) },
+  { header: 'Quantità eseguita', cell: (order) => formatExactNumber(order.filled_size) },
   { header: 'Scadenza', cell: (order) => formatInstant(order.expires_at) },
 ];
 

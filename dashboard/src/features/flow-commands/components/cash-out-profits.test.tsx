@@ -155,3 +155,21 @@ describe('the cash-out of the profits of a flow', () => {
     expect(fakePlatform.cashOutsOf('alfa')).toBe(0);
   });
 });
+
+describe('the cash-out of a flow with a computed capital (Bug 919)', () => {
+  it('suggests the capital allocated to the cents', async () => {
+    fakePlatform.addUser('anna', { hasUserRole: true });
+    fakePlatform.addFlow('anna', 'alfa', {
+      allocatedCapital: 500.123456789,
+      currentCapital: 620,
+    });
+    await renderApp({ account: 'anna', url: FLOW_PAGE });
+
+    await click(CASH_OUT);
+
+    expect(within(await confirmation()).getByRole('textbox')).toHaveAttribute(
+      'placeholder',
+      '500,12',
+    );
+  });
+});

@@ -4,14 +4,14 @@ import { Card } from '@/components/ui/card';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { DirectionLabel } from '@/components/ui/direction-label';
 import { paths } from '@/config/paths';
-import { formatAmount, formatPrice } from '@/utils/format-amount';
+import { formatExactNumber, formatPrice } from '@/utils/format-amount';
 
 import { useSharedAssets, type AccountQuota, type SharedAsset } from '../api/get-account-state';
 
 const columns: DataTableColumn<AccountQuota>[] = [
   { header: 'Flusso', cell: (quota) => quota.flow_name },
   { header: 'Direzione', cell: (quota) => <DirectionLabel value={quota.side} /> },
-  { header: 'Dimensione', cell: (quota) => formatAmount(quota.size) },
+  { header: 'Dimensione', cell: (quota) => formatExactNumber(quota.size) },
   { header: 'Prezzo di ingresso', cell: (quota) => formatPrice(quota.entry_price) },
   { header: 'Leva', cell: (quota) => quota.leverage },
 ];
@@ -23,7 +23,7 @@ const NetPosition = ({ shared }: { readonly shared: SharedAsset }) =>
     </p>
   ) : (
     <p className="mb-2 text-sm text-slate-600">
-      Posizione complessiva: <DirectionLabel value={shared.side} /> {formatAmount(shared.size)}
+      Posizione complessiva: <DirectionLabel value={shared.side} /> {formatExactNumber(shared.size)}
     </p>
   );
 

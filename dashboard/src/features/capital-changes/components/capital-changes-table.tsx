@@ -6,7 +6,7 @@ import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { Pagination } from '@/components/ui/pagination';
 import type { ListInterval } from '@/components/ui/period-selector/use-period';
-import { formatAmount } from '@/utils/format-amount';
+import { formatMoney } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 import { searchWithPage } from '@/utils/page-number';
 
@@ -24,7 +24,7 @@ type CapitalChangesTableProps = {
 };
 
 const capitalOf = (amount: string | null, currency: string): string =>
-  amount === null ? NONE : `${formatAmount(amount)} ${currency}`;
+  amount === null ? NONE : `${formatMoney(amount)} ${currency}`;
 
 const columnsOf = (currency: string, withFlow: boolean): DataTableColumn<CapitalChange>[] => [
   { header: 'Data e ora', cell: (change) => formatInstant(change.changed_at) },

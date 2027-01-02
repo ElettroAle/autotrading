@@ -59,7 +59,7 @@ describe('ReconciliationStatus', () => {
       formatInstant(COMPARED_AT.toISOString()),
     );
     expect(detail(section, 'Saldo atteso')).toHaveTextContent('1000 USDC');
-    expect(detail(section, 'Saldo letto')).toHaveTextContent('1000,5 USDC');
+    expect(detail(section, 'Saldo letto')).toHaveTextContent('1000,50 USDC');
     expect(detail(section, 'Scostamento')).toHaveTextContent('0,05%');
     expect(detail(section, 'Soglia')).toHaveTextContent('1%');
     expect(

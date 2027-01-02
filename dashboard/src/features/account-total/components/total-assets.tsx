@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router';
 import { Card } from '@/components/ui/card';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { DirectionLabel } from '@/components/ui/direction-label';
-import { formatAmount, formatPrice, formatSignedAmount } from '@/utils/format-amount';
+import { formatExactNumber, formatPrice, formatSignedMoney } from '@/utils/format-amount';
 import { gainTone } from '@/utils/gain-tone';
 
 import type { HeldByFlow, TotalAsset } from '../api/get-account-total';
@@ -13,14 +13,14 @@ const NONE = '—';
 
 const Result = ({ amount, currency }: { readonly amount: string; readonly currency: string }) => (
   <span className={gainTone(amount)}>
-    {formatSignedAmount(amount)} {currency}
+    {formatSignedMoney(amount)} {currency}
   </span>
 );
 
 const heldColumnsIn = (currency: string): DataTableColumn<HeldByFlow>[] => [
   { header: 'Flusso', cell: (held) => held.flow_name },
   { header: 'Direzione', cell: (held) => <DirectionLabel value={held.side} /> },
-  { header: 'Quantità', cell: (held) => formatAmount(held.size) },
+  { header: 'Quantità', cell: (held) => formatExactNumber(held.size) },
   { header: 'Prezzo di ingresso', cell: (held) => formatPrice(held.entry_price) },
   {
     header: 'Stop',
@@ -39,9 +39,9 @@ const columnsIn = (currency: string): DataTableColumn<TotalAsset>[] => [
     header: 'Direzione',
     cell: (asset) => (asset.side === null ? NONE : <DirectionLabel value={asset.side} />),
   },
-  { header: 'Quantità', cell: (asset) => formatAmount(asset.size) },
-  { header: 'Al rialzo', cell: (asset) => formatAmount(asset.long_size) },
-  { header: 'Al ribasso', cell: (asset) => formatAmount(asset.short_size) },
+  { header: 'Quantità', cell: (asset) => formatExactNumber(asset.size) },
+  { header: 'Al rialzo', cell: (asset) => formatExactNumber(asset.long_size) },
+  { header: 'Al ribasso', cell: (asset) => formatExactNumber(asset.short_size) },
   {
     header: 'Risultato',
     cell: (asset) => <Result amount={asset.unrealized_pnl} currency={currency} />,

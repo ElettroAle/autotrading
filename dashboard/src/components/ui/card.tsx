@@ -17,7 +17,8 @@ type CardProps = HTMLAttributes<HTMLElement> & {
 
 // The card is white on the slate background of the pages, with a soft shadow: it stands apart by its colour, not only
 // by its thin border (Bug 726).
-const BOX = 'rounded-lg border p-4 shadow-sm';
+// A box never grows past its room, and a text with no space to break it, as a long name or amount, wraps inside it.
+const BOX = 'min-w-0 rounded-lg border p-4 shadow-sm wrap-anywhere';
 
 const COLOURS_BY_TONE: Readonly<Record<CardTone, string>> = {
   neutral: 'border-slate-200 bg-white',

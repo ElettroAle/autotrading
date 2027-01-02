@@ -55,9 +55,9 @@ describe('AccountOverview', () => {
 
       const card = await cardOf('principale');
       await waitFor(() =>
-        expect(detail(card, 'Valore dei flussi')).toHaveTextContent(/^308,927573 USDC/),
+        expect(detail(card, 'Valore dei flussi')).toHaveTextContent(/^308,93 USDC/),
       );
-      expect(detail(card, 'Capitale libero')).toHaveTextContent('704,561404 USDC');
+      expect(detail(card, 'Capitale libero')).toHaveTextContent('704,56 USDC');
       const terms = within(card)
         .getAllByRole('term')
         .map((term) => term.textContent);
@@ -69,15 +69,15 @@ describe('AccountOverview', () => {
 
       const card = await cardOf('principale');
       const value = detail(card, 'Valore dei flussi');
-      await waitFor(() => expect(detail(value, 'risultato')).toHaveTextContent('+8,927573'));
-      expect(value).toHaveTextContent('capitale allocato 500 + risultato +8,927573');
+      await waitFor(() => expect(detail(value, 'risultato')).toHaveTextContent('+8,93'));
+      expect(value).toHaveTextContent('capitale allocato 500 + risultato +8,93');
     });
 
     it('colours the result of the flows as a gain', async () => {
       await renderApp({ account: 'anna', url: ACCOUNT_PAGE });
 
       const card = await cardOf('principale');
-      await waitFor(() => expect(detail(card, 'risultato')).toHaveTextContent('+8,927573'));
+      await waitFor(() => expect(detail(card, 'risultato')).toHaveTextContent('+8,93'));
       expect(detail(card, 'risultato')).toHaveClass('text-green-700');
     });
   });

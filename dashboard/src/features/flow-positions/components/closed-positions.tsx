@@ -14,7 +14,7 @@ import {
 import { paths } from '@/config/paths';
 import { useFlowAssets } from '@/hooks/use-flow-assets';
 import { useTableFilters, type TableFilter } from '@/hooks/use-table-filters';
-import { formatAmount, formatPrice } from '@/utils/format-amount';
+import { formatMoney, formatPrice } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 import { searchWithPage } from '@/utils/page-number';
 
@@ -24,7 +24,7 @@ import { useFlowState } from '../api/get-flow-state';
 import { PnlAmount, PnlPercent } from './pnl';
 
 const inUnit = (amount: string, unit: string | undefined): string =>
-  unit === undefined ? formatAmount(amount) : `${formatAmount(amount)} ${unit}`;
+  unit === undefined ? formatMoney(amount) : `${formatMoney(amount)} ${unit}`;
 
 const columnsIn = (currency: string | undefined): DataTableColumn<ClosedPosition>[] => [
   { header: 'Asset', cell: (position) => position.asset },

@@ -11,7 +11,7 @@ import {
   type Period,
 } from '@/components/ui/period-selector/use-period';
 import { paths } from '@/config/paths';
-import { formatAmount } from '@/utils/format-amount';
+import { formatMoney } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import { useCapitalChangeMarks, type CapitalChangeMark } from '../api/get-capital-change-marks';
@@ -31,7 +31,7 @@ const failedCycleEvent = (flowId: string, plannedAt: string): ChartEvent => ({
 const capitalChangeEvent = (flowId: string, change: CapitalChangeMark): ChartEvent => ({
   kind: 'capital-change',
   instant: change.changedAt,
-  label: `${change.reason}, ${formatAmount(change.amount)} ${change.currency}`,
+  label: `${change.reason}, ${formatMoney(change.amount)} ${change.currency}`,
   to: paths.flowCapital.getHref(flowId),
 });
 

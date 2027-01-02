@@ -1,3 +1,5 @@
+import { formatPercent } from '@/utils/format-amount';
+
 import { curveStyleOf, TimeLines } from './time-lines';
 
 /** A point of a compared curve: the change of the equity from the first point of the period, null if not defined. */
@@ -15,13 +17,7 @@ export const changePointOf = (plannedAt: string, changePercent: string | null): 
   changePercent: changePercent === null ? null : Number(changePercent),
 });
 
-const percentFormat = new Intl.NumberFormat('it-IT', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-  signDisplay: 'exceptZero',
-});
-
-export const percentText = (percent: number): string => `${percentFormat.format(percent)}%`;
+export const percentText = (percent: number): string => formatPercent(String(percent));
 
 /**
  * The equity curves of any number of flows on the same time axis, each as the change in percent from its first point

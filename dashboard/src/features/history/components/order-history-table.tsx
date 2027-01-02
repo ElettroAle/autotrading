@@ -1,6 +1,6 @@
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { DirectionLabel } from '@/components/ui/direction-label';
-import { formatPrice, formatRoundedAmount } from '@/utils/format-amount';
+import { formatPrice, formatMoney } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import type { HistoryExecution, HistoryOrder } from '../api/get-order-history';
@@ -41,7 +41,7 @@ const Executions = ({ executions }: { executions: readonly HistoryExecution[] })
               <td className="pr-3">{formatInstant(execution.executed_at)}</td>
               <td className="pr-3">{formatPrice(execution.price)}</td>
               <td className="pr-3">{execution.size}</td>
-              <td>{formatRoundedAmount(execution.fee)}</td>
+              <td>{formatMoney(execution.fee)}</td>
             </tr>
           ))}
         </tbody>

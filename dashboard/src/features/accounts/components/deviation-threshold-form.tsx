@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { CommandButton } from '@/components/ui/command-button';
 import { FormAlert, InputField } from '@/components/ui/form/input-field';
 import { showRefusal } from '@/lib/form-errors';
-import { formatAmount } from '@/utils/format-amount';
+import { formatExactNumber } from '@/utils/format-amount';
 
 import type { Account } from '../api/get-accounts';
 import {
@@ -40,7 +40,7 @@ export const DeviationThresholdForm = ({
     formState: { errors },
   } = useForm<ThresholdInput>({
     resolver: zodResolver(thresholdInputSchema),
-    defaultValues: { percent: formatAmount(threshold) },
+    defaultValues: { percent: formatExactNumber(threshold) },
   });
 
   const onSubmit = handleSubmit((input) =>

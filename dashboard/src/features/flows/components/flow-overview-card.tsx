@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { DETAIL_VALUE } from '@/components/ui/details-list';
 import { OpeningsSuspendedNotice } from '@/components/ui/openings-notice';
 import { paths } from '@/config/paths';
-import { formatAmount, formatReturn } from '@/utils/format-amount';
+import { formatMoney, formatReturn } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 import { gainTone } from '@/utils/gain-tone';
 import { strategyKindLabel } from '@/utils/strategy-kind';
@@ -32,7 +32,7 @@ const Fact = ({
 
 // A draft has no account yet, so no currency nor capital (ADR 0124).
 const capitalOf = (amount: string | null, currency: string | null): string =>
-  amount === null || currency === null ? 'non disponibile' : `${formatAmount(amount)} ${currency}`;
+  amount === null || currency === null ? 'non disponibile' : `${formatMoney(amount)} ${currency}`;
 
 // The assets of the version in force, in the order of the configuration (ADR asset-del-flusso-nel-riepilogo-dei-flussi).
 const assetsOf = ({ assets }: FlowOverview): string =>
