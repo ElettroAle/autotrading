@@ -2,6 +2,7 @@
 ADR candele-orarie-e-funding-scaricati-una-volta-per-la-prova).
 """
 
+import math
 import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -25,11 +26,18 @@ MARKET = "candele e funding di Hyperliquid"
 MILLISECONDS = 1000
 # The info endpoint answers at most this many funding rates, the oldest first.
 FUNDING_PAGE = 500
-# Between two requests, so that a trial leaves the request limit of the exchange to the cycles of the flows.
-PAUSE_SECONDS = 0.5
-# A request refused for the limit is asked again after these waits: the limit counts by the minute.
-RATE_LIMIT_WAITS = (10.0, 20.0, 30.0, 60.0)
+# The weights the exchange publishes for its info endpoint (rate-limits page): a base one for each request, and one more
+# every so many rows returned.
+MIDS_WEIGHT = 2
+REQUEST_WEIGHT = 20
+CANDLES_PER_WEIGHT = 60
+RATES_PER_WEIGHT = 20
+# The client of the SDK reads meta and spotMeta on its own, at most once an hour: every trial counts them once.
+METADATA_WEIGHT = 2 * REQUEST_WEIGHT
+# Half of the 1200 a minute the exchange allows, so that the cycles of the flows do not feel a trial.
+WEIGHT_PER_SECOND = 600 / 60
 TOO_MANY_REQUESTS = 429
+REFUSED_FOR_THE_LIMIT = f"{MARKET}: l'exchange ha rifiutato per troppe richieste"
 MARKET_ERRORS = (*UNAVAILABLE, ValueError, ArithmeticError, AutotradingError)
 
 
@@ -52,49 +60,65 @@ class HyperliquidTrialMarketHistoryAdapter:
 
     def rules(self) -> Mapping[str, TrialAssetRules]:
         try:
-            universe = self._asked(_meta)["universe"]
-            mids = self._asked(_all_mids)
+            universe = self._asked(_meta, _meta_weight)["universe"]
+            mids = self._asked(_all_mids, _mids_weight)
             names = (str(asset["name"]) for asset in universe)
             return frozendict({name: _rules_of(name, universe, mids) for name in names if name in mids})
         except MARKET_ERRORS as error:
-            raise TrialHistoryUnavailableError(MARKET) from error
+            raise TrialHistoryUnavailableError(_reason_of(error)) from error
 
     def candles(self, asset: str, span: CandleSpan, since: datetime, until: datetime) -> tuple[TrialCandle, ...]:
         """One request holds every candle the exchange keeps of an interval (5000)."""
         try:
             start, end = _milliseconds(since), _milliseconds(until)
-            page = self._asked(lambda info: info.candles_snapshot(asset, span.value, start, end))
+            page = self._asked(lambda info: info.candles_snapshot(asset, span.value, start, end), _candles_weight)
             candles = (_candle_of(candle) for candle in page)
             return tuple(
                 each for each in candles if since <= each.opened_at and each.opened_at + span.duration <= until
             )
         except MARKET_ERRORS as error:
-            raise TrialHistoryUnavailableError(MARKET) from error
+            raise TrialHistoryUnavailableError(_reason_of(error)) from error
 
     def funding(self, asset: str, since: datetime, until: datetime) -> tuple[TrialFunding, ...]:
         rates: list[TrialFunding] = []
         start, end = _milliseconds(since), _milliseconds(until)
         try:
             while True:
-                history = self._asked(partial(_funding_page, asset, start, end))
+                history = self._asked(partial(_funding_page, asset, start, end), _funding_weight)
                 page = _rates_of(history)
                 rates.extend(TrialFunding(each.paid_at, each.rate) for each in page)
                 if len(history) < FUNDING_PAGE:
                     return tuple(rates)
                 start = int(str(history[-1]["time"])) + 1
         except MARKET_ERRORS as error:
-            raise TrialHistoryUnavailableError(MARKET) from error
+            raise TrialHistoryUnavailableError(_reason_of(error)) from error
 
-    def _asked[A](self, read: Callable[[Info], A]) -> A:
-        self._pause(PAUSE_SECONDS)
-        for wait in RATE_LIMIT_WAITS:
-            try:
-                return read(self._sdk.info(self._base_url, self._timeout))
-            except ClientError as error:
-                if error.status_code != TOO_MANY_REQUESTS:
-                    raise
-                self._pause(wait)
-        return read(self._sdk.info(self._base_url, self._timeout))
+    def _asked[A](self, read: Callable[[Info], A], weight_of: Callable[[A], int]) -> A:
+        """One request, never asked again, followed by the wait its weight takes of the limit."""
+        answer = read(self._sdk.info(self._base_url, self._timeout))
+        self._pause(weight_of(answer) / WEIGHT_PER_SECOND)
+        return answer
+
+
+def _reason_of(error: Exception) -> str:
+    refused = isinstance(error, ClientError) and error.status_code == TOO_MANY_REQUESTS
+    return REFUSED_FOR_THE_LIMIT if refused else MARKET
+
+
+def _meta_weight(_: Meta) -> int:
+    return METADATA_WEIGHT + REQUEST_WEIGHT
+
+
+def _mids_weight(_: Mapping[str, object]) -> int:
+    return MIDS_WEIGHT
+
+
+def _candles_weight(page: list[Mapping[str, object]]) -> int:
+    return REQUEST_WEIGHT + math.ceil(len(page) / CANDLES_PER_WEIGHT)
+
+
+def _funding_weight(page: list[Mapping[str, object]]) -> int:
+    return REQUEST_WEIGHT + math.ceil(len(page) / RATES_PER_WEIGHT)
 
 
 def _meta(info: Info) -> Meta:

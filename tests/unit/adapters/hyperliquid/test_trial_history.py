@@ -17,8 +17,6 @@ from autotrading.adapters.outbound.hyperliquid.composition import hyperliquid_tr
 from autotrading.adapters.outbound.hyperliquid.exchange import HyperliquidSdkAdapter
 from autotrading.adapters.outbound.hyperliquid.trial_history import (
     FUNDING_PAGE,
-    PAUSE_SECONDS,
-    RATE_LIMIT_WAITS,
     HyperliquidTrialMarketHistoryAdapter,
 )
 from autotrading.application.flows.errors import TrialHistoryUnavailableError
@@ -93,15 +91,38 @@ def test_only_the_candles_that_open_from_the_start_and_close_by_the_end_are_kept
     assert sdk.asked == [("BTC 1h", milliseconds(START))]
 
 
-def test_the_funding_is_read_page_after_page_with_a_pause_before_each_request() -> None:
+def test_the_funding_is_read_page_after_page() -> None:
     first = [{"time": milliseconds(START + HOUR * hour), "fundingRate": "0.0001"} for hour in range(FUNDING_PAGE)]
     last = [{"time": milliseconds(START + HOUR * FUNDING_PAGE), "fundingRate": "0.0002"}]
     sdk = FakeSdk(rates=[first, last])
-    pauses: list[float] = []
-    rates = adapter(sdk, pauses).funding("BTC", START, START + timedelta(days=30))
+    rates = adapter(sdk).funding("BTC", START, START + timedelta(days=30))
     assert (len(rates), rates[-1].rate) == (FUNDING_PAGE + 1, Decimal("0.0002"))
     assert sdk.asked[1] == ("BTC", milliseconds(START + HOUR * (FUNDING_PAGE - 1)) + 1)
-    assert pauses == [PAUSE_SECONDS, PAUSE_SECONDS]
+
+
+# The weights the exchange publishes: 20 a request, 2 for the mids, one more every 60 candles or 20 funding rates
+# returned. Half of the 1200 a minute are 10 a second.
+
+
+def test_the_rules_are_followed_by_the_wait_of_their_weight_and_of_the_metadata_of_the_client() -> None:
+    pauses: list[float] = []
+    adapter(FakeSdk(), pauses).rules()
+    assert pauses == [6.0, 0.2]
+
+
+@pytest.mark.parametrize(("rows", "wait"), [(0, 2.0), (1, 2.1), (60, 2.1), (61, 2.2), (5000, 10.4)])
+def test_the_wait_after_the_candles_grows_with_the_rows_returned(rows: int, wait: float) -> None:
+    pauses: list[float] = []
+    sdk = FakeSdk(candles=[candle(START + HOUR * hour) for hour in range(rows)])
+    adapter(sdk, pauses).candles("BTC", CandleSpan.HOUR, START, START + HOUR)
+    assert pauses == [wait]
+
+
+def test_the_wait_after_each_page_of_funding_grows_with_its_rows() -> None:
+    full = [{"time": milliseconds(START + HOUR * hour), "fundingRate": "0.0001"} for hour in range(FUNDING_PAGE)]
+    pauses: list[float] = []
+    adapter(FakeSdk(rates=[full, full[:21]]), pauses).funding("BTC", START, START + timedelta(days=30))
+    assert pauses == [4.5, 2.2]
 
 
 @pytest.mark.parametrize("failure", [requests.ConnectionError(), KeyError("universe")])
@@ -118,28 +139,28 @@ def test_an_exchange_that_does_not_answer_or_answers_otherwise_is_the_error_of_t
 
 
 @dataclass
-class LimitedSdk(FakeSdk):
-    refusals: int = 0
+class RefusingSdk(FakeSdk):
     status: int = 429
+    requests_made: int = 0
 
-    def info(self, base_url: str, timeout: float) -> LimitedSdk:
-        if self.refusals:
-            self.refusals -= 1
-            raise ClientError(self.status, None, "limite", {})
-        return self
-
-
-def test_a_request_refused_for_the_limit_is_asked_again_after_a_wait() -> None:
-    pauses: list[float] = []
-    sdk = LimitedSdk(candles=[candle(START)], refusals=2)
-    assert len(adapter(sdk, pauses).candles("BTC", CandleSpan.HOUR, START, START + HOUR)) == 1
-    assert pauses == [PAUSE_SECONDS, *RATE_LIMIT_WAITS[:2]]
+    def candles_snapshot(self, name: str, interval: str, start: int, end: int) -> list[dict[str, object]]:
+        self.requests_made += 1
+        raise ClientError(self.status, None, "rifiuto", {})
 
 
-@pytest.mark.parametrize(("status", "refusals"), [(429, len(RATE_LIMIT_WAITS) + 1), (500, 1)])
-def test_a_limit_that_does_not_lift_or_another_refusal_is_the_error_of_the_history(status: int, refusals: int) -> None:
-    with pytest.raises(TrialHistoryUnavailableError):
-        adapter(LimitedSdk(refusals=refusals, status=status)).candles("BTC", CandleSpan.HOUR, START, START + HOUR)
+def test_a_request_refused_for_the_limit_is_not_asked_again_and_fails_with_that_reason() -> None:
+    sdk = RefusingSdk()
+    with pytest.raises(TrialHistoryUnavailableError, match="troppe richieste") as refusal:
+        adapter(sdk).candles("BTC", CandleSpan.HOUR, START, START + HOUR)
+    assert sdk.requests_made == 1
+    assert isinstance(refusal.value.__cause__, ClientError)
+    assert not refusal.value.permanent
+
+
+def test_another_refusal_does_not_name_the_limit() -> None:
+    with pytest.raises(TrialHistoryUnavailableError) as refusal:
+        adapter(RefusingSdk(status=400)).candles("BTC", CandleSpan.HOUR, START, START + HOUR)
+    assert "troppe richieste" not in str(refusal.value)
 
 
 def test_the_composition_reads_the_mainnet() -> None:
