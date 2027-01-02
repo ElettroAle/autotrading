@@ -20,7 +20,11 @@ passato e risponde ai tassi di funding a pagine.
 
 Scelta: **opzione 1**.
 
-- Mercato principale (mainnet), lo stesso delle fonti; richieste diluite per restare entro il limite di frequenza.
+- Mercato principale (mainnet), lo stesso delle fonti.
+- Nessun nuovo tentativo (`.claude/rules/tech-hyperliquid.md`). Il limite di frequenza si rispetta distanziando le
+  richieste in base al loro peso pubblicato dall'exchange (peso base più quello per numero di righe restituite),
+  usando al più metà del limite di 1200 al minuto, così i flussi veri non ne risentono. Un rifiuto per troppe
+  richieste fa fallire la prova con il motivo.
 - Periodo: tutto nel passato, al più 180 giorni (il resto delle 208 serve alle medie di partenza); intervallo del
   flusso di almeno 60 minuti. Fuori da questi limiti la richiesta è rifiutata con il motivo.
 - A ogni istante simulato si vedono solo candele chiuse entro quell'istante.
