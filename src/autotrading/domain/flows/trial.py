@@ -65,13 +65,16 @@ class TrialPeriod:
     since: datetime
     until: datetime
 
-    def check(self, now: datetime) -> None:
-        if self.until > now:
-            raise TrialPeriodNotPastError
+    def __post_init__(self) -> None:
         if self.since >= self.until:
             raise TrialPeriodEmptyError
         if self.until - self.since > LONGEST_PERIOD:
             raise TrialPeriodTooLongError(LONGEST_PERIOD.days)
+
+    def check(self, now: datetime) -> None:
+        """What depends on the instant: a period of the past whose hourly candles the exchange still keeps."""
+        if self.until > now:
+            raise TrialPeriodNotPastError
         if self.since < now - KEPT_HOURS:
             raise TrialPeriodUnavailableError
 

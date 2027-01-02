@@ -153,3 +153,13 @@ def test_identifiers_are_new() -> None:
 
 def test_a_period_too_long_carries_the_longest_allowed() -> None:
     assert TrialPeriodTooLongError(180).days == 180
+
+
+@pytest.mark.parametrize(
+    ("until", "refused"),
+    [(FIRST, TrialPeriodEmptyError), (FIRST + timedelta(days=181), TrialPeriodTooLongError)],
+    ids=["empty", "too long"],
+)
+def test_a_period_that_cannot_be_never_exists(until: datetime, refused: type[Exception]) -> None:
+    with pytest.raises(refused):
+        TrialPeriod(FIRST, until)
