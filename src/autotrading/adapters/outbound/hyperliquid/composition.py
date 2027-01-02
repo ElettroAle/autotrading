@@ -17,6 +17,7 @@ from autotrading.adapters.outbound.hyperliquid.market_metadata import _CachedMar
 from autotrading.adapters.outbound.hyperliquid.markets import HyperliquidMarketsAdapter
 from autotrading.adapters.outbound.hyperliquid.orders import HyperliquidOrderExchangeAdapter
 from autotrading.adapters.outbound.hyperliquid.protections import HyperliquidProtectionExchangeAdapter
+from autotrading.adapters.outbound.hyperliquid.trial_history import HyperliquidTrialMarketHistoryAdapter
 from autotrading.application.orders.ports import ExchangeConnection
 from autotrading.domain.orders.slippage import Slippage
 
@@ -81,3 +82,9 @@ def hyperliquid_adapters() -> HyperliquidAdaptersOfInstallation:
 def hyperliquid_slippage_adapters(source: ConfigurationSource) -> Slippage:
     """The largest slippage of the market orders the order use cases send to the exchange."""
     return _order_settings_of(source).slippage
+
+
+def hyperliquid_trial_adapters() -> HyperliquidTrialMarketHistoryAdapter:
+    """The past of the real market the trials replay, with its own metadata client (R4.2.2)."""
+    metadata = _CachedMarketMetadata(_MarketMetadata(), _HyperliquidMetadataSettings().validity_seconds)
+    return HyperliquidTrialMarketHistoryAdapter(sdk=HyperliquidSdkAdapter(metadata))

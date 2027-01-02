@@ -1,12 +1,14 @@
 import logging
 import operator
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Annotated, TypedDict
 from uuid import UUID
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
@@ -56,6 +58,18 @@ operations = logging.getLogger("autotrading.cycles")
 # Where a cycle keeps its checkpoints: any checkpointer of LangGraph, in memory for the tests, in PostgreSQL in the
 # worker.
 type GraphCheckpoints = CycleCheckpointsPort[BaseCheckpointSaver[str]]
+
+
+class VolatileCycleCheckpoints:
+    """The checkpoints of the cycles of a trial, kept in memory for one cycle: a trial interrupted starts again from
+    the start (ADR la-prova-esegue-il-grafo-del-ciclo-con-porte-simulate).
+    """
+
+    def thread(self, flow_id: UUID, planned_at: datetime) -> str:
+        return f"{flow_id}:{planned_at.isoformat()}"
+
+    def opened(self) -> AbstractContextManager[BaseCheckpointSaver[str]]:
+        return nullcontext(InMemorySaver())
 
 
 def real_seconds(wait: timedelta) -> float:

@@ -679,3 +679,46 @@ class QuotaPriceUnknownError(DomainError):
 
     def __init__(self, asset: str) -> None:
         super().__init__(f"prezzo di mercato di {asset} non disponibile per valutare le quote")
+
+
+class TrialPeriodNotPastError(DomainError):
+    def __init__(self) -> None:
+        super().__init__("il periodo del replay deve essere passato")
+
+
+class TrialPeriodEmptyError(DomainError):
+    def __init__(self) -> None:
+        super().__init__("il periodo della prova finisce prima di cominciare")
+
+
+class TrialPeriodTooLongError(DomainError):
+    def __init__(self, days: int) -> None:
+        super().__init__(f"il periodo della prova dura al più {days} giorni")
+
+
+class TrialPeriodUnavailableError(DomainError):
+    def __init__(self) -> None:
+        super().__init__("l'exchange non conserva più le candele orarie di quel periodo: scegli un inizio più recente")
+
+
+class TrialIntervalTooShortError(DomainError):
+    def __init__(self, minutes: int) -> None:
+        super().__init__(f"la prova richiede un intervallo del flusso di almeno {minutes} minuti")
+
+
+class TrialStrategyNotClassicError(DomainError):
+    def __init__(self) -> None:
+        super().__init__(
+            "la prova sullo storico è disponibile solo con una strategia classica: le prove dei flussi discrezionali "
+            "non sono ancora disponibili"
+        )
+
+
+class TrialCapitalNotPositiveError(DomainError):
+    def __init__(self) -> None:
+        super().__init__("il capitale virtuale della prova deve essere positivo")
+
+
+class TrialSlippageOutOfRangeError(DomainError):
+    def __init__(self) -> None:
+        super().__init__("lo slippage della prova è maggiore di 0% e minore di 100%")

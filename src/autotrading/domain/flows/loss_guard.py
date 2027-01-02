@@ -1,4 +1,6 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
@@ -23,8 +25,27 @@ class LossReferences:
     daily: EquitySnapshot | None
     peak: EquitySnapshot | None
 
+    @classmethod
+    def among(
+        cls, recorded: Sequence[EquitySnapshot], daily_since: datetime, peak_since: datetime, now: datetime
+    ) -> LossReferences:
+        """The references among equities held in memory, oldest first, as the repository reads them from the recorded
+        ones (R3.2.2, Bug 775).
+        """
+        known = [each for each in recorded if each.planned_at <= now]
+        before = [each for each in known if each.planned_at <= daily_since]
+        after = [each for each in known if each.planned_at > daily_since]
+        daily = before[-1] if before else next(iter(after), None)
+        since = [each for each in known if each.planned_at >= peak_since]
+        peak = max(reversed(since), key=_net_of_capital, default=None)
+        return cls(daily, peak)
+
 
 NO_REFERENCES = LossReferences(None, None)
+
+
+def _net_of_capital(snapshot: EquitySnapshot) -> Decimal:
+    return snapshot.equity - snapshot.allocated_capital + snapshot.cashed_profit
 
 
 def at_capital(snapshot: EquitySnapshot, capital: Decimal, cashed_profit: Decimal) -> Decimal:

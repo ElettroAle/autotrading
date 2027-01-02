@@ -975,6 +975,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flows/{flow_id}/trials/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Estimate Trial */
+        post: operations["estimate_trial_flows__flow_id__trials_estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flows/{flow_id}/trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Trial */
+        post: operations["start_trial_flows__flow_id__trials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Trials */
+        get: operations["list_trials_trials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trials/{trial_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Trial */
+        get: operations["read_trial_trials__trial_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Trial */
+        delete: operations["delete_trial_trials__trial_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trials/{trial_id}/cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Trial Cycles */
+        get: operations["list_trial_cycles_trials__trial_id__cycles_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trials/{trial_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Trial */
+        post: operations["cancel_trial_trials__trial_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/flows": {
         parameters: {
             query?: never;
@@ -4990,11 +5093,254 @@ export interface components {
             /** Max Profit In Context */
             max_profit_in_context: boolean;
         };
+        /** TrialCycleResponse */
+        TrialCycleResponse: {
+            /**
+             * Planned At
+             * Format: date-time
+             */
+            planned_at: string;
+            /** Outcome */
+            outcome: string;
+            /** Decisions */
+            decisions: components["schemas"]["TrialDecisionResponse"][];
+            /** Documents */
+            documents: {
+                [key: string]: unknown;
+            };
+            /** Failure */
+            failure: string | null;
+        };
+        /** TrialDecisionResponse */
+        TrialDecisionResponse: {
+            /** Asset */
+            asset: string;
+            /** Action */
+            action: string;
+            /** Direction */
+            direction: string | null;
+            /** Confidence */
+            confidence: number | null;
+            /** Reasoning */
+            reasoning: string;
+        };
+        /** TrialDetailResponse */
+        TrialDetailResponse: {
+            trial: components["schemas"]["TrialResponse"];
+            statistics: components["schemas"]["TrialStatisticsResponse"] | null;
+            /** Equity */
+            equity: components["schemas"]["TrialEquityResponse"][];
+            /** Positions */
+            positions: components["schemas"]["TrialPositionResponse"][];
+        };
+        /** TrialEquityResponse */
+        TrialEquityResponse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Equity */
+            equity: string;
+            /** Btc Value */
+            btc_value: string | null;
+        };
+        /** TrialEstimateResponse */
+        TrialEstimateResponse: {
+            /** Cycles */
+            cycles: number;
+            /** Model Cost Usd */
+            model_cost_usd: string;
+            /** Capital */
+            capital: string;
+            /** Slippage Percent */
+            slippage_percent: string;
+        };
         /**
          * TrialOutcome
          * @enum {string}
          */
         TrialOutcome: "succeeded" | "failed";
+        /** TrialPositionResponse */
+        TrialPositionResponse: {
+            /** Asset */
+            asset: string;
+            /** Side */
+            side: string;
+            /** Leverage */
+            leverage: number;
+            /** Margin */
+            margin: string;
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /** Open Price */
+            open_price: string;
+            /**
+             * Closed At
+             * Format: date-time
+             */
+            closed_at: string;
+            /** Close Price */
+            close_price: string;
+            /** Fees */
+            fees: string;
+            /** Pnl */
+            pnl: string;
+            /** Net Pnl */
+            net_pnl: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * TrialRequestBody
+         * @description The period of a trial and what it changes only for itself: nothing of the flow is written.
+         */
+        TrialRequestBody: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+            /** Capital */
+            capital?: number | string | null;
+            /** Slippage Percent */
+            slippage_percent?: number | string | null;
+            /** Classic Strategy */
+            classic_strategy?: string | null;
+            /** Parameters */
+            parameters?: {
+                [key: string]: string | null;
+            };
+            /** Preset */
+            preset?: string | null;
+            /** Assets */
+            assets?: string[] | null;
+        };
+        /** TrialResponse */
+        TrialResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Flow Id
+             * Format: uuid
+             */
+            flow_id: string;
+            /** Flow Name */
+            flow_name: string;
+            /** Version */
+            version: number;
+            /** Status */
+            status: string;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+            /** Capital */
+            capital: string;
+            /** Slippage Percent */
+            slippage_percent: string;
+            /** Classic Strategy */
+            classic_strategy: string | null;
+            /** Parameters */
+            parameters: {
+                [key: string]: string | null;
+            };
+            /** Preset */
+            preset: string | null;
+            /** Assets */
+            assets: string[] | null;
+            /** Cycle Minutes */
+            cycle_minutes: number;
+            /** Cycles Done */
+            cycles_done: number;
+            /** Cycles Total */
+            cycles_total: number;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Failure */
+            failure: string | null;
+            /** Notes */
+            notes: string[];
+        };
+        /** TrialStartBody */
+        TrialStartBody: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+            /** Capital */
+            capital?: number | string | null;
+            /** Slippage Percent */
+            slippage_percent?: number | string | null;
+            /** Classic Strategy */
+            classic_strategy?: string | null;
+            /** Parameters */
+            parameters?: {
+                [key: string]: string | null;
+            };
+            /** Preset */
+            preset?: string | null;
+            /** Assets */
+            assets?: string[] | null;
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+        };
+        /** TrialStatisticsResponse */
+        TrialStatisticsResponse: {
+            /** Return Percent */
+            return_percent: string | null;
+            /** Max Drawdown Percent */
+            max_drawdown_percent: string;
+            /** Operations */
+            operations: number;
+            /** Won */
+            won: number;
+            /** Lost */
+            lost: number;
+            /** Win Rate Percent */
+            win_rate_percent: string | null;
+            /** Net Pnl */
+            net_pnl: string;
+            /** Total Fees */
+            total_fees: string;
+            /** Funding */
+            funding: string;
+            /** Btc Return Percent */
+            btc_return_percent: string | null;
+        };
         /**
          * UnattributableKind
          * @enum {string}
@@ -7068,6 +7414,220 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlowRankingResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_trial_flows__flow_id__trials_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialEstimateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_trial_flows__flow_id__trials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialStartBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_trials_trials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialResponse"][];
+                };
+            };
+        };
+    };
+    read_trial_trials__trial_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trial_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_trial_trials__trial_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trial_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_trial_cycles_trials__trial_id__cycles_get: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                trial_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialCycleResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_trial_trials__trial_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trial_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialResponse"];
                 };
             };
             /** @description Validation Error */
