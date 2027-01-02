@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const HOUR_MS = 60 * 60 * 1000;
+import { HOUR_MS } from '@/utils/durations';
 
 /**
  * The start of the hour running when the page opened: what is counted back from it is wholly past, and the minutes that

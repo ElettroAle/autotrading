@@ -1,12 +1,11 @@
 import type { StrategyChoice, TrialChanges } from '@/types/trial-changes';
+import { decimalOf } from '@/utils/decimal-text';
 
 const STRATEGY = 'strategy';
 const PRESET = 'preset';
 const ASSET = 'asset';
 // A parameter travels under its own name, so a parameter never collides with the rest of the address.
 const PARAMETER = 'p.';
-
-const normalized = (text: string): string => text.trim().replace(',', '.');
 
 const sameAssets = (first: readonly string[], second: readonly string[]): boolean =>
   first.length === second.length && first.every((asset) => second.includes(asset));
@@ -19,10 +18,45 @@ const changedParameters = (
   const restarted = saved.strategy !== chosen.strategy || saved.preset !== chosen.preset;
   return Object.fromEntries(
     Object.entries(chosen.parameters).filter(
-      ([key, value]) => restarted || normalized(value) !== normalized(saved.parameters[key] ?? ''),
+      ([key, value]) => restarted || decimalOf(value) !== decimalOf(saved.parameters[key] ?? ''),
     ),
   );
 };
+
+/** The parameters as a form holds them: one left empty is a blank text. */
+export const textsOf = (
+  parameters: Readonly<Record<string, string | null>>,
+): Record<string, string> =>
+  Object.fromEntries(Object.entries(parameters).map(([key, value]) => [key, value ?? '']));
+
+/** The strategy of the saved version of a flow; on the automatic universe it has no list of assets (R7.2.4). */
+export const savedChoiceOf = (flow: {
+  readonly classic_strategy: {
+    readonly strategy: string;
+    readonly preset: string | null;
+    readonly parameters: Readonly<Record<string, string | null>>;
+  } | null;
+  readonly assets: readonly string[];
+  readonly asset_universe: object | null;
+}): StrategyChoice => ({
+  strategy: flow.classic_strategy?.strategy ?? '',
+  preset: flow.classic_strategy?.preset ?? '',
+  parameters: textsOf(flow.classic_strategy?.parameters ?? {}),
+  assets: flow.asset_universe === null ? flow.assets : [],
+});
+
+/** What a trial asked of the API changed of the saved version: what is tried again starts from it. */
+export const changesOfTrial = (trial: {
+  readonly classic_strategy: string | null;
+  readonly preset: string | null;
+  readonly parameters: Readonly<Record<string, string | null>>;
+  readonly assets: readonly string[] | null;
+}): TrialChanges => ({
+  ...(trial.classic_strategy === null ? {} : { strategy: trial.classic_strategy }),
+  ...(trial.preset === null ? {} : { preset: trial.preset }),
+  parameters: textsOf(trial.parameters),
+  ...(trial.assets === null ? {} : { assets: trial.assets }),
+});
 
 /** What the chosen strategy changes of the saved one: nothing for what is the same. */
 export const changesBetween = (saved: StrategyChoice, chosen: StrategyChoice): TrialChanges => ({

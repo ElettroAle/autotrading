@@ -135,6 +135,21 @@ describe('NewTrial', () => {
     expect(startButton()).toBeDisabled();
   });
 
+  it('stays on the page with the reason of a refused start', async () => {
+    server.use(
+      http.post('*/flows/:flowId/trials', () =>
+        HttpResponse.json({ detail: 'coda piena' }, { status: 409 }),
+      ),
+    );
+    const { router } = await open();
+    await waitFor(() => expect(startButton()).toBeEnabled());
+
+    await userEvent.click(startButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Avvio non riuscito');
+    expect(router.state.location.pathname).toBe('/trials/new');
+  });
+
   it('leaves the changes of a flow when another is chosen', async () => {
     const { router } = await open('/trials/new?flow=flow-beta&p.forti=4');
 

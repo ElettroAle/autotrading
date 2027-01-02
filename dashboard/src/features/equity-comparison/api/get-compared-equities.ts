@@ -1,9 +1,11 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
+import { changePointOf } from '@/components/charts/comparison-chart';
 import { apiSearchOf, type Period } from '@/components/ui/period-selector/use-period';
 import { readData, useApiClient } from '@/lib/api-client';
 import { pageDataQuery } from '@/lib/react-query';
+import { COMPLETED } from '@/types/trial-status';
 
 // The API computes the change of each point from the first point of the period (ADR 0137); the chart needs numbers.
 const changesSchema = z
@@ -11,10 +13,7 @@ const changesSchema = z
     points: z.array(z.object({ planned_at: z.string(), change_percent: z.string().nullable() })),
   })
   .transform((equity) =>
-    equity.points.map((point) => ({
-      plannedAt: point.planned_at,
-      changePercent: point.change_percent === null ? null : Number(point.change_percent),
-    })),
+    equity.points.map((point) => changePointOf(point.planned_at, point.change_percent)),
   );
 
 export type ComparedEquity = z.infer<typeof changesSchema>;
@@ -51,10 +50,7 @@ const trialChangesSchema = z
   })
   .transform(({ trial, equity }) => ({
     ...trial,
-    points: equity.map((point) => ({
-      plannedAt: point.at,
-      changePercent: point.change_percent === null ? null : Number(point.change_percent),
-    })),
+    points: equity.map((point) => changePointOf(point.at, point.change_percent)),
   }));
 
 /** The curve of each compared trial in the period, measured as those of the flows. */
@@ -91,6 +87,6 @@ export const useOfferedTrials = () => {
   return useQuery({
     ...pageDataQuery('compared-trials'),
     queryFn: async () => readData(await api.GET('/trials'), offeredTrialsSchema),
-    select: (trials) => trials.filter((trial) => trial.status === 'conclusa'),
+    select: (trials) => trials.filter((trial) => trial.status === COMPLETED),
   });
 };

@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card';
 import { AssetPicker } from '@/components/ui/form/asset-picker';
 import { FORM_CONTROL, FormField } from '@/components/ui/form/form-field';
 import type { ClassicStrategy } from '@/hooks/use-classic-strategies';
+import { startingParametersOf } from '@/utils/starting-parameters';
 
 import type { TrialFormValues } from '../utils/trial-form';
 
@@ -11,19 +12,6 @@ const INFO = {
   strategy: 'La strategia classica provata; il flusso vero resta com’è.',
   preset: 'Una configurazione predefinita della strategia, solo per la prova.',
   assets: 'Gli asset della prova; senza modifiche quelli del flusso.',
-};
-
-const startingParametersOf = (
-  strategy: ClassicStrategy | undefined,
-  preset: string,
-): Record<string, string> => {
-  const chosen = strategy?.presets.find((each) => each.name === preset);
-  return Object.fromEntries(
-    (strategy?.parameters ?? []).map((parameter) => [
-      parameter.key,
-      chosen?.parameters[parameter.key] ?? parameter.default ?? '',
-    ]),
-  );
 };
 
 type StrategyChangesFieldsProps = {
@@ -53,7 +41,7 @@ export const StrategyChangesFields = ({
                 onChange: (event: { target: { value: string } }) => {
                   const chosen = strategies.find((each) => each.key === event.target.value);
                   setValue('preset', '');
-                  setValue('parameters', startingParametersOf(chosen, ''));
+                  setValue('parameters', startingParametersOf(chosen ?? strategy, ''));
                 },
               })}
             >

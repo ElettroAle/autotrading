@@ -10,7 +10,7 @@ import { paths } from '@/config/paths';
 import { useClassicStrategies, type ClassicStrategy } from '@/hooks/use-classic-strategies';
 import { useFixedHour } from '@/hooks/use-fixed-hour';
 import type { StrategyChoice, TrialChanges } from '@/types/trial-changes';
-import { changesBetween, changesInSearch } from '@/utils/trial-changes';
+import { changesBetween, changesInSearch, savedChoiceOf } from '@/utils/trial-changes';
 
 import { useTriableFlows, type TriableFlow } from '../api/get-flows';
 import { useStartTrial, useTrialEstimate } from '../api/run-trial-commands';
@@ -28,16 +28,6 @@ const INFO = {
   slippage:
     'Quanto il prezzo di ogni esecuzione si sposta a sfavore, in percentuale; predefinito 0.1.',
 };
-
-const textsOf = (parameters: Readonly<Record<string, string | null>>): Record<string, string> =>
-  Object.fromEntries(Object.entries(parameters).map(([key, value]) => [key, value ?? '']));
-
-const savedChoiceOf = (flow: TriableFlow): StrategyChoice => ({
-  strategy: flow.classic_strategy?.strategy ?? '',
-  preset: flow.classic_strategy?.preset ?? '',
-  parameters: textsOf(flow.classic_strategy?.parameters ?? {}),
-  assets: flow.assets,
-});
 
 // The saved version of the flow with the changes the address carries over it.
 const defaultsOf = (flow: TriableFlow, changes: TrialChanges): TrialFormValues => {
@@ -88,18 +78,20 @@ const TrialForm = ({ flow, strategies, changes }: TrialFormProps) => {
   const estimate = useTrialEstimate(flow.id, request);
   const start = useStartTrial(flow.id);
   const navigate = useNavigate();
-  const submit = handleSubmit(async () => {
+  // A refused start stays on the page with its reason, which the mutation keeps.
+  const submit = handleSubmit(() => {
     if (request === undefined) {
       return;
     }
-    const trial = await start.mutateAsync(request);
-    await navigate(paths.trial.getHref(trial.id));
+    start.mutate(request, {
+      onSuccess: (trial) => void navigate(paths.trial.getHref(trial.id)),
+    });
   });
   return (
     <form
       aria-label="Nuova prova"
       noValidate
-      onSubmit={(event) => void submit(event).catch(() => undefined)}
+      onSubmit={(event) => void submit(event)}
       className="space-y-3"
     >
       <PeriodFields form={form} />

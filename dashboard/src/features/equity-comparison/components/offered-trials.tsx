@@ -1,8 +1,8 @@
 import { TrialBadge } from '@/components/ui/trial-badge';
+import { useComparedTrials } from '@/hooks/use-compared-trials';
 import { formatDayRange } from '@/utils/format-day-range';
 
 import { useOfferedTrials } from '../api/get-compared-equities';
-import { useComparedTrials } from '../hooks/use-compared-flow-ids';
 
 /** The completed trials to overlap with the curves of the flows, each marked as a trial (R4.2.4). */
 export const OfferedTrials = () => {

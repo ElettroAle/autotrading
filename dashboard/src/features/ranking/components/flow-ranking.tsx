@@ -8,12 +8,14 @@ import { apiSearchOf, usePeriod, type Period } from '@/components/ui/period-sele
 import { TrialBadge } from '@/components/ui/trial-badge';
 import { paths } from '@/config/paths';
 import { useSearchChange } from '@/hooks/use-search-change';
+import { withComparedTrials } from '@/utils/compared-flows';
 import {
   formatAmount,
   formatPercent,
   formatRate,
   formatRoundedResult,
   formatUsd,
+  NOT_AVAILABLE,
 } from '@/utils/format-amount';
 import { formatDayRange } from '@/utils/format-day-range';
 import { strategyKindLabel } from '@/utils/strategy-kind';
@@ -22,8 +24,6 @@ import { useFlowRanking, type FlowRankingRow } from '../api/get-flow-ranking';
 import { useComparedFlows, type ComparedFlowsChoice } from '../hooks/use-compared-flows';
 import { useRankingSort } from '../hooks/use-ranking-sort';
 import { sortRanking } from '../utils/sort-ranking';
-
-const NOT_AVAILABLE = 'non disponibile';
 
 const orNotAvailable = (text: string | null, format: (value: string) => string): string =>
   text === null ? NOT_AVAILABLE : format(text);
@@ -182,23 +182,25 @@ const RankingTable = ({ rows, period }: { rows: FlowRankingRow[]; period: Period
   );
 };
 
+const SHOWN_TRIALS = 'trials';
+
 // Whether the trials are shown lives in the address, so the ranking with them has a link of its own.
 const useShownTrials = (): [boolean, (shown: boolean) => void] => {
   const [search] = useSearchParams();
   const changeSearch = useSearchChange();
   const show = (shown: boolean) =>
     changeSearch((current) => {
-      const next = new URLSearchParams(current);
       if (shown) {
-        next.set('trials', '1');
+        const next = new URLSearchParams(current);
+        next.set(SHOWN_TRIALS, '1');
         return next;
       }
-      next.delete('trials');
       // A trial hidden is not compared.
-      next.delete('trial');
+      const next = withComparedTrials(current, []);
+      next.delete(SHOWN_TRIALS);
       return next;
     });
-  return [search.get('trials') === '1', show];
+  return [search.get(SHOWN_TRIALS) === '1', show];
 };
 
 /** The ranking of the flows over the period chosen on the page, sortable by any column (R2.4.2), with the completed

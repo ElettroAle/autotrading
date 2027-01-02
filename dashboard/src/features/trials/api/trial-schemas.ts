@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isOpenStatus } from '@/types/trial-status';
+
 // Numbers travel as strings, so no precision is lost on the way (ADR 0018).
 export const trialSchema = z.object({
   id: z.string(),
@@ -85,9 +87,4 @@ export const trialCycleSchema = z.object({
 
 export type TrialCycle = z.infer<typeof trialCycleSchema>;
 
-const OPEN_STATUSES: readonly string[] = ['in coda', 'in esecuzione'];
-
-/** Whether the trial may still simulate cycles: it shows its progress and is cancelled. */
-export const isOpen = (trial: Trial): boolean => OPEN_STATUSES.includes(trial.status);
-
-export const COMPLETED = 'conclusa';
+export const isOpen = (trial: Trial): boolean => isOpenStatus(trial.status);

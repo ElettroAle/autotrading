@@ -1,25 +1,23 @@
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 
 import { Card } from '@/components/ui/card';
 import { PRIMARY_COMMAND } from '@/components/ui/commands';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { paths } from '@/config/paths';
-import { useSearchChange } from '@/hooks/use-search-change';
-import { comparedTrialsIn, withComparedTrials } from '@/utils/compared-flows';
+import { useComparedTrials } from '@/hooks/use-compared-trials';
+import { COMPLETED } from '@/types/trial-status';
+import { formatReturn } from '@/utils/format-amount';
 import { formatDayRange } from '@/utils/format-day-range';
 import { gainTone } from '@/utils/gain-tone';
 
 import { useTrials } from '../api/get-trials';
-import { COMPLETED, isOpen, type ListedTrial } from '../api/trial-schemas';
-import { drawdownText, isModified, returnText } from '../utils/trial-figures';
+import { isOpen, type ListedTrial } from '../api/trial-schemas';
+import { drawdownText, isModified } from '../utils/trial-figures';
 
 import { TrialProgress } from './trial-progress';
 
-type Choice = {
-  readonly chosen: readonly string[];
-  readonly toggle: (trialId: string) => void;
-};
+type Choice = ReturnType<typeof useComparedTrials>;
 
 const Outcome = ({ trial }: { readonly trial: ListedTrial }) => {
   if (isOpen(trial)) {
@@ -55,7 +53,7 @@ const TrialCard = ({ trial, choice }: { readonly trial: ListedTrial; readonly ch
           aria-label="Rendimento"
           className={`text-lg font-semibold ${gainTone(trial.return_percent)}`}
         >
-          {returnText(trial.return_percent)}
+          {formatReturn(trial.return_percent)}
         </span>
       )}
     </div>
@@ -75,20 +73,6 @@ const TrialCard = ({ trial, choice }: { readonly trial: ListedTrial; readonly ch
   </Card>
 );
 
-const useChosenTrials = (): Choice => {
-  const [search] = useSearchParams();
-  const changeSearch = useSearchChange();
-  const toggle = (trialId: string) =>
-    changeSearch((current) => {
-      const chosen = comparedTrialsIn(current);
-      return withComparedTrials(
-        current,
-        chosen.includes(trialId) ? chosen.filter((id) => id !== trialId) : [...chosen, trialId],
-      );
-    });
-  return { chosen: comparedTrialsIn(search), toggle };
-};
-
 // At the bottom of the screen, within reach of the thumb on a phone.
 const CompareBar = ({ chosen }: { readonly chosen: readonly string[] }) => (
   <div className="sticky bottom-0 mt-4 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3 shadow">
@@ -102,7 +86,7 @@ const CompareBar = ({ chosen }: { readonly chosen: readonly string[] }) => (
 /** The trials of the user, the last asked first, and the choice of those to compare (R4.2.4). */
 export const TrialsList = () => {
   const trials = useTrials();
-  const choice = useChosenTrials();
+  const choice = useComparedTrials();
   if (trials.data === undefined) {
     return trials.isError ? <ErrorMessage error={trials.error} /> : <Loading />;
   }

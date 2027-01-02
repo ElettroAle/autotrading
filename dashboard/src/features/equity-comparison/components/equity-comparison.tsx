@@ -2,10 +2,11 @@ import { ComparisonChart, type ComparedSeries } from '@/components/charts/compar
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { isComplete, usePeriod, type Period } from '@/components/ui/period-selector/use-period';
+import { useComparedTrials } from '@/hooks/use-compared-trials';
 import { formatDayRange } from '@/utils/format-day-range';
 
 import { useComparedEquities, useComparedTrialEquities } from '../api/get-compared-equities';
-import { useComparedFlowIds, useComparedTrials } from '../hooks/use-compared-flow-ids';
+import { useComparedFlowIds } from '../hooks/use-compared-flow-ids';
 
 import { OfferedTrials } from './offered-trials';
 

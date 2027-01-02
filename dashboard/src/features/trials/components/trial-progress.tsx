@@ -1,13 +1,14 @@
 import { CommandButton } from '@/components/ui/command-button';
 import { ErrorMessage } from '@/components/ui/error-message';
+import { QUEUED, RUNNING } from '@/types/trial-status';
 
 import { useCancelTrial } from '../api/run-trial-commands';
 import type { Trial } from '../api/trial-schemas';
 import { progressOf } from '../utils/trial-figures';
 
 const STATES: Readonly<Record<string, string>> = {
-  'in coda': 'In coda',
-  'in esecuzione': 'In corso',
+  [QUEUED]: 'In coda',
+  [RUNNING]: 'In corso',
 };
 
 /** How far a trial queued or running is, with the command that cancels it (R4.2.4). */

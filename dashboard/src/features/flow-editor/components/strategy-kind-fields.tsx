@@ -3,13 +3,9 @@ import { useFormContext, useWatch } from 'react-hook-form';
 
 import { Card } from '@/components/ui/card';
 import type { ClassicStrategy } from '@/hooks/use-classic-strategies';
+import { startingParametersOf } from '@/utils/starting-parameters';
 
-import {
-  CLASSIC,
-  DISCRETIONARY,
-  startingParametersOf,
-  type FlowFormValues,
-} from '../utils/flow-form';
+import { CLASSIC, DISCRETIONARY, type FlowFormValues } from '../utils/flow-form';
 
 const CHOICE = 'strategy-choice';
 

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 
 import { Card } from '@/components/ui/card';
-import { CommandButton } from '@/components/ui/command-button';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
+import { ButtonPagination } from '@/components/ui/pagination';
 import { formatInstant } from '@/utils/format-instant';
 
 import { CYCLES_PER_PAGE, useTrialCycles } from '../api/get-trials';
@@ -40,19 +40,11 @@ export const TrialCycles = ({ trial }: { readonly trial: Trial }) => {
           <CycleCard key={cycle.planned_at} cycle={cycle} />
         ))}
       </ul>
-      <div className="flex items-center justify-between gap-2">
-        <CommandButton tone="secondary" onClick={() => setPage(page - 1)} disabled={page === 1}>
-          Pagina precedente
-        </CommandButton>
-        <span className="text-sm text-slate-600">Pagina {page}</span>
-        <CommandButton
-          tone="secondary"
-          onClick={() => setPage(page + 1)}
-          disabled={page * CYCLES_PER_PAGE >= trial.cycles_done}
-        >
-          Pagina successiva
-        </CommandButton>
-      </div>
+      <ButtonPagination
+        page={page}
+        hasNext={page * CYCLES_PER_PAGE < trial.cycles_done}
+        choose={setPage}
+      />
     </div>
   );
 };

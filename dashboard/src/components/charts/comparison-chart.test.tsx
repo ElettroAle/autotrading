@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 
 import { MIN_DOT_RADIUS } from './chart-frame';
-import { ComparisonChart, percentText } from './comparison-chart';
+import { changePointOf, ComparisonChart, percentText } from './comparison-chart';
 import { COMPARISON_COLORS, curveStyleOf, tooltipLabel, tooltipValueOf } from './time-lines';
 
 const ALFA = {
@@ -190,5 +190,15 @@ describe('the width of the comparison chart, ADR grafici-condivisi-larghi-come-l
     await waitFor(() => {
       expect(screen.getAllByRole('img', { name: /^alfa / })[0]).toHaveAttribute('r', '4');
     });
+  });
+});
+
+describe('changePointOf', () => {
+  it('reads the change of the API as a number, and keeps the one not defined', () => {
+    expect(changePointOf('2026-10-01T00:00:00Z', '-1.50')).toEqual({
+      plannedAt: '2026-10-01T00:00:00Z',
+      changePercent: -1.5,
+    });
+    expect(changePointOf('2026-10-01T00:00:00Z', null).changePercent).toBeNull();
   });
 });

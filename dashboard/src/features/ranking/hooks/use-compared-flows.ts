@@ -1,14 +1,13 @@
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router';
 
+import { useComparedTrials } from '@/hooks/use-compared-trials';
 import { useSearchChange } from '@/hooks/use-search-change';
 import {
   comparedFlowsIn,
-  comparedTrialsIn,
   withComparedFlows,
   withComparedTrials,
   withToggledFlow,
-  withToggledTrial,
 } from '@/utils/compared-flows';
 
 export type ComparedFlowsChoice = {
@@ -28,15 +27,10 @@ export type ComparedFlowsChoice = {
 export const useComparedFlows = (): ComparedFlowsChoice => {
   const [search] = useSearchParams();
   const changeSearch = useSearchChange();
+  const trials = useComparedTrials();
   const toggle = useCallback(
     (flowId: string) => {
       changeSearch((current) => withToggledFlow(current, flowId));
-    },
-    [changeSearch],
-  );
-  const toggleTrial = useCallback(
-    (trialId: string) => {
-      changeSearch((current) => withToggledTrial(current, trialId));
     },
     [changeSearch],
   );
@@ -50,7 +44,7 @@ export const useComparedFlows = (): ComparedFlowsChoice => {
     chosen: comparedFlowsIn(search),
     toggle,
     choose,
-    chosenTrials: comparedTrialsIn(search),
-    toggleTrial,
+    chosenTrials: trials.chosen,
+    toggleTrial: trials.toggle,
   };
 };

@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 
 import { fakePlatform } from '@/testing/mocks/platform';
+import { server } from '@/testing/mocks/server';
 import { fakeTrials, type FakeTrialOptions } from '@/testing/mocks/trials';
 import { renderApp } from '@/testing/test-utils';
 
@@ -106,6 +108,22 @@ describe('TrialResult', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/trials'));
     expect(fakeTrials.find('anna', trial.id)).toBeUndefined();
     expect(await screen.findByText('Nessuna prova.')).toBeVisible();
+  });
+
+  it('keeps the confirmation open with the reason of a refused deletion', async () => {
+    server.use(
+      http.delete('*/trials/:trialId', () =>
+        HttpResponse.json({ detail: 'prova in uso' }, { status: 409 }),
+      ),
+    );
+    const { router, trial } = await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancella' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Conferma la cancellazione' }));
+
+    const dialog = screen.getByRole('alertdialog');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('prova in uso');
+    expect(router.state.location.pathname).toBe(`/trials/${trial.id}`);
   });
 
   it('says when the trial is not there', async () => {

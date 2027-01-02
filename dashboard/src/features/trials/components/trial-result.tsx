@@ -11,14 +11,16 @@ import { Loading } from '@/components/ui/loading';
 import { TrialBadge } from '@/components/ui/trial-badge';
 import { ViewTabs } from '@/components/ui/view-tabs';
 import { paths } from '@/config/paths';
-import type { TrialChanges } from '@/types/trial-changes';
+import { COMPLETED } from '@/types/trial-status';
+import { formatReturn } from '@/utils/format-amount';
 import { formatDayRange } from '@/utils/format-day-range';
 import { gainTone } from '@/utils/gain-tone';
+import { changesOfTrial } from '@/utils/trial-changes';
 
 import { useTrial } from '../api/get-trials';
 import { useDeleteTrial } from '../api/run-trial-commands';
-import { COMPLETED, isOpen, type Trial, type TrialDetail } from '../api/trial-schemas';
-import { drawdownText, returnText, usdcText, winRateText } from '../utils/trial-figures';
+import { isOpen, type Trial, type TrialDetail } from '../api/trial-schemas';
+import { RESULT_FIGURES, usdcText } from '../utils/trial-figures';
 
 import { TrialCycles } from './trial-cycles';
 import { TrialPositions } from './trial-positions';
@@ -45,13 +47,13 @@ const Headline = ({ trial, detail }: { trial: Trial; detail: TrialDetail }) => {
   return (
     <Card as="section" aria-label="Rendimento della prova">
       <p className={`text-4xl font-bold ${gainTone(statistics.return_percent)}`}>
-        {returnText(statistics.return_percent)}
+        {formatReturn(statistics.return_percent)}
       </p>
       <p className="text-sm text-slate-600">
         da {usdcText(trial.capital)} a {usdcText(last.equity)}, commissioni e funding compresi
       </p>
       <p>
-        Solo tenere BTC: <strong>{returnText(statistics.btc_return_percent)}</strong>
+        Solo tenere BTC: <strong>{formatReturn(statistics.btc_return_percent)}</strong>
       </p>
     </Card>
   );
@@ -59,15 +61,10 @@ const Headline = ({ trial, detail }: { trial: Trial; detail: TrialDetail }) => {
 
 const Figures = ({ statistics }: { statistics: NonNullable<TrialDetail['statistics']> }) => (
   <dl aria-label="Statistiche" className="grid grid-cols-2 gap-2">
-    {[
-      ['Calo massimo', drawdownText(statistics.max_drawdown_percent)],
-      ['Operazioni vinte', winRateText(statistics.win_rate_percent)],
-      ['Operazioni', String(statistics.operations)],
-      ['Commissioni', usdcText(statistics.total_fees)],
-    ].map(([name, value]) => (
-      <Card key={name}>
-        <dt className="text-sm text-slate-600">{name}</dt>
-        <dd className="font-semibold">{value}</dd>
+    {RESULT_FIGURES.map((figure) => (
+      <Card key={figure.name}>
+        <dt className="text-sm text-slate-600">{figure.name}</dt>
+        <dd className="font-semibold">{figure.of(statistics)}</dd>
       </Card>
     ))}
   </dl>
@@ -109,29 +106,17 @@ const Views = ({ detail }: { detail: TrialDetail }) => {
   );
 };
 
-// What the trial changed, so «Riprova» starts from it.
-const changesOf = (trial: Trial): TrialChanges => ({
-  ...(trial.classic_strategy === null ? {} : { strategy: trial.classic_strategy }),
-  ...(trial.preset === null ? {} : { preset: trial.preset }),
-  parameters: Object.fromEntries(
-    Object.entries(trial.parameters).map(([key, value]) => [key, value ?? '']),
-  ),
-  ...(trial.assets === null ? {} : { assets: trial.assets }),
-});
-
 const Commands = ({ trial }: { trial: Trial }) => {
   const [asking, setAsking] = useState(false);
   const remove = useDeleteTrial();
   const navigate = useNavigate();
-  const confirm = async () => {
-    await remove.mutateAsync(trial.id);
-    await navigate(paths.trials.getHref());
-  };
+  const confirm = () =>
+    remove.mutate(trial.id, { onSuccess: () => void navigate(paths.trials.getHref()) });
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         <Link
-          to={paths.newTrial.getHref(trial.flow_id, changesOf(trial))}
+          to={paths.newTrial.getHref(trial.flow_id, changesOfTrial(trial))}
           className={SECONDARY_COMMAND}
         >
           Riprova con modifiche
@@ -149,7 +134,7 @@ const Commands = ({ trial }: { trial: Trial }) => {
         <ConfirmationDialog
           title="Cancellare la prova?"
           confirmLabel="Conferma la cancellazione"
-          onConfirm={() => void confirm().catch(() => undefined)}
+          onConfirm={confirm}
           onCancel={() => setAsking(false)}
           pending={remove.isPending}
           error={remove.error}

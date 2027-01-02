@@ -1,30 +1,16 @@
 import { useSearchParams } from 'react-router';
 
-import { ComparisonChart } from '@/components/charts/comparison-chart';
+import { changePointOf, ComparisonChart } from '@/components/charts/comparison-chart';
 import { Card } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { comparedTrialsIn } from '@/utils/compared-flows';
+import { NOT_AVAILABLE } from '@/utils/format-amount';
 import { formatDayRange } from '@/utils/format-day-range';
 
 import { useTrialDetails } from '../api/get-trials';
 import type { TrialDetail } from '../api/trial-schemas';
-import { drawdownText, returnText, usdcText, winRateText } from '../utils/trial-figures';
-
-type Figure = {
-  readonly name: string;
-  readonly of: (statistics: NonNullable<TrialDetail['statistics']>) => string;
-};
-
-const FIGURES: readonly Figure[] = [
-  { name: 'Rendimento', of: (figures) => returnText(figures.return_percent) },
-  { name: 'Solo tenere BTC', of: (figures) => returnText(figures.btc_return_percent) },
-  { name: 'Calo massimo', of: (figures) => drawdownText(figures.max_drawdown_percent) },
-  { name: 'Operazioni', of: (figures) => String(figures.operations) },
-  { name: 'Operazioni vinte', of: (figures) => winRateText(figures.win_rate_percent) },
-  { name: 'Commissioni', of: (figures) => usdcText(figures.total_fees) },
-  { name: 'Funding', of: (figures) => usdcText(figures.funding) },
-];
+import { COMPARED_FIGURES } from '../utils/trial-figures';
 
 // Two trials of one flow are told apart by their period.
 const nameOf = ({ trial }: TrialDetail): string =>
@@ -44,14 +30,14 @@ const FiguresTable = ({ details }: { readonly details: readonly TrialDetail[] })
         </tr>
       </thead>
       <tbody>
-        {FIGURES.map((figure) => (
+        {COMPARED_FIGURES.map((figure) => (
           <tr key={figure.name} className="border-t border-slate-200">
             <th scope="row" className="py-1 text-left font-medium text-slate-600">
               {figure.name}
             </th>
             {details.map((detail) => (
               <td key={detail.trial.id} className="px-2 py-1">
-                {detail.statistics === null ? 'non disponibile' : figure.of(detail.statistics)}
+                {detail.statistics === null ? NOT_AVAILABLE : figure.of(detail.statistics)}
               </td>
             ))}
           </tr>
@@ -67,10 +53,7 @@ const Compared = ({ details }: { readonly details: readonly TrialDetail[] }) => 
       series={details.map((detail) => ({
         id: detail.trial.id,
         name: nameOf(detail),
-        points: detail.equity.map((point) => ({
-          plannedAt: point.at,
-          changePercent: point.change_percent === null ? null : Number(point.change_percent),
-        })),
+        points: detail.equity.map((point) => changePointOf(point.at, point.change_percent)),
       }))}
     />
     <FiguresTable details={details} />

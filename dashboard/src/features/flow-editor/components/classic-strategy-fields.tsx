@@ -3,15 +3,11 @@ import { useFormContext, useWatch } from 'react-hook-form';
 import { InputField } from '@/components/ui/form/input-field';
 import { SelectField } from '@/components/ui/form/select-field';
 import type { ClassicStrategy, StrategyParameter } from '@/hooks/use-classic-strategies';
+import { startingParametersOf } from '@/utils/starting-parameters';
 
 import { useStrategyPreview, type StrategyPreview } from '../api/preview-classic-strategy';
 import { FLOW_FIELD_INFO } from '../utils/field-info';
-import {
-  previewRequestOf,
-  startingParametersOf,
-  type FlowFormValues,
-  type PreviewValues,
-} from '../utils/flow-form';
+import { previewRequestOf, type FlowFormValues, type PreviewValues } from '../utils/flow-form';
 
 const CHOICE = 'scelta';
 const ACTIVATED = 'attivata dalla strategia';

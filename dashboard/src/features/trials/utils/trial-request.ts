@@ -1,4 +1,6 @@
 import type { TrialChanges } from '@/types/trial-changes';
+import { decimalOf, isBlank } from '@/utils/decimal-text';
+import { DAY_MS } from '@/utils/durations';
 
 /** The lengths of the period a button chooses, in days; «dates» takes the two days the user writes. */
 export const PERIOD_CHOICES = [
@@ -28,8 +30,6 @@ export type TrialRequest = {
   readonly assets?: string[];
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 const isoOf = (instant: number): string => new Date(instant).toISOString();
 
 /** The period in the instants the API takes, in UTC; undefined while the days are not written. */
@@ -49,10 +49,6 @@ export const periodOf = (
   return { since: isoOf(Date.parse(`${from}T00:00:00Z`)), until: isoOf(until) };
 };
 
-const decimalOf = (text: string): string => text.trim().replace(',', '.');
-
-const written = (text: string): boolean => text.trim() !== '';
-
 /** The changes as the API takes them: a blank parameter is empty, and nothing unchanged is sent. */
 export const changesRequestOf = ({ strategy, preset, parameters, assets }: TrialChanges) => ({
   ...(strategy === undefined ? {} : { classic_strategy: strategy }),
@@ -63,7 +59,7 @@ export const changesRequestOf = ({ strategy, preset, parameters, assets }: Trial
         parameters: Object.fromEntries(
           Object.entries(parameters).map(([key, value]) => [
             key,
-            written(value) ? decimalOf(value) : null,
+            isBlank(value) ? null : decimalOf(value),
           ]),
         ),
       }),
@@ -81,8 +77,8 @@ export const trialRequestOf = (
   }
   return {
     ...period,
-    ...(written(values.capital) ? { capital: decimalOf(values.capital) } : {}),
-    ...(written(values.slippage) ? { slippage_percent: decimalOf(values.slippage) } : {}),
+    ...(isBlank(values.capital) ? {} : { capital: decimalOf(values.capital) }),
+    ...(isBlank(values.slippage) ? {} : { slippage_percent: decimalOf(values.slippage) }),
     ...changesRequestOf(changes),
   };
 };
