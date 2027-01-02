@@ -2,6 +2,7 @@
 
 from pytest_bdd import scenarios
 
+from tests.support.discretionary_trial_steps import *  # noqa: F403
 from tests.support.trial_steps import *  # noqa: F403
 
 scenarios(

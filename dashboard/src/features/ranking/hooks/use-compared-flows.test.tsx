@@ -8,7 +8,7 @@ const SEVEN = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
 // The button compares two flows in one click, before the page can show the first.
 const Probe = () => {
-  const { chosen: flowIds, toggle, choose } = useComparedFlows();
+  const { chosen: flowIds, toggle, choose, toggleTrial } = useComparedFlows();
   const { search } = useLocation();
   return (
     <>
@@ -28,6 +28,12 @@ const Probe = () => {
       </button>
       <button type="button" onClick={() => choose([])}>
         Nessuno
+      </button>
+      <button type="button" onClick={() => choose(['alfa'], ['uno', 'due'])}>
+        Flussi e prove
+      </button>
+      <button type="button" onClick={() => toggleTrial('uno')}>
+        Una prova
       </button>
     </>
   );
@@ -65,6 +71,18 @@ describe('useComparedFlows', () => {
     const search = new URLSearchParams(screen.getByLabelText('query string').textContent);
     expect(search.getAll('flow')).toEqual(SEVEN);
     expect(search.get('period')).toBe('30d');
+  });
+
+  it('chooses the trials with the flows, and adds or removes one', async () => {
+    openAt('/ranking');
+    const trials = () =>
+      new URLSearchParams(screen.getByLabelText('query string').textContent).getAll('trial');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Flussi e prove' }));
+    expect(trials()).toEqual(['uno', 'due']);
+    await userEvent.click(screen.getByRole('button', { name: 'Una prova' }));
+
+    expect(trials()).toEqual(['due']);
   });
 
   it('empties the choice', async () => {

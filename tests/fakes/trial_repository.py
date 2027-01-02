@@ -86,8 +86,11 @@ class InMemoryTrialRepositoryAdapter:
 
     def results(self, trial_id: TrialId) -> TrialResults:
         steps = self._kept(trial_id).steps
+        called = (step.cycle.model_cost for step in steps if step.cycle is not None)
         return TrialResults(
-            tuple(step.equity for step in steps), tuple(position for step in steps for position in step.closed)
+            tuple(step.equity for step in steps),
+            tuple(position for step in steps for position in step.closed),
+            tuple(cost for cost in called if cost is not None),
         )
 
     def cycles(self, trial_id: TrialId, offset: int, limit: int) -> tuple[TrialCycle, ...]:

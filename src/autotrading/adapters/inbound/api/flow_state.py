@@ -4,12 +4,12 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from autotrading.adapters.inbound.api.amounts import amount_text
 from autotrading.adapters.inbound.api.flow_results import FlowResultsResponse
-from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart
+from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart, PeriodName
 from autotrading.adapters.inbound.api.openings_suspension_response import OpeningsSuspensionResponse
 from autotrading.adapters.inbound.api.reopening_block_response import ReopeningBlockResponse
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
@@ -144,7 +144,7 @@ def flow_state_router(use_cases_of_request: Callable[..., TenantUseCases]) -> AP
     def read_flow_state(
         flow_id: UUID,
         use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
-        period: Annotated[str, Query(description="30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range")] = "all",
+        period: PeriodName = "all",
         since: IntervalStart = None,
         until: IntervalEnd = None,
     ) -> FlowStateResponse:

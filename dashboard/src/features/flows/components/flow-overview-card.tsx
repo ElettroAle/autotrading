@@ -4,13 +4,12 @@ import { Link } from 'react-router';
 import { DETAIL_VALUE } from '@/components/ui/details-list';
 import { OpeningsSuspendedNotice } from '@/components/ui/openings-notice';
 import { paths } from '@/config/paths';
-import { formatAmount } from '@/utils/format-amount';
+import { formatAmount, formatReturn } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 import { gainTone } from '@/utils/gain-tone';
 import { strategyKindLabel } from '@/utils/strategy-kind';
 
 import type { FlowOverview } from '../api/get-flow-overviews';
-import { formatReturn } from '../utils/flow-figures';
 
 import { ResultsSummary } from './results-summary';
 

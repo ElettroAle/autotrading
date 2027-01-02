@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from autotrading.adapters.inbound.api.amounts import amount_text
 from autotrading.adapters.inbound.api.closed_positions import ClosedPositionResponse
 from autotrading.adapters.inbound.api.cycles import CycleSummaryResponse
-from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart
+from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart, PeriodName
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
 from autotrading.application.flows.errors import HistoryCursorInvalidError
 from autotrading.application.flows.query_closed_position_history import QueryClosedPositionHistoryCommand
@@ -202,7 +202,7 @@ def cursor_of(text: str) -> HistoryCursor:
 
 
 def period_of(
-    period: Annotated[str, Query(description="30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range")] = "all",
+    period: PeriodName = "all",
     since: IntervalStart = None,
     until: IntervalEnd = None,
 ) -> StatisticsPeriod:

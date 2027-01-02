@@ -93,3 +93,15 @@ def test_the_daily_candles_of_an_asset_and_depth_have_their_own_model() -> None:
     cache.forecast(ModelKey("BTC", 7, daily=True), points_until(START), (timedelta(days=1),))
 
     assert trainer.warm_starts == [None, None]
+
+
+def test_a_series_older_than_the_cached_model_gets_its_own_and_leaves_the_cache() -> None:
+    trainer = RecordingTrainer()
+    cache = models(trainer)
+    cache.forecast(KEY, points_until(START), (timedelta(minutes=15),))
+
+    cache.forecast(KEY, points_until(START - timedelta(days=30)), (timedelta(minutes=15),))
+    cache.forecast(KEY, points_until(START + timedelta(minutes=3)), (timedelta(minutes=15),))
+
+    # Trained from zero on the past series only, and the model of today is still the one in the cache.
+    assert trainer.warm_starts == [None, None]

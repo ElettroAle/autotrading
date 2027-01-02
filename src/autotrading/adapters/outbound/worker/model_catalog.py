@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable, Mapping
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import TypedDict, cast
 
@@ -59,6 +60,7 @@ class _ModelBody(TypedDict):
     name: str
     parameters: list[_ParameterBody]
     prices: _PricesBody | None
+    training_cutoff: str | None
 
 
 class WorkerModelCatalogAdapter:
@@ -138,13 +140,14 @@ def _key_field_of(field: _KeyFieldBody) -> ProviderKeyField:
 
 
 def _definition_of(model: _ModelBody) -> ModelDefinition:
-    prices = model["prices"]
+    prices, cutoff = model["prices"], model["training_cutoff"]
     return ModelDefinition(
         str(model["name"]),
         tuple(_parameter_of(parameter) for parameter in model["parameters"]),
         None
         if prices is None
         else ModelPrices(Decimal(prices["input_per_million"]), Decimal(prices["output_per_million"])),
+        None if cutoff is None else date.fromisoformat(cutoff),
     )
 
 

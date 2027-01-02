@@ -5,6 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.application.flows.configure_trial import ConfigureTrialCommand, ConfigureTrialUseCase
 from autotrading.application.flows.cycle_graph import CompletedCycle, CycleGraph, FailedCycle, PlannedCycle
 from autotrading.application.flows.load_trial_history import LoadTrialHistoryCommand, LoadTrialHistoryUseCase
 from autotrading.application.flows.ports import (
@@ -14,9 +15,9 @@ from autotrading.application.flows.ports import (
     FlowRepositoryPort,
     StrategyContext,
     StrategyDecisions,
-    StrategySourcesPort,
     TrialExchangePort,
     TrialLedgerPort,
+    TrialMemoryPort,
     TrialRepositoryPort,
 )
 from autotrading.application.flows.read_cycle_flow import ReadCycleFlowCommand
@@ -73,6 +74,7 @@ class TrialSimulation:
     exchange: TrialExchangePort
     read_flow: CycleFlowReaderPort
     ledger: TrialLedgerPort
+    memory: TrialMemoryPort
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,10 +89,10 @@ class TrialSetup:
 
 @dataclass(frozen=True, slots=True)
 class TrialRunServices:
-    """The flows of the tenant, the sources of the strategies, the past market and the simulation of each trial."""
+    """The flows of the tenant, what makes a trial's configuration, the past market and the simulation of each trial."""
 
     flows: FlowRepositoryPort
-    strategy_sources: StrategySourcesPort
+    configure: ConfigureTrialUseCase
     history: LoadTrialHistoryUseCase
     simulate: Callable[[TrialSetup], TrialSimulation]
     clock: Callable[[], datetime]
@@ -125,8 +127,9 @@ class RunTrialUseCase:
 
     def _setup(self, trial: Trial) -> TrialSetup:
         saved = self._services.flows.version(trial.subject.flow_id, trial.subject.version)
-        sources = self._services.strategy_sources.execute(trial.changes.setup(saved).sources)
-        configuration = trial.changes.configuration(saved, sources, trial.terms.capital)
+        configuration = self._services.configure.execute(
+            ConfigureTrialCommand(saved, trial.changes, trial.terms.capital)
+        )
         schedule = trial_schedule(configuration, trial.period)
         history = self._services.history.execute(LoadTrialHistoryCommand(configuration, trial.period, schedule))
         flow = TrialFlow(_synthetic_flow(trial, configuration), self._services.currency, trial.period.since)
@@ -141,9 +144,14 @@ class RunTrialUseCase:
             simulation.exchange.advance(planned_at)
             cycle = PlannedCycle(trial.id.value, schedule, planned_at)
             result = simulation.graph.run(cycle, planned_at)
+            if isinstance(result, CompletedCycle):
+                simulation.memory.remember(planned_at, result.record.decisions)
             closed, step = self._step(setup, simulation, (planned_at, done, closed), _trial_cycle(result))
             if not self._trials.record(trial.id, step):
                 return False
+            # A failed call is a failed cycle and the trial goes on; an error no later cycle would get past ends it.
+            if isinstance(result, FailedCycle) and result.error.permanent:
+                raise result.error
         simulation.exchange.advance(trial.period.until)
         _, last = self._step(setup, simulation, (trial.period.until, trial.cycles_total, closed), None)
         return self._trials.record(trial.id, last)
@@ -193,4 +201,12 @@ def _trial_cycle(result: CompletedCycle | FailedCycle) -> TrialCycle:
         document.step.name.lower(): document.content for document in record.documents if document.step in RECORDED_STEPS
     }
     failure = None if record.outcome is CycleOutcome.COMPLETED or record.failure is None else record.failure.message
-    return TrialCycle(record.planned_at, record.outcome, record.decisions, documents, failure)
+    return TrialCycle(
+        record.planned_at,
+        record.outcome,
+        record.decisions,
+        documents,
+        failure,
+        record.cost,
+        record.call_without_usage,
+    )

@@ -4,6 +4,8 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pytest
+
 from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
 from autotrading.domain.flows.equity_reading import EquityReading
@@ -133,4 +135,14 @@ def test_the_change_of_a_point_counts_from_the_first_point_shown_even_between_cy
     between = EquityReading(FLOW_ID.value, PLANNED_AT, Decimal(202))
     equity = FlowEquity(Decimal(300), (snapshot,), (between,))
 
-    assert equity.change_percent(equity.points[1]) == (snapshot.equity - 202) / 202 * 100
+    assert equity.change_percent(equity.points[1]) == ((snapshot.equity - 202) / 202 * 100).quantize(Decimal("0.01"))
+
+
+@pytest.mark.parametrize(
+    ("first", "point", "text"),
+    [("-100", "-100", "0.00"), ("300", "299.999", "0.00"), ("300", "310", "3.33")],
+)
+def test_the_change_has_two_decimals_and_nothing_never_reads_as_a_loss(first: str, point: str, text: str) -> None:
+    start, end = a_snapshot_with_equity(first), a_snapshot_with_equity(point, 1)
+
+    assert str(FlowEquity(None, (start, end)).change_percent(end)) == text

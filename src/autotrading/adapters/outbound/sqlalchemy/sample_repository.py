@@ -1,9 +1,12 @@
 from collections.abc import Sequence
+from datetime import datetime
+from uuid import UUID
 
-from sqlalchemy import Engine, func, insert, select
+from sqlalchemy import Engine, RowMapping, insert, select
 
 from autotrading.adapters.outbound.sqlalchemy.tables import source_samples
-from autotrading.domain.sources.source_sample import SourceSample
+from autotrading.adapters.outbound.sqlalchemy.tenant_transaction import tenant_transaction
+from autotrading.domain.sources.source_sample import CycleReference, SourceSample
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 
@@ -18,10 +21,21 @@ class SqlAlchemySampleRepositoryAdapter:
         if not samples:
             return
         rows = [_row_of(sample, self._tenant_id) for sample in samples]
-        with self._engine.begin() as connection:
-            # Local to the transaction: a pooled connection never carries the tenant of a previous cycle.
-            connection.execute(select(func.set_config("app.tenant_id", str(self._tenant_id.value), True)))
+        with tenant_transaction(self._engine, self._tenant_id) as connection:
             connection.execute(insert(source_samples), rows)
+
+    def samples_of(self, flow_id: UUID, after: datetime, until: datetime) -> Sequence[SourceSample]:
+        query = (
+            select(source_samples)
+            .where(
+                source_samples.c.flow_id == flow_id,
+                source_samples.c.cycle_planned_at > after,
+                source_samples.c.cycle_planned_at <= until,
+            )
+            .order_by(source_samples.c.id)
+        )
+        with tenant_transaction(self._engine, self._tenant_id) as connection:
+            return tuple(_sample_of(row) for row in connection.execute(query).mappings())
 
 
 def _row_of(sample: SourceSample, tenant_id: TenantId) -> dict[str, object]:
@@ -36,3 +50,15 @@ def _row_of(sample: SourceSample, tenant_id: TenantId) -> dict[str, object]:
         "collected_at": sample.collected_at,
         "sample_values": dict(sample.values),
     }
+
+
+def _sample_of(row: RowMapping) -> SourceSample:
+    return SourceSample(
+        CycleReference(row["flow_id"], row["cycle_planned_at"]),
+        row["source"],
+        row["adapter"],
+        row["asset"],
+        row["reference_at"],
+        row["collected_at"],
+        row["sample_values"],
+    )

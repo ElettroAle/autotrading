@@ -65,7 +65,14 @@ Le fonti dati che l'agente riceve nel contesto.
   se di mercato) con il lettore registrato per fonte e adapter, e registra ogni valore con i suoi istanti (ADR 0048,
   0049, ADR fonti-con-adapter-dichiarati).
 
+- Replay (R4.2.1, R4.2.2, ADR prove-dei-flussi-discrezionali): in una prova `CollectReplaySourceUseCase` dà per ogni
+  asset i valori che un ciclo vero del flusso ha registrato per quell'istante (`samples_of_instant`: l'ultimo ciclo
+  previsto entro un intervallo prima, raccolto non oltre la puntualità), altrimenti quelli dello storico dell'adapter,
+  senza ciò che il passato non conserva (`SourceSample.as_known_in_the_past`). Senza registrazioni né storico la fonte
+  è assente con «storico non disponibile». Nulla si registra.
+
 ## Porte del contesto
 
 Porta comune delle fonti, catalogo, repository dei campioni e delle previsioni, candele e dati di mercato
-dall'exchange (`PriceHistoryPort`, `MarketDataPort`), registro delle previsioni (`ForecastRepositoryPort`).
+dall'exchange (`PriceHistoryPort`, `MarketDataPort`), registro delle previsioni (`ForecastRepositoryPort`), campioni
+registrati riletti dalle prove (`RecordedSamplesPort`), storico di un fornitore di sentiment (`SentimentHistoryPort`).

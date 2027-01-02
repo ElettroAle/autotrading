@@ -82,3 +82,28 @@ def test_the_universe_of_a_day_uses_only_the_volumes_known_by_then() -> None:
 
 def test_an_asset_unknown_has_no_history() -> None:
     assert TrialHistory({}).of("BTC") is None
+
+
+def test_the_longer_candles_are_the_blocks_of_the_grid_closed_and_whole_from_their_start() -> None:
+    first = datetime(2026, 10, 1, 1, tzinfo=UTC)
+    hourly = tuple(
+        TrialCandle(
+            first + index * timedelta(hours=1),
+            Decimal(10 + index),
+            Decimal(20 + index),
+            Decimal(index),
+            Decimal(15 + index),
+            Decimal(1),
+        )
+        for index in range(11)
+    )
+    history = TrialAssetHistory("BTC", RULES, hourly=hourly)
+
+    blocks = history.closed_blocks(timedelta(hours=4), datetime(2026, 10, 1, 11, tzinfo=UTC))
+
+    # The block of midnight lacks its first hour and the one of 08:00 is still forming at 11:00.
+    assert blocks == (
+        TrialCandle(
+            datetime(2026, 10, 1, 4, tzinfo=UTC), Decimal(13), Decimal(26), Decimal(3), Decimal(21), Decimal(4)
+        ),
+    )

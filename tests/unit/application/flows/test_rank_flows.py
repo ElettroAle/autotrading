@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from autotrading.application.flows.rank_flows import RankFlowsCommand, RankFlowsUseCase
+from autotrading.application.flows.rank_flows import RankFlowsCommand, RankFlowsUseCase, RankingRecords
 from autotrading.application.flows.read_period_curve import ReadPeriodCurveUseCase
 from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
@@ -23,6 +23,8 @@ from tests.fakes.cycles import InMemoryCycleHistoryAdapter, InMemoryCycleReposit
 from tests.fakes.equity_snapshots import EquitySnapshotStore, InMemoryEquitySnapshotRepositoryAdapter
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.model_cutoff_repository import InMemoryModelCutoffRepositoryAdapter
+from tests.fakes.trial_repository import InMemoryTrialRepositoryAdapter, TrialStore
 from tests.support.flow_state_reading import a_flow_state_reader
 from tests.support.flow_values import totals_worth
 from tests.support.flows import a_flow
@@ -93,8 +95,12 @@ class Platform:
                 InMemoryEquitySnapshotRepositoryAdapter(self.equity, TENANT),
                 a_flow_state_reader(flows, self.activity, self.ledger, TENANT),
             ),
-            InMemoryClosedPositionRepositoryAdapter(self.positions, TENANT),
-            InMemoryCycleHistoryAdapter(self.cycles, self.flows, TENANT),
+            RankingRecords(
+                InMemoryClosedPositionRepositoryAdapter(self.positions, TENANT),
+                InMemoryCycleHistoryAdapter(self.cycles, self.flows, TENANT),
+                InMemoryTrialRepositoryAdapter(TrialStore(), TENANT),
+                InMemoryModelCutoffRepositoryAdapter({}, TENANT),
+            ),
             lambda: NOW,
         )
 

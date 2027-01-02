@@ -1,9 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { fakePlatform } from '@/testing/mocks/platform';
 import { server } from '@/testing/mocks/server';
+import { fakeTrials } from '@/testing/mocks/trials';
 import { renderApp } from '@/testing/test-utils';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -178,5 +179,51 @@ describe('EquityComparison', () => {
     await renderApp({ account: 'anna', url: '/comparison?flow=flow-alfa' });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('servizio non disponibile');
+  });
+
+  it('draws the chosen completed trials beside the flows, marked with their period (R4.2.4)', async () => {
+    recordEquities('alfa', [
+      [2, 100],
+      [1, 110],
+    ]);
+    const trial = fakeTrials.add('anna', { id: 'flow-alfa', name: 'alfa' });
+
+    await renderApp({ account: 'anna', url: `/comparison?flow=flow-alfa&trial=${trial.id}` });
+
+    const curves = await chart();
+    expect(
+      within(curves).getByRole('img', { name: /^alfa \(PROVA 1 ott – 2 ott\) \+6,00% del / }),
+    ).toBeInTheDocument();
+    expect(within(curves).getByRole('img', { name: /^alfa \+10,00% del / })).toBeInTheDocument();
+  });
+
+  it('draws the chosen trials alone, and says why a trial cannot be read (R4.2.4)', async () => {
+    await renderApp({ account: 'anna', url: '/comparison?trial=ghost' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('prova non trovata');
+  });
+
+  it('offers the completed trials to overlap, marked, on the curves of the flows (R4.2.4)', async () => {
+    recordEquities('alfa', [
+      [2, 100],
+      [1, 110],
+    ]);
+    const alfa = { id: 'flow-alfa', name: 'alfa' };
+    const trial = fakeTrials.add('anna', alfa);
+    fakeTrials.add('anna', alfa, { status: 'in coda' });
+    const { router } = await renderApp({ account: 'anna', url: '/comparison?flow=flow-alfa' });
+    const offered = await screen.findByRole('group', { name: 'Prove da sovrapporre' });
+    const box = within(offered).getByRole('checkbox', { name: /alfa.*PROVA/ });
+
+    await userEvent.click(box);
+
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(`?flow=flow-alfa&trial=${trial.id}`),
+    );
+    expect(
+      await screen.findByRole('img', { name: /^alfa \(PROVA 1 ott – 2 ott\) \+6,00% del / }),
+    ).toBeInTheDocument();
+    await userEvent.click(box);
+    await waitFor(() => expect(router.state.location.search).toBe('?flow=flow-alfa'));
   });
 });

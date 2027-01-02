@@ -44,7 +44,7 @@ def test_a_queued_trial_is_run_and_saved_by_the_worker(database: Engine) -> None
     trials = SqlAlchemyTrialRepositoryAdapter(database, flow.tenant_id)
 
     polling = bootstrap.worker_trials(
-        database, (SodiumProviderKeyOpenerAdapter({}), "dev"), ({}, example.platform.source_systems, history)
+        database, (SodiumProviderKeyOpenerAdapter({}), "dev"), ({}, {}, example.platform.source_systems, history)
     )
     stopping = threading.Event()
     runner = threading.Thread(target=polling.run, args=(stopping,))

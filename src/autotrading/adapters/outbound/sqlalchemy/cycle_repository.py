@@ -9,10 +9,10 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, Connection, Engine, RowMapping, Select, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
+from autotrading.adapters.outbound.sqlalchemy.call_cost_columns import call_cost_columns, call_cost_of
 from autotrading.adapters.outbound.sqlalchemy.tables import cycle_decisions, cycles, flows
 from autotrading.adapters.outbound.sqlalchemy.time_window import within
 from autotrading.application.flows.errors import UnrecordableDocumentError
-from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.cycle_filter import CycleDecision, CycleFilter
 from autotrading.domain.flows.cycle_record import (
     AbsentSource,
@@ -210,10 +210,7 @@ class SqlAlchemyCycleRepositoryAdapter:
             .order_by(cycles.c.planned_at)
         )
         with self._transaction() as connection:
-            return [
-                CycleCost(row["planned_at"], _cost_of(cast("_CycleRow", row)))
-                for row in connection.execute(query).mappings()
-            ]
+            return [CycleCost(row["planned_at"], call_cost_of(row)) for row in connection.execute(query).mappings()]
 
     def last_decided(self, flow_id: UUID) -> DecidedCycle | None:
         latest = (
@@ -341,9 +338,7 @@ def row_of(record: CycleRecord, tenant_id: TenantId) -> dict[str, object]:
         "documents": [
             {"step": document.step.name.lower(), "content": plain(document.content)} for document in record.documents
         ],
-        "input_tokens": None if cost is None else cost.input_tokens,
-        "output_tokens": None if cost is None else cost.output_tokens,
-        "cost_usd": None if cost is None else cost.cost_usd,
+        **call_cost_columns(cost),
         "model_called": record.model_called,
         "model_attempts": record.model_attempts,
         "trigger": record.trigger.value,
@@ -421,8 +416,8 @@ def record_of(columns: RowMapping | Mapping[str, object]) -> CycleRecord:
         documents=tuple(
             StepDocument(_step(document["step"]), document["content"]) for document in row["documents"] or ()
         ),
-        cost=_cost_of(row),
-        call_without_usage=row["model_called"] and _cost_of(row) is None,
+        cost=call_cost_of(row),
+        call_without_usage=row["model_called"] and call_cost_of(row) is None,
         model_attempts=row["model_attempts"],
         trigger=CycleTrigger(row["trigger"]),
         failed_attempts=tuple(
@@ -519,13 +514,6 @@ def _failure_of(failure: Mapping[str, str] | None) -> CycleFailure | None:
     if failure is None:
         return None
     return CycleFailure(_step(failure["step"]), failure["error_type"], failure["message"])
-
-
-def _cost_of(row: _CycleRow) -> CallCost | None:
-    input_tokens, output_tokens = row["input_tokens"], row["output_tokens"]
-    if input_tokens is None or output_tokens is None:
-        return None
-    return CallCost(input_tokens, output_tokens, row["cost_usd"])
 
 
 def _step(name: str) -> CycleStep:

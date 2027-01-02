@@ -74,3 +74,11 @@ class SourceTrialWorkerUnavailableError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("servizio di esecuzione non raggiungibile, riprovare")
+
+
+class SourceHistoryUnavailableError(ApplicationError):
+    """A source nobody recorded at a past instant and whose provider does not keep its past: absent from the trial
+    (R4.2.1)."""
+
+    def __init__(self) -> None:
+        super().__init__("storico non disponibile")

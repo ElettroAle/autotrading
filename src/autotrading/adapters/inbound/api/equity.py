@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from autotrading.adapters.inbound.api.amounts import amount_text
-from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart
+from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart, PeriodName
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
 from autotrading.application.flows.read_flow_equity import ReadFlowEquityCommand
 from autotrading.domain.flows.equity_curve import EquityPoint
@@ -33,14 +33,13 @@ class EquityPointResponse(BaseModel):
         return cls(
             planned_at=point.instant,
             equity=amount_text(point.equity),
-            change_percent=None if change is None else _percent_text(change),
+            change_percent=percent_change_text(change),
             cycle=point.cycle,
         )
 
 
-def _percent_text(percent: Decimal) -> str:
-    # A change of nothing from a negative equity is a negative zero, which reads as a loss.
-    return str(percent.quantize(TWO_DECIMALS) + 0)
+def percent_change_text(percent: Decimal | None) -> str | None:
+    return None if percent is None else str(percent.quantize(TWO_DECIMALS))
 
 
 class FlowEquityResponse(BaseModel):
@@ -67,7 +66,7 @@ def equity_router(use_cases_of_request: Callable[..., TenantUseCases]) -> APIRou
     def read_flow_equity(  # noqa: PLR0913, PLR0917 - the query parameters of the route
         flow_id: UUID,
         use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
-        period: Annotated[str, Query(description="30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range")] = "all",
+        period: PeriodName = "all",
         since: IntervalStart = None,
         until: IntervalEnd = None,
         detail: Annotated[bool, Query(description="anche i valori fra un ciclo e l'altro, al più 1000 punti")] = False,

@@ -1,0 +1,10 @@
+{
+  "origin": "live",
+  "recorded_at": "2027-01-02T06:19:09Z",
+  "method": "GET",
+  "url": "https://api.alternative.me/fng/?limit=0",
+  "request_body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "answer": "fng_history.json"
+}

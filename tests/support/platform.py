@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from functools import cached_property
 from secrets import token_hex
+from typing import cast
 from uuid import UUID
 
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantPorts, TenantUseCases
@@ -17,6 +18,7 @@ from autotrading.application.flows.close_flow_positions import ClosingPorts
 from autotrading.application.flows.close_offset_quotas import CloseOffsetQuotasUseCase
 from autotrading.application.flows.create_flow import FlowChecks
 from autotrading.application.flows.errors import FlowExchangeUnavailableError
+from autotrading.application.flows.find_model import FindModelUseCase
 from autotrading.application.flows.list_flow_summaries import ListFlowSummariesUseCase
 from autotrading.application.flows.pause_affected_flows import PauseAffectedFlowsUseCase
 from autotrading.application.flows.pause_flows_on_expired_keys import (
@@ -149,6 +151,7 @@ from tests.fakes.mailer import FakeMailerAdapter
 from tests.fakes.markets import FakeMarketsAdapter
 from tests.fakes.messenger import FakeMessengerAdapter
 from tests.fakes.model_catalog import InMemoryModelCatalogAdapter
+from tests.fakes.model_cutoff_repository import InMemoryModelCutoffRepositoryAdapter, ModelCutoffStore
 from tests.fakes.notification_email_repository import (
     InMemoryNotificationEmailRepositoryAdapter,
     NotificationEmailStore,
@@ -260,7 +263,7 @@ class Platform:
         self.provider_keys, self.source_credentials = ProviderKeyStore(), SourceCredentialsStore()
         self.key_vault, self.source_vault = {}, {}
         # The flows of every tenant, and their trials, apart from them (R4.2.1).
-        self.flows, self.trials = FlowStore(), TrialStore()
+        self.flows, self.trials, self.model_cutoffs = FlowStore(), TrialStore(), cast("ModelCutoffStore", {})
         # The verifications in progress, by account and asset: what the database locks while one runs (ADR 0079).
         self.running_verifications: set[tuple[UUID, str]] = set()
         # The markets of the exchanges, and the adapters of the sources, the same in the API and in the worker
@@ -533,6 +536,8 @@ class Platform:
             settlement_currency=HYPERLIQUID_SETTLEMENT_CURRENCY,
             flow_universes=InMemoryFlowUniverseRepositoryAdapter(self.flows, tenant_id),
             trials=InMemoryTrialRepositoryAdapter(self.trials, tenant_id),
+            model_descriptions=FindModelUseCase({"models": InMemoryModelCatalogAdapter(self.model_catalog)}),
+            model_cutoffs=InMemoryModelCutoffRepositoryAdapter(self.model_cutoffs, tenant_id),
             universe_markets={
                 **dict.fromkeys(self.markets, self.universe_markets),
                 **dict.fromkeys(simulated, self.universe_markets),

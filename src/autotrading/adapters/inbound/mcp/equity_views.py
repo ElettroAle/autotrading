@@ -24,8 +24,7 @@ class EquityPointView:
         return cls(
             planned_at=instant_text(point.instant),
             equity=amount_text(point.equity),
-            # A change of nothing from a negative equity is a negative zero, which reads as a loss.
-            change_percent=optional_percent(None if change is None else change + 0),
+            change_percent=optional_percent(change),
             cycle=point.cycle,
         )
 
