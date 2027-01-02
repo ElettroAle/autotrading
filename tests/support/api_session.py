@@ -33,6 +33,9 @@ class ApiSession:
     def put_as(self, user: str, path: str, body: object = None) -> Response:
         return self._client_of(user).put(path, json=body)
 
+    def delete_as(self, user: str, path: str) -> Response:
+        return self._client_of(user).delete(path)
+
     def _client_of(self, user: str) -> TestClient:
         person = self._platform.directory.person(user)
         person.roles.add(USER_ROLE)

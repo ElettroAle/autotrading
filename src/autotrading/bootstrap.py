@@ -15,6 +15,7 @@ from autotrading.adapters.inbound.api.worker import (
     CyclePolling,
     OutboxProcessing,
     ScheduledChecks,
+    TrialPolling,
     WorkerAnswers,
     WorkerLoops,
     WorkerUseCases,
@@ -68,6 +69,9 @@ from autotrading.adapters.outbound.process_memory.composition import (
     process_memory_adapters,
     process_memory_cycle_notices_adapters,
     process_memory_market_data_adapters,
+    process_memory_trial_exchange_adapters,
+    process_memory_trial_market_data_adapters,
+    process_memory_trial_silence_adapters,
 )
 from autotrading.adapters.outbound.process_memory.cycle_notices import (
     ProcessMemoryOpeningBlockedNoticeAdapter,
@@ -157,6 +161,7 @@ from autotrading.adapters.outbound.sqlalchemy.source_credentials_repository impo
     SqlAlchemySourceCredentialsRepositoryAdapter,
 )
 from autotrading.adapters.outbound.sqlalchemy.tenant_repository import SqlAlchemyTenantRepositoryAdapter
+from autotrading.adapters.outbound.sqlalchemy.trial_repository import SqlAlchemyTrialRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.verification_locks import SqlAlchemyRunningVerificationsAdapter
 from autotrading.adapters.outbound.sqlalchemy.verification_run_repository import (
     SqlAlchemyVerificationRunRepositoryAdapter,
@@ -180,15 +185,17 @@ from autotrading.application.agent.ask_flow_agent import AskFlowAgentUseCase
 from autotrading.application.agent.compose_agent_context import ComposeAgentContextUseCase
 from autotrading.application.agent.list_agent_actions import ListAgentActionsUseCase
 from autotrading.application.agent.model_gateways import ModelCatalogs, ModelGateways
+from autotrading.application.agent.ports import ProviderKeyOpenerPort
 from autotrading.application.agent.read_model_catalog import ReadModelCatalogUseCase
 from autotrading.application.flows.check_risk import CheckRiskUseCase
 from autotrading.application.flows.close_flow_positions import ClosingPorts
 from autotrading.application.flows.close_offset_quotas import CloseOffsetQuotasUseCase
 from autotrading.application.flows.compose_cycle_context import ComposeCycleContextUseCase
 from autotrading.application.flows.create_flow import FlowChecks
-from autotrading.application.flows.cycle_graph import CycleGraph, CycleSteps
+from autotrading.application.flows.cycle_graph import CycleGraph, CycleSteps, VolatileCycleCheckpoints
 from autotrading.application.flows.decide_cycle import DecideCycleUseCase
 from autotrading.application.flows.end_cycle_flow import EndCycleFlowUseCase
+from autotrading.application.flows.end_trial_cycle import EndTrialCycleUseCase
 from autotrading.application.flows.follow_trailing_stops import (
     FollowTrailingStopsCommand,
     FollowTrailingStopsUseCase,
@@ -198,6 +205,7 @@ from autotrading.application.flows.follow_trailing_stops import (
 from autotrading.application.flows.guard_flow_loss import GuardFlowLossUseCase
 from autotrading.application.flows.list_flow_summaries import ListFlowSummariesUseCase
 from autotrading.application.flows.list_shared_assets import ListSharedAssetsUseCase
+from autotrading.application.flows.load_trial_history import LoadTrialHistoryUseCase
 from autotrading.application.flows.notify_cycle_failure import NotifyCycleFailureUseCase
 from autotrading.application.flows.notify_unattributable import (
     NotifyUnattributableUseCase,
@@ -224,6 +232,7 @@ from autotrading.application.flows.ports import (
     ReconciliationAlarmPorts,
     StrategyContext,
     StrategyDecisions,
+    TrialMarketHistoryPort,
 )
 from autotrading.application.flows.read_account_activity import QuotaPrices, ReadAccountActivityUseCase
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
@@ -241,6 +250,7 @@ from autotrading.application.flows.read_flow_state import (
     ReadFlowStateUseCase,
 )
 from autotrading.application.flows.read_round_trip_cost import ReadRoundTripCostUseCase
+from autotrading.application.flows.read_trial_cycle_flow import TRIAL_EXCHANGE, ReadTrialCycleFlowUseCase
 from autotrading.application.flows.reconcile_account import (
     ReconcileAccountUseCase,
 )
@@ -263,10 +273,14 @@ from autotrading.application.flows.record_outside_closing import RecordOutsideCl
 from autotrading.application.flows.record_protection_closing import RecordProtectionClosingUseCase
 from autotrading.application.flows.record_quota_stop_closing import RecordQuotaStopClosingUseCase
 from autotrading.application.flows.refresh_flow_universe import RefreshFlowUniverseUseCase, UniversePorts
+from autotrading.application.flows.refresh_trial_universe import RefreshTrialUniverseUseCase
 from autotrading.application.flows.remembered_decisions import MemoryReadings
+from autotrading.application.flows.requeue_interrupted_trials import RequeueInterruptedTrialsUseCase
 from autotrading.application.flows.review_cycle_risk import ReviewCycleRiskUseCase
 from autotrading.application.flows.run_cycle import CycleGuards, RunCycleUseCase
 from autotrading.application.flows.run_cycle_on_demand import RunCycleOnDemandUseCase
+from autotrading.application.flows.run_queued_trials import RunQueuedTrialsUseCase, TrialQueueOfTenant
+from autotrading.application.flows.run_trial import RunTrialUseCase, TrialRunServices, TrialSetup, TrialSimulation
 from autotrading.application.flows.schedule_open_account_reconciliations import (
     ScheduleOpenAccountReconciliationsUseCase,
 )
@@ -276,7 +290,9 @@ from autotrading.application.flows.select_source import SelectSourceUseCase
 from autotrading.application.flows.select_strategy_sources import SelectStrategySourcesUseCase
 from autotrading.application.flows.send_cycle_orders import SendCycleOrdersUseCase
 from autotrading.application.flows.start_cycle_flow import StartCycleFlowUseCase
+from autotrading.application.flows.start_trial_cycle import StartTrialCycleUseCase
 from autotrading.application.flows.transient_retry import TransientRetry
+from autotrading.application.flows.trial_world import TrialWorld
 from autotrading.application.flows.universe_choice import UniverseMarkets
 from autotrading.application.notifications.answer_bot_messages import AnswerBotMessagesUseCase
 from autotrading.application.notifications.check_key_expiries import CheckKeyExpiriesUseCase
@@ -363,6 +379,7 @@ from autotrading.application.orders.shared_assets import SharedAssets
 from autotrading.application.orders.update_flow_protection import UpdateFlowProtectionUseCase
 from autotrading.application.sources.aggregate_cycle_sources import AggregateCycleSourcesUseCase
 from autotrading.application.sources.collect_cycle_source import CollectCycleSourceUseCase, SourceCredentialServices
+from autotrading.application.sources.collect_replay_source import CollectReplaySourceUseCase
 from autotrading.application.sources.list_sources import ListSourcesUseCase, SourceSystems
 from autotrading.application.sources.open_source_credentials import OpenSourceCredentialsUseCase
 from autotrading.application.sources.ports import (
@@ -383,6 +400,7 @@ from autotrading.domain.flows.cycle_flow import CycleFlow
 from autotrading.domain.flows.cycle_interval import DEFAULT_CYCLE_INTERVAL
 from autotrading.domain.flows.cycle_order import CycleOrder
 from autotrading.domain.flows.source_data import SourceData
+from autotrading.domain.flows.trial_ledger import TrialLedger
 from autotrading.domain.notifications.agent_message_limit import AgentMessageLimit
 from autotrading.domain.orders.simulation.simulated_execution import SimulatedExecution
 from autotrading.domain.orders.slippage import Slippage
@@ -540,6 +558,7 @@ def tenant_use_cases(
             settlement_currency=HYPERLIQUID_SETTLEMENT_CURRENCY,
             flow_universes=SqlAlchemyFlowUniverseRepositoryAdapter(engine, tenant_id),
             universe_markets=markets,
+            trials=SqlAlchemyTrialRepositoryAdapter(engine, tenant_id),
         )
         return TenantUseCases.on(tenant_id, ports)
 
@@ -1236,7 +1255,7 @@ def link_stores_for(engine: SqlAlchemyEngine, tenant_id: TenantId) -> LinkStores
 def source_systems(hyperliquid: HyperliquidAdaptersOfInstallation, forecaster: PriceForecasterPort) -> SourceSystems:
     """The adapters of the sources, the same in the api and in the worker: their declarations need no secret (R4.1.1,
     ADR fonti-con-adapter-dichiarati)."""
-    *_, prices, market = hyperliquid
+    *_, prices, market, _ = hyperliquid
     return SourceSystems(
         (alternative_me_adapters(), coinmarketcap_adapters()),
         rss_adapters(),
@@ -1398,6 +1417,13 @@ def mcp_use_cases(for_tenant: Callable[[TenantId], TenantUseCases]) -> Callable[
             read_flow_universe=use_cases.read_flow_universe,
             read_flow_equity=use_cases.read_flow_equity,
             read_account_total=use_cases.read_account_total,
+            estimate_trial=use_cases.estimate_trial,
+            request_trial=use_cases.request_trial,
+            list_trials=use_cases.list_trials,
+            read_trial=use_cases.read_trial,
+            list_trial_cycles=use_cases.list_trial_cycles,
+            cancel_trial=use_cases.cancel_trial,
+            delete_trial=use_cases.delete_trial,
         )
 
     return mcp_for_tenant
@@ -1460,8 +1486,107 @@ def create_worker_application(configuration: Mapping[str, str] = PROCESS_ENVIRON
             partial(reconcile_open_accounts, engine, opener, (slippage, hyperliquid, simulation), (outbox, links)),
         ).execute,
     )
-    loops = WorkerLoops(bot, cycles, delivery, checks)
+    *_, past_market = hyperliquid
+    trials = worker_trials(engine, (provider_key_opener, environment), (models, systems, past_market))
+    loops = WorkerLoops(bot, cycles, delivery, checks, trials)
     return worker_api_adapters(source, for_tenant, loops, WorkerAnswers(start_link, library_catalog))
+
+
+def worker_trials(
+    engine: SqlAlchemyEngine,
+    installation: tuple[SodiumProviderKeyOpenerAdapter, str],
+    models_and_sources: tuple[ModelGateways, SourceSystems, TrialMarketHistoryPort],
+) -> TrialPolling:
+    """The queue of the trials of every tenant, on the past of the real market (ADR coda-delle-prove-nel-worker)."""
+    provider_key_opener, environment = installation
+    models, systems, past_market = models_and_sources
+    history = LoadTrialHistoryUseCase(past_market)
+    catalog = ListSourcesUseCase(systems)
+    tenants = SqlAlchemyTenantRepositoryAdapter(engine)
+    clock = system_clock_adapters()
+
+    def queue_of(tenant_id: TenantId) -> TrialQueueOfTenant:
+        trials = SqlAlchemyTrialRepositoryAdapter(engine, tenant_id)
+        credentials = SqlAlchemySourceCredentialsRepositoryAdapter(engine, tenant_id)
+        services = TrialRunServices(
+            SqlAlchemyFlowRepositoryAdapter(engine, tenant_id),
+            SelectStrategySourcesUseCase(catalog, SelectSourceUseCase(catalog, credentials)),
+            history,
+            partial(trial_simulation, engine, (catalog, systems, models, provider_key_opener, environment), tenant_id),
+            clock.now,
+            HYPERLIQUID_SETTLEMENT_CURRENCY,
+        )
+        return TrialQueueOfTenant(trials, RunTrialUseCase(trials, services).execute)
+
+    return TrialPolling(
+        RequeueInterruptedTrialsUseCase(tenants, queue_of).execute,
+        RunQueuedTrialsUseCase(tenants, queue_of).execute,
+    )
+
+
+def trial_simulation(
+    engine: SqlAlchemyEngine,
+    installation: tuple[ListSourcesUseCase, SourceSystems, ModelGateways, ProviderKeyOpenerPort, str],
+    tenant_id: TenantId,
+    setup: TrialSetup,
+) -> TrialSimulation:
+    """The graph of the decision cycle on the ports of one trial (ADR la-prova-esegue-il-grafo-del-ciclo-con-porte-
+    simulate): the same strategy, risk and loss guard of a cycle, on an exchange in memory that holds the clock.
+    """
+    catalog, systems, models, provider_key_opener, environment = installation
+    trial, configuration = setup.trial, setup.flow.flow.configuration
+    exchange = process_memory_trial_exchange_adapters(
+        setup.history,
+        configuration,
+        (trial.tenant_id, trial.subject.flow_id),
+        (trial.period.since, trial.terms.capital, trial.terms.slippage_percent),
+    )
+    suspended, reduced, blocked, waiting, executions, cycles = process_memory_trial_silence_adapters()
+    ledger = TrialLedger()
+    world = TrialWorld(setup.flow)
+    read_flow = ReadTrialCycleFlowUseCase(world, exchange)
+    check_risk = CheckRiskUseCase({TRIAL_EXCHANGE: exchange})
+    loss_guard = GuardFlowLossUseCase(ledger, ledger, suspended, exchange, waiting)
+    retry = TransientRetry(system_clock_pause_adapters(), exchange)
+    market, reads = process_memory_trial_market_data_adapters(
+        setup.history, exchange.now, systems.market.indicators_declaration()
+    )
+    steps = CycleSteps(
+        start=StartTrialCycleUseCase(RefreshTrialUniverseUseCase(world, exchange, setup.history), read_flow),
+        sources=ReadCycleSourceUseCase(CollectReplaySourceUseCase(catalog.execute(), market, reads), exchange),
+        calls=ThreadPoolConcurrentCallsAdapter(),
+        context=ComposeCycleContextUseCase(
+            ComposeAgentContextUseCase(),
+            ListAgentActionsUseCase(),
+            AggregateCycleSourcesUseCase(),
+            exchange,
+            MemoryReadings(
+                SqlAlchemyPastDecisionsAdapter(engine, tenant_id),
+                SqlAlchemyClosedPositionRepositoryAdapter(engine, tenant_id),
+            ),
+        ),
+        # A trial runs only classic strategies: the agent of the cycle never asks a model here.
+        agent=DecideCycleUseCase(
+            AskFlowAgentUseCase(
+                ComposeAgentContextUseCase(),
+                AskAgentUseCase(
+                    models,
+                    SqlAlchemyProviderKeyRepositoryAdapter(engine, tenant_id),
+                    provider_key_opener,
+                    system_clock_pause_adapters(),
+                ),
+            )
+        ),
+        risk=ReviewCycleRiskUseCase(check_risk, loss_guard, reduced, blocked),
+        orders=exchange,
+        openings_after_closes=OpenAfterClosesUseCase(
+            executions, read_flow, check_risk, loss_guard, reduced, blocked, exchange, retry
+        ),
+        end=EndTrialCycleUseCase(read_flow),
+        journal=JsonCycleJournalAdapter(environment),
+    )
+    graph = CycleGraph(steps, cycles, VolatileCycleCheckpoints(), retry)
+    return TrialSimulation(graph, exchange, read_flow, ledger)
 
 
 def telegram_bot(
@@ -1503,7 +1628,7 @@ def worker_cycles(
     settles the simulated orders at limit on the real trades (R6.3.4) and the simulated positions on the real prices
     (R6.3.2)."""
     hyperliquid, simulation = markets
-    *_, (real_orders, _), prices, _ = hyperliquid
+    *_, (real_orders, _), prices, _, _ = hyperliquid
     clock = system_clock_adapters()
     planned = ThreadsPlannedFlowsAdapter()
     plan = PlanFlowCyclesUseCase(

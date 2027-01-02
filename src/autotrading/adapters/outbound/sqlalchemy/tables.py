@@ -925,3 +925,88 @@ simulated_movements = Table(
     Column("amount", Numeric, nullable=False),
     Column("moved_at", DateTime(timezone=True), nullable=False),
 )
+
+# The trials of the flows on the past, apart from the flows and from what their cycles record: no reference to a flow,
+# whose draft may be deleted while its trials stay (ADR le-prove-sono-entita-proprie-del-contesto-flows).
+trials = Table(
+    "trials",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("tenant_id", Uuid, ForeignKey("tenants.id"), nullable=False),
+    Column("flow_id", Uuid, nullable=False),
+    Column("flow_name", Text, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("changes", JSON, nullable=False),
+    Column("since", DateTime(timezone=True), nullable=False),
+    Column("until", DateTime(timezone=True), nullable=False),
+    Column("capital", Numeric, nullable=False),
+    Column("slippage_percent", Numeric, nullable=False),
+    Column("cycle_minutes", Integer, nullable=False),
+    Column("cycles_total", Integer, nullable=False),
+    Column("cycles_done", Integer, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("requested_at", DateTime(timezone=True), nullable=False),
+    Column("started_at", DateTime(timezone=True)),
+    Column("finished_at", DateTime(timezone=True)),
+    Column("error", Text),
+    Column("notes", JSON, nullable=False),
+    UniqueConstraint("id", "tenant_id", name="trials_of_tenant_key"),
+    Index("trials_of_tenant_by_request", "tenant_id", "requested_at"),
+)
+
+
+def _of_trial() -> ForeignKeyConstraint:
+    return ForeignKeyConstraint(["trial_id", "tenant_id"], ["trials.id", "trials.tenant_id"], ondelete="CASCADE")
+
+
+trial_cycles = Table(
+    "trial_cycles",
+    metadata,
+    Column("trial_id", Uuid, primary_key=True),
+    Column("planned_at", DateTime(timezone=True), primary_key=True),
+    Column("tenant_id", Uuid, nullable=False),
+    Column("outcome", Text, nullable=False),
+    Column("decisions", JSON, nullable=False),
+    Column("documents", JSON, nullable=False),
+    Column("error", Text),
+    _of_trial(),
+)
+
+trial_equity = Table(
+    "trial_equity",
+    metadata,
+    Column("trial_id", Uuid, primary_key=True),
+    Column("planned_at", DateTime(timezone=True), primary_key=True),
+    Column("tenant_id", Uuid, nullable=False),
+    Column("allocated_capital", Numeric, nullable=False),
+    Column("realized_pnl", Numeric, nullable=False),
+    Column("unrealized_pnl", Numeric, nullable=False),
+    Column("fees", Numeric, nullable=False),
+    Column("funding", Numeric, nullable=False),
+    Column("btc_value", Numeric),
+    _of_trial(),
+)
+
+trial_positions = Table(
+    "trial_positions",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("trial_id", Uuid, nullable=False),
+    Column("tenant_id", Uuid, nullable=False),
+    Column("flow_id", Uuid, nullable=False),
+    Column("asset", Text, nullable=False),
+    Column("side", Text, nullable=False),
+    Column("leverage", Integer, nullable=False),
+    Column("margin", Numeric, nullable=False),
+    Column("open_price", Numeric, nullable=False),
+    Column("opened_at", DateTime(timezone=True), nullable=False),
+    Column("opening_cycle", DateTime(timezone=True)),
+    Column("close_price", Numeric, nullable=False),
+    Column("closed_at", DateTime(timezone=True), nullable=False),
+    Column("closing_cycle", DateTime(timezone=True)),
+    Column("fees", Numeric, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("realized_pnl", Numeric),
+    _of_trial(),
+    Index("trial_positions_of_trial", "trial_id", "id"),
+)

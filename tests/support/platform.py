@@ -192,6 +192,7 @@ from tests.fakes.source_credentials import (
 from tests.fakes.source_trials import FakeSourceTrialAdapter
 from tests.fakes.tenant_repository import InMemoryTenantRepositoryAdapter
 from tests.fakes.traded_range import FakeTradedRangeAdapter
+from tests.fakes.trial_repository import InMemoryTrialRepositoryAdapter, TrialStore
 from tests.fakes.universe_markets import FakeUniverseMarketsAdapter
 from tests.fakes.verification import FakeVerificationAdapter
 from tests.fakes.verification_run_repository import InMemoryVerificationRunRepositoryAdapter
@@ -258,7 +259,8 @@ class Platform:
         # would open (R4.1.2).
         self.provider_keys, self.source_credentials = ProviderKeyStore(), SourceCredentialsStore()
         self.key_vault, self.source_vault = {}, {}
-        self.flows = FlowStore()
+        # The flows of every tenant, and their trials, apart from them (R4.2.1).
+        self.flows, self.trials = FlowStore(), TrialStore()
         # The verifications in progress, by account and asset: what the database locks while one runs (ADR 0079).
         self.running_verifications: set[tuple[UUID, str]] = set()
         # The markets of the exchanges, and the adapters of the sources, the same in the API and in the worker
@@ -530,6 +532,7 @@ class Platform:
             environment="dev",
             settlement_currency=HYPERLIQUID_SETTLEMENT_CURRENCY,
             flow_universes=InMemoryFlowUniverseRepositoryAdapter(self.flows, tenant_id),
+            trials=InMemoryTrialRepositoryAdapter(self.trials, tenant_id),
             universe_markets={
                 **dict.fromkeys(self.markets, self.universe_markets),
                 **dict.fromkeys(simulated, self.universe_markets),

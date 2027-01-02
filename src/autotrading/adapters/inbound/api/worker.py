@@ -71,6 +71,7 @@ OUTBOX_PAUSE_SECONDS = 5.0
 
 bot_log = logging.getLogger("autotrading.notifications.bot")
 cycles_log = logging.getLogger("autotrading.cycles")
+trials_log = logging.getLogger("autotrading.trials")
 outbox_log = logging.getLogger("autotrading.notifications")
 
 
@@ -249,6 +250,31 @@ class OutboxProcessing:
             stopping.wait(self._pause_seconds)
 
 
+class TrialPolling:
+    """Runs the queued trials one after the other on a thread of its own, away from the cycles of the flows; at the
+    start a trial left running goes back in the queue (ADR coda-delle-prove-nel-worker).
+    """
+
+    thread_name = "trials"
+
+    def __init__(self, requeue: Callable[[], None], process: Callable[[], None], pause_seconds: float = 5.0) -> None:
+        self._requeue = requeue
+        self._process = process
+        self._pause_seconds = pause_seconds
+
+    def run(self, stopping: threading.Event) -> None:
+        requeued = False
+        while not stopping.is_set():
+            try:
+                if not requeued:
+                    self._requeue()
+                    requeued = True
+                self._process()
+            except AutotradingError:
+                trials_log.warning("esecuzione delle prove interrotta", exc_info=True)
+            stopping.wait(self._pause_seconds)
+
+
 class ScheduledChecks:
     """Hands the checks of the worker to their schedulers when the worker starts: each scheduler runs its check at once
     and then at its instants, every day or every interval (ADR controllo-giornaliero-delle-scadenze, ADR
@@ -267,7 +293,7 @@ class ScheduledChecks:
             schedule()
 
 
-type BackgroundLoop = BotPolling | CyclePolling | OutboxProcessing | ScheduledChecks
+type BackgroundLoop = BotPolling | CyclePolling | OutboxProcessing | ScheduledChecks | TrialPolling
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,9 +304,10 @@ class WorkerLoops:
     cycles: CyclePolling | None = None
     outbox: OutboxProcessing | None = None
     checks: ScheduledChecks | None = None
+    trials: TrialPolling | None = None
 
     def composed(self) -> list[BackgroundLoop]:
-        return [loop for loop in (self.bot, self.cycles, self.outbox, self.checks) if loop is not None]
+        return [loop for loop in (self.bot, self.cycles, self.outbox, self.checks, self.trials) if loop is not None]
 
 
 NO_LOOPS = WorkerLoops()

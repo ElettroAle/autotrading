@@ -424,7 +424,7 @@ def test_the_sources_of_the_worker_remember_the_current_values_of_the_market_and
     of_the_api, of_the_worker = source_systems(hyperliquid, forecaster), worker_source_systems(hyperliquid, forecaster)
 
     assert isinstance(of_the_worker.market, ProcessMemoryMarketDataAdapter)
-    assert of_the_api.market is hyperliquid[-1]
+    assert of_the_api.market is hyperliquid[-2]
     assert of_the_worker.market.indicators_declaration() == of_the_api.market.indicators_declaration()
 
 

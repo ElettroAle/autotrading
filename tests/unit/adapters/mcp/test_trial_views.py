@@ -1,0 +1,96 @@
+"""The trials as the tools answer them: the same values the API gives (R4.2.1)."""
+
+from dataclasses import replace
+from decimal import Decimal
+
+from autotrading.adapters.inbound.mcp.trial_views import (
+    TrialCycleView,
+    TrialDetailView,
+    TrialEstimateView,
+    TrialStatisticsView,
+    TrialSummaryView,
+)
+from autotrading.application.flows.estimate_trial import TrialEstimate
+from autotrading.application.flows.read_trial import TrialView
+from autotrading.domain.flows.cycle_record import CycleOutcome
+from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedDecision
+from autotrading.domain.flows.trade_side import TradeSide
+from autotrading.domain.flows.trial import TrialChanges, TrialStatus
+from autotrading.domain.flows.trial_results import TrialCycle, TrialEquity, TrialResults, TrialStatistics
+from autotrading.domain.tenancy.tenant_id import TenantId
+from tests.support.closings import a_closing
+from tests.support.trial_values import ASKED, SINCE, UNTIL, a_snapshot, a_trial
+
+
+def test_the_estimate_gives_the_cycles_the_cost_and_the_terms() -> None:
+    view = TrialEstimateView.of(TrialEstimate(a_trial(TenantId.new())))
+
+    assert view == TrialEstimateView(48, Decimal(0), Decimal(500), Decimal("0.1"))
+
+
+def test_the_summary_says_what_was_asked_and_where_the_trial_stands() -> None:
+    trial = replace(
+        a_trial(TenantId.new()),
+        changes=TrialChanges(parameters={"forti": "2"}, assets=("ETH",)),
+        status=TrialStatus.FAILED,
+        failure="motivo",
+        notes=("nota",),
+    )
+
+    view = TrialSummaryView.of(trial)
+
+    assert (view.id, view.flow_id, view.flow_name, view.version) == (
+        trial.id.value,
+        trial.subject.flow_id.value,
+        "alfa",
+        2,
+    )
+    assert (view.status, view.since, view.until, view.requested_at) == ("fallita", SINCE, UNTIL, ASKED)
+    assert (view.parameters, view.assets, view.failure, view.notes) == ({"forti": "2"}, ("ETH",), "motivo", ("nota",))
+    assert (view.cycle_minutes, view.cycles_done, view.cycles_total, view.started_at) == (60, 0, 48, None)
+
+
+def test_a_detail_without_equity_has_no_figures() -> None:
+    view = TrialDetailView.of(TrialView(a_trial(TenantId.new()), TrialResults((), ()), None))
+
+    assert (view.statistics, view.equity, view.positions) == (None, (), ())
+    assert TrialStatisticsView.of(None) is None
+
+
+def test_a_detail_gives_the_equity_the_positions_and_the_figures() -> None:
+    trial = a_trial(TenantId.new())
+    position = a_closing(TradeSide.SHORT, "ETH", UNTIL, Decimal(-3))
+    results = TrialResults((TrialEquity(a_snapshot(SINCE, "50"), Decimal(510)),), (position,))
+
+    view = TrialDetailView.of(TrialView(trial, results, TrialStatistics.of(results)))
+
+    [point] = view.equity
+    assert (point.at, point.equity, point.btc_value) == (SINCE, Decimal(550), Decimal(510))
+    [closed] = view.positions
+    assert (closed.asset, closed.side, closed.closed_at, closed.net_pnl) == ("ETH", "short", UNTIL, Decimal(-3))
+    assert view.statistics is not None
+    assert (view.statistics.return_percent, view.statistics.btc_return_percent) == (
+        Decimal("10.00"),
+        Decimal("2.00"),
+    )
+
+
+def test_a_cycle_gives_its_decisions_with_the_direction_only_of_an_opening() -> None:
+    decisions = (
+        RecordedDecision("BTC", DecisionAction.OPEN, TradeSide.LONG, None, "forte"),
+        RecordedDecision("ETH", DecisionAction.HOLD, None, None, "stabile"),
+    )
+    cycle = TrialCycle(SINCE, CycleOutcome.FAILED, decisions, {"risk_check": "x"}, "motivo")
+
+    view = TrialCycleView.of(cycle)
+
+    assert (view.planned_at, view.outcome, view.documents, view.failure) == (
+        SINCE,
+        "fallito",
+        {"risk_check": "x"},
+        "motivo",
+    )
+    assert [(each.asset, each.action, each.direction, each.reasoning) for each in view.decisions] == [
+        ("BTC", "apri", "long", "forte"),
+        ("ETH", "mantieni", None, "stabile"),
+    ]

@@ -78,6 +78,16 @@ MARGIN_MODE_TOOL = "set_account_margin_mode"
 # (ADR-strumenti-mcp-per-conti-operazioni-fonti-e-chiusura).
 ACCOUNT_STATE_AND_LEDGER_TOOLS = {"read_account_state", "list_flow_operations", "list_sources", "close_position"}
 SOURCES_TOOL = "list_sources"
+# The trials of the flows on the past, on the use cases of the API (R4.2.1, ADR coda-delle-prove-nel-worker).
+TRIAL_TOOLS = {
+    "estimate_flow_trial",
+    "start_flow_trial",
+    "list_trials",
+    "read_trial",
+    "list_trial_cycles",
+    "cancel_trial",
+    "delete_trial",
+}
 # What the API says of the configuration of an adapter of a source, which the tool leaves out: its fields, whether each
 # is hidden, and their number through whether the user gave them.
 CONFIGURATION_PROPERTIES = {"configuration_fields", "configured", "secret", "fields"}
@@ -144,7 +154,11 @@ def test_adr_server_mcp_the_tools_are_the_readings_and_operations_on_the_flows()
     tools = McpSession(Platform()).tools_as("anna")
 
     assert {tool.name for tool in tools} == (
-        TOOLS_OF_THE_ADR | NOTIFICATION_TOOLS | {ACCOUNT_TOOL, MARGIN_MODE_TOOL} | ACCOUNT_STATE_AND_LEDGER_TOOLS
+        TOOLS_OF_THE_ADR
+        | NOTIFICATION_TOOLS
+        | {ACCOUNT_TOOL, MARGIN_MODE_TOOL}
+        | ACCOUNT_STATE_AND_LEDGER_TOOLS
+        | TRIAL_TOOLS
     )
 
 
