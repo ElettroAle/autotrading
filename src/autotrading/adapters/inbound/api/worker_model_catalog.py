@@ -46,6 +46,7 @@ class WorkerModelResponse(BaseModel):
     name: str
     parameters: list[WorkerModelParameterResponse]
     prices: WorkerModelPricesResponse | None
+    training_cutoff: str | None
 
     @classmethod
     def of(cls, model: ModelDefinition) -> WorkerModelResponse:
@@ -53,6 +54,7 @@ class WorkerModelResponse(BaseModel):
             name=model.name,
             parameters=[WorkerModelParameterResponse.of(parameter) for parameter in model.parameters],
             prices=None if model.prices is None else WorkerModelPricesResponse.of(model.prices),
+            training_cutoff=None if model.training_cutoff is None else model.training_cutoff.isoformat(),
         )
 
 

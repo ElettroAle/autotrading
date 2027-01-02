@@ -12,6 +12,7 @@ import {
 import { fakePlatform, versionsWith, type FakeFlow } from '@/testing/mocks/platform';
 import { aClosedPosition, anOpenPosition } from '@/testing/mocks/positions';
 import { fakeReconciliation } from '@/testing/mocks/reconciliation';
+import { fakeTrials } from '@/testing/mocks/trials';
 
 import type { DashboardPages } from './dashboard-pages';
 import { aSource } from './sources';
@@ -77,6 +78,7 @@ export const preparePagesWithLongWords = (
       anExecution(new Date(DAY), '60000', '0.001', '0.01'),
     ]),
   );
+  const trial = fakeTrials.add(account, flow);
   return {
     home: paths.home.getHref(),
     login: paths.login.getHref(),
@@ -107,6 +109,10 @@ export const preparePagesWithLongWords = (
     oldFlowVersions: paths.oldFlowVersions.getHref(flow.id),
     ranking: paths.ranking.getHref(),
     comparison: paths.comparison.getHref([flow.id]),
+    trials: paths.trials.getHref(),
+    newTrial: paths.newTrial.getHref(flow.id),
+    trial: paths.trial.getHref(trial.id),
+    trialComparison: paths.trialComparison.getHref([trial.id]),
   };
 };
 

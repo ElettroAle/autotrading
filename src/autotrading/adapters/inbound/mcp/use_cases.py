@@ -35,6 +35,7 @@ from autotrading.application.flows.read_trial import ReadTrialUseCase
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
 from autotrading.application.flows.request_trial import RequestTrialUseCase
 from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsUseCase
+from autotrading.application.flows.set_model_cutoff import SetModelCutoffUseCase
 from autotrading.application.flows.stop_flow import StopFlowUseCase
 from autotrading.application.notifications.send_agent_message import SendAgentMessageUseCase
 from autotrading.application.orders.close_position import ClosePositionUseCase
@@ -96,3 +97,4 @@ class McpUseCases:
     list_trial_cycles: ListTrialCyclesUseCase
     cancel_trial: CancelTrialUseCase
     delete_trial: DeleteTrialUseCase
+    set_model_cutoff: SetModelCutoffUseCase

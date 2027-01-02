@@ -3,11 +3,18 @@ import { useMemo, useState } from 'react';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
+import type { TrialChanges } from '@/types/trial-changes';
 
 import { isDraft, useFlow, type Flow } from '../api/get-flow';
 import { useOpenPositions, type HeldPosition } from '../api/get-open-positions';
 import { useModifyFlow } from '../api/save-flow';
-import { changesOf, decisionChanged, formValuesOf, type FlowFormValues } from '../utils/flow-form';
+import {
+  changesOf,
+  decisionChanged,
+  formValuesOf,
+  trialChangesOf,
+  type FlowFormValues,
+} from '../utils/flow-form';
 
 import { FlowForm } from './flow-form';
 import { WithCatalogs } from './with-catalogs';
@@ -74,7 +81,9 @@ const StrategyChangeConfirmation = ({
   );
 };
 
-const FlowEditor = ({ flow }: { flow: Flow }) => {
+type TryFlow = (changes: TrialChanges) => void;
+
+const FlowEditor = ({ flow, onTry }: { flow: Flow; onTry: TryFlow }) => {
   const modifyFlow = useModifyFlow(flow);
   const [saved, setSaved] = useState<string>();
   const [awaiting, setAwaiting] = useState<FlowFormValues>();
@@ -123,6 +132,7 @@ const FlowEditor = ({ flow }: { flow: Flow }) => {
             flowId={flow.id}
             submitLabel="Salva le modifiche"
             onSave={save}
+            onTry={(edited) => onTry(trialChangesOf(flow, edited))}
           />
         )}
       </WithCatalogs>
@@ -131,7 +141,7 @@ const FlowEditor = ({ flow }: { flow: Flow }) => {
 };
 
 /** The configuration of a flow of the tenant, changed from the dashboard (R2.3.3). */
-export const EditFlow = ({ flowId }: { flowId: string }) => {
+export const EditFlow = ({ flowId, onTry }: { flowId: string; onTry: TryFlow }) => {
   const flow = useFlow(flowId);
   if (flow.isPending) {
     return <Loading />;
@@ -142,5 +152,5 @@ export const EditFlow = ({ flowId }: { flowId: string }) => {
   if (flow.data === undefined) {
     return <p>Flusso non trovato.</p>;
   }
-  return <FlowEditor flow={flow.data} />;
+  return <FlowEditor flow={flow.data} onTry={onTry} />;
 };

@@ -72,3 +72,9 @@ export const formatPrice = (price: string): string =>
   (Math.abs(Number(price)) >= THOUSAND ? PRICE_FROM_THOUSAND : PRICE_BELOW_THOUSAND).format(
     decimal(price),
   );
+
+export const NOT_AVAILABLE = 'non disponibile';
+
+/** The return the API measured (ADR 0127), with its sign; not available without initial capital. */
+export const formatReturn = (percent: string | null): string =>
+  percent === null ? NOT_AVAILABLE : formatPercent(percent);

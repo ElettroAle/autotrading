@@ -113,3 +113,7 @@ def test_a_call_that_never_went_out_counts_as_an_attempt_and_spends_nothing() ->
 
 def test_attempts_that_never_went_out_leave_nothing_spent() -> None:
     assert ModelSpend().with_attempt().with_attempt() == ModelSpend(attempts=2)
+
+
+def test_the_prices_give_the_cost_of_a_request_of_a_size() -> None:
+    assert ModelPrices(Decimal("0.5"), Decimal("1.5")).cost_of(8000, 1000) == Decimal("0.0055")

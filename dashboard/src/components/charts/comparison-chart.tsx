@@ -9,6 +9,12 @@ export type ComparedSeries = {
   readonly points: readonly ChangePoint[];
 };
 
+/** A point as the API gives it, its change as a text, as the chart draws it. */
+export const changePointOf = (plannedAt: string, changePercent: string | null): ChangePoint => ({
+  plannedAt,
+  changePercent: changePercent === null ? null : Number(changePercent),
+});
+
 const percentFormat = new Intl.NumberFormat('it-IT', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,

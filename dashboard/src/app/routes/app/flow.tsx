@@ -1,7 +1,9 @@
-import { Outlet, useParams } from 'react-router';
+import { Link, Outlet, useParams } from 'react-router';
 
 import { DashboardLayout } from '@/components/layouts/dashboard-layout';
+import { SECONDARY_COMMAND } from '@/components/ui/commands';
 import { PeriodSelector } from '@/components/ui/period-selector/period-selector';
+import { paths } from '@/config/paths';
 import { FlowCommands } from '@/features/flow-commands/components/flow-commands';
 import { OpeningsSuspension } from '@/features/flow-commands/components/openings-suspension';
 import { ReopeningBlocks } from '@/features/flow-commands/components/reopening-blocks';
@@ -35,6 +37,11 @@ export const FlowRoute = () => {
           </>
         )}
       >
+        <p className="my-3">
+          <Link to={paths.newTrial.getHref(flowId)} className={SECONDARY_COMMAND}>
+            Prova sullo storico
+          </Link>
+        </p>
         <PeriodSelector />
         <IntervalLabel />
         <FlowTabs flowId={flowId} />

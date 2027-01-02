@@ -3,11 +3,11 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from autotrading.adapters.inbound.api.amounts import amount_text
-from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart
+from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart, PeriodName
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
 from autotrading.application.flows.read_flow_statistics import ReadFlowStatisticsCommand
 from autotrading.domain.flows.flow_statistics import FlowStatistics
@@ -55,7 +55,7 @@ def flow_statistics_router(use_cases_of_request: Callable[..., TenantUseCases]) 
     def read_flow_statistics(
         flow_id: UUID,
         use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
-        period: Annotated[str, Query(description="30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range")] = "all",
+        period: PeriodName = "all",
         since: IntervalStart = None,
         until: IntervalEnd = None,
     ) -> FlowStatisticsResponse:

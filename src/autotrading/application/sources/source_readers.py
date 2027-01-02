@@ -1,7 +1,16 @@
+from dataclasses import dataclass
+
 from autotrading.application.sources.collect_source import Reader
 from autotrading.application.sources.forecast_asset import ForecastAssetUseCase
 from autotrading.application.sources.list_sources import SourceSystems
-from autotrading.application.sources.ports import ForecastRepositoryPort, ParallelReadsPort, SourceReaderPort
+from autotrading.application.sources.ports import (
+    ForecastRepositoryPort,
+    MarketDataPort,
+    ParallelReadsPort,
+    PriceForecasterPort,
+    PriceHistoryPort,
+    SourceReaderPort,
+)
 from autotrading.application.sources.read_forecast import ReadForecastUseCase
 from autotrading.application.sources.read_indicators import ReadIndicatorsUseCase
 from autotrading.application.sources.read_news import ReadNewsUseCase
@@ -20,6 +29,31 @@ from autotrading.domain.sources.volumes import VOLUMES
 from autotrading.domain.sources.whale import WHALE
 
 
+@dataclass(frozen=True, slots=True)
+class PriceSystems:
+    """What the sources computed from the prices are read from: the market, the history of the prices, how its readings
+    are asked, the forecasting model and where its forecasts go.
+    """
+
+    market: MarketDataPort
+    prices: PriceHistoryPort
+    reads: ParallelReadsPort
+    forecaster: PriceForecasterPort
+    forecasts: ForecastRepositoryPort
+
+
+def price_readers_of(systems: PriceSystems, cycle_minutes: int) -> dict[Reader, SourceReaderPort]:
+    """The readers of forecast, indicators and pivots, on the market of the cycles or on that of a trial."""
+    forecasting = ForecastAssetUseCase(systems.prices, systems.forecaster, systems.forecasts)
+    return {
+        (FORECAST.name, systems.forecaster.declaration().name): ReadForecastUseCase(forecasting),
+        (INDICATORS.name, systems.market.indicators_declaration().name): ReadIndicatorsUseCase(
+            systems.market, systems.reads, cycle_minutes
+        ),
+        (PIVOTS.name, systems.market.declaration().name): ReadPivotsUseCase(systems.market),
+    }
+
+
 def readers_of(
     systems: SourceSystems, forecasts: ForecastRepositoryPort, reads: ParallelReadsPort, cycle_minutes: int
 ) -> dict[Reader, SourceReaderPort]:
@@ -30,19 +64,13 @@ def readers_of(
     letture-di-mercato-di-un-asset-in-parallelo), the large transfers and the aggressive trades of the volumes its last
     interval (R1.3.3, R5.1.1, R5.1.2); the forecasts are recorded only for a flow (R1.3.5).
     """
-    market = systems.market.declaration().name
     readers: dict[Reader, SourceReaderPort] = {
         (SENTIMENT.name, sentiment.declaration().name): ReadSentimentUseCase(sentiment)
         for sentiment in systems.sentiments
     }
     readers[NEWS.name, systems.news.declaration().name] = ReadNewsUseCase(systems.news)
-    readers[FORECAST.name, systems.forecaster.declaration().name] = ReadForecastUseCase(
-        ForecastAssetUseCase(systems.prices, systems.forecaster, forecasts)
-    )
-    readers[INDICATORS.name, systems.market.indicators_declaration().name] = ReadIndicatorsUseCase(
-        systems.market, reads, cycle_minutes
-    )
-    readers[PIVOTS.name, market] = ReadPivotsUseCase(systems.market)
+    priced = PriceSystems(systems.market, systems.prices, reads, systems.forecaster, forecasts)
+    readers.update(price_readers_of(priced, cycle_minutes))
     for whales in systems.whales:
         readers[WHALE.name, whales.declaration().name] = ReadWhaleTransfersUseCase(whales, cycle_minutes)
     for volumes in systems.volumes:

@@ -38,6 +38,19 @@ LESS_THAN_A_MINUTE = "meno di un minuto"
 
 
 @dataclass(frozen=True, slots=True)
+class OpenedPosition:
+    """What became of the position an opening opened: when its order was executed and, once the position closed, its
+    realized PnL, why and when it closed; when it opened, where the record of the position tells it.
+    """
+
+    executed_at: datetime | None
+    realized_pnl: Decimal | None = None
+    closed_by: CloseReason | None = None
+    opened_at: datetime | None = None
+    closed_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class PastDecision:
     """A decision of the flow in a completed cycle, with what came of it, as the record of the flow reads it back
     (R5.3.4, R5.3.5).
@@ -55,6 +68,31 @@ class PastDecision:
     closed_by: CloseReason | None = None
     opened_at: datetime | None = None
     closed_at: datetime | None = None
+
+    @classmethod
+    def of(
+        cls,
+        planned_at: datetime,
+        decision: RecordedDecision,
+        price: Decimal | None,
+        closed_pnl: Decimal | None,
+        opened: OpenedPosition,
+    ) -> PastDecision:
+        """An opening has the PnL of the position it opened, with how and when that position closed or, still open,
+        since when; any other decision has the PnL of the position it closed.
+        """
+        if decision.action not in OPENINGS:
+            return cls(planned_at, decision, price, closed_pnl)
+        return cls(
+            planned_at,
+            decision,
+            price,
+            opened.realized_pnl,
+            position_open=opened.executed_at is not None and opened.realized_pnl is None,
+            closed_by=opened.closed_by,
+            opened_at=opened.opened_at or opened.executed_at,
+            closed_at=opened.closed_at,
+        )
 
     @property
     def lasted(self) -> timedelta | None:

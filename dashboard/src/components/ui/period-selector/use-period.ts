@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { useSearchChange } from '@/hooks/use-search-change';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '@/utils/durations';
 
 /**
  * The periods the API accepts, with the words the page shows (ADR 0122), from the shortest (ADR
@@ -38,9 +39,6 @@ const PERIOD = 'period';
 const FROM = 'from';
 const TO = 'to';
 const PAGE = 'page';
-const MINUTE_MS = 60 * 1000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
 // The same lengths the API gives the periods of the last minutes, hours or days (ADR
 // periodi-brevi-come-durata-nel-dominio).
 const LAST_DURATIONS_MS: Partial<Record<PeriodKind, number>> = {

@@ -4,10 +4,12 @@ import {
   formatPercent,
   formatPrice,
   formatRate,
+  formatReturn,
   formatRoundedAmount,
   formatRoundedResult,
   formatSignedAmount,
   formatUsd,
+  NOT_AVAILABLE,
 } from './format-amount';
 
 describe('formatAmount', () => {
@@ -108,4 +110,19 @@ describe('formatPrice (ADR formato-dei-prezzi-condiviso)', () => {
       expect(formatPrice(price)).toBe(written);
     },
   );
+});
+
+describe('formatReturn', () => {
+  it.each([
+    ['10.00', '+10,00%'],
+    ['-10.00', '-10,00%'],
+    ['0.00', '0,00%'],
+  ])('writes the return %s with its sign as %s', (percent, written) => {
+    expect(formatReturn(percent)).toBe(written);
+  });
+
+  it('says the return is not available without initial capital', () => {
+    expect(formatReturn(null)).toBe(NOT_AVAILABLE);
+    expect(NOT_AVAILABLE).toBe('non disponibile');
+  });
 });

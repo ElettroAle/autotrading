@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -110,3 +110,17 @@ def test_a_recorded_sample_is_never_changed_nor_deleted(database: Engine) -> Non
             connection.execute(select(func.set_config("app.tenant_id", str(tenant_id.value), True)))
             with pytest.raises(ProgrammingError, match="permission denied"):
                 connection.execute(text(statement))
+
+
+def test_the_samples_of_the_cycles_of_a_flow_in_a_stretch_are_read_back_by_its_tenant(database: Engine) -> None:
+    tenant_id, flow_id = new_flow(database)
+    other_tenant, _ = new_flow(database)
+    adapter = SqlAlchemySampleRepositoryAdapter(database, tenant_id)
+    adapter.add(samples_of(flow_id))
+
+    assert adapter.samples_of(flow_id, PLANNED - timedelta(hours=1), PLANNED) == tuple(samples_of(flow_id))
+    # The first instant is excluded, the last included.
+    assert adapter.samples_of(flow_id, PLANNED, PLANNED + timedelta(hours=1)) == ()
+    assert adapter.samples_of(uuid4(), PLANNED - timedelta(hours=1), PLANNED) == ()
+    other = SqlAlchemySampleRepositoryAdapter(database, other_tenant)
+    assert other.samples_of(flow_id, PLANNED - timedelta(hours=1), PLANNED) == ()

@@ -9,12 +9,12 @@ import { Loading } from '@/components/ui/loading';
 import { isRealMoney, TestNetworkNotice } from '@/components/ui/network-notice';
 import { paths } from '@/config/paths';
 import { ApiError } from '@/lib/api-client';
-import { DRAFT_STATUS } from '@/types/flow-status';
+import { ARCHIVED_STATUS, DRAFT_STATUS } from '@/types/flow-status';
 import { deciderLabel } from '@/utils/strategy-kind';
 
 import { useAccounts } from '../api/get-accounts';
 import { useFlow } from '../api/get-flow';
-import { ARCHIVED_STATUS, type Flow } from '../api/get-flows';
+import type { Flow } from '../api/get-flows';
 
 import { StartFlowButton } from './start-flow-button';
 

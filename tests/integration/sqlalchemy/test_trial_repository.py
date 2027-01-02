@@ -1,21 +1,23 @@
 """The trials have tables of their own, by tenant (ADR le-prove-sono-entita-proprie-del-contesto-flows)."""
 
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Engine, func, select, text
+from sqlalchemy import Engine, func, select, text, update
 
 from autotrading.adapters.outbound.sqlalchemy.tables import trial_cycles, trial_equity, trial_positions, trials
 from autotrading.adapters.outbound.sqlalchemy.tenant_repository import SqlAlchemyTenantRepositoryAdapter
 from autotrading.adapters.outbound.sqlalchemy.trial_repository import SqlAlchemyTrialRepositoryAdapter
 from autotrading.application.flows.errors import TrialNotCancellableError, TrialNotFoundError
 from autotrading.application.tenancy.errors import CrossTenantAccessError
+from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason, PositionEnd
 from autotrading.domain.flows.cycle_record import CycleOutcome
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
+from autotrading.domain.flows.flow_cost import CycleCost
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.recorded_decision import RecordedDecision
 from autotrading.domain.flows.trade_side import TradeSide
@@ -196,3 +198,46 @@ def test_another_tenant_sees_and_touches_nothing(database: Engine) -> None:
     with database.connect() as connection:
         for name in ("trials", "trial_cycles", "trial_equity", "trial_positions"):
             assert connection.execute(text(f"SELECT count(*) FROM {name}")).scalar_one() == 0  # noqa: S608
+
+
+def test_the_model_its_cutoff_the_changes_and_the_cost_of_the_calls_are_kept(database: Engine) -> None:
+    tenant_id = new_tenant(database)
+    adapter = SqlAlchemyTrialRepositoryAdapter(database, tenant_id)
+    trial = replace(
+        a_trial(tenant_id),
+        changes=TrialChanges(model="modello", instructions="prudenza"),
+        model="modello",
+        catalog_cutoff=date(2026, 7, 1),
+    )
+    adapter.add(trial)
+    assert adapter.get(trial.id) == trial
+    adapter.start(trial.id, 48, ASKED)
+    first = a_step(trial, 0)
+    assert first.cycle is not None
+    called = replace(first, cycle=replace(first.cycle, cost=CallCost(1000, 200, Decimal("0.001"))))
+    second = a_step(trial, 1)
+    assert second.cycle is not None
+    unknown = replace(second, cycle=replace(second.cycle, call_without_usage=True))
+    for step in (called, unknown, a_step(trial, 2)):
+        adapter.record(trial.id, step)
+
+    assert adapter.results(trial.id).costs == (
+        CycleCost(SINCE, CallCost(1000, 200, Decimal("0.001"))),
+        CycleCost(SINCE + HOUR, None),
+    )
+    assert adapter.cycles(trial.id, 0, 1) == (called.cycle,)
+
+
+def test_a_trial_asked_before_the_models_has_none(database: Engine) -> None:
+    tenant_id = new_tenant(database)
+    adapter = SqlAlchemyTrialRepositoryAdapter(database, tenant_id)
+    trial = a_trial(tenant_id)
+    adapter.add(trial)
+    old: dict[str, object] = {"classic_strategy": "forza_relativa", "parameters": {}, "preset": None, "assets": None}
+    with database.begin() as connection:
+        connection.execute(select(func.set_config("app.tenant_id", str(tenant_id.value), True)))
+        connection.execute(update(trials).where(trials.c.id == trial.id.value).values(changes=old))
+
+    kept = adapter.get(trial.id)
+
+    assert (kept.model, kept.changes.model, kept.changes.instructions) == (None, None, None)

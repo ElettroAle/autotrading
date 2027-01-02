@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -6,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from autotrading.adapters.inbound.api.amounts import amount_text
-from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart
+from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart, PeriodName
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
 from autotrading.application.flows.rank_flows import RankFlowsCommand
 from autotrading.domain.flows.flow_ranking import FlowRanking
@@ -33,6 +34,14 @@ class FlowRankingResponse(BaseModel):
     strategy_kind: str | None
     decider: str | None
     strategy_preset: str | None
+    # A completed trial comes with its id and the period it replayed (R4.2.4).
+    kind: str
+    trial_id: str | None
+    trial_since: datetime | None
+    trial_until: datetime | None
+    # The warning on the cutoff of the model of a trial (R4.2.5).
+    potentially_tainted: bool
+    cutoff_warning: str | None
 
     @classmethod
     def of(cls, ranking: FlowRanking) -> FlowRankingResponse:
@@ -51,6 +60,12 @@ class FlowRankingResponse(BaseModel):
             strategy_kind=None if decider is None else decider.kind.value,
             decider=None if decider is None else decider.name,
             strategy_preset=None if decider is None else decider.preset,
+            kind=ranking.kind.value,
+            trial_id=None if ranking.trial_id is None else str(ranking.trial_id),
+            trial_since=ranking.trial_since,
+            trial_until=ranking.trial_until,
+            potentially_tainted=ranking.cutoff_notice.potentially_tainted,
+            cutoff_warning=ranking.cutoff_notice.message,
         )
 
 
@@ -60,11 +75,12 @@ def flow_ranking_router(use_cases_of_request: Callable[..., TenantUseCases]) -> 
     @router.get("/flows/ranking")
     def rank_flows(
         use_cases: Annotated[TenantUseCases, Depends(use_cases_of_request)],
-        period: Annotated[str, Query(description="30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range")] = "all",
+        period: PeriodName = "all",
         since: IntervalStart = None,
         until: IntervalEnd = None,
+        include_trials: Annotated[bool, Query(description="anche le prove concluse, marcate")] = False,
     ) -> list[FlowRankingResponse]:
-        command = RankFlowsCommand(period, since, until)
+        command = RankFlowsCommand(period, since, until, include_trials)
         return [FlowRankingResponse.of(ranking) for ranking in use_cases.rank_flows.execute(command)]
 
     return router

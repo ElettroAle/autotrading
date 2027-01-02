@@ -22,3 +22,26 @@ Funzionalità: R4.2.2 Periodo e dati storici della prova
     Quando il worker esegue la prova di "universo" dal 3 al 7 ottobre 2026
     Allora "SOL" entra nella prova con il ciclo di lunedì 5 ottobre
     E la prova dichiara che mancano gli asset non più quotati
+
+  Scenario: Dati registrati prima dello storico
+    Dato che "anna" ha il flusso "gamma" con intervallo 60 minuti e modello "openrouter/deepseek-chat", fonti indicatori, sentiment di alternative.me e notizie RSS
+    E un ciclo vero di "gamma" delle 10:00 del 1 ottobre 2026 ha registrato i dati delle fonti
+    Quando il worker esegue la prova confermata di "gamma"
+    Allora per quell'istante il contesto usa i dati registrati
+
+  Scenario: Storico dove mancano i dati registrati
+    Dato che "anna" ha il flusso "gamma" con intervallo 60 minuti e modello "openrouter/deepseek-chat", fonti indicatori, sentiment di alternative.me e notizie RSS
+    Quando il worker esegue la prova confermata di "gamma"
+    Allora gli indicatori vengono dalle candele chiuse prima dell'istante
+    E il sentiment di alternative.me è quello di quel giorno
+
+  Scenario: Fonti senza storico
+    Dato che "anna" ha il flusso "gamma" con intervallo 60 minuti e modello "openrouter/deepseek-chat", fonti indicatori, sentiment di alternative.me e notizie RSS
+    Quando il worker esegue la prova confermata di "gamma"
+    Allora le notizie RSS sono assenti con il motivo "storico non disponibile"
+
+  Scenario: Nessun dato successivo
+    Dato che "anna" ha il flusso "gamma" con intervallo 60 minuti e modello "openrouter/deepseek-chat", fonti indicatori, sentiment di alternative.me e notizie RSS
+    E un ciclo vero di "gamma" delle 10:00 del 1 ottobre 2026 ha registrato i dati delle fonti
+    Quando il worker esegue la prova confermata di "gamma"
+    Allora nessun dato successivo all'istante simulato arriva al modello

@@ -10,7 +10,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from autotrading.adapters.outbound.alternative_me.sentiment import ALTERNATIVE_ME_URL, AlternativeMeSentimentAdapter
+from autotrading.adapters.outbound.alternative_me.sentiment import (
+    ALTERNATIVE_ME_URL,
+    HISTORY_URL,
+    AlternativeMeSentimentAdapter,
+)
 from autotrading.adapters.outbound.coinmarketcap.sentiment import COINMARKETCAP_URL, CoinMarketCapSentimentAdapter
 from autotrading.application.sources.errors import SourceUnavailableError
 from autotrading.domain.sources.sentiment_index import SentimentIndex
@@ -72,3 +76,15 @@ def test_a_rate_limit_is_a_transient_unavailability_of_the_source(
         adapter_type(service.client()).read_index({})
 
     assert (str(raised.value), raised.value.permanent) == (f"fonte non raggiungibile: {source}", False)
+
+
+def test_the_recorded_history_of_alternative_me_holds_every_day_since_its_first() -> None:
+    service = RecordedHttpxService("alternative_me", "fng_history")
+
+    indices = AlternativeMeSentimentAdapter(service.client()).daily_indices()
+
+    assert len(indices) > 2800
+    assert indices[0] == SentimentIndex(12, "Extreme Fear", datetime(2027, 1, 2, tzinfo=UTC))
+    assert indices[-1] == SentimentIndex(30, "Fear", datetime(2018, 2, 1, tzinfo=UTC))
+    [request] = service.requests
+    assert (request.method, str(request.url)) == ("GET", HISTORY_URL)

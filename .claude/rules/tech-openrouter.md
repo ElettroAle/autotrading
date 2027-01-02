@@ -18,7 +18,8 @@ paths:
 - **Catalogo dall'elenco pubblico** (`GET /models`, senza chiave): ogni modello che risponde in testo e dichiara
   `structured_outputs` tra i parametri supportati (senza non potrebbe rispondere nel formato chiesto), col nome
   `openrouter/<id>`, temperatura 0-2 se supportata, lunghezza massima dal fornitore principale (o dal contesto),
-  livello di ragionamento se supporta `reasoning`, prezzi per milione di token. Nessun modello scritto a mano. Una voce
+  livello di ragionamento se supporta `reasoning`, prezzi per milione di token, cutoff dell'addestramento da
+  `knowledge_cutoff` quando è dichiarato (R4.2.5, ADR cutoff-dei-modelli-per-le-prove). Nessun modello scritto a mano. Una voce
   in un'altra forma si salta; l'elenco si rilegge ogni 5 minuti.
 - **Richiesta**: parametri dell'API compatibile OpenAI più i campi `reasoning` e `provider` di OpenRouter;
   `response_format` `json_schema` rigido (`strict: true`) col formato che il caso d'uso passa e

@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 
+from autotrading.domain.flows.cycle_schedule import EPOCH
+
 HOUR = timedelta(hours=1)
 DAY = timedelta(days=1)
 
@@ -64,6 +66,19 @@ class TrialAssetHistory:
         candles = self.hourly if span is CandleSpan.HOUR else self.daily
         return candles[: bisect_right(candles, at - span.duration, key=_opened_at)]
 
+    def closed_blocks(self, length: timedelta, at: datetime) -> tuple[TrialCandle, ...]:
+        """The candles of a longer span, on the UTC grid, made of the hourly ones and closed by the instant: a block
+        still forming, or with hours missing at its start, is left out.
+        """
+        blocks: dict[datetime, list[TrialCandle]] = {}
+        for candle in self.closed(CandleSpan.HOUR, at):
+            blocks.setdefault(candle.opened_at - (candle.opened_at - EPOCH) % length, []).append(candle)
+        return tuple(
+            _joined(opened_at, candles)
+            for opened_at, candles in blocks.items()
+            if opened_at + length <= at and candles[0].opened_at == opened_at
+        )
+
     def between(self, since: datetime, until: datetime) -> tuple[TrialCandle, ...]:
         """The hourly candles that open at `since` or after it and before `until`."""
         first = bisect_left(self.hourly, since, key=_opened_at)
@@ -98,6 +113,17 @@ class TrialHistory:
 
     def of(self, asset: str) -> TrialAssetHistory | None:
         return self.assets.get(asset)
+
+
+def _joined(opened_at: datetime, candles: list[TrialCandle]) -> TrialCandle:
+    return TrialCandle(
+        opened_at,
+        candles[0].open,
+        max(candle.high for candle in candles),
+        min(candle.low for candle in candles),
+        candles[-1].close,
+        sum((candle.volume for candle in candles), Decimal(0)),
+    )
 
 
 def _opened_at(candle: TrialCandle) -> datetime:

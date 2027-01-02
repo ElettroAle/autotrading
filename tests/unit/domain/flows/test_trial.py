@@ -1,7 +1,7 @@
 """A trial with its period, terms and states (R4.2.1, ADR le-prove-sono-entita-proprie-del-contesto-flows)."""
 
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -10,16 +10,18 @@ import pytest
 from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import (
+    ClassicStrategyRequiredError,
     TrialCapitalNotPositiveError,
+    TrialChangeNotApplicableError,
     TrialIntervalTooShortError,
     TrialPeriodEmptyError,
     TrialPeriodNotPastError,
     TrialPeriodTooLongError,
     TrialPeriodUnavailableError,
     TrialSlippageOutOfRangeError,
-    TrialStrategyNotClassicError,
 )
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
+from autotrading.domain.flows.model_cutoff import NO_NOTICE, UNKNOWN_CUTOFF, CutoffNotice, CutoffOrigin, ModelCutoff
 from autotrading.domain.flows.selections import ModelSelection
 from autotrading.domain.flows.strategy_kind import StrategyKind
 from autotrading.domain.flows.trial import (
@@ -106,18 +108,47 @@ def test_another_strategy_starts_from_its_own_defaults(saved: FlowConfiguration)
     assert other.setup(saved).strategy_key == "bassa_volatilita"
 
 
-def test_a_flow_without_a_classic_strategy_is_not_tried_unless_one_is_given(saved: FlowConfiguration) -> None:
-    discretionary = replace(
-        saved, strategy_kind=StrategyKind.DISCRETIONARY, classic_strategy=None, model=ModelSelection("modello")
+def _discretionary(saved: FlowConfiguration) -> FlowConfiguration:
+    return replace(
+        saved,
+        strategy_kind=StrategyKind.DISCRETIONARY,
+        classic_strategy=None,
+        model=ModelSelection("modello"),
+        instructions="prudenza",
     )
-    with pytest.raises(TrialStrategyNotClassicError):
-        TrialChanges().setup(discretionary)
+
+
+def test_a_trial_is_classic_when_the_flow_is_or_a_strategy_is_given(saved: FlowConfiguration) -> None:
+    discretionary = _discretionary(saved)
+    assert (TrialChanges().classic(saved), TrialChanges().classic(discretionary)) == (True, False)
+    assert TrialChanges(classic_strategy="bassa_volatilita").classic(discretionary)
+
+
+@pytest.mark.parametrize("changes", [TrialChanges(model="altro"), TrialChanges(instructions="osa")])
+def test_the_model_and_the_instructions_do_not_change_in_a_classic_trial(
+    saved: FlowConfiguration, changes: TrialChanges
+) -> None:
+    with pytest.raises(TrialChangeNotApplicableError, match="modello e istruzioni"):
+        changes.classic(saved)
+
+
+@pytest.mark.parametrize("changes", [TrialChanges(parameters={"forti": "1"}), TrialChanges(preset="p")])
+def test_the_parameters_of_a_strategy_do_not_change_in_a_trial_with_the_agent(
+    saved: FlowConfiguration, changes: TrialChanges
+) -> None:
+    with pytest.raises(TrialChangeNotApplicableError, match="strategie classiche"):
+        changes.classic(_discretionary(saved))
+
+
+def test_a_flow_without_a_classic_strategy_has_no_classic_setup(saved: FlowConfiguration) -> None:
+    with pytest.raises(ClassicStrategyRequiredError):
+        TrialChanges().setup(_discretionary(saved))
 
 
 def test_the_configuration_of_a_trial_takes_the_changes_the_capital_and_leaves_the_saved_one(
     saved: FlowConfiguration,
 ) -> None:
-    changed = TrialChanges(assets=("ETH",), parameters={"deboli": "0"}).configuration(saved, (), Decimal(900))
+    changed = TrialChanges(assets=("ETH",), parameters={"deboli": "0"}).classic_configuration(saved, (), Decimal(900))
     assert (changed.assets, changed.allocated_capital, changed.model, changed.sources) == (
         ("ETH",),
         Decimal(900),
@@ -125,6 +156,34 @@ def test_the_configuration_of_a_trial_takes_the_changes_the_capital_and_leaves_t
         (),
     )
     assert saved.assets == ("BTC", "ETH")
+
+
+@pytest.mark.parametrize(("instructions", "expected"), [(None, "prudenza"), ("  osa  ", "osa"), ("", "")])
+def test_a_trial_with_the_agent_takes_the_model_and_the_instructions_changed_only_for_it(
+    saved: FlowConfiguration, instructions: str | None, expected: str
+) -> None:
+    discretionary = _discretionary(saved)
+    changed = TrialChanges(instructions=instructions).discretionary_configuration(
+        discretionary, ModelSelection("altro"), Decimal(900)
+    )
+    assert (changed.model, changed.instructions, changed.allocated_capital, changed.assets, changed.sources) == (
+        ModelSelection("altro"),
+        expected,
+        Decimal(900),
+        ("BTC", "ETH"),
+        discretionary.sources,
+    )
+
+
+def test_only_a_trial_with_a_model_has_a_cutoff_and_a_notice() -> None:
+    trials = Trials()
+    trials.add_flow()
+    classic = trials.request()
+    assert (classic.cutoff({}), classic.cutoff_notice({})) == (None, NO_NOTICE)
+    asked = replace(classic, model="modello")
+    assert asked.cutoff({"modello": date(2026, 3, 1)}) == ModelCutoff(date(2026, 3, 1), CutoffOrigin.USER)
+    assert asked.cutoff_notice({"modello": date(2026, 3, 1)}) == NO_NOTICE
+    assert asked.cutoff_notice({}) == CutoffNotice(False, UNKNOWN_CUTOFF)
 
 
 @pytest.mark.parametrize("capital", [Decimal(0), Decimal(-1), Decimal("NaN")])
