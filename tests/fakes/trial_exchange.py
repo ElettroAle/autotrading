@@ -1,6 +1,6 @@
 """Fake of the exchange of one trial: the account and the closed positions the test decides, keeping what is asked."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -47,3 +47,6 @@ class FakeTrialExchangeAdapter:
 
     def closed(self) -> tuple[ClosedPosition, ...]:
         return self.closings
+
+    def executed_prices(self) -> Mapping[tuple[datetime, str], Decimal]:
+        return {}

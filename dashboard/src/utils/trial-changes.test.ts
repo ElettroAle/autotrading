@@ -15,6 +15,8 @@ const SAVED: StrategyChoice = {
   preset: '',
   parameters: { forti: '5', soglia: '0.5' },
   assets: ['BTC', 'ETH'],
+  model: '',
+  instructions: '',
 };
 
 describe('changesBetween', () => {
@@ -85,6 +87,8 @@ describe('savedChoiceOf', () => {
     classic_strategy: { strategy: 'forza_relativa', preset: null, parameters: { forti: '5' } },
     assets: ['BTC'],
     asset_universe: null,
+    model: null,
+    instructions: '',
   };
 
   it('is the strategy of the saved flow with its assets', () => {
@@ -93,7 +97,21 @@ describe('savedChoiceOf', () => {
       preset: '',
       parameters: { forti: '5' },
       assets: ['BTC'],
+      model: '',
+      instructions: '',
     });
+  });
+
+  it('has the model and the instructions of a flow that decides with the agent', () => {
+    const agent = {
+      ...saved,
+      classic_strategy: null,
+      model: { name: 'a/b' },
+      instructions: 'calma',
+    };
+
+    expect(savedChoiceOf(agent)).toMatchObject({ model: 'a/b', instructions: 'calma' });
+    expect(savedChoiceOf({ ...saved, model: { name: 'a/b' } }).model).toBe('');
   });
 
   it('has no asset for a flow on the automatic universe, nor a strategy without a classic one', () => {
@@ -102,12 +120,21 @@ describe('savedChoiceOf', () => {
       preset: '',
       parameters: {},
       assets: [],
+      model: '',
+      instructions: '',
     });
   });
 });
 
 describe('changesOfTrial', () => {
-  const unchanged = { classic_strategy: null, preset: null, parameters: {}, assets: null };
+  const unchanged = {
+    classic_strategy: null,
+    preset: null,
+    parameters: {},
+    assets: null,
+    changed_model: null,
+    instructions: null,
+  };
 
   it('is nothing for a trial of the saved version', () => {
     expect(changesOfTrial(unchanged)).toEqual({ parameters: {} });
@@ -116,6 +143,7 @@ describe('changesOfTrial', () => {
 
   it('is what the trial changed, its parameters as text', () => {
     const changed = {
+      ...unchanged,
       classic_strategy: 'momentum',
       preset: 'prudente',
       parameters: { forti: '4', deboli: null },
@@ -129,5 +157,23 @@ describe('changesOfTrial', () => {
       assets: ['BTC'],
     });
     expect(hasChanges(changesOfTrial(changed))).toBe(true);
+  });
+
+  it('has the model and the instructions changed only for the trial', () => {
+    const changed = { ...unchanged, changed_model: 'c/d', instructions: '' };
+
+    expect(changesOfTrial(changed)).toEqual({ parameters: {}, model: 'c/d', instructions: '' });
+  });
+});
+
+describe('the changes of a flow that decides with the agent', () => {
+  const saved = { ...SAVED, strategy: '', parameters: {}, model: 'a/b', instructions: 'calma' };
+
+  it('are the model and the instructions changed, and survive the address', () => {
+    const changes = changesBetween(saved, { ...saved, model: 'c/d', instructions: '' });
+
+    expect(changes).toEqual({ parameters: {}, model: 'c/d', instructions: '' });
+    expect(hasChanges(changes)).toBe(true);
+    expect(changesInSearch(searchOfChanges(changes))).toEqual(changes);
   });
 });

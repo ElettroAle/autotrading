@@ -23,6 +23,7 @@ from tests.fakes.cycles import InMemoryCycleHistoryAdapter, InMemoryCycleReposit
 from tests.fakes.equity_snapshots import EquitySnapshotStore, InMemoryEquitySnapshotRepositoryAdapter
 from tests.fakes.flow_ledger import InMemoryFlowLedgerAdapter
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.model_cutoff_repository import InMemoryModelCutoffRepositoryAdapter
 from tests.fakes.trial_repository import InMemoryTrialRepositoryAdapter, TrialStore
 from tests.support.flow_state_reading import a_flow_state_reader
 from tests.support.flow_values import totals_worth
@@ -98,6 +99,7 @@ class Platform:
                 InMemoryClosedPositionRepositoryAdapter(self.positions, TENANT),
                 InMemoryCycleHistoryAdapter(self.cycles, self.flows, TENANT),
                 InMemoryTrialRepositoryAdapter(TrialStore(), TENANT),
+                InMemoryModelCutoffRepositoryAdapter({}, TENANT),
             ),
             lambda: NOW,
         )

@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 
 import { Card } from '@/components/ui/card';
 import { PRIMARY_COMMAND } from '@/components/ui/commands';
+import { CutoffWarning } from '@/components/ui/cutoff-warning';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { paths } from '@/config/paths';
@@ -59,6 +60,7 @@ const TrialCard = ({ trial, choice }: { readonly trial: ListedTrial; readonly ch
     </div>
     {isModified(trial) && <p className="text-sm text-violet-800">con modifiche</p>}
     <Outcome trial={trial} />
+    <CutoffWarning warning={trial.cutoff_warning} />
     {trial.status === COMPLETED && (
       <label className="inline-flex min-h-11 items-center gap-2 text-sm">
         <input

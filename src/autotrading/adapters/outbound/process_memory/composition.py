@@ -14,6 +14,7 @@ from autotrading.adapters.outbound.process_memory.market_data import (
     _MarketCandlesStore,
     _MarketSnapshotsStore,
 )
+from autotrading.adapters.outbound.process_memory.sentiment_history import ProcessMemorySentimentHistoryAdapter
 from autotrading.adapters.outbound.process_memory.trial_exchange import ProcessMemoryTrialExchangeAdapter
 from autotrading.adapters.outbound.process_memory.trial_market_data import (
     ProcessMemoryTrialMarketDataAdapter,
@@ -22,13 +23,14 @@ from autotrading.adapters.outbound.process_memory.trial_market_data import (
 from autotrading.adapters.outbound.process_memory.trial_silence import (
     ProcessMemoryTrialCycleRepositoryAdapter,
     ProcessMemoryTrialExecutionsRecorderAdapter,
+    ProcessMemoryTrialForecastRepositoryAdapter,
     ProcessMemoryTrialOpeningBlockedNoticeAdapter,
     ProcessMemoryTrialOpeningReducedNoticeAdapter,
     ProcessMemoryTrialOpeningsSuspendedNoticeAdapter,
     ProcessMemoryTrialWaitingOrdersAdapter,
 )
 from autotrading.application.flows.ports import AccountActivityPort
-from autotrading.application.sources.ports import MarketDataPort
+from autotrading.application.sources.ports import MarketDataPort, SentimentHistoryPort
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.trial_history import TrialHistory
@@ -77,6 +79,15 @@ def process_memory_trial_exchange_adapters(
     since, capital, slippage_percent = terms
     account = ReplayAccount(capital, Slippage.percent(slippage_percent))
     return ProcessMemoryTrialExchangeAdapter(account, history, configuration, subject, since)
+
+
+def process_memory_sentiment_history_adapters(history: SentimentHistoryPort) -> ProcessMemorySentimentHistoryAdapter:
+    """The history of a sentiment provider remembered for one trial."""
+    return ProcessMemorySentimentHistoryAdapter(history)
+
+
+def process_memory_trial_forecast_adapters() -> ProcessMemoryTrialForecastRepositoryAdapter:
+    return ProcessMemoryTrialForecastRepositoryAdapter()
 
 
 def process_memory_trial_market_data_adapters(

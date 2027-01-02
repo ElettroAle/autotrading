@@ -126,12 +126,10 @@ describe('NewTrial', () => {
     expect(await startedRequest()).toHaveProperty('classic_strategy', 'momentum');
   });
 
-  it('says why a discretionary flow is not tried', async () => {
+  it('says why a flow with a model is not tried without the key of its provider', async () => {
     await open('/trials/new?flow=flow-gamma');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'la prova vale solo per le strategie classiche',
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('manca la chiave del fornitore');
     expect(startButton()).toBeDisabled();
   });
 
@@ -156,5 +154,142 @@ describe('NewTrial', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Flusso' }), 'gamma');
 
     expect(router.state.location.search).toBe('?flow=flow-gamma');
+  });
+});
+
+describe('NewTrial of a flow that decides with a model', () => {
+  beforeEach(() => {
+    fakePlatform.addUser('anna', { hasUserRole: true });
+    fakePlatform.addFlow('anna', 'gamma', { instructions: 'compra poco' });
+    fakePlatform.saveProviderKey('anna', 'openai', '2026-10-01T00:00:00Z');
+  });
+
+  const openGamma = () => open('/trials/new?flow=flow-gamma');
+
+  const confirm = async () => {
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await userEvent.click(screen.getByRole('button', { name: 'Conferma e avvia' }));
+    await waitFor(() => expect(fakeTrials.of('anna')).toHaveLength(1));
+    return fakeTrials.of('anna')[0]?.request;
+  };
+
+  it('estimates the calls and their cost, and warns that the cutoff is unknown', async () => {
+    await openGamma();
+
+    const shown = await estimate();
+    expect(shown).toHaveTextContent(/(\d+) cicli · \1 chiamate al modello · costo IA stimato/);
+    expect(shown).toHaveTextContent('Stima: prezzi del catalogo per una richiesta tipica');
+    expect(shown).toHaveTextContent(
+      'cutoff del modello sconosciuto, risultato da prendere con cautela',
+    );
+  });
+
+  it('starts only after its cost is confirmed', async () => {
+    const { router } = await openGamma();
+    await waitFor(() => expect(startButton()).toBeEnabled());
+
+    await userEvent.click(startButton());
+    const dialog = screen.getByRole('alertdialog', { name: 'Avviare la prova?' });
+    expect(dialog).toHaveTextContent('costo IA stimato');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Annulla' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(fakeTrials.of('anna')).toHaveLength(0);
+
+    const request = await confirm();
+
+    expect(request).not.toHaveProperty('model');
+    expect(request).not.toHaveProperty('instructions');
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/trials\/trial-/));
+  });
+
+  it('tries another model and other instructions, only for the trial', async () => {
+    fakePlatform.saveProviderKey('anna', 'openrouter', '2026-10-01T00:00:00Z');
+    await openGamma();
+    await userEvent.click(screen.getByText('Cambia modello, istruzioni o asset solo per la prova'));
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: /Modello/ }),
+      'openrouter/deepseek-chat',
+    );
+    const instructions = screen.getByRole('textbox', { name: /Istruzioni/ });
+    expect(instructions).toHaveValue('compra poco');
+    await userEvent.clear(instructions);
+    await userEvent.type(instructions, 'vendi');
+
+    expect(await confirm()).toMatchObject({
+      model: 'openrouter/deepseek-chat',
+      instructions: 'vendi',
+    });
+    expect(fakePlatform.flowNamed('gamma').instructions).toBe('compra poco');
+  });
+
+  it('keeps the cutoff the user declares, and withdraws it', async () => {
+    await openGamma();
+    const day = await screen.findByLabelText(/Data di cutoff del modello/, { selector: 'input' });
+    const save = screen.getByRole('button', { name: 'Salva la data' });
+    expect(save).toBeDisabled();
+
+    await userEvent.type(day, '2099-01-01');
+    await userEvent.click(save);
+
+    await waitFor(async () =>
+      expect(await estimate()).toHaveTextContent(
+        'potenzialmente viziata: il periodo inizia prima del cutoff del modello, 1 gennaio 2099',
+      ),
+    );
+    const saved = await screen.findByLabelText(/Data di cutoff del modello/, { selector: 'input' });
+    expect(saved).toHaveValue('2099-01-01');
+    await userEvent.clear(saved);
+    await userEvent.click(screen.getByRole('button', { name: 'Salva la data' }));
+
+    await waitFor(async () =>
+      expect(await estimate()).toHaveTextContent('cutoff del modello sconosciuto'),
+    );
+  });
+
+  it('says why a cutoff was not saved', async () => {
+    server.use(
+      http.put('*/model-cutoffs', () =>
+        HttpResponse.json({ detail: 'modello non offerto' }, { status: 400 }),
+      ),
+    );
+    await openGamma();
+    const day = await screen.findByLabelText(/Data di cutoff del modello/, { selector: 'input' });
+
+    await userEvent.type(day, '2026-01-01');
+    await userEvent.click(screen.getByRole('button', { name: 'Salva la data' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Data non salvata');
+  });
+
+  it('asks no date when the catalog declares the cutoff', async () => {
+    fakeTrials.declareInCatalog('openai/gpt-4o', '2026-07-01');
+    await openGamma();
+
+    await estimate();
+
+    expect(screen.queryByLabelText(/Data di cutoff del modello/)).toBeNull();
+  });
+
+  it('says the cost cannot be estimated when the provider has no price', async () => {
+    server.use(
+      http.post('*/flows/:flowId/trials/estimate', () =>
+        HttpResponse.json({
+          cycles: 48,
+          model: 'openai/gpt-4o',
+          model_calls: 48,
+          model_cost_usd: null,
+          cost_basis: null,
+          model_cutoff: null,
+          cutoff_origin: null,
+          cutoff_warning: null,
+        }),
+      ),
+    );
+    await openGamma();
+
+    expect(await estimate()).toHaveTextContent(
+      '48 cicli · 48 chiamate al modello · costo IA non stimabile',
+    );
   });
 });

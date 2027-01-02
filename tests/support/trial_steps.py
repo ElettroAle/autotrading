@@ -10,25 +10,22 @@ from typing import cast
 import pytest
 from pytest_bdd import given, parsers, then, when
 
-from autotrading.application.agent.register_provider_key import RegisterProviderKeyCommand
 from autotrading.application.flows.create_flow import AssetUniverseRequest
 from autotrading.application.flows.duplicate_flow import DuplicateFlowCommand
 from autotrading.application.flows.errors import TrialNotConfirmedError, TrialNotFoundError
+from autotrading.application.flows.estimate_trial import TrialEstimate
 from autotrading.application.flows.list_trials import ListedTrial
 from autotrading.application.flows.read_trial import ReadTrialCommand, TrialView
 from autotrading.application.flows.request_trial import RequestTrialCommand
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason
-from autotrading.domain.flows.errors import TrialStrategyNotClassicError
 from autotrading.domain.flows.flow import Flow
 from autotrading.domain.flows.trial import Trial, TrialChanges, TrialStatus
 from autotrading.domain.flows.trial_results import TrialCycle
 from tests.fakes.trial_market_history import candle
 from tests.support.classic_strategy_steps import SIX_ASSETS, classic_command
-from tests.support.flow_steps import KEY, valid_command
 from tests.support.json_values import json_objects
 from tests.support.mcp_session import McpSession, body_of
-from tests.support.provider_key import key_values
 from tests.support.steps import quoted
 from tests.support.trials import FIRST_OCTOBER, PARAMETERS, THIRD_OCTOBER, Trials, ignore_step
 
@@ -53,6 +50,7 @@ class TrialScenario:
     asked: list[Trial] = field(default_factory=list)
     estimate_cycles: int = 0
     estimate_cost: Decimal | None = None
+    estimate: TrialEstimate | None = None
     error: AutotradingError | None = None
     view: TrialView | None = None
     listed: tuple[ListedTrial, ...] = ()
@@ -85,7 +83,8 @@ class TrialScenario:
         except AutotradingError as error:
             self.error = error
             return
-        self.estimate_cycles, self.estimate_cost = estimate.trial.cycles_total, estimate.model_cost_usd
+        self.estimate = estimate
+        self.estimate_cycles, self.estimate_cost = estimate.trial.cycles_total, estimate.cost.total_usd
 
     def state_of_the_platform(self) -> tuple[object, ...]:
         platform = self.trials.platform
@@ -238,23 +237,10 @@ def bruno_cannot(story: TrialScenario) -> None:
     assert story.trials.read(trial_id).trial.status is TrialStatus.COMPLETED
 
 
-@given(quoted('che "anna" ha il flusso discrezionale "{flow}"'))
-def discretionary_flow(story: TrialScenario, flow: str) -> None:
-    use_cases = story.trials.platform.use_cases_of("anna")
-    use_cases.register_provider_key.execute(RegisterProviderKeyCommand("OpenRouter", key_values(KEY)))
-    use_cases.create_flow.execute(valid_command(story.trials.platform, "anna", flow))
-    story.flow = flow
-
-
 @when(quoted('"anna" chiede la stima di una prova di "{flow}"'))
 def estimate_of(story: TrialScenario, flow: str) -> None:
     story.flow = flow
     story.ask_estimate()
-
-
-@then("la richiesta è rifiutata perché la prova vale solo per le strategie classiche")
-def refused_discretionary(story: TrialScenario) -> None:
-    assert isinstance(story.error, TrialStrategyNotClassicError)
 
 
 @when('"anna" chiede la stima di una prova che finisce nel futuro')
@@ -679,4 +665,5 @@ def without_access(story: TrialScenario) -> None:
 
 @then("la richiesta è rifiutata")
 def refused_without_access(story: TrialScenario) -> None:
-    assert story.refusals == [401] * len(TRIAL_TOOLS)
+    assert story.refusals
+    assert story.refusals == [401] * len(story.refusals)

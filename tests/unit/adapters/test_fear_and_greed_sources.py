@@ -169,3 +169,21 @@ def test_an_alternative_me_answer_in_another_shape_is_an_unavailable_source(body
 def test_a_coinmarketcap_answer_in_another_shape_is_an_unavailable_source(body: object) -> None:
     with pytest.raises(SourceUnavailableError, match=r"^fonte non raggiungibile: CoinMarketCap$"):
         CoinMarketCapSentimentAdapter(client_answering(200, body)).read_index({})
+
+
+def test_alternative_me_gives_every_index_it_published() -> None:
+    requested: list[str] = []
+    adapter = AlternativeMeSentimentAdapter(client_answering(200, ALTERNATIVE_ME_BODY, requested))
+
+    indices = adapter.daily_indices()
+
+    assert list(indices) == [SentimentIndex(29, "Fear", datetime(2026, 11, 11, tzinfo=UTC))]
+    assert requested == ["https://api.alternative.me/fng/?limit=0"]
+
+
+def test_an_alternative_me_without_any_index_is_an_unavailable_source() -> None:
+    adapter = AlternativeMeSentimentAdapter(client_answering(200, {"data": []}))
+
+    assert list(adapter.daily_indices()) == []
+    with pytest.raises(SourceUnavailableError, match=r"^fonte non raggiungibile: alternative.me$"):
+        adapter.read_index({})

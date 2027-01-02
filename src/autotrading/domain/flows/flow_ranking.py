@@ -11,6 +11,7 @@ from autotrading.domain.flows.errors import RankingWithoutEquityError
 from autotrading.domain.flows.flow_decider import FlowDecider
 from autotrading.domain.flows.flow_return import FlowReturn
 from autotrading.domain.flows.flow_statistics import FlowStatistics
+from autotrading.domain.flows.model_cutoff import NO_NOTICE, CutoffNotice
 from autotrading.domain.flows.trial import TrialPeriod
 
 PERCENT = Decimal(100)
@@ -22,6 +23,7 @@ class RankedTrial:
 
     id: UUID
     period: TrialPeriod
+    notice: CutoffNotice = NO_NOTICE
 
 
 class RankedKind(StrEnum):
@@ -67,6 +69,11 @@ class FlowRanking:
     @property
     def trial_until(self) -> datetime | None:
         return None if self.trial is None else self.trial.period.until
+
+    @property
+    def cutoff_notice(self) -> CutoffNotice:
+        """What the cutoff of the model says of a trial; a flow has no warning (R4.2.5)."""
+        return NO_NOTICE if self.trial is None else self.trial.notice
 
     @classmethod
     def of(

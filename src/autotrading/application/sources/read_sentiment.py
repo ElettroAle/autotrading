@@ -1,4 +1,5 @@
 from autotrading.application.sources.ports import SentimentPort, SourceRequest
+from autotrading.domain.sources.sentiment_index import SentimentIndex
 from autotrading.domain.sources.source_sample import SourceValue
 
 
@@ -10,10 +11,14 @@ class ReadSentimentUseCase:
 
     def execute(self, command: SourceRequest) -> tuple[SourceValue]:
         # The index is of the whole market: of the request it needs only the credentials of the adapter (R4.1.2).
-        index = self._sentiment.read_index(command.credentials)
-        values = {
-            "valore": str(index.value),
-            "classificazione": index.classification,
-            "aggiornato_alle": index.updated_at.isoformat(),
-        }
-        return (SourceValue(index.updated_at, values),)
+        return (value_of(self._sentiment.read_index(command.credentials)),)
+
+
+def value_of(index: SentimentIndex) -> SourceValue:
+    """An index as the agent reads it, referred to the update the provider published."""
+    values = {
+        "valore": str(index.value),
+        "classificazione": index.classification,
+        "aggiornato_alle": index.updated_at.isoformat(),
+    }
+    return SourceValue(index.updated_at, values)

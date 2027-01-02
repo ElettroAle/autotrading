@@ -10,6 +10,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from autotrading.domain.flows.cycle_record import CycleRecord
+from autotrading.domain.sources.price_forecast import PriceForecast
 
 
 class ProcessMemoryTrialOpeningsSuspendedNoticeAdapter:
@@ -47,3 +48,16 @@ class ProcessMemoryTrialCycleRepositoryAdapter:
 
     def record(self, record: CycleRecord) -> None:
         return None
+
+
+class ProcessMemoryTrialForecastRepositoryAdapter:
+    """A trial records no forecast: nothing of it is measured against the market of today."""
+
+    def add(self, forecast: PriceForecast) -> None:
+        pass
+
+    def expired_without_actual(self, now: datetime) -> list[PriceForecast]:
+        return []
+
+    def record_actual(self, forecast: PriceForecast) -> None:
+        pass

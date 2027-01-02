@@ -51,3 +51,20 @@ describe('TrialComparison', () => {
     );
   });
 });
+
+describe('TrialComparison of a tainted trial', () => {
+  it('says which of the compared trials is tainted', async () => {
+    fakePlatform.addUser('anna', { hasUserRole: true });
+    const flow = { id: 'flow-alfa', name: 'alfa' };
+    const tainted = fakeTrials.add('anna', flow, { model: 'openai/gpt-4o', cutoff: '2026-12-01' });
+    const classic = fakeTrials.add('anna', flow, { since: new Date('2026-09-01T00:00:00Z') });
+
+    await renderApp({
+      account: 'anna',
+      url: `/trials/comparison?trial=${tainted.id}&trial=${classic.id}`,
+    });
+
+    await screen.findByRole('table', { name: 'Cifre a confronto' });
+    expect(screen.getAllByText(/potenzialmente viziata/)).toHaveLength(1);
+  });
+});

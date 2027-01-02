@@ -61,3 +61,28 @@ def test_the_current_values_of_every_asset_are_those_at_the_clock_of_the_trial()
     market, _ = process_memory_trial_market_data_adapters(only_btc, lambda: NOW, declaration)
 
     assert market.snapshots() == {"BTC": market.snapshot("BTC")}
+
+
+def test_the_candles_of_four_hours_are_made_of_the_hourly_ones_closed_by_the_clock() -> None:
+    history, _ = a_market()
+    declaration = Platform().source_systems.market.indicators_declaration()
+    market, _ = process_memory_trial_market_data_adapters(history, lambda: NOW, declaration)
+    hourly = market.candles("BTC", Timeframe(60), 100, NOW)
+
+    [block] = market.candles("BTC", Timeframe(240), 100, NOW)
+
+    assert (block.closed_at, block.close) == (START + 4 * HOUR, hourly[3].close)
+    assert block.volume == sum((candle.volume for candle in hourly[:4]), Decimal(0))
+    assert (block.high, block.low) == (max(c.high for c in hourly[:4]), min(c.low for c in hourly[:4]))
+
+
+def test_the_prices_of_the_forecasts_are_the_closes_of_the_days_asked_up_to_the_clock() -> None:
+    history, _ = a_market()
+    declaration = Platform().source_systems.market.indicators_declaration()
+    market, _ = process_memory_trial_market_data_adapters(history, lambda: NOW, declaration)
+
+    points = market.history("BTC", 7, NOW + 10 * HOUR)
+
+    assert [point.at for point in points] == [START + hours * HOUR for hours in range(1, 6)]
+    assert points[-1].price == market.current_price("BTC")
+    assert market.daily_history("BTC", 7, NOW) == ()

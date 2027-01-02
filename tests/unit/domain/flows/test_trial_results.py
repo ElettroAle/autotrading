@@ -4,11 +4,14 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+from autotrading.domain.flows.call_cost import CallCost
+from autotrading.domain.flows.cycle_record import CycleOutcome
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
+from autotrading.domain.flows.flow_cost import CycleCost
 from autotrading.domain.flows.loss_guard import LossReferences
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.trade_side import TradeSide
-from autotrading.domain.flows.trial_results import TrialEquity, TrialResults, TrialStatistics
+from autotrading.domain.flows.trial_results import TrialCycle, TrialEquity, TrialResults, TrialStatistics
 from tests.support.closings import a_closing
 
 START = datetime(2026, 10, 1, tzinfo=UTC)
@@ -95,6 +98,29 @@ def test_a_period_ending_early_still_holds_the_start_of_the_trial_and_its_money(
 
     assert ranking is not None
     assert ranking.return_percent == Decimal("10.20")
+
+
+def test_a_period_counts_only_the_model_calls_of_its_cycles() -> None:
+    calls = tuple(CycleCost(START + timedelta(hours=hour), CallCost(10, 10, Decimal(hour + 1))) for hour in (0, 1))
+    results = TrialResults((_point(0, 3, None), _point(1, 101, None)), (), calls)
+    later = TimeWindow(START + timedelta(hours=1))
+
+    ranking = results.ranking(uuid4(), "alfa", later)
+
+    assert results.within(later).costs == calls[1:]
+    assert ranking is not None
+    assert ranking.statistics.model_cost_usd == Decimal(2)
+    statistics = TrialStatistics.of(results)
+    assert statistics is not None
+    assert statistics.operations.model_cost_usd == Decimal(3)
+
+
+def test_the_cost_of_a_cycle_is_unknown_without_a_call_or_without_a_price() -> None:
+    priced = TrialCycle(START, CycleOutcome.COMPLETED, cost=CallCost(10, 10, Decimal("0.5")))
+    unpriced = TrialCycle(START, CycleOutcome.COMPLETED, cost=CallCost(10, 10, None))
+
+    assert (priced.model_cost_usd, unpriced.model_cost_usd) == (Decimal("0.5"), None)
+    assert TrialCycle(START, CycleOutcome.COMPLETED).model_cost_usd is None
 
 
 def test_a_trial_without_points_in_the_period_has_no_row() -> None:

@@ -20,6 +20,9 @@ export const trialSchema = z.object({
   cycles_total: z.number(),
   failure: z.string().nullable(),
   notes: z.array(z.string()),
+  model: z.string().nullable(),
+  changed_model: z.string().nullable(),
+  instructions: z.string().nullable(),
 });
 
 export type Trial = z.infer<typeof trialSchema>;
@@ -27,6 +30,8 @@ export type Trial = z.infer<typeof trialSchema>;
 export const listedTrialSchema = trialSchema.extend({
   return_percent: z.string().nullable(),
   max_drawdown_percent: z.string().nullable(),
+  potentially_tainted: z.boolean(),
+  cutoff_warning: z.string().nullable(),
 });
 
 export type ListedTrial = z.infer<typeof listedTrialSchema>;
@@ -56,6 +61,8 @@ export const trialDetailSchema = z.object({
       total_fees: z.string(),
       funding: z.string(),
       btc_return_percent: z.string().nullable(),
+      model_cost_usd: z.string(),
+      model_calls_without_cost: z.number(),
     })
     .nullable(),
   equity: z.array(
@@ -67,6 +74,8 @@ export const trialDetailSchema = z.object({
     }),
   ),
   positions: z.array(positionSchema),
+  potentially_tainted: z.boolean(),
+  cutoff_warning: z.string().nullable(),
 });
 
 export type TrialDetail = z.infer<typeof trialDetailSchema>;
@@ -83,6 +92,7 @@ export const trialCycleSchema = z.object({
     }),
   ),
   failure: z.string().nullable(),
+  model_cost_usd: z.string().nullable(),
 });
 
 export type TrialCycle = z.infer<typeof trialCycleSchema>;

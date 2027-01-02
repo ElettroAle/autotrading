@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card';
 import { CommandButton } from '@/components/ui/command-button';
 import { SECONDARY_COMMAND } from '@/components/ui/commands';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import { CutoffWarning } from '@/components/ui/cutoff-warning';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { TrialBadge } from '@/components/ui/trial-badge';
@@ -20,7 +21,7 @@ import { changesOfTrial } from '@/utils/trial-changes';
 import { useTrial } from '../api/get-trials';
 import { useDeleteTrial } from '../api/run-trial-commands';
 import { isOpen, type Trial, type TrialDetail } from '../api/trial-schemas';
-import { RESULT_FIGURES, usdcText } from '../utils/trial-figures';
+import { resultFiguresOf, usdcText } from '../utils/trial-figures';
 
 import { TrialCycles } from './trial-cycles';
 import { TrialPositions } from './trial-positions';
@@ -59,9 +60,13 @@ const Headline = ({ trial, detail }: { trial: Trial; detail: TrialDetail }) => {
   );
 };
 
-const Figures = ({ statistics }: { statistics: NonNullable<TrialDetail['statistics']> }) => (
+type Statistics = NonNullable<TrialDetail['statistics']>;
+
+type FiguresProps = { readonly statistics: Statistics; readonly paid: boolean };
+
+const Figures = ({ statistics, paid }: FiguresProps) => (
   <dl aria-label="Statistiche" className="grid grid-cols-2 gap-2">
-    {RESULT_FIGURES.map((figure) => (
+    {resultFiguresOf(paid).map((figure) => (
       <Card key={figure.name}>
         <dt className="text-sm text-slate-600">{figure.name}</dt>
         <dd className="font-semibold">{figure.of(statistics)}</dd>
@@ -168,13 +173,14 @@ export const TrialResult = ({ trialId }: { readonly trialId: string }) => {
           {trial.failure}
         </p>
       )}
+      <CutoffWarning warning={read.data.cutoff_warning} />
       {trial.notes.map((note) => (
         <p key={note} className="text-sm text-amber-900">
           {note}
         </p>
       ))}
       <Headline trial={trial} detail={read.data} />
-      {statistics !== null && <Figures statistics={statistics} />}
+      {statistics !== null && <Figures statistics={statistics} paid={trial.model !== null} />}
       {statistics !== null && <Views detail={read.data} />}
       <Commands trial={trial} />
     </div>

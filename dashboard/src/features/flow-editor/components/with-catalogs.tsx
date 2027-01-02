@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { useClassicStrategies, type ClassicStrategy } from '@/hooks/use-classic-strategies';
+import { useModelCatalog, type Model, type Provider } from '@/hooks/use-model-catalog';
 
 import { useAccounts, type Account } from '../api/get-accounts';
-import { useModelCatalog, type Model, type Provider } from '../api/get-model-catalog';
 import { useSources, type Source } from '../api/get-sources';
 import { useDefaultSystemPrompt, type DefaultSystemPrompt } from '../api/get-system-prompt';
 

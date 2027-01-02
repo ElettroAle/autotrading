@@ -28,6 +28,8 @@ export type TrialRequest = {
   readonly preset?: string;
   readonly parameters?: Record<string, string | null>;
   readonly assets?: string[];
+  readonly model?: string;
+  readonly instructions?: string;
 };
 
 const isoOf = (instant: number): string => new Date(instant).toISOString();
@@ -50,7 +52,14 @@ export const periodOf = (
 };
 
 /** The changes as the API takes them: a blank parameter is empty, and nothing unchanged is sent. */
-export const changesRequestOf = ({ strategy, preset, parameters, assets }: TrialChanges) => ({
+export const changesRequestOf = ({
+  strategy,
+  preset,
+  parameters,
+  assets,
+  model,
+  instructions,
+}: TrialChanges) => ({
   ...(strategy === undefined ? {} : { classic_strategy: strategy }),
   ...(preset === undefined ? {} : { preset }),
   ...(Object.keys(parameters).length === 0
@@ -64,6 +73,8 @@ export const changesRequestOf = ({ strategy, preset, parameters, assets }: Trial
         ),
       }),
   ...(assets === undefined ? {} : { assets: [...assets] }),
+  ...(model === undefined ? {} : { model }),
+  ...(instructions === undefined ? {} : { instructions }),
 });
 
 export const trialRequestOf = (

@@ -4,6 +4,9 @@ export type TrialChanges = {
   readonly preset?: string;
   readonly parameters: Readonly<Record<string, string>>;
   readonly assets?: readonly string[];
+  /** Only for a flow that decides with the agent, like the instructions. */
+  readonly model?: string;
+  readonly instructions?: string;
 };
 
 /** The strategy a form shows: what the changes of a trial are counted between. */
@@ -13,4 +16,7 @@ export type StrategyChoice = {
   readonly preset: string;
   readonly parameters: Readonly<Record<string, string>>;
   readonly assets: readonly string[];
+  /** Empty for a classic strategy, which has no model. */
+  readonly model: string;
+  readonly instructions: string;
 };

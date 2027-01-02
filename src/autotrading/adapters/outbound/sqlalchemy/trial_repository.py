@@ -1,16 +1,18 @@
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
-from typing import TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 
-from sqlalchemy import Connection, Engine, RowMapping, delete, func, insert, select, update
+from sqlalchemy import Connection, Engine, RowMapping, delete, func, insert, or_, select, update
 
 from autotrading.adapters.outbound.sqlalchemy.closed_position_repository import position_of, row_of
 from autotrading.adapters.outbound.sqlalchemy.tables import trial_cycles, trial_equity, trial_positions, trials
 from autotrading.application.flows.errors import TrialNotCancellableError, TrialNotFoundError
 from autotrading.application.tenancy.errors import CrossTenantAccessError
+from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.cycle_record import CycleOutcome
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
+from autotrading.domain.flows.flow_cost import CycleCost
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.recorded_decision import RecordedDecision
 from autotrading.domain.flows.trial import (
@@ -31,6 +33,9 @@ class _Changes(TypedDict):
     parameters: Mapping[str, str | None]
     preset: str | None
     assets: list[str] | None
+    # Absent in the trials asked before the discretionary ones.
+    model: NotRequired[str | None]
+    instructions: NotRequired[str | None]
 
 
 class _Decision(TypedDict):
@@ -146,11 +151,20 @@ class SqlAlchemyTrialRepositoryAdapter:
         closed = (
             select(trial_positions).where(trial_positions.c.trial_id == trial_id.value).order_by(trial_positions.c.id)
         )
+        called = (
+            select(trial_cycles)
+            .where(
+                trial_cycles.c.trial_id == trial_id.value,
+                or_(trial_cycles.c.input_tokens.is_not(None), trial_cycles.c.call_without_usage),
+            )
+            .order_by(trial_cycles.c.planned_at)
+        )
         with self._transaction() as connection:
             self._found(connection, trial_id)
             return TrialResults(
                 tuple(_equity_of(row) for row in connection.execute(points).mappings()),
                 tuple(position_of(row) for row in connection.execute(closed).mappings()),
+                tuple(_cost_of(row) for row in connection.execute(called).mappings()),
             )
 
     def cycles(self, trial_id: TrialId, offset: int, limit: int) -> tuple[TrialCycle, ...]:
@@ -206,6 +220,8 @@ def _row_of(trial: Trial) -> dict[str, object]:
             parameters=dict(changes.parameters),
             preset=changes.preset,
             assets=None if changes.assets is None else list(changes.assets),
+            model=changes.model,
+            instructions=changes.instructions,
         ),
         "since": trial.period.since,
         "until": trial.period.until,
@@ -220,6 +236,8 @@ def _row_of(trial: Trial) -> dict[str, object]:
         "finished_at": trial.finished_at,
         "error": trial.failure,
         "notes": list(trial.notes),
+        "model": trial.model,
+        "catalog_cutoff": trial.catalog_cutoff,
     }
 
 
@@ -235,6 +253,8 @@ def _trial_of(row: RowMapping) -> Trial:
             frozendict(changes["parameters"]),
             changes["preset"],
             None if assets is None else tuple(assets),
+            changes.get("model"),
+            changes.get("instructions"),
         ),
         TrialPeriod(row["since"], row["until"]),
         TrialTerms(row["capital"], row["slippage_percent"]),
@@ -247,6 +267,8 @@ def _trial_of(row: RowMapping) -> Trial:
         row["finished_at"],
         row["error"],
         tuple(row["notes"]),
+        row["model"],
+        row["catalog_cutoff"],
     )
 
 
@@ -268,6 +290,10 @@ def _cycle_row(cycle: TrialCycle) -> dict[str, object]:
         ],
         "documents": dict(cycle.documents),
         "error": cycle.failure,
+        "input_tokens": None if cycle.cost is None else cycle.cost.input_tokens,
+        "output_tokens": None if cycle.cost is None else cycle.cost.output_tokens,
+        "cost_usd": None if cycle.cost is None else cycle.cost.cost_usd,
+        "call_without_usage": cycle.call_without_usage,
     }
 
 
@@ -290,7 +316,19 @@ def _cycle_of(row: RowMapping) -> TrialCycle:
         ),
         frozendict(row["documents"]),
         row["error"],
+        _call_cost_of(row),
+        row["call_without_usage"],
     )
+
+
+def _cost_of(row: RowMapping) -> CycleCost:
+    return CycleCost(row["planned_at"], _call_cost_of(row))
+
+
+def _call_cost_of(row: RowMapping) -> CallCost | None:
+    if row["input_tokens"] is None:
+        return None
+    return CallCost(row["input_tokens"], row["output_tokens"], row["cost_usd"])
 
 
 def _equity_row(equity: TrialEquity) -> dict[str, object]:

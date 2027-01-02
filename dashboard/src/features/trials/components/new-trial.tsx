@@ -17,6 +17,8 @@ import { useStartTrial, useTrialEstimate } from '../api/run-trial-commands';
 import { formSchema, type TrialFormValues } from '../utils/trial-form';
 import { trialRequestOf } from '../utils/trial-request';
 
+import { AgentChangesFields } from './agent-changes-fields';
+import { CutoffField } from './cutoff-field';
 import { PeriodFields } from './period-fields';
 import { StartBar } from './start-bar';
 import { StrategyChangesFields } from './strategy-changes-fields';
@@ -42,6 +44,8 @@ const defaultsOf = (flow: TriableFlow, changes: TrialChanges): TrialFormValues =
     preset: changes.preset ?? saved.preset,
     parameters: { ...saved.parameters, ...changes.parameters },
     assets: [...(changes.assets ?? saved.assets)],
+    model: changes.model ?? saved.model,
+    instructions: changes.instructions ?? saved.instructions,
   };
 };
 
@@ -50,6 +54,8 @@ const choiceOf = (values: TrialFormValues): StrategyChoice => ({
   preset: values.preset,
   parameters: values.parameters,
   assets: values.assets,
+  model: values.model,
+  instructions: values.instructions,
 });
 
 type TrialFormProps = {
@@ -69,12 +75,7 @@ const TrialForm = ({ flow, strategies, changes }: TrialFormProps) => {
   const values = useWatch({ control }) as TrialFormValues;
   const strategy = strategies.find((each) => each.key === values.strategy);
   const saved = savedChoiceOf(flow);
-  // A flow without a classic strategy sends no change: the API says why it is not tried.
-  const request = trialRequestOf(
-    values,
-    flow.classic_strategy === null ? { parameters: {} } : changesBetween(saved, choiceOf(values)),
-    now,
-  );
+  const request = trialRequestOf(values, changesBetween(saved, choiceOf(values)), now);
   const estimate = useTrialEstimate(flow.id, request);
   const start = useStartTrial(flow.id);
   const navigate = useNavigate();
@@ -91,7 +92,7 @@ const TrialForm = ({ flow, strategies, changes }: TrialFormProps) => {
     <form
       aria-label="Nuova prova"
       noValidate
-      onSubmit={(event) => void submit(event)}
+      onSubmit={(event) => event.preventDefault()}
       className="space-y-3"
     >
       <PeriodFields form={form} />
@@ -115,6 +116,7 @@ const TrialForm = ({ flow, strategies, changes }: TrialFormProps) => {
       {strategy !== undefined && (
         <StrategyChangesFields form={form} strategy={strategy} strategies={strategies} />
       )}
+      {flow.classic_strategy === null && <AgentChangesFields form={form} />}
       <Card>
         <details>
           <summary className="min-h-11 cursor-pointer">Avanzate</summary>
@@ -135,7 +137,8 @@ const TrialForm = ({ flow, strategies, changes }: TrialFormProps) => {
           </FormField>
         </details>
       </Card>
-      <StartBar estimate={estimate} start={start} />
+      {estimate.data !== undefined && <CutoffField estimate={estimate.data} />}
+      <StartBar estimate={estimate} start={start} onStart={() => void submit()} />
     </form>
   );
 };

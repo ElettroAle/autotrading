@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable, Iterator, Mapping
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 import httpx
@@ -94,7 +95,13 @@ def _definition_of(entry: Entry) -> ModelDefinition | None:
     if STRICT_FORMAT not in supported:
         return None
     parameters = tuple(_parameters(supported, _longest(entry)))
-    return ModelDefinition(PREFIX + str(entry["id"]), parameters, _prices(entry))
+    return ModelDefinition(PREFIX + str(entry["id"]), parameters, _prices(entry), _training_cutoff(entry))
+
+
+def _training_cutoff(entry: Entry) -> date | None:
+    """The day the training data of the model stop, when OpenRouter declares it (R4.2.5)."""
+    declared = entry.get("knowledge_cutoff")
+    return date.fromisoformat(declared) if isinstance(declared, str) else None
 
 
 def _longest(entry: Entry) -> Decimal:

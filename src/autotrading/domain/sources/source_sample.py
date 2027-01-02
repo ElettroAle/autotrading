@@ -1,6 +1,6 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from autotrading.domain.sources.errors import InvalidSourceSampleError
@@ -55,3 +55,21 @@ class SourceSample:
         """The value read by the reader, the source and its adapter, for the asset or the whole market."""
         source, adapter = reader
         return cls(cycle, source, adapter, asset, value.reference_at, collected_at, dict(value.values))
+
+
+# A punctual cycle collects its data within a minute of its planned instant (R1.2.1).
+PUNCTUALITY = timedelta(seconds=60)
+
+
+def samples_of_instant(recorded: Sequence[SourceSample], at: datetime, interval: timedelta) -> tuple[SourceSample, ...]:
+    """The values the cycle in force at a past instant collected: the latest real cycle planned by then, within one
+    interval before it, and nothing collected later than a punctual cycle of that instant would (R4.2.1, ADR
+    prove-dei-flussi-discrezionali).
+    """
+    known = [
+        sample
+        for sample in recorded
+        if at - interval < sample.cycle.planned_at <= at and sample.collected_at <= at + PUNCTUALITY
+    ]
+    latest = max((sample.cycle.planned_at for sample in known), default=None)
+    return tuple(sample for sample in known if sample.cycle.planned_at == latest)

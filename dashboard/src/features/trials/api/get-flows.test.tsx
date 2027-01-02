@@ -23,6 +23,8 @@ describe('useTriableFlows', () => {
       allocated_capital: '100',
       classic_strategy: null,
       asset_universe: null,
+      model: null,
+      instructions: '',
     };
     // The API leaves the archived ones out by default; the page does not count on it.
     server.use(

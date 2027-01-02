@@ -585,6 +585,40 @@ class FlowModelsPort(Protocol):
         ...
 
 
+class ModelDescriptionsPort(Protocol):
+    """One model as the catalog of the platform describes it now: it is FindModelUseCase (R1.4.2)."""
+
+    def execute(self, model: str) -> ModelDefinition:
+        """Raises ModelNotAvailableError or FlowModelCatalogUnavailableError."""
+        ...
+
+
+class ModelCutoffRepositoryPort(Protocol):
+    """Bound to the tenant of the request: the training cutoffs it declared for models (R4.2.5)."""
+
+    def declared(self) -> Mapping[str, date]:
+        """The cutoff declared for each model."""
+        ...
+
+    def declare(self, model: str, cutoff: date) -> None:
+        """Replaces the one declared before for the model."""
+        ...
+
+    def withdraw(self, model: str) -> None: ...
+
+
+class ClosingsWithinPort(Protocol):
+    """Bound to the tenant of the request: the positions a flow closed, for the summary of its memory (R5.3.7)."""
+
+    def closed_within(self, flow_id: FlowId, window: TimeWindow) -> list[ClosedPosition]: ...
+
+
+class TrialMemoryPort(Protocol):
+    """The memory of one trial, which only the trial itself feeds (R4.2.1)."""
+
+    def remember(self, planned_at: datetime, decisions: tuple[RecordedDecision, ...]) -> None: ...
+
+
 class FlowProviderKeysPort(Protocol):
     """Bound to the tenant of the request: the providers it registered a key for (R1.4.1)."""
 
@@ -2149,6 +2183,10 @@ class TrialExchangePort(Protocol):
 
     def closed(self) -> tuple[ClosedPosition, ...]:
         """Every position closed since the start of the trial, in the order they closed."""
+        ...
+
+    def executed_prices(self) -> Mapping[tuple[datetime, str], Decimal]:
+        """The price each order was executed at, by the instant of its cycle and its asset."""
         ...
 
 

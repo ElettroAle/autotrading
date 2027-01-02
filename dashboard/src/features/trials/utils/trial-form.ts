@@ -10,6 +10,8 @@ export const formSchema = z.object({
   preset: z.string(),
   parameters: z.record(z.string(), z.string()),
   assets: z.array(z.string()),
+  model: z.string(),
+  instructions: z.string(),
 });
 
 export type TrialFormValues = z.infer<typeof formSchema>;

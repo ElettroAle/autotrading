@@ -4,6 +4,8 @@ import { periodAdmits } from './flow-statistics';
 import type { FakeUser } from './platform';
 import { problem, withUser } from './responses';
 import {
+  cutoffNoticeOf,
+  FAKE_CALL_USD,
   fakeTrials,
   listedTrialOf,
   trialAnswerOf,
@@ -13,7 +15,7 @@ import {
   type FakeTrialRequest,
 } from './trials';
 
-const NOT_CLASSIC = 'la prova vale solo per le strategie classiche';
+const NO_KEY = 'manca la chiave del fornitore del modello';
 const DEFAULT_SLIPPAGE = '0.1';
 
 const notFound = () => problem(404, 'Not Found', 'prova non trovata');
@@ -28,11 +30,19 @@ const withTrial = (
     return trial === undefined ? notFound() : respond(trial);
   });
 
-// The flow a trial is asked of, refused as the API does for one without a classic strategy (R4.2.1).
+type Asked = {
+  readonly user: FakeUser;
+  readonly flow: FakeUser['flows'][number];
+  readonly body: FakeTrialRequest;
+  /** The model that decides, null for a classic strategy. */
+  readonly model: string | null;
+};
+
+// The flow a trial is asked of: one that decides with a model needs the key of its provider (R4.2.1).
 const withTriableFlow = (
   request: Request,
   flowId: string,
-  respond: (user: FakeUser, flow: FakeUser['flows'][number], body: FakeTrialRequest) => Response,
+  respond: (asked: Asked) => Response,
 ): Promise<Response> =>
   withUser(request, async (user) => {
     const body = (await request.json()) as FakeTrialRequest;
@@ -40,34 +50,58 @@ const withTriableFlow = (
     if (flow === undefined) {
       return problem(404, 'Not Found', 'flusso non trovato');
     }
-    if (flow.classicStrategy === null && body.classic_strategy === undefined) {
-      return problem(400, 'Bad Request', NOT_CLASSIC);
+    const model = flow.classicStrategy === null ? (body.model ?? flow.model) : null;
+    const provider = model?.split('/')[0];
+    if (model !== null && !user.providerKeys.some((key) => key.provider === provider)) {
+      return problem(400, 'Bad Request', NO_KEY);
     }
-    return respond(user, flow, body);
+    return respond({ user, flow, body, model });
   });
 
 const cyclesOf = (body: FakeTrialRequest, cycleMinutes: number): number =>
   Math.ceil((Date.parse(body.until) - Date.parse(body.since)) / (cycleMinutes * 60_000));
 
+const estimateOf = ({ user, flow, body, model }: Asked) => {
+  const cycles = cyclesOf(body, flow.cycleMinutes);
+  const { cutoff, origin } =
+    model === null ? { cutoff: null, origin: null } : fakeTrials.cutoffOf(user.account, model);
+  return {
+    cycles,
+    model,
+    model_calls: model === null ? 0 : cycles,
+    model_cost_usd: model === null ? '0' : String(Number((cycles * FAKE_CALL_USD).toFixed(6))),
+    cost_basis: model === null ? null : 'prezzi del catalogo per una richiesta tipica',
+    model_cutoff: cutoff,
+    cutoff_origin: origin,
+    ...cutoffNoticeOf(model, cutoff, body.since),
+    capital: body.capital ?? String(flow.allocatedCapital),
+    slippage_percent: body.slippage_percent ?? DEFAULT_SLIPPAGE,
+  };
+};
+
 export const trialHandlers = [
   http.post('*/flows/:flowId/trials/estimate', ({ request, params }) =>
-    withTriableFlow(request, String(params.flowId), (_, flow, body) =>
-      HttpResponse.json({
-        cycles: cyclesOf(body, flow.cycleMinutes),
-        model_cost_usd: '0',
-        capital: body.capital ?? String(flow.allocatedCapital),
-        slippage_percent: body.slippage_percent ?? DEFAULT_SLIPPAGE,
-      }),
+    withTriableFlow(request, String(params.flowId), (asked) =>
+      HttpResponse.json(estimateOf(asked)),
     ),
   ),
   http.post('*/flows/:flowId/trials', ({ request, params }) =>
-    withTriableFlow(request, String(params.flowId), (user, flow, body) => {
+    withTriableFlow(request, String(params.flowId), ({ user, flow, body, model }) => {
       const trial = fakeTrials.add(user.account, flow, {
         status: 'in coda',
         cyclesTotal: cyclesOf(body, flow.cycleMinutes),
         request: body,
+        model,
+        cutoff: model === null ? null : fakeTrials.cutoffOf(user.account, model).cutoff,
       });
       return HttpResponse.json(trialAnswerOf(trial), { status: 201 });
+    }),
+  ),
+  http.put('*/model-cutoffs', ({ request }) =>
+    withUser(request, async (user) => {
+      const body = (await request.json()) as { model: string; cutoff: string | null };
+      fakeTrials.declare(user.account, body.model, body.cutoff);
+      return new HttpResponse(null, { status: 204 });
     }),
   ),
   http.get('*/trials', ({ request }) =>

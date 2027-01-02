@@ -1,4 +1,4 @@
-import type { Model, Provider } from '../api/get-model-catalog';
+import type { Model, Provider } from '@/hooks/use-model-catalog';
 
 /** A model of the drop-down: it can be chosen when the key of its provider is registered. */
 export type ModelChoice = { readonly name: string; readonly selectable: boolean };

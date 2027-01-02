@@ -5,6 +5,7 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { apiSearchOf, usePeriod, type Period } from '@/components/ui/period-selector/use-period';
+import { TaintedBadge } from '@/components/ui/tainted-badge';
 import { TrialBadge } from '@/components/ui/trial-badge';
 import { paths } from '@/config/paths';
 import { useSearchChange } from '@/hooks/use-search-change';
@@ -58,6 +59,7 @@ const NameCell = ({ row }: { row: FlowRankingRow }) =>
     <span className="inline-flex flex-wrap items-center gap-2">
       {row.flow_name}
       <TrialBadge />
+      {row.potentially_tainted === true && <TaintedBadge />}
     </span>
   );
 
