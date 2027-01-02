@@ -9,7 +9,7 @@ from uuid import UUID
 from autotrading.domain.agent.model_definition import ModelDefinition
 from autotrading.domain.agent.provider_name import ProviderName
 from autotrading.domain.errors import AutotradingError
-from autotrading.domain.flows.account_activity import AccountActivity
+from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition
 from autotrading.domain.flows.account_reconciliation import AccountReading, OutsideClosing, ProtectionClosing
 from autotrading.domain.flows.account_reference import AccountReference
 from autotrading.domain.flows.asset_quota import AssetQuota
@@ -25,7 +25,7 @@ from autotrading.domain.flows.cycle_access import CycleAccess
 from autotrading.domain.flows.cycle_account import CycleAccount
 from autotrading.domain.flows.cycle_filter import CycleFilter
 from autotrading.domain.flows.cycle_flow import CycleFlow
-from autotrading.domain.flows.cycle_order import CycleOrders
+from autotrading.domain.flows.cycle_order import CycleOrder, CycleOrders
 from autotrading.domain.flows.cycle_question import CycleQuestion
 from autotrading.domain.flows.cycle_record import AbsentSource, CycleRecord, FailedAttempt
 from autotrading.domain.flows.cycle_schedule import CycleSchedule
@@ -72,6 +72,9 @@ from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.flows.stop_outcome import PositionOpening
 from autotrading.domain.flows.strategy_decision import StrategyDecision
 from autotrading.domain.flows.trade_intent import OpenIntent
+from autotrading.domain.flows.trial import Trial, TrialId, TrialStatus
+from autotrading.domain.flows.trial_history import CandleSpan, TrialAssetRules, TrialCandle, TrialFunding
+from autotrading.domain.flows.trial_results import TrialCycle, TrialExecution, TrialResults, TrialStep
 from autotrading.domain.flows.unattributable import UnattributableItem
 from autotrading.domain.flows.unattributable_page import UnattributableCursor, UnattributableFilter, UnattributablePage
 from autotrading.domain.flows.waiting_order import FlowWaitingOrder
@@ -2030,3 +2033,126 @@ class AlertResolutionPort(Protocol):
     def resolve_positions_gone(self, account_id: UUID, open_assets: frozenset[str]) -> None:
         """Resolves the alerts of the positions of the account no flow explains on an asset no longer open."""
         ...
+
+
+class TrialRepositoryPort(Protocol):
+    """Bound to the tenant of the request or of the round of the worker: the trials of its flows, with their cycles,
+    equity and closed positions, apart from those of the flows (ADR le-prove-sono-entita-proprie-del-contesto-flows).
+    """
+
+    def add(self, trial: Trial) -> None: ...
+
+    def get(self, trial_id: TrialId) -> Trial:
+        """Raises TrialNotFoundError."""
+        ...
+
+    def list(self) -> tuple[Trial, ...]:
+        """Every trial, the last asked first."""
+        ...
+
+    def cancel(self, trial_id: TrialId, at: datetime) -> Trial:
+        """Cancels a trial queued or running, keeping what it simulated. Raises TrialNotFoundError and
+        TrialNotCancellableError.
+        """
+        ...
+
+    def delete(self, trial_id: TrialId) -> None:
+        """The trial with everything it simulated. Raises TrialNotFoundError."""
+        ...
+
+    def next_queued(self) -> Trial | None:
+        """The trial asked first among those queued."""
+        ...
+
+    def start(self, trial_id: TrialId, cycles_total: int, at: datetime) -> bool:
+        """Takes a queued trial to run; False when it is queued no more."""
+        ...
+
+    def record(self, trial_id: TrialId, step: TrialStep) -> bool:
+        """Adds a step to a running trial in one change; False, with nothing added, when it runs no more."""
+        ...
+
+    def finish(
+        self, trial_id: TrialId, status: TrialStatus, at: datetime, notes: tuple[str, ...], failure: str | None = None
+    ) -> None:
+        """Ends a running trial; one cancelled meanwhile stays cancelled."""
+        ...
+
+    def requeue_running(self) -> None:
+        """Every running trial back in the queue with nothing simulated: the worker starts it again from the start."""
+        ...
+
+    def results(self, trial_id: TrialId) -> TrialResults:
+        """Raises TrialNotFoundError."""
+        ...
+
+    def cycles(self, trial_id: TrialId, offset: int, limit: int) -> tuple[TrialCycle, ...]:
+        """The cycles of the trial, oldest first. Raises TrialNotFoundError."""
+        ...
+
+
+class TrialMarketHistoryPort(Protocol):
+    """The past of the real market, the same the sources read, without credentials (R4.2.2). Every method raises
+    TrialHistoryUnavailableError.
+    """
+
+    def rules(self) -> Mapping[str, TrialAssetRules]:
+        """The assets the exchange trades today, each with its rules of today."""
+        ...
+
+    def candles(self, asset: str, span: CandleSpan, since: datetime, until: datetime) -> tuple[TrialCandle, ...]:
+        """The candles that open from `since` and close by `until`, oldest first."""
+        ...
+
+    def funding(self, asset: str, since: datetime, until: datetime) -> tuple[TrialFunding, ...]:
+        """The funding rates published in the stretch, oldest first."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class TrialAccount:
+    """The virtual account of a trial as it stands at an instant: its money, its positions and the totals of what it
+    did, the trading result before fees and funding.
+    """
+
+    balance: Decimal
+    available_margin: Decimal
+    positions: tuple[AccountPosition, ...]
+    realized_pnl: Decimal
+    fees: Decimal
+    funding: Decimal
+    exit_plans: Mapping[str, ExitPlan]
+
+
+class TrialExchangePort(Protocol):
+    """The exchange of one trial, in memory: it holds its virtual account and its clock, and executes on the past
+    market with the rules of the simulated exchange (R4.2.3).
+    """
+
+    def now(self) -> datetime: ...
+
+    def advance(self, until: datetime) -> None:
+        """The market moves to the instant: orders at limit, protections, liquidations and funding of every candle."""
+        ...
+
+    def account(self) -> TrialAccount: ...
+
+    def limits(self, asset: str) -> AssetLimits | None: ...
+
+    def execute(self, flow_id: UUID, planned_at: datetime, orders: Sequence[CycleOrder]) -> tuple[TrialExecution, ...]:
+        """The approved orders of a cycle, the closings first; an order the market refuses keeps its reason."""
+        ...
+
+    def close_exits(self, assets: tuple[str, ...]) -> None:
+        """Closes the positions on the assets that left the universe (R7.2.4)."""
+        ...
+
+    def closed(self) -> tuple[ClosedPosition, ...]:
+        """Every position closed since the start of the trial, in the order they closed."""
+        ...
+
+
+class TrialLedgerPort(Protocol):
+    """The equities of one trial, which its loss thresholds are measured from (R3.2.2)."""
+
+    def record(self, snapshot: EquitySnapshot) -> None: ...

@@ -139,7 +139,8 @@ def test_adr_chiusura_parziale_the_approved_close_hands_its_fraction_to_the_orde
 def test_adr_chiusura_parziale_the_size_of_the_part_is_decided_in_one_point_of_the_domain_of_orders() -> None:
     assert modules_defining("closing_size") == {Path(inspect.getfile(held_position))}
     callers = {path.name for path in modules_containing(".closing_size(")}
-    assert callers == {"execute_flow_orders.py", "close_exchange_position.py"}
+    # The account of a trial sizes the part as a flow does, on the same method (R4.2.3).
+    assert callers == {"execute_flow_orders.py", "close_exchange_position.py", "replay_account.py"}
 
 
 def test_adr_chiusura_parziale_the_manual_close_takes_the_percentage_on_the_same_command() -> None:

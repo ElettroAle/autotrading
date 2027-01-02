@@ -357,3 +357,39 @@ class EquityReadingNotRecordedError(ApplicationError):
 
     def __init__(self) -> None:
         super().__init__("valore dei flussi non registrato")
+
+
+class TrialNotFoundError(ApplicationError):
+    status_code = 404
+
+    def __init__(self) -> None:
+        super().__init__("prova non trovata")
+
+
+class TrialNotCancellableError(ApplicationError):
+    status_code = 409
+
+    def __init__(self, status: str) -> None:
+        super().__init__(f"la prova è {status}: si annulla solo una prova in coda o in esecuzione")
+
+
+class TrialNotConfirmedError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("la prova parte solo con la conferma: chiedi prima la stima, poi richiedila confermando")
+
+
+class TrialCapitalRequiredError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("indica il capitale virtuale: il flusso non ha un capitale allocato")
+
+
+class TrialAssetsRequiredError(ApplicationError):
+    def __init__(self) -> None:
+        super().__init__("indica gli asset della prova: il flusso non ne ha")
+
+
+class TrialHistoryUnavailableError(ApplicationError):
+    status_code = 503
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"storico del mercato non disponibile: {reason}")

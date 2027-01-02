@@ -487,3 +487,24 @@ def test_the_protection_of_a_quota_closes_its_quantity_alone() -> None:
     left = trade.account.position_of("BTC")
     assert left is not None
     assert (trade.fill.size, left.size) == (Decimal("0.001"), a_long().size - Decimal("0.001"))
+
+
+@pytest.mark.parametrize(
+    ("coin_size", "reduce_only", "cash", "accepted"),
+    [
+        ("0.01", False, 1000, True),
+        ("0.0001", False, 1000, False),
+        ("0.01", False, 10, False),
+        ("0.01", True, 1000, False),
+    ],
+    ids=["room for it", "under the minimum", "beyond the margin", "nothing to reduce"],
+)
+def test_it_tells_beforehand_whether_a_market_order_would_execute(
+    coin_size: str, reduce_only: bool, cash: int, accepted: bool
+) -> None:
+    market = Market("BTC", 50, 5, Decimal(60000), Decimal(10), 5, 1, Decimal("0.00045"))
+    slippage = Slippage.percent(Decimal("0.1"))
+    order = MarketOrder("BTC", Direction.LONG, Decimal(coin_size), slippage, reduce_only=reduce_only)
+    at = datetime(2026, 10, 1, tzinfo=UTC)
+    account = SimulatedAccount(Decimal(cash))
+    assert SimulatedExecution(slippage).executes(account, market, order, 2, at) is accepted
