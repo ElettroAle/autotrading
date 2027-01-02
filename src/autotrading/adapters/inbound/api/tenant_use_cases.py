@@ -36,6 +36,7 @@ from autotrading.application.agent.remove_provider_key import RemoveProviderKeyU
 from autotrading.application.agent.replace_provider_key import ReplaceProviderKeyUseCase
 from autotrading.application.agent.set_provider_key_expiry import SetProviderKeyExpiryUseCase
 from autotrading.application.flows.archive_flow import ArchiveFlowUseCase
+from autotrading.application.flows.cancel_trial import CancelTrialUseCase
 from autotrading.application.flows.cash_out_profits import CashOutPorts, CashOutProfitsUseCase
 from autotrading.application.flows.change_allocated_capital import ChangeAllocatedCapitalUseCase
 from autotrading.application.flows.change_flow_status import ChangeFlowStatusUseCase
@@ -44,7 +45,9 @@ from autotrading.application.flows.close_in_emergency import CloseInEmergencyUse
 from autotrading.application.flows.compare_flow_versions import CompareFlowVersionsUseCase
 from autotrading.application.flows.confirm_reconciliation import ConfirmReconciliationUseCase
 from autotrading.application.flows.create_flow import CreateFlowUseCase, FlowChecks
+from autotrading.application.flows.delete_trial import DeleteTrialUseCase
 from autotrading.application.flows.duplicate_flow import DuplicateFlowUseCase
+from autotrading.application.flows.estimate_trial import EstimateTrialUseCase
 from autotrading.application.flows.export_account_operations import ExportAccountOperationsUseCase
 from autotrading.application.flows.export_flow_operations import ExportFlowOperationsUseCase
 from autotrading.application.flows.export_flow_strategy import ExportFlowStrategyUseCase
@@ -65,8 +68,11 @@ from autotrading.application.flows.list_flow_versions import ListFlowVersionsUse
 from autotrading.application.flows.list_flows import ListFlowsUseCase
 from autotrading.application.flows.list_reconciliation_alarms import ListReconciliationAlarmsUseCase
 from autotrading.application.flows.list_tradable_assets import ListTradableAssetsUseCase
+from autotrading.application.flows.list_trial_cycles import ListTrialCyclesUseCase
+from autotrading.application.flows.list_trials import ListTrialsUseCase
 from autotrading.application.flows.list_unattributable import ListUnattributableUseCase
 from autotrading.application.flows.modify_flow import AssetRemovalPorts, ModifyFlowUseCase
+from autotrading.application.flows.plan_trial import PlanTrialUseCase, TrialPlanner
 from autotrading.application.flows.ports import (
     AccountActivityPort,
     AccountDeviationThresholdPort,
@@ -103,6 +109,7 @@ from autotrading.application.flows.ports import (
     PastDecisionsPort,
     ReconciliationRepositoryPort,
     RunningVerificationsPort,
+    TrialRepositoryPort,
     UniverseMarketsPort,
     WatchedPositionsPort,
 )
@@ -135,9 +142,11 @@ from autotrading.application.flows.read_next_cycle import ReadNextCycleUseCase
 from autotrading.application.flows.read_openings_suspension import ReadOpeningsSuspensionUseCase
 from autotrading.application.flows.read_period_curve import ReadPeriodCurveUseCase
 from autotrading.application.flows.read_shared_holdings import ReadSharedHoldingsUseCase
+from autotrading.application.flows.read_trial import ReadTrialUseCase
 from autotrading.application.flows.remembered_decisions import MemoryReadings
 from autotrading.application.flows.remove_account_with_flows import RemoveAccountWithFlowsUseCase
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
+from autotrading.application.flows.request_trial import RequestTrialUseCase
 from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsUseCase
 from autotrading.application.flows.stop_flow import StopFlowUseCase
 from autotrading.application.flows.universe_choice import UniverseMarkets
@@ -306,6 +315,8 @@ class TenantPorts:
     # The updates of the automatic universes and the market data they are chosen on, by exchange (R7.2.4).
     flow_universes: FlowUniverseRepositoryPort
     universe_markets: Mapping[str, UniverseMarketsPort]
+    # The trials of the flows on the past, apart from the flows (R4.2.1).
+    trials: TrialRepositoryPort
 
 
 @dataclass(frozen=True, slots=True)
@@ -348,6 +359,13 @@ class TenantUseCases:
     # The universe a flow would have today, and the one a flow has (R7.2.4).
     preview_asset_universe: PreviewAssetUniverseUseCase
     read_flow_universe: ReadFlowUniverseUseCase
+    estimate_trial: EstimateTrialUseCase
+    request_trial: RequestTrialUseCase
+    list_trials: ListTrialsUseCase
+    read_trial: ReadTrialUseCase
+    list_trial_cycles: ListTrialCyclesUseCase
+    cancel_trial: CancelTrialUseCase
+    delete_trial: DeleteTrialUseCase
     read_free_capital: ReadFreeCapitalUseCase
     read_flow_memory: ReadFlowMemoryUseCase
     read_flow_results: ReadFlowResultsUseCase
@@ -439,6 +457,9 @@ class TenantUseCases:
             ClosingReadings(ports.closed_positions, ports.clock),
         )
         read_period_curve = ReadPeriodCurveUseCase(ports.equity_snapshots, read_flow_state)
+        plan_trial = PlanTrialUseCase(
+            TrialPlanner(tenant_id, ports.flows, ports.flow_checks.strategy_sources, ports.clock)
+        )
         return cls(
             register_account=RegisterAccountUseCase(
                 tenant_id, RegistrationPorts(accounts, sealer, exchanges, ports.virtual_balances)
@@ -493,6 +514,13 @@ class TenantUseCases:
                 UniverseMarkets(ports.flow_checks.accounts.directory, ports.universe_markets), ports.clock
             ),
             read_flow_universe=ReadFlowUniverseUseCase(ports.flows, ports.flow_universes),
+            estimate_trial=EstimateTrialUseCase(plan_trial),
+            request_trial=RequestTrialUseCase(plan_trial, ports.trials),
+            list_trials=ListTrialsUseCase(ports.trials),
+            read_trial=ReadTrialUseCase(ports.trials),
+            list_trial_cycles=ListTrialCyclesUseCase(ports.trials),
+            cancel_trial=CancelTrialUseCase(ports.trials, ports.clock),
+            delete_trial=DeleteTrialUseCase(ports.trials),
             read_free_capital=ReadFreeCapitalUseCase(ports.flows, ports.flow_checks.accounts),
             read_flow_memory=ReadFlowMemoryUseCase(
                 ports.flows,

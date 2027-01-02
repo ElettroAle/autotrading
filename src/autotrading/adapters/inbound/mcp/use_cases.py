@@ -5,17 +5,22 @@ from autotrading.application.accounts.read_account_state import ReadAccountState
 from autotrading.application.accounts.register_account import RegisterAccountUseCase
 from autotrading.application.accounts.set_margin_mode import SetMarginModeUseCase
 from autotrading.application.flows.archive_flow import ArchiveFlowUseCase
+from autotrading.application.flows.cancel_trial import CancelTrialUseCase
 from autotrading.application.flows.cash_out_profits import CashOutProfitsUseCase
 from autotrading.application.flows.change_allocated_capital import ChangeAllocatedCapitalUseCase
 from autotrading.application.flows.change_flow_status import ChangeFlowStatusUseCase
 from autotrading.application.flows.create_flow import CreateFlowUseCase
+from autotrading.application.flows.delete_trial import DeleteTrialUseCase
 from autotrading.application.flows.duplicate_flow import DuplicateFlowUseCase
+from autotrading.application.flows.estimate_trial import EstimateTrialUseCase
 from autotrading.application.flows.get_flow import GetFlowUseCase
 from autotrading.application.flows.import_flow_strategy import ImportFlowStrategyUseCase
 from autotrading.application.flows.list_closed_positions import ListClosedPositionsUseCase
 from autotrading.application.flows.list_cycles import ListCyclesUseCase
 from autotrading.application.flows.list_flow_operations import ListFlowOperationsUseCase
 from autotrading.application.flows.list_flow_overviews import ListFlowOverviewsUseCase
+from autotrading.application.flows.list_trial_cycles import ListTrialCyclesUseCase
+from autotrading.application.flows.list_trials import ListTrialsUseCase
 from autotrading.application.flows.modify_flow import ModifyFlowUseCase
 from autotrading.application.flows.preview_asset_universe import PreviewAssetUniverseUseCase
 from autotrading.application.flows.rank_flows import RankFlowsUseCase
@@ -26,7 +31,9 @@ from autotrading.application.flows.read_flow_memory import ReadFlowMemoryUseCase
 from autotrading.application.flows.read_flow_results import ReadFlowResultsUseCase
 from autotrading.application.flows.read_flow_statistics import ReadFlowStatisticsUseCase
 from autotrading.application.flows.read_flow_universe import ReadFlowUniverseUseCase
+from autotrading.application.flows.read_trial import ReadTrialUseCase
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
+from autotrading.application.flows.request_trial import RequestTrialUseCase
 from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsUseCase
 from autotrading.application.flows.stop_flow import StopFlowUseCase
 from autotrading.application.notifications.send_agent_message import SendAgentMessageUseCase
@@ -82,3 +89,10 @@ class McpUseCases:
     read_flow_equity: ReadFlowEquityUseCase
     # The flows of an account together, as the tab of its page reads them (R2.2.9).
     read_account_total: ReadAccountTotalUseCase
+    estimate_trial: EstimateTrialUseCase
+    request_trial: RequestTrialUseCase
+    list_trials: ListTrialsUseCase
+    read_trial: ReadTrialUseCase
+    list_trial_cycles: ListTrialCyclesUseCase
+    cancel_trial: CancelTrialUseCase
+    delete_trial: DeleteTrialUseCase

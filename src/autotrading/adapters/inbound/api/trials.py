@@ -1,0 +1,283 @@
+"""The trials of the flows on the past (R4.2.1): the estimate, the start with its confirmation, the progress and the
+results. The same use cases the tools of the MCP server call.
+"""
+
+from collections.abc import Callable
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+from autotrading.adapters.inbound.api.amounts import amount_text
+from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
+from autotrading.application.flows.list_trial_cycles import ListTrialCyclesCommand
+from autotrading.application.flows.plan_trial import PlanTrialCommand
+from autotrading.application.flows.read_trial import TrialView
+from autotrading.application.flows.request_trial import RequestTrialCommand
+from autotrading.domain.flows.closed_position import ClosedPosition
+from autotrading.domain.flows.recorded_decision import RecordedDecision
+from autotrading.domain.flows.trial import Trial, TrialChanges
+from autotrading.domain.flows.trial_results import TrialCycle, TrialEquity, TrialStatistics
+
+
+def _optional_amount(amount: Decimal | None) -> str | None:
+    return None if amount is None else amount_text(amount)
+
+
+class TrialRequestBody(BaseModel):
+    """The period of a trial and what it changes only for itself: nothing of the flow is written."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    since: AwareDatetime
+    until: AwareDatetime
+    capital: Decimal | None = None
+    slippage_percent: Decimal | None = None
+    classic_strategy: str | None = None
+    parameters: dict[str, str | None] = Field(default_factory=dict)
+    preset: str | None = None
+    assets: tuple[str, ...] | None = None
+
+    def command(self, flow_id: UUID) -> PlanTrialCommand:
+        changes = TrialChanges(self.classic_strategy, frozendict(self.parameters), self.preset, self.assets)
+        return PlanTrialCommand(flow_id, self.since, self.until, changes, self.capital, self.slippage_percent)
+
+
+class TrialStartBody(TrialRequestBody):
+    # A trial starts only when the user confirms it, after its estimate.
+    confirmed: bool = False
+
+
+class TrialEstimateResponse(BaseModel):
+    cycles: int
+    # Numbers travel as strings, so no precision is lost on the way (ADR 0018).
+    model_cost_usd: str
+    capital: str
+    slippage_percent: str
+
+
+class TrialResponse(BaseModel):
+    id: UUID
+    flow_id: UUID
+    flow_name: str
+    version: int
+    status: str
+    since: datetime
+    until: datetime
+    capital: str
+    slippage_percent: str
+    classic_strategy: str | None
+    parameters: dict[str, str | None]
+    preset: str | None
+    assets: list[str] | None
+    cycle_minutes: int
+    cycles_done: int
+    cycles_total: int
+    requested_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    failure: str | None
+    notes: list[str]
+
+    @classmethod
+    def of(cls, trial: Trial) -> TrialResponse:
+        changes = trial.changes
+        return cls(
+            id=trial.id.value,
+            flow_id=trial.subject.flow_id.value,
+            flow_name=trial.subject.flow_name,
+            version=trial.subject.version,
+            status=trial.status.value,
+            since=trial.period.since,
+            until=trial.period.until,
+            capital=amount_text(trial.terms.capital),
+            slippage_percent=amount_text(trial.terms.slippage_percent),
+            classic_strategy=changes.classic_strategy,
+            parameters=dict(changes.parameters),
+            preset=changes.preset,
+            assets=None if changes.assets is None else list(changes.assets),
+            cycle_minutes=trial.cycle_minutes,
+            cycles_done=trial.cycles_done,
+            cycles_total=trial.cycles_total,
+            requested_at=trial.requested_at,
+            started_at=trial.started_at,
+            finished_at=trial.finished_at,
+            failure=trial.failure,
+            notes=list(trial.notes),
+        )
+
+
+class TrialEquityResponse(BaseModel):
+    at: datetime
+    equity: str
+    btc_value: str | None
+
+    @classmethod
+    def of(cls, point: TrialEquity) -> TrialEquityResponse:
+        return cls(
+            at=point.snapshot.planned_at,
+            equity=amount_text(point.snapshot.equity),
+            btc_value=_optional_amount(point.btc_value),
+        )
+
+
+class TrialPositionResponse(BaseModel):
+    asset: str
+    side: str
+    leverage: int
+    margin: str
+    opened_at: datetime
+    open_price: str
+    closed_at: datetime
+    close_price: str
+    fees: str
+    pnl: str
+    net_pnl: str
+    reason: str
+
+    @classmethod
+    def of(cls, position: ClosedPosition) -> TrialPositionResponse:
+        return cls(
+            asset=position.asset,
+            side=position.side.value,
+            leverage=position.leverage,
+            margin=amount_text(position.margin),
+            opened_at=position.opening.at,
+            open_price=amount_text(position.opening.price),
+            closed_at=position.closing.at,
+            close_price=amount_text(position.closing.price),
+            fees=amount_text(position.fees),
+            pnl=amount_text(position.pnl),
+            net_pnl=amount_text(position.net_pnl),
+            reason=position.reason.value,
+        )
+
+
+class TrialStatisticsResponse(BaseModel):
+    return_percent: str | None
+    max_drawdown_percent: str
+    operations: int
+    won: int
+    lost: int
+    win_rate_percent: str | None
+    net_pnl: str
+    total_fees: str
+    funding: str
+    btc_return_percent: str | None
+
+    @classmethod
+    def of(cls, statistics: TrialStatistics | None) -> TrialStatisticsResponse | None:
+        if statistics is None:
+            return None
+        operations = statistics.operations
+        return cls(
+            return_percent=_optional_amount(statistics.return_percent),
+            max_drawdown_percent=amount_text(statistics.max_drawdown_percent),
+            operations=operations.operations,
+            won=operations.won,
+            lost=operations.lost,
+            win_rate_percent=_optional_amount(operations.win_rate_percent),
+            net_pnl=amount_text(operations.net_pnl),
+            total_fees=amount_text(statistics.total_fees),
+            funding=amount_text(statistics.funding),
+            btc_return_percent=_optional_amount(statistics.btc_return_percent),
+        )
+
+
+class TrialDetailResponse(BaseModel):
+    trial: TrialResponse
+    statistics: TrialStatisticsResponse | None
+    equity: list[TrialEquityResponse]
+    positions: list[TrialPositionResponse]
+
+    @classmethod
+    def of(cls, view: TrialView) -> TrialDetailResponse:
+        return cls(
+            trial=TrialResponse.of(view.trial),
+            statistics=TrialStatisticsResponse.of(view.statistics),
+            equity=[TrialEquityResponse.of(point) for point in view.results.equity],
+            positions=[TrialPositionResponse.of(position) for position in view.results.positions],
+        )
+
+
+class TrialDecisionResponse(BaseModel):
+    asset: str
+    action: str
+    direction: str | None
+    confidence: int | None
+    reasoning: str
+
+    @classmethod
+    def of(cls, decision: RecordedDecision) -> TrialDecisionResponse:
+        return cls(
+            asset=decision.asset,
+            action=decision.action.value,
+            direction=None if decision.direction is None else decision.direction.value,
+            confidence=decision.confidence,
+            reasoning=decision.reasoning,
+        )
+
+
+class TrialCycleResponse(BaseModel):
+    planned_at: datetime
+    outcome: str
+    decisions: list[TrialDecisionResponse]
+    # What the risk check and the execution did with the decisions.
+    documents: dict[str, object]
+    failure: str | None
+
+    @classmethod
+    def of(cls, cycle: TrialCycle) -> TrialCycleResponse:
+        return cls(
+            planned_at=cycle.planned_at,
+            outcome=cycle.outcome.value,
+            decisions=[TrialDecisionResponse.of(decision) for decision in cycle.decisions],
+            documents=dict(cycle.documents),
+            failure=cycle.failure,
+        )
+
+
+def trials_router(use_cases_of_request: Callable[..., TenantUseCases]) -> APIRouter:
+    router = APIRouter(tags=["prove sullo storico"])
+    requested = Annotated[TenantUseCases, Depends(use_cases_of_request)]
+
+    @router.post("/flows/{flow_id}/trials/estimate")
+    def estimate_trial(flow_id: UUID, body: TrialRequestBody, use_cases: requested) -> TrialEstimateResponse:
+        estimate = use_cases.estimate_trial.execute(body.command(flow_id))
+        return TrialEstimateResponse(
+            cycles=estimate.trial.cycles_total,
+            model_cost_usd=amount_text(estimate.model_cost_usd),
+            capital=amount_text(estimate.trial.terms.capital),
+            slippage_percent=amount_text(estimate.trial.terms.slippage_percent),
+        )
+
+    @router.post("/flows/{flow_id}/trials", status_code=status.HTTP_201_CREATED)
+    def start_trial(flow_id: UUID, body: TrialStartBody, use_cases: requested) -> TrialResponse:
+        command = RequestTrialCommand(body.command(flow_id), body.confirmed)
+        return TrialResponse.of(use_cases.request_trial.execute(command))
+
+    @router.get("/trials")
+    def list_trials(use_cases: requested) -> list[TrialResponse]:
+        return [TrialResponse.of(trial) for trial in use_cases.list_trials.execute()]
+
+    @router.get("/trials/{trial_id}")
+    def read_trial(trial_id: UUID, use_cases: requested) -> TrialDetailResponse:
+        return TrialDetailResponse.of(use_cases.read_trial.execute(trial_id))
+
+    @router.get("/trials/{trial_id}/cycles")
+    def list_trial_cycles(trial_id: UUID, use_cases: requested, page: int = 1) -> list[TrialCycleResponse]:
+        command = ListTrialCyclesCommand(trial_id, page)
+        return [TrialCycleResponse.of(cycle) for cycle in use_cases.list_trial_cycles.execute(command)]
+
+    @router.post("/trials/{trial_id}/cancel")
+    def cancel_trial(trial_id: UUID, use_cases: requested) -> TrialResponse:
+        return TrialResponse.of(use_cases.cancel_trial.execute(trial_id))
+
+    @router.delete("/trials/{trial_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_trial(trial_id: UUID, use_cases: requested) -> None:
+        use_cases.delete_trial.execute(trial_id)
+
+    return router

@@ -3203,6 +3203,349 @@
         }
       }
     },
+    "/flows/{flow_id}/trials/estimate": {
+      "post": {
+        "tags": [
+          "prove sullo storico"
+        ],
+        "summary": "Estimate Trial",
+        "operationId": "estimate_trial_flows__flow_id__trials_estimate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "flow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Flow Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialEstimateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flows/{flow_id}/trials": {
+      "post": {
+        "tags": [
+          "prove sullo storico"
+        ],
+        "summary": "Start Trial",
+        "operationId": "start_trial_flows__flow_id__trials_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "flow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Flow Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialStartBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trials": {
+      "get": {
+        "tags": [
+          "prove sullo storico"
+        ],
+        "summary": "List Trials",
+        "operationId": "list_trials_trials_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TrialResponse"
+                  },
+                  "type": "array",
+                  "title": "Response List Trials Trials Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/trials/{trial_id}": {
+      "get": {
+        "tags": [
+          "prove sullo storico"
+        ],
+        "summary": "Read Trial",
+        "operationId": "read_trial_trials__trial_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trial_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trial Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "prove sullo storico"
+        ],
+        "summary": "Delete Trial",
+        "operationId": "delete_trial_trials__trial_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trial_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trial Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trials/{trial_id}/cycles": {
+      "get": {
+        "tags": [
+          "prove sullo storico"
+        ],
+        "summary": "List Trial Cycles",
+        "operationId": "list_trial_cycles_trials__trial_id__cycles_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trial_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trial Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrialCycleResponse"
+                  },
+                  "title": "Response List Trial Cycles Trials  Trial Id  Cycles Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trials/{trial_id}/cancel": {
+      "post": {
+        "tags": [
+          "prove sullo storico"
+        ],
+        "summary": "Cancel Trial",
+        "operationId": "cancel_trial_trials__trial_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trial_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trial Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/flows": {
       "post": {
         "tags": [
@@ -15495,6 +15838,196 @@
         "title": "TrailingStopResponse",
         "description": "The stop that follows the price of a version, every part present, null when empty (R5.5.1)."
       },
+      "TrialCycleResponse": {
+        "properties": {
+          "planned_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Planned At"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/TrialDecisionResponse"
+            },
+            "type": "array",
+            "title": "Decisions"
+          },
+          "documents": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Documents"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          }
+        },
+        "type": "object",
+        "required": [
+          "planned_at",
+          "outcome",
+          "decisions",
+          "documents",
+          "failure"
+        ],
+        "title": "TrialCycleResponse"
+      },
+      "TrialDecisionResponse": {
+        "properties": {
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "reasoning": {
+            "type": "string",
+            "title": "Reasoning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset",
+          "action",
+          "direction",
+          "confidence",
+          "reasoning"
+        ],
+        "title": "TrialDecisionResponse"
+      },
+      "TrialDetailResponse": {
+        "properties": {
+          "trial": {
+            "$ref": "#/components/schemas/TrialResponse"
+          },
+          "statistics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrialStatisticsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equity": {
+            "items": {
+              "$ref": "#/components/schemas/TrialEquityResponse"
+            },
+            "type": "array",
+            "title": "Equity"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/TrialPositionResponse"
+            },
+            "type": "array",
+            "title": "Positions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trial",
+          "statistics",
+          "equity",
+          "positions"
+        ],
+        "title": "TrialDetailResponse"
+      },
+      "TrialEquityResponse": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          },
+          "btc_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Btc Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "equity",
+          "btc_value"
+        ],
+        "title": "TrialEquityResponse"
+      },
+      "TrialEstimateResponse": {
+        "properties": {
+          "cycles": {
+            "type": "integer",
+            "title": "Cycles"
+          },
+          "model_cost_usd": {
+            "type": "string",
+            "title": "Model Cost Usd"
+          },
+          "capital": {
+            "type": "string",
+            "title": "Capital"
+          },
+          "slippage_percent": {
+            "type": "string",
+            "title": "Slippage Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cycles",
+          "model_cost_usd",
+          "capital",
+          "slippage_percent"
+        ],
+        "title": "TrialEstimateResponse"
+      },
       "TrialOutcome": {
         "type": "string",
         "enum": [
@@ -15502,6 +16035,537 @@
           "failed"
         ],
         "title": "TrialOutcome"
+      },
+      "TrialPositionResponse": {
+        "properties": {
+          "asset": {
+            "type": "string",
+            "title": "Asset"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "leverage": {
+            "type": "integer",
+            "title": "Leverage"
+          },
+          "margin": {
+            "type": "string",
+            "title": "Margin"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Opened At"
+          },
+          "open_price": {
+            "type": "string",
+            "title": "Open Price"
+          },
+          "closed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Closed At"
+          },
+          "close_price": {
+            "type": "string",
+            "title": "Close Price"
+          },
+          "fees": {
+            "type": "string",
+            "title": "Fees"
+          },
+          "pnl": {
+            "type": "string",
+            "title": "Pnl"
+          },
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset",
+          "side",
+          "leverage",
+          "margin",
+          "opened_at",
+          "open_price",
+          "closed_at",
+          "close_price",
+          "fees",
+          "pnl",
+          "net_pnl",
+          "reason"
+        ],
+        "title": "TrialPositionResponse"
+      },
+      "TrialRequestBody": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Until"
+          },
+          "capital": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capital"
+          },
+          "slippage_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Percent"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classic Strategy"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "assets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assets"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "since",
+          "until"
+        ],
+        "title": "TrialRequestBody",
+        "description": "The period of a trial and what it changes only for itself: nothing of the flow is written."
+      },
+      "TrialResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "flow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Flow Id"
+          },
+          "flow_name": {
+            "type": "string",
+            "title": "Flow Name"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Until"
+          },
+          "capital": {
+            "type": "string",
+            "title": "Capital"
+          },
+          "slippage_percent": {
+            "type": "string",
+            "title": "Slippage Percent"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classic Strategy"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "assets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assets"
+          },
+          "cycle_minutes": {
+            "type": "integer",
+            "title": "Cycle Minutes"
+          },
+          "cycles_done": {
+            "type": "integer",
+            "title": "Cycles Done"
+          },
+          "cycles_total": {
+            "type": "integer",
+            "title": "Cycles Total"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "flow_id",
+          "flow_name",
+          "version",
+          "status",
+          "since",
+          "until",
+          "capital",
+          "slippage_percent",
+          "classic_strategy",
+          "parameters",
+          "preset",
+          "assets",
+          "cycle_minutes",
+          "cycles_done",
+          "cycles_total",
+          "requested_at",
+          "started_at",
+          "finished_at",
+          "failure",
+          "notes"
+        ],
+        "title": "TrialResponse"
+      },
+      "TrialStartBody": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Until"
+          },
+          "capital": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capital"
+          },
+          "slippage_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Percent"
+          },
+          "classic_strategy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classic Strategy"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Parameters"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "assets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assets"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "since",
+          "until"
+        ],
+        "title": "TrialStartBody"
+      },
+      "TrialStatisticsResponse": {
+        "properties": {
+          "return_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Percent"
+          },
+          "max_drawdown_percent": {
+            "type": "string",
+            "title": "Max Drawdown Percent"
+          },
+          "operations": {
+            "type": "integer",
+            "title": "Operations"
+          },
+          "won": {
+            "type": "integer",
+            "title": "Won"
+          },
+          "lost": {
+            "type": "integer",
+            "title": "Lost"
+          },
+          "win_rate_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate Percent"
+          },
+          "net_pnl": {
+            "type": "string",
+            "title": "Net Pnl"
+          },
+          "total_fees": {
+            "type": "string",
+            "title": "Total Fees"
+          },
+          "funding": {
+            "type": "string",
+            "title": "Funding"
+          },
+          "btc_return_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Btc Return Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "return_percent",
+          "max_drawdown_percent",
+          "operations",
+          "won",
+          "lost",
+          "win_rate_percent",
+          "net_pnl",
+          "total_fees",
+          "funding",
+          "btc_return_percent"
+        ],
+        "title": "TrialStatisticsResponse"
       },
       "UnattributableKind": {
         "type": "string",

@@ -95,14 +95,32 @@ class SimulatedExecution:
         market.require_leverage(leverage)
         _require_on_step(market, order)
         _require_minimum_value(market, order, market.mid_price)
+        trade, short_of_margin = self._market_trade(account, market, order, leverage, at)
+        if short_of_margin:
+            raise InsufficientMarginError(order.coin)
+        return trade
+
+    def executes(
+        self, account: SimulatedAccount, market: Market, order: MarketOrder, leverage: int, at: datetime
+    ) -> bool:
+        """Whether market_order would execute the order, on step and within the leverage of the market already."""
+        if order.reduce_only and not reducible(account.position_of(order.coin), order.direction):
+            return False
+        if _below_minimum_value(market, order, market.mid_price):
+            return False
+        _, short_of_margin = self._market_trade(account, market, order, leverage, at)
+        return not short_of_margin
+
+    def _market_trade(
+        self, account: SimulatedAccount, market: Market, order: MarketOrder, leverage: int, at: datetime
+    ) -> tuple[SimulatedTrade, bool]:
+        """The trade the order makes and whether what it opens goes beyond the margin of the account."""
         held = account.position_of(order.coin)
         split = _split_of(order, held)
         terms = _Terms(market.taker_fee_rate, market.max_leverage)
         price = self._price(market, order, split.size)
         trade = _executed(account, held, _Execution(order, split, price, leverage, terms), at)
-        if split.opened and trade.account.available_margin < 0:
-            raise InsufficientMarginError(order.coin)
-        return trade
+        return trade, bool(split.opened and trade.account.available_margin < 0)
 
     @staticmethod
     def limit_order(
@@ -207,8 +225,12 @@ def _require_on_step(market: Market, order: MarketOrder | LimitOrder) -> None:
 
 def _require_minimum_value(market: Market, order: MarketOrder | LimitOrder, price: Decimal) -> None:
     """An order that only reduces a position is worth whatever is left of it."""
-    if not order.reduce_only and order.size * price < market.min_order_value:
+    if _below_minimum_value(market, order, price):
         raise OrderBelowMinimumValueError(order.coin, market.min_order_value)
+
+
+def _below_minimum_value(market: Market, order: MarketOrder | LimitOrder, price: Decimal) -> bool:
+    return not order.reduce_only and order.size * price < market.min_order_value
 
 
 def _reduced(order: MarketOrder | LimitOrder, held: SimulatedPosition | None) -> SimulatedPosition:
