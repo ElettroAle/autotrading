@@ -25,3 +25,9 @@ Funzionalità: R2.2.8 Equity curve più granulare
   Scenario: Le statistiche non cambiano
     Dato un flusso con valori registrati fra i cicli
     Allora rendimento, perdita massima e classifica si calcolano come prima, sui valori dei cicli
+
+  Scenario: La curva si calcola una sola volta per lettura
+    Dato un flusso con cicli e molti valori letti fra un ciclo e l'altro
+    Quando l'utente legge la curva dettagliata del flusso con la variazione di ogni punto
+    Allora i punti della curva sono calcolati una sola volta
+    E punti e variazioni sono quelli di prima

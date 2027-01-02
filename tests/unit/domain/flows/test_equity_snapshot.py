@@ -1,13 +1,16 @@
 """The equity of a flow at a cycle, from the state attributed to it (R2.2.3, ADR 0120)."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
+from autotrading.domain.flows import equity_snapshot
 from autotrading.domain.flows.account_activity import AccountPosition
 from autotrading.domain.flows.capital_change import CapitalChange, CapitalChangeReason
+from autotrading.domain.flows.equity_curve import EquityPoint, curve_of
 from autotrading.domain.flows.equity_reading import EquityReading
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot, FlowEquity
 from autotrading.domain.flows.flow_id import FlowId
@@ -146,3 +149,19 @@ def test_the_change_has_two_decimals_and_nothing_never_reads_as_a_loss(first: st
     start, end = a_snapshot_with_equity(first), a_snapshot_with_equity(point, 1)
 
     assert str(FlowEquity(None, (start, end)).change_percent(end)) == text
+
+
+def test_the_points_are_computed_once_however_often_the_curve_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    computations: list[int] = []
+
+    def counted(cycles: Sequence[EquityPoint], readings: Sequence[EquityPoint]) -> tuple[EquityPoint, ...]:
+        computations.append(len(cycles))
+        return curve_of(cycles, readings)
+
+    monkeypatch.setattr(equity_snapshot, "curve_of", counted)
+    first, second = a_snapshot_with_equity("200"), a_snapshot_with_equity("210", 1)
+    equity = FlowEquity(Decimal(500), (first, second))
+
+    changes = [equity.change_percent(point) for point in equity.points]
+
+    assert (changes, computations) == ([Decimal(0), Decimal(5)], [2])

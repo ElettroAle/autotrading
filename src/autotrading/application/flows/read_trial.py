@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from uuid import UUID
 
@@ -27,11 +27,13 @@ class TrialView:
     results: TrialResults
     statistics: TrialStatistics | None
     notice: CutoffNotice = NO_NOTICE
+    # The curve shown, which the change of each point is measured on as for a flow (R2.4.3); built once for all the
+    # points (ADR punti-dell-equity-curve-calcolati-una-volta-per-lettura).
+    curve: FlowEquity = field(init=False, repr=False, compare=False)
 
-    @property
-    def curve(self) -> FlowEquity:
-        """The curve shown, which the change of each point is measured on as for a flow (R2.4.3)."""
-        return FlowEquity(self.trial.terms.capital, tuple(point.snapshot for point in self.results.equity))
+    def __post_init__(self) -> None:
+        snapshots = tuple(point.snapshot for point in self.results.equity)
+        object.__setattr__(self, "curve", FlowEquity(self.trial.terms.capital, snapshots))
 
 
 class ReadTrialUseCase:
