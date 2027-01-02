@@ -75,5 +75,7 @@ def test_the_curve_of_a_period_is_measured_from_its_first_point_and_the_figures_
     view = trials.platform.use_cases_of("anna").read_trial.execute(command)
     assert len(view.results.equity) == 3
     assert view.curve.change_percent(view.results.equity[0].snapshot) == 0
+    # ADR punti-dell-equity-curve-calcolati-una-volta-per-lettura: every point of the view reads the same curve.
+    assert view.curve is view.curve
     assert view.statistics == whole.statistics
     assert view.results.positions == whole.results.positions

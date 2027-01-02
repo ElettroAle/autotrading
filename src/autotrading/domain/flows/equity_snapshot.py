@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
@@ -66,12 +66,14 @@ class FlowEquity:
     initial_capital: Decimal | None
     snapshots: tuple[EquitySnapshot, ...]
     readings: tuple[EquityReading, ...] = ()
+    # Computed once: the change of every point reads them (ADR
+    # punti-dell-equity-curve-calcolati-una-volta-per-lettura).
+    points: tuple[EquityPoint, ...] = field(init=False, repr=False, compare=False)
 
-    @property
-    def points(self) -> tuple[EquityPoint, ...]:
+    def __post_init__(self) -> None:
         cycles = tuple(EquityPoint(each.planned_at, each.equity, cycle=True) for each in self.snapshots)
         between = tuple(EquityPoint(each.read_at, each.equity, cycle=False) for each in self.readings)
-        return curve_of(cycles, between)
+        object.__setattr__(self, "points", curve_of(cycles, between))
 
     def change_percent(self, point: EquitySnapshot | EquityPoint) -> Decimal | None:
         """How much the equity of the point moved from the first point of the curve, in percent with two decimals
