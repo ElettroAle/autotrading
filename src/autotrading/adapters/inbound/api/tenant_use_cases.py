@@ -119,7 +119,7 @@ from autotrading.application.flows.preview_emergency_closing import PreviewEmerg
 from autotrading.application.flows.query_closed_position_history import QueryClosedPositionHistoryUseCase
 from autotrading.application.flows.query_cycle_history import QueryCycleHistoryUseCase
 from autotrading.application.flows.query_order_history import QueryOrderHistoryUseCase
-from autotrading.application.flows.rank_flows import RankFlowsUseCase
+from autotrading.application.flows.rank_flows import RankFlowsUseCase, RankingRecords
 from autotrading.application.flows.read_account_reconciliation import ReadAccountReconciliationUseCase
 from autotrading.application.flows.read_account_total import AccountTotalReadings, ReadAccountTotalUseCase
 from autotrading.application.flows.read_cycle import ReadCycleUseCase
@@ -517,7 +517,7 @@ class TenantUseCases:
             estimate_trial=EstimateTrialUseCase(plan_trial),
             request_trial=RequestTrialUseCase(plan_trial, ports.trials),
             list_trials=ListTrialsUseCase(ports.trials),
-            read_trial=ReadTrialUseCase(ports.trials),
+            read_trial=ReadTrialUseCase(ports.trials, ports.clock),
             list_trial_cycles=ListTrialCyclesUseCase(ports.trials),
             cancel_trial=CancelTrialUseCase(ports.trials, ports.clock),
             delete_trial=DeleteTrialUseCase(ports.trials),
@@ -657,7 +657,10 @@ class TenantUseCases:
                 ports.flow_checks.strategy_sources,
             ),
             rank_flows=RankFlowsUseCase(
-                ports.flows, read_period_curve, ports.closed_positions, ports.cycle_history, ports.clock
+                ports.flows,
+                read_period_curve,
+                RankingRecords(ports.closed_positions, ports.cycle_history, ports.trials),
+                ports.clock,
             ),
             resume_flow_openings=ResumeFlowOpeningsUseCase(ports.flows, ports.openings_suspensions, ports.clock),
             set_deviation_threshold=SetDeviationThresholdUseCase(accounts),

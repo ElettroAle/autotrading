@@ -1,5 +1,6 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -11,6 +12,15 @@ from autotrading.domain.flows.flow_return import FlowReturn
 from autotrading.domain.flows.flow_statistics import FlowStatistics
 
 PERCENT = Decimal(100)
+
+
+@dataclass(frozen=True, slots=True)
+class RankedTrial:
+    """The completed trial a row of the ranking shows instead of a flow, with the period it replayed (R4.2.4)."""
+
+    id: UUID
+    since: datetime
+    until: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +41,8 @@ class FlowRanking:
     statistics: FlowStatistics
     # How the flow decides, as the ranking shows it beside its name (R7.1.1); None where nobody asked for it.
     decider: FlowDecider | None = None
+    # None for a flow; a trial is ranked with the id and the name of its flow (R4.2.4).
+    trial: RankedTrial | None = None
 
     @classmethod
     def of(

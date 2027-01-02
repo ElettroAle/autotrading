@@ -8,14 +8,17 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from autotrading.adapters.inbound.api.amounts import amount_text
+from autotrading.adapters.inbound.api.equity import percent_change_text
+from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
 from autotrading.application.flows.list_trial_cycles import ListTrialCyclesCommand
+from autotrading.application.flows.list_trials import ListedTrial
 from autotrading.application.flows.plan_trial import PlanTrialCommand
-from autotrading.application.flows.read_trial import TrialView
+from autotrading.application.flows.read_trial import ReadTrialCommand, TrialView
 from autotrading.application.flows.request_trial import RequestTrialCommand
 from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.recorded_decision import RecordedDecision
@@ -110,16 +113,34 @@ class TrialResponse(BaseModel):
         )
 
 
+class ListedTrialResponse(TrialResponse):
+    # The figures the list shows of a completed trial, null before (R4.2.4).
+    return_percent: str | None
+    max_drawdown_percent: str | None
+
+    @classmethod
+    def listing(cls, listed: ListedTrial) -> ListedTrialResponse:
+        statistics = listed.statistics
+        return cls(
+            **TrialResponse.of(listed.trial).model_dump(),
+            return_percent=None if statistics is None else _optional_amount(statistics.return_percent),
+            max_drawdown_percent=None if statistics is None else amount_text(statistics.max_drawdown_percent),
+        )
+
+
 class TrialEquityResponse(BaseModel):
     at: datetime
     equity: str
+    # How much the equity moved from the first point of the period, as on the curve of a flow (ADR 0137).
+    change_percent: str | None
     btc_value: str | None
 
     @classmethod
-    def of(cls, point: TrialEquity) -> TrialEquityResponse:
+    def of(cls, view: TrialView, point: TrialEquity) -> TrialEquityResponse:
         return cls(
             at=point.snapshot.planned_at,
             equity=amount_text(point.snapshot.equity),
+            change_percent=percent_change_text(view.curve.change_percent(point.snapshot)),
             btc_value=_optional_amount(point.btc_value),
         )
 
@@ -198,7 +219,7 @@ class TrialDetailResponse(BaseModel):
         return cls(
             trial=TrialResponse.of(view.trial),
             statistics=TrialStatisticsResponse.of(view.statistics),
-            equity=[TrialEquityResponse.of(point) for point in view.results.equity],
+            equity=[TrialEquityResponse.of(view, point) for point in view.results.equity],
             positions=[TrialPositionResponse.of(position) for position in view.results.positions],
         )
 
@@ -260,12 +281,19 @@ def trials_router(use_cases_of_request: Callable[..., TenantUseCases]) -> APIRou
         return TrialResponse.of(use_cases.request_trial.execute(command))
 
     @router.get("/trials")
-    def list_trials(use_cases: requested) -> list[TrialResponse]:
-        return [TrialResponse.of(trial) for trial in use_cases.list_trials.execute()]
+    def list_trials(use_cases: requested) -> list[ListedTrialResponse]:
+        return [ListedTrialResponse.listing(listed) for listed in use_cases.list_trials.execute()]
 
     @router.get("/trials/{trial_id}")
-    def read_trial(trial_id: UUID, use_cases: requested) -> TrialDetailResponse:
-        return TrialDetailResponse.of(use_cases.read_trial.execute(trial_id))
+    def read_trial(
+        trial_id: UUID,
+        use_cases: requested,
+        period: Annotated[str, Query(description="30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range")] = "all",
+        since: IntervalStart = None,
+        until: IntervalEnd = None,
+    ) -> TrialDetailResponse:
+        command = ReadTrialCommand(trial_id, period, since, until)
+        return TrialDetailResponse.of(use_cases.read_trial.execute(command))
 
     @router.get("/trials/{trial_id}/cycles")
     def list_trial_cycles(trial_id: UUID, use_cases: requested, page: int = 1) -> list[TrialCycleResponse]:

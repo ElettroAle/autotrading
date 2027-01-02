@@ -19,7 +19,7 @@ from autotrading.application.flows.list_trial_cycles import ListTrialCyclesComma
 from autotrading.application.flows.load_trial_history import LoadTrialHistoryUseCase
 from autotrading.application.flows.modify_flow import ModifyFlowCommand
 from autotrading.application.flows.plan_trial import PlanTrialCommand
-from autotrading.application.flows.read_trial import TrialView
+from autotrading.application.flows.read_trial import ReadTrialCommand, TrialView
 from autotrading.application.flows.request_trial import RequestTrialCommand
 from autotrading.application.flows.requeue_interrupted_trials import RequeueInterruptedTrialsUseCase
 from autotrading.application.flows.run_queued_trials import RunQueuedTrialsUseCase, TrialQueueOfTenant
@@ -124,7 +124,7 @@ class Trials:
         return self.read(trial.id.value, user)
 
     def read(self, trial_id: UUID, user: str = "anna") -> TrialView:
-        return self.platform.use_cases_of(user).read_trial.execute(trial_id)
+        return self.platform.use_cases_of(user).read_trial.execute(ReadTrialCommand(trial_id))
 
     def cycles(self, trial_id: UUID, user: str = "anna", page: int = 1) -> tuple[TrialCycle, ...]:
         command = ListTrialCyclesCommand(trial_id, page)

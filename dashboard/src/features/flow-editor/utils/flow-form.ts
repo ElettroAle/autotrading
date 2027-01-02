@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 import { isListText, LIST_SHAPE, listOf, listTextOf } from '@/lib/parameter-lists';
 import { strategyKindSchema } from '@/types/classic-strategy';
+import type { StrategyChoice, TrialChanges } from '@/types/trial-changes';
+import { changesBetween } from '@/utils/trial-changes';
 
 import { isDraft, type Flow } from '../api/get-flow';
 
@@ -786,3 +788,14 @@ export const startingParametersOf = (
     ]),
   );
 };
+
+const strategyChoiceOf = (values: FlowFormValues): StrategyChoice => ({
+  strategy: values.classic_strategy,
+  preset: values.strategy_preset,
+  parameters: values.strategy_parameters,
+  assets: values.asset_universe.mode === 'list' ? values.assets : [],
+});
+
+/** What the form changes of the saved flow and a trial can try: strategy, parameters and assets (R4.2.4). */
+export const trialChangesOf = (flow: Flow, values: FlowFormValues): TrialChanges =>
+  changesBetween(strategyChoiceOf(formValuesOf(flow)), strategyChoiceOf(values));

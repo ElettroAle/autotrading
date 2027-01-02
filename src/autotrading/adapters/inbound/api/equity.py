@@ -33,14 +33,14 @@ class EquityPointResponse(BaseModel):
         return cls(
             planned_at=point.instant,
             equity=amount_text(point.equity),
-            change_percent=None if change is None else _percent_text(change),
+            change_percent=percent_change_text(change),
             cycle=point.cycle,
         )
 
 
-def _percent_text(percent: Decimal) -> str:
+def percent_change_text(percent: Decimal | None) -> str | None:
     # A change of nothing from a negative equity is a negative zero, which reads as a loss.
-    return str(percent.quantize(TWO_DECIMALS) + 0)
+    return None if percent is None else str(percent.quantize(TWO_DECIMALS) + 0)
 
 
 class FlowEquityResponse(BaseModel):

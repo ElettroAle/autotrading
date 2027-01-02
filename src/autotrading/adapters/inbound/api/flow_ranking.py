@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -33,10 +34,15 @@ class FlowRankingResponse(BaseModel):
     strategy_kind: str | None
     decider: str | None
     strategy_preset: str | None
+    # "flow", or "trial" for a completed trial, with its id and the period it replayed (R4.2.4).
+    kind: str
+    trial_id: str | None
+    trial_since: datetime | None
+    trial_until: datetime | None
 
     @classmethod
     def of(cls, ranking: FlowRanking) -> FlowRankingResponse:
-        statistics, decider = ranking.statistics, ranking.decider
+        statistics, decider, trial = ranking.statistics, ranking.decider, ranking.trial
         return cls(
             flow_id=str(ranking.flow_id),
             flow_name=ranking.flow_name,
@@ -51,6 +57,10 @@ class FlowRankingResponse(BaseModel):
             strategy_kind=None if decider is None else decider.kind.value,
             decider=None if decider is None else decider.name,
             strategy_preset=None if decider is None else decider.preset,
+            kind="flow" if trial is None else "trial",
+            trial_id=None if trial is None else str(trial.id),
+            trial_since=None if trial is None else trial.since,
+            trial_until=None if trial is None else trial.until,
         )
 
 
@@ -63,8 +73,9 @@ def flow_ranking_router(use_cases_of_request: Callable[..., TenantUseCases]) -> 
         period: Annotated[str, Query(description="30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range")] = "all",
         since: IntervalStart = None,
         until: IntervalEnd = None,
+        include_trials: Annotated[bool, Query(description="anche le prove concluse, marcate")] = False,
     ) -> list[FlowRankingResponse]:
-        command = RankFlowsCommand(period, since, until)
+        command = RankFlowsCommand(period, since, until, include_trials)
         return [FlowRankingResponse.of(ranking) for ranking in use_cases.rank_flows.execute(command)]
 
     return router

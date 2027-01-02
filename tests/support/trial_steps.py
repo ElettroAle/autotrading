@@ -14,7 +14,8 @@ from autotrading.application.agent.register_provider_key import RegisterProvider
 from autotrading.application.flows.create_flow import AssetUniverseRequest
 from autotrading.application.flows.duplicate_flow import DuplicateFlowCommand
 from autotrading.application.flows.errors import TrialNotConfirmedError, TrialNotFoundError
-from autotrading.application.flows.read_trial import TrialView
+from autotrading.application.flows.list_trials import ListedTrial
+from autotrading.application.flows.read_trial import ReadTrialCommand, TrialView
 from autotrading.application.flows.request_trial import RequestTrialCommand
 from autotrading.domain.errors import AutotradingError
 from autotrading.domain.flows.closed_position import ClosedPosition, CloseReason
@@ -54,7 +55,7 @@ class TrialScenario:
     estimate_cost: Decimal | None = None
     error: AutotradingError | None = None
     view: TrialView | None = None
-    listed: tuple[Trial, ...] = ()
+    listed: tuple[ListedTrial, ...] = ()
     seen_while_running: list[str] = field(default_factory=list)
     refusals: list[int] = field(default_factory=list)
     tool_answers: list[dict[str, object]] = field(default_factory=list)
@@ -229,7 +230,9 @@ def bruno_sees_none(story: TrialScenario) -> None:
 def bruno_cannot(story: TrialScenario) -> None:
     use_cases = story.trials.platform.use_cases_of("bruno")
     trial_id = story.shown.trial.id.value
-    for attempt in (use_cases.read_trial, use_cases.cancel_trial, use_cases.delete_trial):
+    with pytest.raises(TrialNotFoundError):
+        use_cases.read_trial.execute(ReadTrialCommand(trial_id))
+    for attempt in (use_cases.cancel_trial, use_cases.delete_trial):
         with pytest.raises(TrialNotFoundError):
             attempt.execute(trial_id)
     assert story.trials.read(trial_id).trial.status is TrialStatus.COMPLETED

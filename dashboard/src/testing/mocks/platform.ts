@@ -17,6 +17,7 @@ import { fakeReconciliation } from './reconciliation';
 import { fakeSourceCredentials } from './source-credentials';
 import type { FakeParameterValue } from './source-parameters';
 import { fakeSourceTrials } from './source-trials';
+import { fakeTrials } from './trials';
 
 /**
  * The platform behind the fakes: the users of the identity provider, their role, the accounts and the flows of their
@@ -900,6 +901,7 @@ export const fakePlatform = {
     fakeInbox.reset();
     fakeSourceCredentials.reset();
     fakeSourceTrials.reset();
+    fakeTrials.reset();
   },
 
   addUser(account: string, { hasUserRole }: { hasUserRole: boolean }): void {

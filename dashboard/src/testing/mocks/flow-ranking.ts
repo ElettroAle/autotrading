@@ -1,6 +1,7 @@
 import { fakeClock } from './clock';
 import { curveOf, periodAdmits, statisticsOf, windowOf } from './flow-statistics';
 import type { FakeFlow } from './platform';
+import { trialRankingRowsOf } from './trials';
 
 // A draft has never run and an archived flow is over: neither competes (R2.4.2).
 const OUT_OF_RANKING = ['archiviato', 'bozza'];
@@ -38,10 +39,14 @@ const rowOf = (flow: FakeFlow, curve: number[], search: URLSearchParams, now: nu
     strategy_kind: flow.strategyKind,
     decider: flow.classicStrategy?.name ?? flow.model,
     strategy_preset: flow.classicStrategy?.preset ?? null,
+    kind: 'flow',
+    trial_id: null,
+    trial_since: null,
+    trial_until: null,
   };
 };
 
-type Row = ReturnType<typeof rowOf>;
+type Row = { readonly flow_name: string; readonly return_percent: string | null };
 
 // From the highest return, the flows without one last, the name breaking a tie, as the API orders them (ADR 0135).
 const byReturn = (one: Row, other: Row): number => {
@@ -58,12 +63,22 @@ const byReturn = (one: Row, other: Row): number => {
  * The ranking of the flows as the API computes it (R2.4.2): the flows neither drafts nor archived with a cycle in the period, the
  * return and the drawdown on their equity, the statistics of the same period; a period it rejects throws.
  */
-export const rankingOf = (flows: FakeFlow[], search: URLSearchParams, now = fakeClock.now()) => {
+export const rankingOf = (
+  flows: FakeFlow[],
+  search: URLSearchParams,
+  account: string,
+  now = fakeClock.now(),
+) => {
   const window = windowOf(search, now);
-  return flows
+  const rows = flows
     .filter((flow) => !OUT_OF_RANKING.includes(flow.status))
     .map((flow) => ({ flow, curve: curveOf(flow, window) }))
     .filter(({ curve }) => curve.length > 0)
-    .map(({ flow, curve }) => rowOf(flow, curve, search, now))
-    .toSorted(byReturn);
+    .map(({ flow, curve }) => rowOf(flow, curve, search, now));
+  // The completed trials only when asked, marked apart (R4.2.4).
+  const trials =
+    search.get('include_trials') === 'true'
+      ? trialRankingRowsOf(account, periodAdmits(search, now))
+      : [];
+  return [...rows, ...trials].toSorted(byReturn);
 };

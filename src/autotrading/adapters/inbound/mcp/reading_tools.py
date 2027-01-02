@@ -292,13 +292,21 @@ def _install_flow_readings(server: FastMCP[object], use_cases: Callable[[], McpU
         return answer_of(read)
 
     @server.tool(
-        description=f"Classifica dei flussi nel periodo. {PERIOD}",
+        description=(
+            f"Classifica dei flussi nel periodo; con include_trials anche le prove sullo storico concluse, marcate "
+            f"con kind trial. {PERIOD}"
+        ),
         annotations=READING,
         output_schema=output_of(RankingView),
     )
-    def rank_flows(period: str = "all", since: datetime | None = None, until: datetime | None = None) -> CallToolResult:
+    def rank_flows(
+        period: str = "all",
+        since: datetime | None = None,
+        until: datetime | None = None,
+        include_trials: bool = False,
+    ) -> CallToolResult:
         def read() -> RankingView:
-            rankings = use_cases().rank_flows.execute(RankFlowsCommand(period, since, until))
+            rankings = use_cases().rank_flows.execute(RankFlowsCommand(period, since, until, include_trials))
             return RankingView([FlowRankingView.of(each) for each in rankings])
 
         return answer_of(read)

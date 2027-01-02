@@ -9,6 +9,7 @@ import { server } from '@/testing/mocks/server';
 import { renderApp } from '@/testing/test-utils';
 
 const EDIT_ALFA = '/flows/flow-alfa/edit';
+const TRY = 'Prova sullo storico';
 const SAVE = 'Salva le modifiche';
 const RESTORE = 'Ripristina predefinito';
 const WAIT = 'Tempo di attesa (minuti)';
@@ -1120,5 +1121,40 @@ describe('EditFlow', () => {
         forti: '4',
       });
     });
+  });
+
+  it('tries the classic strategy as the form holds it, without saving it (R4.2.4)', async () => {
+    fakePlatform.addFlow('anna', 'beta', {
+      strategyKind: 'classica',
+      classicStrategy: {
+        strategy: 'forza_relativa',
+        name: 'Forza relativa',
+        parameters: { forti: '5' },
+        preset: null,
+        modified: false,
+        summary: '',
+        warnings: [],
+      },
+    });
+    const { router } = await renderApp({ account: 'anna', url: '/flows/flow-beta/edit' });
+    const strong = await screen.findByRole('textbox', { name: /forti/i });
+
+    await userEvent.clear(strong);
+    await userEvent.type(strong, '4');
+    await userEvent.click(screen.getByRole('button', { name: TRY }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/trials/new'));
+    const search = new URLSearchParams(router.state.location.search);
+    expect(search.get('flow')).toBe('flow-beta');
+    expect(search.get('p.forti')).toBe('4');
+    expect(fakePlatform.flowNamed('beta').classicStrategy?.parameters).toEqual({ forti: '5' });
+  });
+
+  it('offers no trial to a discretionary flow from its form (R4.2.4)', async () => {
+    giveAlfa();
+    await renderApp({ account: 'anna', url: EDIT_ALFA });
+    await screen.findByRole('button', { name: SAVE });
+
+    expect(screen.queryByRole('button', { name: TRY })).not.toBeInTheDocument();
   });
 });

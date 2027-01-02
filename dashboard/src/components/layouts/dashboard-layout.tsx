@@ -31,6 +31,7 @@ const NAVIGATION: readonly NavigationGroup[] = [
         to: paths.home.getHref(),
         area: [paths.home.path, FLOW_PAGES, paths.ranking.path, paths.comparison.path],
       },
+      { name: 'Prove', to: paths.trials.getHref(), area: [paths.trials.path] },
       { name: 'Conti', to: paths.accounts.getHref(), area: [paths.accounts.path] },
       { name: 'Storico', to: paths.history.getHref(), area: [paths.history.path] },
       {

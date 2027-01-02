@@ -1,9 +1,23 @@
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import datetime
 from uuid import UUID
 
 from autotrading.application.flows.ports import TrialRepositoryPort
+from autotrading.domain.flows.equity_snapshot import FlowEquity
+from autotrading.domain.flows.statistics_period import StatisticsPeriod, StatisticsPeriodKind
 from autotrading.domain.flows.trial import Trial, TrialId
 from autotrading.domain.flows.trial_results import TrialResults, TrialStatistics
+
+
+@dataclass(frozen=True, slots=True)
+class ReadTrialCommand:
+    """The trial and the period of its curve, the same periods as the curve of a flow (ADR 0122)."""
+
+    trial_id: UUID
+    period: str = StatisticsPeriodKind.ALL.value
+    since: datetime | None = None
+    until: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -12,14 +26,25 @@ class TrialView:
     results: TrialResults
     statistics: TrialStatistics | None
 
+    @property
+    def curve(self) -> FlowEquity:
+        """The curve shown, which the change of each point is measured on as for a flow (R2.4.3)."""
+        return FlowEquity(self.trial.terms.capital, tuple(point.snapshot for point in self.results.equity))
+
 
 class ReadTrialUseCase:
-    """A trial with its equity over time, the positions it closed and its figures (R4.2.1)."""
+    """A trial with its equity over the period, the positions it closed and the figures of the whole trial (R4.2.1,
+    R4.2.4).
+    """
 
-    def __init__(self, trials: TrialRepositoryPort) -> None:
+    def __init__(self, trials: TrialRepositoryPort, clock: Callable[[], datetime]) -> None:
         self._trials = trials
+        self._clock = clock
 
-    def execute(self, trial_id: UUID) -> TrialView:
-        trial = self._trials.get(TrialId(trial_id))
+    def execute(self, command: ReadTrialCommand) -> TrialView:
+        period = StatisticsPeriod.named(command.period, command.since, command.until)
+        trial = self._trials.get(TrialId(command.trial_id))
         results = self._trials.results(trial.id)
-        return TrialView(trial, results, TrialStatistics.of(results))
+        window = period.window(self._clock())
+        shown = tuple(point for point in results.equity if window.contains(point.snapshot.planned_at))
+        return TrialView(trial, replace(results, equity=shown), TrialStatistics.of(results))
