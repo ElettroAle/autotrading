@@ -13,7 +13,7 @@ import requests
 from hyperliquid.utils.constants import MAINNET_API_URL
 from hyperliquid.utils.error import ClientError
 
-from autotrading.adapters.outbound.hyperliquid.composition import hyperliquid_trial_adapters
+from autotrading.adapters.outbound.hyperliquid.composition import hyperliquid_adapters
 from autotrading.adapters.outbound.hyperliquid.exchange import HyperliquidSdkAdapter
 from autotrading.adapters.outbound.hyperliquid.trial_history import (
     FUNDING_PAGE,
@@ -164,4 +164,5 @@ def test_another_refusal_does_not_name_the_limit() -> None:
 
 
 def test_the_composition_reads_the_mainnet() -> None:
-    assert hyperliquid_trial_adapters().base_url == MAINNET_API_URL
+    *_, history = hyperliquid_adapters()
+    assert history.base_url == MAINNET_API_URL

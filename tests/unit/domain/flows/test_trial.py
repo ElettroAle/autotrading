@@ -82,8 +82,9 @@ def test_a_period_shorter_than_the_wait_for_the_first_cycle_has_none(saved: Flow
 
 def test_an_interval_under_60_minutes_is_refused_with_the_reason() -> None:
     flow = Trials().add_flow(cycle_minutes=30)
-    with pytest.raises(TrialIntervalTooShortError, match="60"):
+    with pytest.raises(TrialIntervalTooShortError, match="60") as refused:
         trial_schedule(flow.configuration, TrialPeriod(FIRST, THIRD))
+    assert refused.value.minutes == 60
 
 
 def test_without_changes_the_trial_runs_the_saved_strategy(saved: FlowConfiguration) -> None:
@@ -148,3 +149,7 @@ def test_only_a_trial_queued_or_running_is_open() -> None:
 
 def test_identifiers_are_new() -> None:
     assert TrialId.new() != TrialId(uuid4())
+
+
+def test_a_period_too_long_carries_the_longest_allowed() -> None:
+    assert TrialPeriodTooLongError(180).days == 180

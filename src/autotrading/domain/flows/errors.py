@@ -694,6 +694,7 @@ class TrialPeriodEmptyError(DomainError):
 class TrialPeriodTooLongError(DomainError):
     def __init__(self, days: int) -> None:
         super().__init__(f"il periodo della prova dura al più {days} giorni")
+        self.days = days
 
 
 class TrialPeriodUnavailableError(DomainError):
@@ -704,6 +705,7 @@ class TrialPeriodUnavailableError(DomainError):
 class TrialIntervalTooShortError(DomainError):
     def __init__(self, minutes: int) -> None:
         super().__init__(f"la prova richiede un intervallo del flusso di almeno {minutes} minuti")
+        self.minutes = minutes
 
 
 class TrialStrategyNotClassicError(DomainError):

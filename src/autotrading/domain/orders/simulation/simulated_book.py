@@ -102,6 +102,10 @@ class SimulatedBook:
         trade = engine.market_order(self.account, market, order, self.leverage_of(order.coin), at)
         return replace(self, account=_marked(trade.account, market))._with_reducible_orders(), trade.fill
 
+    def executes(self, engine: SimulatedExecution, market: Market, order: MarketOrder, at: datetime) -> bool:
+        """Whether executed would accept the order."""
+        return engine.executes(self.account, market, order, self.leverage_of(order.coin), at)
+
     def with_limit_order(
         self, engine: SimulatedExecution, market: Market, order: LimitOrder, at: datetime
     ) -> SimulatedBook:

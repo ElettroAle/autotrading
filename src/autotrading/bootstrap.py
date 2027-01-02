@@ -41,7 +41,6 @@ from autotrading.adapters.outbound.hyperliquid.composition import (
     HyperliquidAdaptersOfInstallation,
     hyperliquid_adapters,
     hyperliquid_slippage_adapters,
-    hyperliquid_trial_adapters,
 )
 from autotrading.adapters.outbound.hyperliquid.exchange import MARGIN_CURRENCY as HYPERLIQUID_SETTLEMENT_CURRENCY
 from autotrading.adapters.outbound.hyperliquid.exchange import HyperliquidExchangeAdapter
@@ -233,6 +232,7 @@ from autotrading.application.flows.ports import (
     ReconciliationAlarmPorts,
     StrategyContext,
     StrategyDecisions,
+    TrialMarketHistoryPort,
 )
 from autotrading.application.flows.read_account_activity import QuotaPrices, ReadAccountActivityUseCase
 from autotrading.application.flows.read_account_executions import ReadAccountExecutionsUseCase
@@ -1255,7 +1255,7 @@ def link_stores_for(engine: SqlAlchemyEngine, tenant_id: TenantId) -> LinkStores
 def source_systems(hyperliquid: HyperliquidAdaptersOfInstallation, forecaster: PriceForecasterPort) -> SourceSystems:
     """The adapters of the sources, the same in the api and in the worker: their declarations need no secret (R4.1.1,
     ADR fonti-con-adapter-dichiarati)."""
-    *_, prices, market = hyperliquid
+    *_, prices, market, _ = hyperliquid
     return SourceSystems(
         (alternative_me_adapters(), coinmarketcap_adapters()),
         rss_adapters(),
@@ -1486,7 +1486,8 @@ def create_worker_application(configuration: Mapping[str, str] = PROCESS_ENVIRON
             partial(reconcile_open_accounts, engine, opener, (slippage, hyperliquid, simulation), (outbox, links)),
         ).execute,
     )
-    trials = worker_trials(engine, (provider_key_opener, environment), (models, systems))
+    *_, past_market = hyperliquid
+    trials = worker_trials(engine, (provider_key_opener, environment), (models, systems, past_market))
     loops = WorkerLoops(bot, cycles, delivery, checks, trials)
     return worker_api_adapters(source, for_tenant, loops, WorkerAnswers(start_link, library_catalog))
 
@@ -1494,12 +1495,12 @@ def create_worker_application(configuration: Mapping[str, str] = PROCESS_ENVIRON
 def worker_trials(
     engine: SqlAlchemyEngine,
     installation: tuple[SodiumProviderKeyOpenerAdapter, str],
-    models_and_sources: tuple[ModelGateways, SourceSystems],
+    models_and_sources: tuple[ModelGateways, SourceSystems, TrialMarketHistoryPort],
 ) -> TrialPolling:
     """The queue of the trials of every tenant, on the past of the real market (ADR coda-delle-prove-nel-worker)."""
     provider_key_opener, environment = installation
-    models, systems = models_and_sources
-    history = LoadTrialHistoryUseCase(hyperliquid_trial_adapters())
+    models, systems, past_market = models_and_sources
+    history = LoadTrialHistoryUseCase(past_market)
     catalog = ListSourcesUseCase(systems)
     tenants = SqlAlchemyTenantRepositoryAdapter(engine)
     clock = system_clock_adapters()
@@ -1627,7 +1628,7 @@ def worker_cycles(
     settles the simulated orders at limit on the real trades (R6.3.4) and the simulated positions on the real prices
     (R6.3.2)."""
     hyperliquid, simulation = markets
-    *_, (real_orders, _), prices, _ = hyperliquid
+    *_, (real_orders, _), prices, _, _ = hyperliquid
     clock = system_clock_adapters()
     planned = ThreadsPlannedFlowsAdapter()
     plan = PlanFlowCyclesUseCase(

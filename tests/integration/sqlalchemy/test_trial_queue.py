@@ -37,15 +37,14 @@ from tests.support.trials import FIRST_OCTOBER, NOW, THIRD_OCTOBER, Trials
 pytestmark = pytest.mark.integration
 
 
-def test_a_queued_trial_is_run_and_saved_by_the_worker(database: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_queued_trial_is_run_and_saved_by_the_worker(database: Engine) -> None:
     history = FakeTrialMarketHistoryAdapter(drift={"BTC": Decimal(100), "ETH": Decimal("-0.5")})
-    monkeypatch.setattr(bootstrap, "hyperliquid_trial_adapters", lambda: history)
     example = Trials()
     flow, trial = _a_queued_trial(database, example.add_flow())
     trials = SqlAlchemyTrialRepositoryAdapter(database, flow.tenant_id)
 
     polling = bootstrap.worker_trials(
-        database, (SodiumProviderKeyOpenerAdapter({}), "dev"), ({}, example.platform.source_systems)
+        database, (SodiumProviderKeyOpenerAdapter({}), "dev"), ({}, example.platform.source_systems, history)
     )
     stopping = threading.Event()
     runner = threading.Thread(target=polling.run, args=(stopping,))

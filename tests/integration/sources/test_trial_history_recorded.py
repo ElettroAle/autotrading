@@ -32,7 +32,7 @@ ANSWERS = (
 
 
 def history(service: RecordedService, pauses: list[float]) -> HyperliquidTrialMarketHistoryAdapter:
-    return HyperliquidTrialMarketHistoryAdapter(MAINNET_API_URL, RecordedInfoSdk(service), pause=pauses.append)
+    return HyperliquidTrialMarketHistoryAdapter(RecordedInfoSdk(service), MAINNET_API_URL, pause=pauses.append)
 
 
 def test_candles_funding_and_rules_are_read_from_the_answers_of_the_exchange() -> None:

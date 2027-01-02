@@ -31,6 +31,7 @@ type HyperliquidAdaptersOfInstallation = tuple[
     HyperliquidRealMarket,
     HyperliquidPriceHistoryAdapter,
     HyperliquidMarketDataAdapter,
+    HyperliquidTrialMarketHistoryAdapter,
 ]
 
 
@@ -76,15 +77,10 @@ def hyperliquid_adapters() -> HyperliquidAdaptersOfInstallation:
         (orders, markets),
         HyperliquidPriceHistoryAdapter.for_network(testnet=False, sdk=sdk),
         HyperliquidMarketDataAdapter.for_network(testnet=False, sdk=sdk),
+        HyperliquidTrialMarketHistoryAdapter(sdk),
     )
 
 
 def hyperliquid_slippage_adapters(source: ConfigurationSource) -> Slippage:
     """The largest slippage of the market orders the order use cases send to the exchange."""
     return _order_settings_of(source).slippage
-
-
-def hyperliquid_trial_adapters() -> HyperliquidTrialMarketHistoryAdapter:
-    """The past of the real market the trials replay, with its own metadata client (R4.2.2)."""
-    metadata = _CachedMarketMetadata(_MarketMetadata(), _HyperliquidMetadataSettings().validity_seconds)
-    return HyperliquidTrialMarketHistoryAdapter(sdk=HyperliquidSdkAdapter(metadata))

@@ -11,7 +11,6 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 
-from autotrading.domain.errors import AutotradingError
 from autotrading.domain.orders.client_order_id import ClientOrderId
 from autotrading.domain.orders.direction import Direction
 from autotrading.domain.orders.funding_rate import HourlyFundingRate
@@ -292,16 +291,13 @@ class ReplayAccount:
         del self._waiting[waiting.order.id]
         self._book = self._book.without_limit_order(waiting.order.id)
         order = waiting.order
-        if order.reduce_only and self.account.position_of(market.coin) is None:
-            return
         market_order = MarketOrder(
             order.coin, order.direction, order.size, self._slippage, reduce_only=order.reduce_only
         )
-        try:
-            self._book, fill = self._book.executed(self._engine, market, market_order, at)
-        except AutotradingError:
-            # The price left the order no room, below the minimum or beyond the margin: nothing executes.
+        # The price may have left the order no room: below the minimum, beyond the margin or nothing left to reduce.
+        if not self._book.executes(self._engine, market, market_order, at):
             return
+        self._book, fill = self._book.executed(self._engine, market, market_order, at)
         self._record(fill, ReplayCause.ORDER, waiting.tag)
         self._protect_waiting(market, waiting)
 

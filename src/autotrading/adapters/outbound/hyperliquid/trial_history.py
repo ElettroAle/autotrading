@@ -44,13 +44,13 @@ MARKET_ERRORS = (*UNAVAILABLE, ValueError, ArithmeticError, AutotradingError)
 class HyperliquidTrialMarketHistoryAdapter:
     def __init__(
         self,
+        sdk: HyperliquidSdkAdapter,
         base_url: str = MAINNET_API_URL,
-        sdk: HyperliquidSdkAdapter | None = None,
         timeout: float = TIMEOUT_SECONDS,
         pause: Callable[[float], None] = time.sleep,
     ) -> None:
         self._base_url = base_url
-        self._sdk = sdk or HyperliquidSdkAdapter()
+        self._sdk = sdk
         self._timeout = timeout
         self._pause = pause
 
