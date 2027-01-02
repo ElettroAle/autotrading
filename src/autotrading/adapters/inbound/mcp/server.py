@@ -18,6 +18,7 @@ from autotrading.adapters.inbound.mcp.notification_tools import install_notifica
 from autotrading.adapters.inbound.mcp.operation_tools import install_operation_tools
 from autotrading.adapters.inbound.mcp.position_tools import install_position_tools
 from autotrading.adapters.inbound.mcp.reading_tools import install_reading_tools
+from autotrading.adapters.inbound.mcp.trial_tools import install_trial_tools
 from autotrading.adapters.inbound.mcp.use_cases import McpUseCases
 from autotrading.domain.tenancy.tenant_id import TenantId
 from autotrading.domain.tenancy.user_id import UserId
@@ -30,8 +31,8 @@ AUTHORIZATION_METADATA_PATH = "/.well-known/oauth-authorization-server"
 INSTRUCTIONS = (
     "Flussi di trading automatico dell'utente: stato, posizioni, cicli, decisioni, statistiche e classifica, e le "
     "operazioni sui flussi con le stesse regole della dashboard; stato dei conti letto dall'exchange, esecuzioni e "
-    "funding di un flusso, fonti che un flusso può avere e chiusura di una posizione. Importi e percentuali sono "
-    "testi decimali."
+    "funding di un flusso, fonti che un flusso può avere e chiusura di una posizione; prove sullo storico dei "
+    "flussi. Importi e percentuali sono testi decimali."
 )
 # The local names the container answers on besides the public one: the healthcheck and the proxy of the machine.
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
@@ -58,6 +59,7 @@ def create_mcp_application(
     install_notification_tools(server, use_cases_of_request)
     install_account_tools(server, use_cases_of_request)
     install_position_tools(server, use_cases_of_request, user_of_request)
+    install_trial_tools(server, use_cases_of_request)
     _publish_health(server, version)
     address = urlsplit(access.public_url)
     application = server.http_app(

@@ -1,5 +1,7 @@
 import time
 from collections.abc import Callable
+from datetime import datetime
+from decimal import Decimal
 
 from autotrading.adapters.outbound.process_memory.account_activity import (
     ProcessMemoryAccountActivityAdapter,
@@ -12,8 +14,27 @@ from autotrading.adapters.outbound.process_memory.market_data import (
     _MarketCandlesStore,
     _MarketSnapshotsStore,
 )
+from autotrading.adapters.outbound.process_memory.trial_exchange import ProcessMemoryTrialExchangeAdapter
+from autotrading.adapters.outbound.process_memory.trial_market_data import (
+    ProcessMemoryTrialMarketDataAdapter,
+    ProcessMemoryTrialReadsAdapter,
+)
+from autotrading.adapters.outbound.process_memory.trial_silence import (
+    ProcessMemoryTrialCycleRepositoryAdapter,
+    ProcessMemoryTrialExecutionsRecorderAdapter,
+    ProcessMemoryTrialOpeningBlockedNoticeAdapter,
+    ProcessMemoryTrialOpeningReducedNoticeAdapter,
+    ProcessMemoryTrialOpeningsSuspendedNoticeAdapter,
+    ProcessMemoryTrialWaitingOrdersAdapter,
+)
 from autotrading.application.flows.ports import AccountActivityPort
 from autotrading.application.sources.ports import MarketDataPort
+from autotrading.domain.flows.flow_configuration import FlowConfiguration
+from autotrading.domain.flows.flow_id import FlowId
+from autotrading.domain.flows.trial_history import TrialHistory
+from autotrading.domain.orders.simulation.replay_account import ReplayAccount
+from autotrading.domain.orders.slippage import Slippage
+from autotrading.domain.sources.source_adapter_declaration import SourceAdapterDeclaration
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 type RememberedAccountActivity = Callable[[AccountActivityPort, TenantId], ProcessMemoryAccountActivityAdapter]
@@ -44,3 +65,44 @@ def process_memory_market_data_adapters(
     that read them together ask them once (Bug 819, ADR candele-di-mercato-condivise-fra-i-cicli-concorrenti)."""
     store = _MarketSnapshotsStore(_ProcessMemorySettings().market_snapshots_validity_seconds, clock)
     return ProcessMemoryMarketDataAdapter(market, store, _MarketCandlesStore())
+
+
+def process_memory_trial_exchange_adapters(
+    history: TrialHistory,
+    configuration: FlowConfiguration,
+    subject: tuple[TenantId, FlowId],
+    terms: tuple[datetime, Decimal, Decimal],
+) -> ProcessMemoryTrialExchangeAdapter:
+    """The exchange of one trial, from its start, with its virtual capital and its slippage."""
+    since, capital, slippage_percent = terms
+    account = ReplayAccount(capital, Slippage.percent(slippage_percent))
+    return ProcessMemoryTrialExchangeAdapter(account, history, configuration, subject, since)
+
+
+def process_memory_trial_market_data_adapters(
+    history: TrialHistory, clock: Callable[[], datetime], declaration: SourceAdapterDeclaration
+) -> tuple[ProcessMemoryTrialMarketDataAdapter, ProcessMemoryTrialReadsAdapter]:
+    """The past market of one trial as the indicators read it, and how its readings are asked."""
+    return ProcessMemoryTrialMarketDataAdapter(history, clock, declaration), ProcessMemoryTrialReadsAdapter()
+
+
+type TrialSilences = tuple[
+    ProcessMemoryTrialOpeningsSuspendedNoticeAdapter,
+    ProcessMemoryTrialOpeningReducedNoticeAdapter,
+    ProcessMemoryTrialOpeningBlockedNoticeAdapter,
+    ProcessMemoryTrialWaitingOrdersAdapter,
+    ProcessMemoryTrialExecutionsRecorderAdapter,
+    ProcessMemoryTrialCycleRepositoryAdapter,
+]
+
+
+def process_memory_trial_silence_adapters() -> TrialSilences:
+    """What a trial does not do: no notice, no account, no record of a cycle."""
+    return (
+        ProcessMemoryTrialOpeningsSuspendedNoticeAdapter(),
+        ProcessMemoryTrialOpeningReducedNoticeAdapter(),
+        ProcessMemoryTrialOpeningBlockedNoticeAdapter(),
+        ProcessMemoryTrialWaitingOrdersAdapter(),
+        ProcessMemoryTrialExecutionsRecorderAdapter(),
+        ProcessMemoryTrialCycleRepositoryAdapter(),
+    )

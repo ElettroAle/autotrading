@@ -30,8 +30,9 @@ TEST = "Hyperliquid Testnet"
 
 
 def test_every_installation_offers_the_real_exchange_and_the_test_one_without_any_setting() -> None:
-    accounts, markets, connections, activity, executions, _, prices, market = hyperliquid_adapters()
+    accounts, markets, connections, activity, executions, _, prices, market, past = hyperliquid_adapters()
 
+    assert past.base_url == MAINNET_API_URL
     for by_exchange in (accounts, markets, connections, activity, executions):
         assert list(by_exchange) == [REAL, TEST]
     assert type(accounts[REAL]) is HyperliquidExchangeAdapter
@@ -137,7 +138,7 @@ def network(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
 
 
 def test_every_adapter_of_the_process_uses_the_same_client() -> None:
-    accounts, markets, connections, activity, executions, _, prices, market = hyperliquid_adapters()
+    accounts, markets, connections, activity, executions, _, prices, market, past_market = hyperliquid_adapters()
 
     adapters = [
         *(by_exchange[name] for by_exchange in (accounts, markets, activity, executions) for name in (REAL, TEST)),
@@ -145,6 +146,7 @@ def test_every_adapter_of_the_process_uses_the_same_client() -> None:
         *(cast("HyperliquidProtectionExchangeAdapter", connections[name].protections) for name in (REAL, TEST)),
         prices,
         market,
+        past_market,
     ]
     assert len({id(adapter._sdk) for adapter in adapters}) == 1
 

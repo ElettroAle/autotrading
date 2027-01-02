@@ -39,6 +39,7 @@ from autotrading.adapters.inbound.api.source_credentials import source_credentia
 from autotrading.adapters.inbound.api.sources import sources_router
 from autotrading.adapters.inbound.api.telegram import telegram_router
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
+from autotrading.adapters.inbound.api.trials import trials_router
 from autotrading.adapters.inbound.api.verifications import verifications_router
 from autotrading.application.tenancy.errors import NotAuthenticatedError
 from autotrading.application.tenancy.ports import AccessTokenVerifierPort, LoginEndpointsPort
@@ -136,6 +137,8 @@ def create_api(
     # The fixed readings of the flows before the reading of one flow, whose identifier would take their path (Bug 690).
     protected.include_router(cycles_router(use_cases_of_request))
     protected.include_router(flow_ranking_router(use_cases_of_request))
+    # Before the actions on one flow, whose action would take the place of the trials (R4.2.1).
+    protected.include_router(trials_router(use_cases_of_request))
     protected.include_router(flows_router(use_cases_of_request, current_user))
     protected.include_router(capital_changes_router(use_cases_of_request))
     protected.include_router(assets_router(use_cases_of_request))
