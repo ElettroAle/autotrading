@@ -1,9 +1,12 @@
 """The trials of the tenant, the latest asked first (R4.2.1)."""
 
+from decimal import Decimal
+
 from autotrading.application.flows.list_trials import ListTrialsUseCase
+from autotrading.domain.flows.trial import TrialStatus
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.trial_repository import InMemoryTrialRepositoryAdapter, TrialStore
-from tests.support.trial_values import ASKED, HOUR, a_trial
+from tests.support.trial_values import ASKED, HOUR, SINCE, a_step, a_trial
 
 
 def test_a_tenant_without_trials_has_an_empty_list() -> None:
@@ -18,4 +21,21 @@ def test_only_the_trials_of_the_tenant_are_listed_the_latest_first() -> None:
     trials.add(newer)
     InMemoryTrialRepositoryAdapter(store, stranger).add(a_trial(stranger))
 
-    assert ListTrialsUseCase(trials).execute() == (newer, older)
+    listed = ListTrialsUseCase(trials).execute()
+
+    assert [(each.trial, each.statistics) for each in listed] == [(newer, None), (older, None)]
+
+
+def test_a_completed_trial_is_listed_with_its_figures() -> None:
+    tenant = TenantId.new()
+    trials = InMemoryTrialRepositoryAdapter(TrialStore(), tenant)
+    trial = a_trial(tenant)
+    trials.add(trial)
+    trials.start(trial.id, 48, ASKED)
+    trials.record(trial.id, a_step(SINCE, 1, realized="50"))
+    trials.finish(trial.id, TrialStatus.COMPLETED, ASKED + HOUR, ())
+
+    [listed] = ListTrialsUseCase(trials).execute()
+
+    assert listed.statistics is not None
+    assert listed.statistics.return_percent == Decimal("10.00")
