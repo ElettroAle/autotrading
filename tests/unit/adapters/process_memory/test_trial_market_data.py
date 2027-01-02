@@ -2,14 +2,10 @@
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from uuid import uuid4
 
 import pytest
 
-from autotrading.adapters.outbound.process_memory.composition import (
-    process_memory_trial_market_data_adapters,
-    process_memory_trial_silence_adapters,
-)
+from autotrading.adapters.outbound.process_memory.composition import process_memory_trial_market_data_adapters
 from autotrading.application.sources.errors import SourceUnavailableError, TimeframeNotSupportedError
 from autotrading.domain.flows.trial_history import CandleSpan, TrialAssetHistory, TrialHistory
 from autotrading.domain.sources.timeframe import Timeframe
@@ -58,12 +54,10 @@ def test_what_the_past_does_not_hold_is_unavailable() -> None:
             market.snapshot(asset)
 
 
-def test_a_trial_sends_no_notice_and_records_no_cycle_of_the_flow() -> None:
-    suspended, reduced, blocked, waiting, executions, cycles = process_memory_trial_silence_adapters()
-    flow_id = uuid4()
-    suspended.execute(flow_id, "alfa", "motivo")
-    reduced.execute(flow_id, "alfa", "BTC", Decimal(2), Decimal(1))
-    blocked.execute(flow_id, "alfa", "BTC", "motivo")
-    waiting.execute(flow_id)
-    executions.execute(object())
-    assert cycles.claim(flow_id, NOW)
+def test_the_current_values_of_every_asset_are_those_at_the_clock_of_the_trial() -> None:
+    history, _ = a_market()
+    declaration = Platform().source_systems.market.indicators_declaration()
+    only_btc = TrialHistory({"BTC": history.assets["BTC"]})
+    market, _ = process_memory_trial_market_data_adapters(only_btc, lambda: NOW, declaration)
+
+    assert market.snapshots() == {"BTC": market.snapshot("BTC")}
