@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from autotrading.adapters.inbound.mcp.formats import amount_text, instant_text, optional_amount, optional_percent
+from autotrading.adapters.inbound.mcp.formats import amount_text, curve_change_text, instant_text, optional_amount
 from autotrading.domain.flows.equity_curve import EquityPoint
 from autotrading.domain.flows.equity_snapshot import FlowEquity
 
@@ -24,8 +24,7 @@ class EquityPointView:
         return cls(
             planned_at=instant_text(point.instant),
             equity=amount_text(point.equity),
-            # A change of nothing from a negative equity is a negative zero, which reads as a loss.
-            change_percent=optional_percent(None if change is None else change + 0),
+            change_percent=curve_change_text(change),
             cycle=point.cycle,
         )
 

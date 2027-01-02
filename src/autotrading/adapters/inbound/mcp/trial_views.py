@@ -6,6 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.adapters.inbound.mcp.formats import curve_change_text
 from autotrading.application.flows.estimate_trial import TrialEstimate
 from autotrading.application.flows.list_trials import ListedTrial
 from autotrading.application.flows.read_trial import TrialView
@@ -104,14 +105,13 @@ class TrialEquityView:
     at: datetime
     equity: Decimal
     # From the first point of the period, in percent with two decimals, as on the curve of a flow (ADR 0137).
-    change_percent: Decimal | None
+    change_percent: str | None
     btc_value: Decimal | None
 
     @classmethod
     def of(cls, view: TrialView, point: TrialEquity) -> TrialEquityView:
         change = view.curve.change_percent(point.snapshot)
-        rounded = None if change is None else change.quantize(Decimal("0.01")) + 0
-        return cls(point.snapshot.planned_at, point.snapshot.equity, rounded, point.btc_value)
+        return cls(point.snapshot.planned_at, point.snapshot.equity, curve_change_text(change), point.btc_value)
 
 
 @dataclass(frozen=True, slots=True)
