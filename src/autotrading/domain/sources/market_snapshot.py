@@ -1,6 +1,9 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+# The name the agent reads the open interest by.
+OPEN_INTEREST = "open_interest"
+
 
 @dataclass(frozen=True, slots=True)
 class MarketSnapshot:

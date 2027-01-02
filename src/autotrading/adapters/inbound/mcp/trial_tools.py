@@ -173,11 +173,8 @@ def install_trial_tools(server: FastMCP[object], use_cases: Callable[[], McpUseC
         output_schema=output_of(ModelCutoffView),
     )
     def set_model_cutoff(model: str, cutoff: date | None = None) -> CallToolResult:
-        def declare() -> ModelCutoffView:
-            use_cases().set_model_cutoff.execute(SetModelCutoffCommand(model, cutoff))
-            return ModelCutoffView(model, cutoff)
-
-        return answer_of(declare)
+        command = SetModelCutoffCommand(model, cutoff)
+        return answer_of(lambda: ModelCutoffView.of(use_cases().set_model_cutoff.execute(command)))
 
     @server.tool(
         description="Cancella una prova con i suoi cicli e risultati.",

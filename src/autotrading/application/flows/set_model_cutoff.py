@@ -15,6 +15,14 @@ class SetModelCutoffCommand:
     cutoff: date | None
 
 
+@dataclass(frozen=True, slots=True)
+class DeclaredModelCutoff:
+    """The cutoff as it was kept: the model by the name of the catalog, no day once withdrawn."""
+
+    model: str
+    cutoff: date | None
+
+
 class SetModelCutoffUseCase:
     """Keeps the training cutoff the user declares for a model of the catalog, which holds for the flows and trials of
     the user where the catalog declares none (R4.2.5, ADR cutoff-dei-modelli-per-le-prove).
@@ -24,12 +32,20 @@ class SetModelCutoffUseCase:
         self._cutoffs = cutoffs
         self._models = models
 
-    def execute(self, command: SetModelCutoffCommand) -> None:
+    def execute(self, command: SetModelCutoffCommand) -> DeclaredModelCutoff:
         if command.cutoff is None:
-            self._cutoffs.withdraw(command.model)
-            return
+            return self._withdraw(command.model)
+        return self._declare(command.model, command.cutoff)
+
+    def _withdraw(self, model: str) -> DeclaredModelCutoff:
+        """By the name asked: a model the catalog no longer offers can still lose its cutoff."""
+        self._cutoffs.withdraw(model)
+        return DeclaredModelCutoff(model, None)
+
+    def _declare(self, model: str, cutoff: date) -> DeclaredModelCutoff:
         try:
-            name = self._models.execute(command.model).name
+            name = self._models.execute(model).name
         except ModelNotAvailableError as error:
             raise InvalidFlowSettingError(str(error), FlowSetting.MODEL) from error
-        self._cutoffs.declare(name, command.cutoff)
+        self._cutoffs.declare(name, cutoff)
+        return DeclaredModelCutoff(name, cutoff)

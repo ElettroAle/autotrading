@@ -5,11 +5,11 @@ from typing import NotRequired, TypedDict, cast
 
 from sqlalchemy import Connection, Engine, RowMapping, delete, func, insert, or_, select, update
 
+from autotrading.adapters.outbound.sqlalchemy.call_cost_columns import call_cost_columns, call_cost_of
 from autotrading.adapters.outbound.sqlalchemy.closed_position_repository import position_of, row_of
 from autotrading.adapters.outbound.sqlalchemy.tables import trial_cycles, trial_equity, trial_positions, trials
 from autotrading.application.flows.errors import TrialNotCancellableError, TrialNotFoundError
 from autotrading.application.tenancy.errors import CrossTenantAccessError
-from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.cycle_record import CycleOutcome
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.flow_cost import CycleCost
@@ -290,9 +290,7 @@ def _cycle_row(cycle: TrialCycle) -> dict[str, object]:
         ],
         "documents": dict(cycle.documents),
         "error": cycle.failure,
-        "input_tokens": None if cycle.cost is None else cycle.cost.input_tokens,
-        "output_tokens": None if cycle.cost is None else cycle.cost.output_tokens,
-        "cost_usd": None if cycle.cost is None else cycle.cost.cost_usd,
+        **call_cost_columns(cycle.cost),
         "call_without_usage": cycle.call_without_usage,
     }
 
@@ -316,19 +314,13 @@ def _cycle_of(row: RowMapping) -> TrialCycle:
         ),
         frozendict(row["documents"]),
         row["error"],
-        _call_cost_of(row),
+        call_cost_of(row),
         row["call_without_usage"],
     )
 
 
 def _cost_of(row: RowMapping) -> CycleCost:
-    return CycleCost(row["planned_at"], _call_cost_of(row))
-
-
-def _call_cost_of(row: RowMapping) -> CallCost | None:
-    if row["input_tokens"] is None:
-        return None
-    return CallCost(row["input_tokens"], row["output_tokens"], row["cost_usd"])
+    return CycleCost(row["planned_at"], call_cost_of(row))
 
 
 def _equity_row(equity: TrialEquity) -> dict[str, object]:

@@ -6,6 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
+from autotrading.domain.flows.flow_cost import CycleCost
+
 # The typical size of a request, priced by the catalog for a flow that never called the model.
 TYPICAL_INPUT_TOKENS = 8000
 TYPICAL_OUTPUT_TOKENS = 1000
@@ -29,11 +31,17 @@ class TrialCostEstimate:
         return cls(0, Decimal(0), None)
 
     @classmethod
-    def of(cls, calls: int, latest: Sequence[Decimal], typical_call_usd: Decimal | None) -> TrialCostEstimate:
-        """`latest` are the costs of the calls of the flow, the oldest first."""
-        recent = latest[-LATEST_CALLS:]
+    def of(cls, calls: int, past: Sequence[CycleCost], typical_call_usd: Decimal | None) -> TrialCostEstimate:
+        """The mean of the latest calls of the flow whose cost is known, otherwise the typical one."""
+        recent = _known_costs(past)[-LATEST_CALLS:]
         if recent:
             return cls(calls, sum(recent, Decimal(0)) / len(recent) * calls, FROM_LATEST_CALLS)
         if typical_call_usd is None:
             return cls(calls, None, None)
         return cls(calls, typical_call_usd * calls, FROM_CATALOG_PRICES)
+
+
+def _known_costs(past: Sequence[CycleCost]) -> list[Decimal]:
+    """The oldest first."""
+    ordered = sorted(past, key=lambda each: each.planned_at.timestamp())
+    return [each.cost.cost_usd for each in ordered if each.cost is not None and each.cost.cost_usd is not None]

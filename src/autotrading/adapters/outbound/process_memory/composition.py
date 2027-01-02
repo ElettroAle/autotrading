@@ -14,7 +14,10 @@ from autotrading.adapters.outbound.process_memory.market_data import (
     _MarketCandlesStore,
     _MarketSnapshotsStore,
 )
-from autotrading.adapters.outbound.process_memory.sentiment_history import ProcessMemorySentimentHistoryAdapter
+from autotrading.adapters.outbound.process_memory.sentiment_history import (
+    ProcessMemorySentimentHistoryAdapter,
+    _SentimentHistoryStore,
+)
 from autotrading.adapters.outbound.process_memory.trial_exchange import ProcessMemoryTrialExchangeAdapter
 from autotrading.adapters.outbound.process_memory.trial_market_data import (
     ProcessMemoryTrialMarketDataAdapter,
@@ -83,7 +86,7 @@ def process_memory_trial_exchange_adapters(
 
 def process_memory_sentiment_history_adapters(history: SentimentHistoryPort) -> ProcessMemorySentimentHistoryAdapter:
     """The history of a sentiment provider remembered for one trial."""
-    return ProcessMemorySentimentHistoryAdapter(history)
+    return ProcessMemorySentimentHistoryAdapter(history, _SentimentHistoryStore())
 
 
 def process_memory_trial_forecast_adapters() -> ProcessMemoryTrialForecastRepositoryAdapter:

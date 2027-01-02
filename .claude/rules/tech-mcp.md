@@ -49,10 +49,12 @@ libreria) e `docs/adr/stato-del-proxy-oauth-cifrato-su-un-volume.md`.
   `details` dell'errore (ADR 0027); ogni altra eccezione resta il fallimento generico del server, che non ne mostra il
   testo.
 - Ogni nuova operazione sui flussi dell'API va esposta anche come strumento, o dichiarata esclusa.
-- Strumenti fuori dalle operazioni sui flussi, i soli otto:
+- Strumenti fuori dalle operazioni sui flussi, i soli nove:
   - `send_notification` (`notification_tools.py`), sul caso d'uso del messaggio di un agente, che nessuna rotta
     dell'API espone; risponde con i canali su cui la notifica è accodata (ADR
     strumento-mcp-per-la-notifica-di-un-agente);
+  - `set_model_cutoff` (`trial_tools.py`), sul caso d'uso del cutoff dichiarato per un modello dell'API (R4.2.5, ADR
+    cutoff-dei-modelli-per-le-prove): risponde col nome del modello sotto cui la data è salvata;
   - `create_simulated_account` (`account_tools.py`), sulla registrazione di un conto dell'API, con `name`, `exchange` e
     `virtual_balance`: il comando porta sempre credenziali vuote e nessuna scadenza, così crea conti solo su un
     exchange a saldo virtuale (ADR strumento-mcp-per-il-conto-simulato, verificato in `tests/architecture/`);

@@ -1,11 +1,11 @@
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Mapping
 from datetime import date
 
-from sqlalchemy import Connection, Engine, delete, func, select
+from sqlalchemy import Engine, delete, select
 from sqlalchemy.dialects.postgresql import insert
 
 from autotrading.adapters.outbound.sqlalchemy.tables import model_cutoffs
+from autotrading.adapters.outbound.sqlalchemy.tenant_transaction import tenant_transaction
 from autotrading.domain.tenancy.tenant_id import TenantId
 
 
@@ -17,7 +17,7 @@ class SqlAlchemyModelCutoffRepositoryAdapter:
         self._tenant_id = tenant_id
 
     def declared(self) -> Mapping[str, date]:
-        with self._transaction() as connection:
+        with tenant_transaction(self._engine, self._tenant_id) as connection:
             rows = connection.execute(select(model_cutoffs.c.model, model_cutoffs.c.cutoff))
             return {row.model: row.cutoff for row in rows}
 
@@ -26,16 +26,9 @@ class SqlAlchemyModelCutoffRepositoryAdapter:
         replacing = statement.on_conflict_do_update(
             index_elements=[model_cutoffs.c.tenant_id, model_cutoffs.c.model], set_={"cutoff": cutoff}
         )
-        with self._transaction() as connection:
+        with tenant_transaction(self._engine, self._tenant_id) as connection:
             connection.execute(replacing)
 
     def withdraw(self, model: str) -> None:
-        with self._transaction() as connection:
+        with tenant_transaction(self._engine, self._tenant_id) as connection:
             connection.execute(delete(model_cutoffs).where(model_cutoffs.c.model == model))
-
-    @contextmanager
-    def _transaction(self) -> Iterator[Connection]:
-        with self._engine.begin() as connection:
-            # Local to the transaction: a pooled connection never carries the tenant of a previous request.
-            connection.execute(select(func.set_config("app.tenant_id", str(self._tenant_id.value), True)))
-            yield connection

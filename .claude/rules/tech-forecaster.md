@@ -21,7 +21,9 @@ paths:
   Hyperliquid.
 - **Modelli in cache** per asset e profondità, serializzati in JSON (mai pickle), condivisi tra i flussi; riaddestrati
   solo quando più vecchi di `FORECASTER_RETRAIN_MINUTES` (configurazione pubblica del compose), partendo dai parametri
-  del modello precedente.
+  del modello precedente. Una serie che finisce prima dei dati su cui il modello in cache è addestrato
+  (`trained_until`), come quella che una prova sul passato manda, si addestra da zero e il modello non si conserva:
+  quello in cache resta e nessuna previsione di un istante usa dati successivi (R4.2.1).
 - Filesystem in sola lettura con `/tmp` in tmpfs: cmdstan e matplotlib scrivono solo file temporanei. Limite di
   memoria nel compose.
 - **Adapter** (`adapters/outbound/forecaster/`): un sistema integrato = l'API interna del forecaster, raggiunta con

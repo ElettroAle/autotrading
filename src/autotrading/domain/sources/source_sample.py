@@ -1,9 +1,14 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
+from autotrading.domain.punctuality import PUNCTUALITY
 from autotrading.domain.sources.errors import InvalidSourceSampleError
+from autotrading.domain.sources.market_snapshot import OPEN_INTEREST
+
+# What the past does not keep, whatever the market of a trial answers.
+UNKNOWN_IN_THE_PAST = frozenset({OPEN_INTEREST})
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,9 +61,10 @@ class SourceSample:
         source, adapter = reader
         return cls(cycle, source, adapter, asset, value.reference_at, collected_at, dict(value.values))
 
-
-# A punctual cycle collects its data within a minute of its planned instant (R1.2.1).
-PUNCTUALITY = timedelta(seconds=60)
+    def as_known_in_the_past(self) -> SourceSample:
+        """The sample without what the past does not keep (R4.2.1)."""
+        known = {name: value for name, value in self.values.items() if name not in UNKNOWN_IN_THE_PAST}
+        return replace(self, values=known)
 
 
 def samples_of_instant(recorded: Sequence[SourceSample], at: datetime, interval: timedelta) -> tuple[SourceSample, ...]:

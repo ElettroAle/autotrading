@@ -24,7 +24,14 @@ paths:
   dell'intervallo (passo dall'epoca UTC), così i cicli che le leggono insieme le chiedono una volta (Bug 819, ADR
   candele-di-mercato-condivise-fra-i-cicli-concorrenti); ogni altro metodo passa alla porta decorata. Dati pubblici
   del mercato: la chiave non porta il tenant.
-- Gli archivi sono privati della cartella, uno per processo, creati dalle funzioni di `composition.py`:
+- Le prove sullo storico nel `worker` (ADR la-prova-esegue-il-grafo-del-ciclo-con-porte-simulate) hanno qui, per
+  ciascuna prova: l'exchange in memoria (`ProcessMemoryTrialExchangeAdapter`), il mercato del passato fino all'istante
+  simulato con le sue letture in sequenza (`ProcessMemoryTrialMarketDataAdapter`, `ProcessMemoryTrialReadsAdapter`),
+  ciò che una prova non fa (notifiche, ordini in attesa, registro del conto, cicli e previsioni,
+  `trial_silence.py`) e `ProcessMemorySentimentHistoryAdapter`, decorator di `SentimentHistoryPort` che chiede lo
+  storico al fornitore una volta per prova, anche quando più istanti lo chiedono insieme.
+- Gli archivi sono privati della cartella, uno per processo (quello dello storico del sentiment uno per prova),
+  creati dalle funzioni di `composition.py`:
   `process_memory_adapters()` restituisce la funzione che decora la lettura del conto per un tenant,
   `process_memory_market_data_adapters()` decora i dati di mercato, `process_memory_cycle_notices_adapters()` crea le
   notifiche trattenute di un ciclo. Ogni archivio ha un lock contro le richieste concorrenti e le voci scadute si

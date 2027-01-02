@@ -10,6 +10,7 @@ from autotrading.adapters.inbound.mcp.formats import optional_percent
 from autotrading.application.flows.estimate_trial import TrialEstimate
 from autotrading.application.flows.list_trials import ListedTrial
 from autotrading.application.flows.read_trial import TrialView
+from autotrading.application.flows.set_model_cutoff import DeclaredModelCutoff
 from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.trial import Trial
 from autotrading.domain.flows.trial_results import TrialCycle, TrialEquity, TrialStatistics
@@ -52,6 +53,10 @@ class TrialEstimateView:
 class ModelCutoffView:
     model: str
     cutoff: date | None
+
+    @classmethod
+    def of(cls, declared: DeclaredModelCutoff) -> ModelCutoffView:
+        return cls(declared.model, declared.cutoff)
 
 
 @dataclass(frozen=True, slots=True)

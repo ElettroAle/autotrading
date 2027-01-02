@@ -60,10 +60,13 @@ from autotrading.adapters.outbound.libsodium.opener import (
 from autotrading.adapters.outbound.libsodium.provider_key_opener import SodiumProviderKeyOpenerAdapter
 from autotrading.adapters.outbound.libsodium.source_secrets_opener import SodiumSourceSecretsOpenerAdapter
 from autotrading.adapters.outbound.litellm.composition import litellm_adapters
+from autotrading.adapters.outbound.litellm.model_catalog import LiteLlmModelCatalogAdapter
+from autotrading.adapters.outbound.litellm.model_gateway import LiteLlmModelGatewayAdapter
 from autotrading.adapters.outbound.lunarcrush.composition import lunarcrush_adapters
 from autotrading.adapters.outbound.oidc.composition import oidc_adapters
 from autotrading.adapters.outbound.openrouter.composition import openrouter_adapters
 from autotrading.adapters.outbound.openrouter.model_catalog import OpenRouterModelCatalogAdapter
+from autotrading.adapters.outbound.openrouter.model_gateway import OpenRouterModelGatewayAdapter
 from autotrading.adapters.outbound.process_memory.composition import (
     RememberedAccountActivity,
     process_memory_adapters,
@@ -1377,9 +1380,9 @@ def api_tenant_use_cases(
     """The use cases of the API for each tenant, with the exchanges and the models of the installation."""
     environment, forecaster, simulation, agent_message_limit = installation
     # The API never loads the LiteLLM library: it asks the worker for its catalog (ADR 0148, ADR 0149).
-    catalogs: dict[str, WorkerModelCatalogAdapter | OpenRouterModelCatalogAdapter] = {
+    catalogs: dict[str, WorkerModelCatalogAdapter | LiteLlmModelCatalogAdapter | OpenRouterModelCatalogAdapter] = {
         **worker_catalogs,
-        **{name: gateway.model_catalog() for name, gateway in openrouter_adapters().items()},
+        **model_catalogs_of(openrouter_adapters()),
     }
     hyperliquid = hyperliquid_adapters()
     return tenant_use_cases(
@@ -1389,6 +1392,13 @@ def api_tenant_use_cases(
         worker,
         (catalogs, catalogs),
     )
+
+
+def model_catalogs_of(
+    gateways: Mapping[str, LiteLlmModelGatewayAdapter | OpenRouterModelGatewayAdapter],
+) -> dict[str, LiteLlmModelCatalogAdapter | OpenRouterModelCatalogAdapter]:
+    """The catalog of each model gateway, by the name of the gateway."""
+    return {name: gateway.model_catalog() for name, gateway in gateways.items()}
 
 
 def mcp_use_cases(for_tenant: Callable[[TenantId], TenantUseCases]) -> Callable[[TenantId], McpUseCases]:
@@ -1461,8 +1471,8 @@ def create_worker_application(configuration: Mapping[str, str] = PROCESS_ENVIRON
     openrouter_gateways = openrouter_adapters()
     models: ModelGateways = {**library_gateways, **openrouter_gateways}
     trial_catalogs: dict[str, FlowModelsPort] = {
-        **{name: gateway.model_catalog() for name, gateway in library_gateways.items()},
-        **{name: gateway.model_catalog() for name, gateway in openrouter_gateways.items()},
+        **model_catalogs_of(library_gateways),
+        **model_catalogs_of(openrouter_gateways),
     }
     systems = worker_source_systems(hyperliquid, forecaster_adapters(source))
     cycle_for = cycle_of(
@@ -1480,9 +1490,7 @@ def create_worker_application(configuration: Mapping[str, str] = PROCESS_ENVIRON
         (cycle_for, systems, source_secrets_opener),
     )
     cycles = worker_cycles(engine, cycle_for, (hyperliquid, simulation))
-    library_catalog = ReadModelCatalogUseCase(
-        {name: gateway.model_catalog() for name, gateway in library_gateways.items()}
-    )
+    library_catalog = ReadModelCatalogUseCase(model_catalogs_of(library_gateways))
     deliver = DeliverOutboxMessageUseCase(
         messenger, mailer, partial(mail_server_access_for, engine, mail_password_opener)
     )

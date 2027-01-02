@@ -11,7 +11,7 @@ from autotrading.adapters.outbound.sqlalchemy.cycle_repository import COMPLETED
 from autotrading.adapters.outbound.sqlalchemy.flow_openings import EXECUTED
 from autotrading.adapters.outbound.sqlalchemy.tables import closed_positions, cycle_decisions, cycles, orders
 from autotrading.adapters.outbound.sqlalchemy.time_window import within
-from autotrading.domain.flows.memory_entry import OPENINGS, PastDecision
+from autotrading.domain.flows.memory_entry import OpenedPosition, PastDecision
 from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedDecision
 from autotrading.domain.flows.statistics_period import TimeWindow
 from autotrading.domain.tenancy.tenant_id import TenantId
@@ -98,9 +98,6 @@ def past_decisions_statement(
 
 
 def past_decision_of(columns: RowMapping | Mapping[str, object]) -> PastDecision:
-    """An opening has the PnL of the position it opened, with how and when that position closed or, still open, since
-    when; any other decision has the PnL of the position it closed.
-    """
     row = cast("_PastDecisionRow", columns)
     decision = RecordedDecision.named(
         row["asset"],
@@ -111,20 +108,15 @@ def past_decision_of(columns: RowMapping | Mapping[str, object]) -> PastDecision
         motive=row["motive"],
         invalidation=row["invalidation"],
     )
-    if decision.action not in OPENINGS:
-        return PastDecision(row["planned_at"], decision, row["price"], row["closed_pnl"])
-    opened_pnl, reason = row["opened_pnl"], row["closing_reason"]
-    executed_at = row["opening_executed_at"]
-    return PastDecision(
-        row["planned_at"],
-        decision,
-        row["price"],
-        opened_pnl,
-        position_open=executed_at is not None and opened_pnl is None,
-        closed_by=None if reason is None else close_reason_named(reason),
-        opened_at=row["position_opened_at"] or executed_at,
-        closed_at=row["position_closed_at"],
+    reason = row["closing_reason"]
+    opened = OpenedPosition(
+        row["opening_executed_at"],
+        row["opened_pnl"],
+        None if reason is None else close_reason_named(reason),
+        row["position_opened_at"],
+        row["position_closed_at"],
     )
+    return PastDecision.of(row["planned_at"], decision, row["price"], row["closed_pnl"], opened)
 
 
 def _executions_of_the_decision() -> ColumnElement[bool]:

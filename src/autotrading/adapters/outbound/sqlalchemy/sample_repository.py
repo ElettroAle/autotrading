@@ -1,11 +1,11 @@
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, RowMapping, func, insert, select
+from sqlalchemy import Engine, RowMapping, insert, select
 
 from autotrading.adapters.outbound.sqlalchemy.tables import source_samples
+from autotrading.adapters.outbound.sqlalchemy.tenant_transaction import tenant_transaction
 from autotrading.domain.sources.source_sample import CycleReference, SourceSample
 from autotrading.domain.tenancy.tenant_id import TenantId
 
@@ -21,7 +21,7 @@ class SqlAlchemySampleRepositoryAdapter:
         if not samples:
             return
         rows = [_row_of(sample, self._tenant_id) for sample in samples]
-        with self._transaction() as connection:
+        with tenant_transaction(self._engine, self._tenant_id) as connection:
             connection.execute(insert(source_samples), rows)
 
     def samples_of(self, flow_id: UUID, after: datetime, until: datetime) -> Sequence[SourceSample]:
@@ -34,15 +34,8 @@ class SqlAlchemySampleRepositoryAdapter:
             )
             .order_by(source_samples.c.id)
         )
-        with self._transaction() as connection:
+        with tenant_transaction(self._engine, self._tenant_id) as connection:
             return tuple(_sample_of(row) for row in connection.execute(query).mappings())
-
-    @contextmanager
-    def _transaction(self) -> Iterator[Connection]:
-        with self._engine.begin() as connection:
-            # Local to the transaction: a pooled connection never carries the tenant of a previous cycle.
-            connection.execute(select(func.set_config("app.tenant_id", str(self._tenant_id.value), True)))
-            yield connection
 
 
 def _row_of(sample: SourceSample, tenant_id: TenantId) -> dict[str, object]:

@@ -8,6 +8,7 @@ from autotrading.application.flows.errors import FlowModelCatalogUnavailableErro
 from autotrading.application.flows.find_model import FindModelUseCase
 from autotrading.application.flows.set_model_cutoff import SetModelCutoffCommand, SetModelCutoffUseCase
 from autotrading.domain.agent.errors import ModelNotAvailableError
+from autotrading.domain.agent.model_definition import ModelDefinition
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.model_catalog import InMemoryModelCatalogAdapter
 from tests.fakes.model_cutoff_repository import InMemoryModelCutoffRepositoryAdapter
@@ -52,3 +53,21 @@ def test_a_model_outside_the_catalogs_takes_no_cutoff() -> None:
         use_case.execute(SetModelCutoffCommand("nessuno", DAY))
 
     assert cutoffs.declared() == {}
+
+
+class _AliasedModels:
+    """A catalog that knows a model by another name than the one asked."""
+
+    def execute(self, model: str) -> ModelDefinition:
+        return a_catalog().definition_of(model.removesuffix(":latest"))
+
+
+def test_the_cutoff_kept_is_answered_with_the_name_of_the_catalog() -> None:
+    cutoffs = InMemoryModelCutoffRepositoryAdapter({}, TenantId.new())
+    use_case = SetModelCutoffUseCase(cutoffs, _AliasedModels())
+
+    declared = use_case.execute(SetModelCutoffCommand(f"{OPENROUTER_MODEL}:latest", DAY))
+    withdrawn = use_case.execute(SetModelCutoffCommand(OPENROUTER_MODEL, None))
+
+    assert (declared.model, declared.cutoff) == (OPENROUTER_MODEL, DAY)
+    assert (withdrawn.model, withdrawn.cutoff) == (OPENROUTER_MODEL, None)

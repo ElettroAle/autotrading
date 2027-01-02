@@ -8,12 +8,12 @@ from autotrading.domain.sources.candle import Candle
 from autotrading.domain.sources.market_snapshot import MarketSnapshot
 from autotrading.domain.sources.price_forecast import PricePoint
 from autotrading.domain.sources.source_adapter_declaration import SourceAdapterDeclaration
-from autotrading.domain.sources.timeframe import Timeframe
+from autotrading.domain.sources.timeframe import LONG_TIMEFRAME, Timeframe
 
-SPANS = {60: CandleSpan.HOUR, 24 * 60: CandleSpan.DAY}
-# The candles of 4 hours are made of the hourly ones.
-FOUR_HOURS = timedelta(hours=4)
-TIMEFRAMES = (60, 240, 24 * 60)
+SPANS = frozendict({span.duration // timedelta(minutes=1): span for span in CandleSpan})
+# The candles of the long timeframe are made of the hourly ones.
+LONG_SPAN = timedelta(minutes=LONG_TIMEFRAME.minutes)
+TIMEFRAMES = tuple(sorted((*SPANS, LONG_TIMEFRAME.minutes)))
 PAST_MARKET = "storico del mercato della prova"
 
 
@@ -44,8 +44,8 @@ class ProcessMemoryTrialMarketDataAdapter:
         at = min(now, self._clock())
         span = SPANS.get(timeframe.minutes)
         if span is None:
-            blocks = self._asset(asset).closed_blocks(FOUR_HOURS, at)
-            return tuple(_candle_of(each, FOUR_HOURS) for each in blocks[-count:])
+            blocks = self._asset(asset).closed_blocks(LONG_SPAN, at)
+            return tuple(_candle_of(each, LONG_SPAN) for each in blocks[-count:])
         closed = self._asset(asset).closed(span, at)
         return tuple(_candle_of(each, span.duration) for each in closed[-count:])
 

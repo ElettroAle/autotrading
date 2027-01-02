@@ -10,7 +10,7 @@ from uuid import UUID
 
 from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.flow_id import FlowId
-from autotrading.domain.flows.memory_entry import OPENINGS, PastDecision
+from autotrading.domain.flows.memory_entry import OpenedPosition, PastDecision
 from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedDecision
 from autotrading.domain.flows.statistics_period import TimeWindow
 
@@ -69,21 +69,18 @@ def _past(
 ) -> PastDecision:
     price = prices.get((planned_at, decision.asset))
     of_asset = [position for position in closed if position.asset == decision.asset]
-    if decision.action not in OPENINGS:
-        ended = [position for position in of_asset if position.closing.at == planned_at]
-        return PastDecision(planned_at, decision, price, _pnl(ended))
+    ended = [position for position in of_asset if position.closing.at == planned_at]
+    return PastDecision.of(planned_at, decision, price, _pnl(ended), _opened_by(planned_at, price, of_asset))
+
+
+def _opened_by(planned_at: datetime, price: Decimal | None, of_asset: Sequence[ClosedPosition]) -> OpenedPosition:
+    """The order of the cycle executed at its instant, and what the positions it opened left, once closed."""
+    executed_at = planned_at if price is not None else None
     opened = [position for position in of_asset if position.opening.cycle == planned_at]
-    last = opened[-1] if opened else None
-    return PastDecision(
-        planned_at,
-        decision,
-        price,
-        _pnl(opened),
-        position_open=price is not None and last is None,
-        closed_by=None if last is None else last.reason,
-        opened_at=planned_at if price is not None else None,
-        closed_at=None if last is None else last.closing.at,
-    )
+    if not opened:
+        return OpenedPosition(executed_at)
+    last = opened[-1]
+    return OpenedPosition(executed_at, _pnl(opened), last.reason, closed_at=last.closing.at)
 
 
 def _pnl(positions: Sequence[ClosedPosition]) -> Decimal | None:

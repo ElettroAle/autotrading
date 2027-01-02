@@ -35,7 +35,7 @@ def test_the_candles_and_the_price_stop_at_the_clock_of_the_trial() -> None:
     declaration = Platform().source_systems.market.indicators_declaration()
     market, reads = process_memory_trial_market_data_adapters(history, lambda: NOW, declaration)
     assert market.declaration() == market.indicators_declaration() == declaration
-    assert Timeframe(60) in market.timeframes()
+    assert market.timeframes() == (Timeframe(60), Timeframe(240), Timeframe(1440))
     candles = market.candles("BTC", Timeframe(60), 100, NOW + 10 * HOUR)
     assert len(candles) == 5
     snapshot = market.snapshot("BTC")

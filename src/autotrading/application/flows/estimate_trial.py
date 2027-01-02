@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -58,22 +59,17 @@ class EstimateTrialUseCase:
     def _cost(self, trial: Trial) -> TrialCostEstimate:
         if trial.model is None:
             return TrialCostEstimate.without_model()
-        return TrialCostEstimate.of(trial.cycles_total, self._latest_costs(trial), self._typical_cost(trial.model))
+        return TrialCostEstimate.of(trial.cycles_total, self._past_calls(trial), self._typical_cost(trial.model))
 
-    def _latest_costs(self, trial: Trial) -> list[Decimal]:
-        """The costs of the calls of the flow, oldest first; none when the trial asks another model."""
+    def _past_calls(self, trial: Trial) -> Sequence[CycleCost]:
+        """The calls of the flow; none when the trial asks another model."""
         saved = self._sources.flows.get(trial.subject.flow_id).configuration.model
         if saved is None or saved.name != trial.model:
-            return []
-        costs = sorted(self._sources.history.costs(trial.subject.flow_id.value), key=_planned_at)
-        return [each.cost.cost_usd for each in costs if each.cost is not None and each.cost.cost_usd is not None]
+            return ()
+        return self._sources.history.costs(trial.subject.flow_id.value)
 
     def _typical_cost(self, model: str) -> Decimal | None:
         prices = self._sources.models.execute(model).prices
         if prices is None:
             return None
         return prices.cost_of(TYPICAL_INPUT_TOKENS, TYPICAL_OUTPUT_TOKENS)
-
-
-def _planned_at(cost: CycleCost) -> float:
-    return cost.planned_at.timestamp()

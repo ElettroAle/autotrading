@@ -29,6 +29,7 @@ from autotrading.adapters.outbound.libsodium.opener import (
 from autotrading.adapters.outbound.libsodium.provider_key_sealer import SodiumProviderKeySealerAdapter
 from autotrading.adapters.outbound.libsodium.sealer import InvalidCredentialsKeyError, SodiumCredentialSealerAdapter
 from autotrading.adapters.outbound.libsodium.source_secrets_sealer import SodiumSourceSecretsSealerAdapter
+from autotrading.adapters.outbound.openrouter.composition import openrouter_adapters
 from autotrading.adapters.outbound.process_memory.account_activity import ProcessMemoryAccountActivityAdapter
 from autotrading.adapters.outbound.process_memory.composition import process_memory_adapters
 from autotrading.adapters.outbound.process_memory.market_data import ProcessMemoryMarketDataAdapter
@@ -688,3 +689,11 @@ def test_the_api_notifies_stops_and_manual_closings_with_the_same_notice(
     assert len(notices) == 2
     assert all(isinstance(notice, NotifyPositionClosedUseCase) for notice in notices)
     assert notices[0] is notices[1]
+
+
+def test_the_catalogs_of_the_gateways_are_listed_by_their_names() -> None:
+    gateways = openrouter_adapters()
+
+    assert bootstrap.model_catalogs_of(gateways) == {
+        name: gateway.model_catalog() for name, gateway in gateways.items()
+    }
