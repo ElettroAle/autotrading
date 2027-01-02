@@ -1,6 +1,7 @@
 """The trials as the tools answer them: the same values the API gives (R4.2.1)."""
 
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 
 from autotrading.adapters.inbound.mcp.trial_views import (
@@ -13,9 +14,11 @@ from autotrading.adapters.inbound.mcp.trial_views import (
 from autotrading.application.flows.estimate_trial import TrialEstimate
 from autotrading.application.flows.read_trial import TrialView
 from autotrading.domain.flows.cycle_record import CycleOutcome
+from autotrading.domain.flows.model_cutoff import CutoffNotice, CutoffOrigin, ModelCutoff
 from autotrading.domain.flows.recorded_decision import DecisionAction, RecordedDecision
 from autotrading.domain.flows.trade_side import TradeSide
 from autotrading.domain.flows.trial import TrialChanges, TrialStatus
+from autotrading.domain.flows.trial_cost import TrialCostEstimate
 from autotrading.domain.flows.trial_results import TrialCycle, TrialEquity, TrialResults, TrialStatistics
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.support.closings import a_closing
@@ -23,9 +26,33 @@ from tests.support.trial_values import ASKED, SINCE, UNTIL, a_snapshot, a_trial
 
 
 def test_the_estimate_gives_the_cycles_the_cost_and_the_terms() -> None:
-    view = TrialEstimateView.of(TrialEstimate(a_trial(TenantId.new())))
+    view = TrialEstimateView.of(TrialEstimate(a_trial(TenantId.new()), TrialCostEstimate.without_model()))
 
-    assert view == TrialEstimateView(48, Decimal(0), Decimal(500), Decimal("0.1"))
+    assert view == TrialEstimateView(
+        48, None, 0, Decimal(0), None, None, None, False, None, Decimal(500), Decimal("0.1")
+    )
+
+
+def test_the_estimate_of_a_trial_with_a_model_gives_its_calls_cost_and_cutoff() -> None:
+    trial = replace(a_trial(TenantId.new()), model="modello")
+    cost = TrialCostEstimate(48, Decimal("0.5"), "prezzi")
+    cutoff = ModelCutoff(date(2027, 1, 1), CutoffOrigin.CATALOG)
+    notice = CutoffNotice(True, "viziata")
+
+    view = TrialEstimateView.of(TrialEstimate(trial, cost, cutoff, notice))
+
+    assert (view.model, view.model_calls, view.model_cost_usd, view.cost_basis) == (
+        "modello",
+        48,
+        Decimal("0.5"),
+        "prezzi",
+    )
+    assert (view.model_cutoff, view.cutoff_origin, view.potentially_tainted, view.cutoff_warning) == (
+        date(2027, 1, 1),
+        "catalogo",
+        True,
+        "viziata",
+    )
 
 
 def test_the_summary_says_what_was_asked_and_where_the_trial_stands() -> None:
@@ -94,3 +121,20 @@ def test_a_cycle_gives_its_decisions_with_the_direction_only_of_an_opening() -> 
         ("BTC", "apri", "long", "forte"),
         ("ETH", "mantieni", None, "stabile"),
     ]
+
+
+def test_the_change_of_the_curve_is_written_with_two_decimals_and_never_as_a_loss_of_nothing() -> None:
+    trial = a_trial(TenantId.new())
+    points = tuple(TrialEquity(a_snapshot(at, "-600"), None) for at in (SINCE, UNTIL))
+
+    view = TrialDetailView.of(TrialView(trial, TrialResults(points, ()), None))
+
+    assert [point.change_percent for point in view.equity] == ["0.00", "0.00"]
+
+
+def test_the_summary_tells_the_model_asked_apart_from_the_one_changed_for_the_trial() -> None:
+    saved = replace(a_trial(TenantId.new()), model="modello")
+    changed = replace(saved, model="altro", changes=TrialChanges(model="altro"))
+
+    assert (TrialSummaryView.of(saved).model, TrialSummaryView.of(saved).changed_model) == ("modello", None)
+    assert (TrialSummaryView.of(changed).model, TrialSummaryView.of(changed).changed_model) == ("altro", "altro")

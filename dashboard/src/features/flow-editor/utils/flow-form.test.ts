@@ -11,7 +11,7 @@ import {
   formFieldOf,
   formValuesOf,
   previewRequestOf,
-  startingParametersOf,
+  trialChangesOf,
   type FlowFormValues,
 } from './flow-form';
 
@@ -1124,14 +1124,6 @@ const CLASSIC_FLOW: Flow = {
   },
 };
 
-const RELATIVE_STRENGTH = {
-  parameters: [
-    { key: 'forti', default: '5' },
-    { key: 'take_profit', default: null },
-  ],
-  presets: [{ name: 'prudente', parameters: { forti: '2', take_profit: '10' } }],
-};
-
 describe('the kind of the flow', () => {
   it('starts a new flow with no kind chosen', () => {
     expect(emptyFormValues().strategy_kind).toBe('');
@@ -1223,14 +1215,6 @@ describe('the kind of the flow', () => {
     expect(decidesWithStrategy({ strategy_kind: 'discrezionale' })).toBe(false);
   });
 
-  it('starts the parameters from the preset chosen, or from the defaults without one', () => {
-    expect(startingParametersOf(RELATIVE_STRENGTH, 'prudente')).toEqual({
-      forti: '2',
-      take_profit: '10',
-    });
-    expect(startingParametersOf(RELATIVE_STRENGTH, '')).toEqual({ forti: '5', take_profit: '' });
-  });
-
   it('previews the strategy with the risk limits, the number of assets and the interval', () => {
     expect(
       previewRequestOf(
@@ -1253,6 +1237,31 @@ describe('the kind of the flow', () => {
       assets: 2,
       cycle_minutes: 15,
     });
+  });
+
+  it('tries what the form changes of the saved strategy, and nothing it leaves alone', () => {
+    const saved = formValuesOf(CLASSIC_FLOW);
+
+    expect(trialChangesOf(CLASSIC_FLOW, saved)).toEqual({ parameters: {} });
+    expect(trialChangesOf(CLASSIC_FLOW, { ...saved, strategy_parameters: { forti: '4' } })).toEqual(
+      { parameters: { forti: '4' } },
+    );
+  });
+
+  it('tries the assets chosen by hand on a flow saved with the automatic universe', () => {
+    const flow = {
+      ...CLASSIC_FLOW,
+      asset_universe: { size: 20, volume_days: 14, minimum_age_days: 0 },
+    };
+    const values = formValuesOf(flow);
+
+    expect(
+      trialChangesOf(flow, {
+        ...values,
+        assets: ['ETH'],
+        asset_universe: { ...values.asset_universe, mode: 'list' },
+      }),
+    ).toEqual({ parameters: {}, assets: ['ETH'] });
   });
 
   it('places the refusal of a parameter of the strategy under its field', () => {

@@ -42,7 +42,16 @@ Funzionalità: R4.2.1 Motore delle prove sullo storico
     Allora non ne vede nessuna
     E "bruno" non può leggere, annullare né cancellare la prova di "anna"
 
-  Scenario: Flusso discrezionale
-    Dato che "anna" ha il flusso discrezionale "gamma"
+  Scenario: Stima e conferma di un flusso discrezionale
+    Dato che "anna" ha il flusso "gamma" con intervallo 60 minuti e modello "openrouter/deepseek-chat", fonti indicatori, sentiment di alternative.me e notizie RSS
+    Quando "anna" chiede la prova di "gamma" dal 1 al 3 ottobre 2026 su BTC con 1000 USDC virtuali
+    Allora vede 48 cicli, 48 chiamate al modello e il costo stimato
+    E nessuna prova è stata avviata
+    Quando "anna" conferma la prova
+    Allora la prova è "in coda"
+
+  Scenario: Senza la chiave del fornitore
+    Dato che "anna" ha il flusso "gamma" con intervallo 60 minuti e modello "openrouter/deepseek-chat", fonti indicatori, sentiment di alternative.me e notizie RSS
+    E "anna" ha poi rimosso la chiave del fornitore
     Quando "anna" chiede la stima di una prova di "gamma"
-    Allora la richiesta è rifiutata perché la prova vale solo per le strategie classiche
+    Allora la richiesta è rifiutata con il motivo che manca la chiave del fornitore

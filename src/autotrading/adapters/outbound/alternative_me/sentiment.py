@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import TypedDict, cast
 
@@ -11,6 +11,8 @@ from autotrading.domain.sources.source_adapter_declaration import SourceAdapterD
 
 TIMEOUT_SECONDS = 10.0
 ALTERNATIVE_ME_URL = "https://api.alternative.me/fng/?limit=1"
+# Every daily index published since the first one.
+HISTORY_URL = "https://api.alternative.me/fng/?limit=0"
 # An adapter of the sentiment (R4.1.1): the endpoint keeps the daily history of the index, with no key.
 DECLARATION = SourceAdapterDeclaration(
     "alternative.me",
@@ -41,14 +43,26 @@ class AlternativeMeSentimentAdapter:
         return DECLARATION
 
     def read_index(self, credentials: Mapping[str, str]) -> SentimentIndex:  # noqa: ARG002 - the endpoint is public, no field declared
+        indices = self._indices(ALTERNATIVE_ME_URL)
+        if not indices:
+            raise SourceUnavailableError(DECLARATION.name)
+        return indices[0]
+
+    def daily_indices(self) -> Sequence[SentimentIndex]:
+        return self._indices(HISTORY_URL)
+
+    def _indices(self, url: str) -> list[SentimentIndex]:
         source = DECLARATION.name
-        document = cast("_AlternativeMeDocument", _document(self._client, ALTERNATIVE_ME_URL, source))
+        document = cast("_AlternativeMeDocument", _document(self._client, url, source))
         try:
-            entry = document["data"][0]
-            updated_at = datetime.fromtimestamp(int(entry["timestamp"]), UTC)
-            return SentimentIndex(int(entry["value"]), entry["value_classification"], updated_at)
-        except (KeyError, IndexError, TypeError, ValueError, InvalidSentimentIndexError) as error:
+            return [_index_of(entry) for entry in document["data"]]
+        except (KeyError, TypeError, ValueError, InvalidSentimentIndexError) as error:
             raise SourceUnavailableError(source) from error
+
+
+def _index_of(entry: _AlternativeMeEntry) -> SentimentIndex:
+    updated_at = datetime.fromtimestamp(int(entry["timestamp"]), UTC)
+    return SentimentIndex(int(entry["value"]), entry["value_classification"], updated_at)
 
 
 def _document(client: httpx.Client, url: str, source: str) -> object:

@@ -1,4 +1,10 @@
-import { comparedFlowsIn, withComparedFlows } from './compared-flows';
+import {
+  comparedFlowsIn,
+  comparedTrialsIn,
+  withComparedFlows,
+  withToggledFlow,
+  withToggledTrial,
+} from './compared-flows';
 
 describe('comparedFlowsIn', () => {
   it('reads the flows from the repeated parameter, in their order', () => {
@@ -37,4 +43,11 @@ describe('withComparedFlows', () => {
 
     expect(current.toString()).toBe('flow=a');
   });
+});
+
+it('adds an id not chosen and leaves out a chosen one', () => {
+  const chosen = withToggledTrial(withToggledFlow(new URLSearchParams(), 'a'), 'b');
+
+  expect([comparedFlowsIn(chosen), comparedTrialsIn(chosen)]).toEqual([['a'], ['b']]);
+  expect(comparedTrialsIn(withToggledTrial(chosen, 'b'))).toEqual([]);
 });

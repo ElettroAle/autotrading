@@ -150,6 +150,12 @@ class FlowConfiguration:
         return self.classic_strategy
 
     @property
+    def decider_strategy_key(self) -> str | None:
+        """The key of the classic strategy the flow decides with; None for a flow that decides with the agent."""
+        strategy = self.assigned_classic_strategy
+        return None if strategy is None else strategy.strategy_key
+
+    @property
     def assigned_model(self) -> ModelSelection:
         """The model of a flow that decides with the agent: every discretionary flow has one (R7.1.1)."""
         if self.model is None:

@@ -4,9 +4,9 @@ import { Link } from 'react-router';
 import { describedBy, FieldError, FORM_CONTROL, FormField } from '@/components/ui/form/form-field';
 import { SelectField, type SelectOptionGroup } from '@/components/ui/form/select-field';
 import { paths } from '@/config/paths';
+import type { Model, ModelParameter, Provider } from '@/hooks/use-model-catalog';
 import { reasonOf } from '@/lib/form-errors';
 
-import type { Model, ModelParameter, Provider } from '../api/get-model-catalog';
 import { FLOW_FIELD_INFO } from '../utils/field-info';
 import type { FlowFormValues } from '../utils/flow-form';
 import { missesProviderKey, modelGroupsOf, type ModelGroup } from '../utils/model-groups';

@@ -149,3 +149,28 @@ def test_the_stop_that_follows_the_price_rises_with_it() -> None:
     assert first is not None
     assert second is not None
     assert second > first
+
+
+def test_the_price_each_order_was_executed_at_is_kept_by_cycle_and_asset() -> None:
+    exchange = an_exchange()
+    send(exchange, ApprovedClose("BTC"))
+    assert exchange.executed_prices() == {}
+    send(exchange, opening())
+    [position] = exchange.account().positions
+
+    assert exchange.executed_prices() == {(START, "BTC"): position.entry_price}
+
+
+def test_an_opening_filled_at_limit_belongs_to_the_cycle_that_sent_it() -> None:
+    waiting = replace(a_configuration(), execution=ExecutionMode.LIMIT, limit_wait_minutes=15)
+    exchange = an_exchange(configuration=waiting)
+    send(exchange, opening())
+    assert exchange.executed_prices() == {}
+
+    exchange.advance(START + 2 * HOUR)
+    [position] = exchange.account().positions
+    send(exchange, ApprovedClose("BTC"))
+    exchange.advance(START + 4 * HOUR)
+
+    assert exchange.executed_prices() == {(START, "BTC"): position.entry_price}
+    assert [each.opening.cycle for each in exchange.closed()] == [START]

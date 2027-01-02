@@ -68,6 +68,7 @@ import { problem, withUser } from './responses';
 import { sourceCredentialHandlers } from './source-credential-handlers';
 import { fakeSourceCredentials } from './source-credentials';
 import { sourceTrialHandlers } from './source-trial-handlers';
+import { trialHandlers } from './trial-handlers';
 
 const NO_LINKED_CHAT = 'nessuna chat collegata';
 
@@ -519,6 +520,7 @@ export const handlers = [
   ...providerKeyHandlers,
   ...sourceCredentialHandlers,
   ...sourceTrialHandlers,
+  ...trialHandlers,
   ...notificationEmailHandlers,
   ...notificationChannelHandlers,
   ...notificationInboxHandlers,
@@ -768,7 +770,9 @@ export const handlers = [
   http.get('*/flows/ranking', ({ request }) =>
     withUser(request, (user) => {
       try {
-        return HttpResponse.json(rankingOf(user.flows, new URL(request.url).searchParams));
+        return HttpResponse.json(
+          rankingOf(user.flows, new URL(request.url).searchParams, user.account),
+        );
       } catch (error) {
         if (error instanceof InvalidPeriod) {
           return problem(400, 'Bad Request', error.message);

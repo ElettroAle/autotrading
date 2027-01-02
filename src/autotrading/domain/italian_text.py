@@ -1,8 +1,23 @@
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 CENT_DIGITS = 2
 CENT = Decimal("0.01")
 SIGNIFICANT_DIGITS_BELOW_ONE = 4
+MONTHS = (
+    "gennaio",
+    "febbraio",
+    "marzo",
+    "aprile",
+    "maggio",
+    "giugno",
+    "luglio",
+    "agosto",
+    "settembre",
+    "ottobre",
+    "novembre",
+    "dicembre",
+)
 
 
 def number_text(value: Decimal) -> str:
@@ -38,3 +53,8 @@ def _rounded_for_reading(amount: Decimal) -> Decimal:
         return amount.quantize(CENT, ROUND_HALF_UP).normalize()
     last_significant_place = amount.adjusted() - SIGNIFICANT_DIGITS_BELOW_ONE + 1
     return amount.quantize(Decimal(1).scaleb(last_significant_place), ROUND_HALF_UP).normalize()
+
+
+def date_text(day: date) -> str:
+    """A day as the user reads it in Italian: 1 luglio 2026."""
+    return f"{day.day} {MONTHS[day.month - 1]} {day.year}"

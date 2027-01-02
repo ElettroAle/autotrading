@@ -950,6 +950,8 @@ trials = Table(
     Column("finished_at", DateTime(timezone=True)),
     Column("error", Text),
     Column("notes", JSON, nullable=False),
+    Column("model", Text),
+    Column("catalog_cutoff", Date),
     UniqueConstraint("id", "tenant_id", name="trials_of_tenant_key"),
     Index("trials_of_tenant_by_request", "tenant_id", "requested_at"),
 )
@@ -969,6 +971,10 @@ trial_cycles = Table(
     Column("decisions", JSON, nullable=False),
     Column("documents", JSON, nullable=False),
     Column("error", Text),
+    Column("input_tokens", Integer),
+    Column("output_tokens", Integer),
+    Column("cost_usd", Numeric),
+    Column("call_without_usage", Boolean, nullable=False),
     _of_trial(),
 )
 
@@ -1009,4 +1015,13 @@ trial_positions = Table(
     Column("realized_pnl", Numeric),
     _of_trial(),
     Index("trial_positions_of_trial", "trial_id", "id"),
+)
+
+# The training cutoff the user declares for a model, where the catalog declares none (R4.2.5).
+model_cutoffs = Table(
+    "model_cutoffs",
+    metadata,
+    Column("tenant_id", Uuid, ForeignKey("tenants.id"), primary_key=True),
+    Column("model", Text, primary_key=True),
+    Column("cutoff", Date, nullable=False),
 )

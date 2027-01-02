@@ -31,6 +31,7 @@ import { ProviderKeysRoute } from './routes/app/provider-keys';
 import { RankingRoute } from './routes/app/ranking';
 import { AppRoot } from './routes/app/root';
 import { SourcesRoute } from './routes/app/sources';
+import { NewTrialRoute, TrialComparisonRoute, TrialRoute, TrialsRoute } from './routes/app/trials';
 import { LoginRoute } from './routes/login';
 import { NotFoundRoute } from './routes/not-found';
 
@@ -86,6 +87,10 @@ export const routes: RouteObject[] = [
       { path: paths.oldFlowVersions.path, element: <OldFlowVersionsRoute /> },
       { path: paths.flowPositions.path, element: <PositionsRoute /> },
       { path: paths.comparison.path, element: <ComparisonRoute /> },
+      { path: paths.trials.path, element: <TrialsRoute /> },
+      { path: paths.newTrial.path, element: <NewTrialRoute /> },
+      { path: paths.trialComparison.path, element: <TrialComparisonRoute /> },
+      { path: paths.trial.path, element: <TrialRoute /> },
     ],
   },
   { path: '*', element: <NotFoundRoute /> },

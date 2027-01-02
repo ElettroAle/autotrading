@@ -1,5 +1,6 @@
 """The catalog of OpenRouter from its public list, served in memory in the shape OpenRouter answers with (ADR 0109)."""
 
+from datetime import date
 from decimal import Decimal
 
 import httpx
@@ -179,3 +180,15 @@ def test_a_flow_learns_when_the_list_is_unavailable() -> None:
 def test_openrouter_does_not_tell_until_when_its_keys_work() -> None:
     """R6.2.2: the user gives the date of the key."""
     assert not catalog_on(OpenRouter()).reads_key_expiry(ProviderName("openrouter"))
+
+
+@pytest.mark.parametrize(
+    ("overrides", "cutoff"),
+    [({"knowledge_cutoff": "2025-06-30"}, date(2025, 6, 30)), ({"knowledge_cutoff": None}, None), ({}, None)],
+)
+def test_a_model_has_the_training_cutoff_openrouter_declares(overrides: dict[str, object], cutoff: date | None) -> None:
+    openrouter = OpenRouter([entry("deepseek/deepseek-chat", **overrides)])
+
+    model = catalog_on(openrouter).catalog().find("openrouter/deepseek/deepseek-chat")
+
+    assert model.training_cutoff == cutoff

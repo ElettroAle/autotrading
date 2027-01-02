@@ -71,7 +71,7 @@ class CollectSourceUseCase:
         named = (offered.name, command.adapter)
         samples = tuple(
             SourceSample.of(command.cycle, named, asset, value, command.collected_at)
-            for asset in _targets_of(offered, command.assets)
+            for asset in targets_of(offered, command.assets)
             for value in reader.execute(
                 SourceRequest(command.cycle.flow_id, asset, settings, command.collected_at, command.credentials)
             )
@@ -87,7 +87,8 @@ class CollectSourceUseCase:
         return reader
 
 
-def _targets_of(offered: OfferedSource, assets: tuple[str, ...]) -> tuple[str | None, ...]:
+def targets_of(offered: OfferedSource, assets: tuple[str, ...]) -> tuple[str | None, ...]:
+    """What an adapter is read for: every asset of the flow, or the whole market once."""
     if offered.per_asset:
         return assets
     return (None,)

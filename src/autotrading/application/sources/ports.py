@@ -235,6 +235,24 @@ class CycleSourceDatumPort(Protocol):
     def values(self) -> Mapping[str, str]: ...
 
 
+class RecordedSamplesPort(Protocol):
+    """Bound to the tenant of the flow: the values its real cycles collected, read again by its trials (R4.2.1)."""
+
+    def samples_of(self, flow_id: UUID, after: datetime, until: datetime) -> Sequence[SourceSample]:
+        """The values of the cycles of the flow planned after the first instant and up to the second."""
+        ...
+
+
+class SentimentHistoryPort(Protocol):
+    """A Fear & Greed provider that keeps the past of its index (R4.2.1)."""
+
+    def declaration(self) -> SourceAdapterDeclaration: ...
+
+    def daily_indices(self) -> Sequence[SentimentIndex]:
+        """Every index the provider published, in any order; raises SourceUnavailableError."""
+        ...
+
+
 class SampleRepositoryPort(Protocol):
     """Bound to the tenant of the flow: the values its cycles collected (R1.3.8)."""
 

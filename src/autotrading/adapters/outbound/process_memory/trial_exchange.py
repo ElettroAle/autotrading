@@ -2,7 +2,7 @@
 the trial, translated to the ports of the cycle (ADR la-prova-esegue-il-grafo-del-ciclo-con-porte-simulate).
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -61,6 +61,9 @@ class ProcessMemoryTrialExchangeAdapter:
         self._best: dict[str, Decimal] = {}
         self._invalidations: dict[str, str | None] = {}
         self._cycles_of_openings: dict[tuple[str, datetime], datetime | None] = {}
+        # The price each order of a cycle was executed at, and the cycle of each opening still waiting at limit.
+        self._prices: dict[tuple[datetime, str], Decimal] = {}
+        self._waiting: dict[str, datetime] = {}
 
     def now(self) -> datetime:
         return self._now
@@ -116,7 +119,13 @@ class ProcessMemoryTrialExchangeAdapter:
         built = [order.outcome.order_with(*builders) for order in orders]
         for _, run in sorted(built, key=lambda each: each[0]):
             results.append(run())
+        self._prices.update(
+            {(planned_at, each.asset): each.price for each in results if each.status == EXECUTED and each.price}
+        )
         return tuple(results)
+
+    def executed_prices(self) -> Mapping[tuple[datetime, str], Decimal]:
+        return frozendict(self._prices)
 
     def close_exits(self, assets: tuple[str, ...]) -> None:
         for coin in assets:
@@ -179,6 +188,8 @@ class ProcessMemoryTrialExchangeAdapter:
             return _executed(market.coin, direction.value, fill)
         order = LimitPlacement.opening(market.coin, direction, value).order_on(with_past_book(market))
         self._account.wait_at_limit(market, order, leverage, self._now, timedelta(minutes=wait), protection)
+        if self._cycle is not None:
+            self._waiting[market.coin] = self._cycle
         return TrialExecution(market.coin, direction.value, WAITING, order.size, order.price)
 
     def _close(self, market: Market, fraction: Decimal, reason: CloseReason) -> TrialExecution:
@@ -225,6 +236,7 @@ class ProcessMemoryTrialExchangeAdapter:
         prices = CandlePrices(candle.opened_at, candle.open, candle.high, candle.low, candle.close)
         self._now = opened_at
         self._account.settle(market, prices, HOUR)
+        self._filled(asset.asset)
         closed_at = opened_at + HOUR
         self._pay_funding(asset, self._market(asset, candle.close), closed_at)
         self._follow_price(market, candle.high, candle.low)
@@ -257,6 +269,15 @@ class ProcessMemoryTrialExchangeAdapter:
         held = self._account.position(coin)
         if held is not None:
             self._cycles_of_openings[coin, held.opened_at] = self._cycle
+
+    def _filled(self, coin: str) -> None:
+        """An opening that waited at limit and is now filled belongs to the cycle that sent it."""
+        planned_at, held = self._waiting.get(coin), self._account.position(coin)
+        if planned_at is None or held is None or held.opened_at < planned_at:
+            return
+        self._cycles_of_openings[coin, held.opened_at] = planned_at
+        self._prices[planned_at, coin] = held.entry_price
+        del self._waiting[coin]
 
     def _position(self, held: SimulatedPosition) -> AccountPosition:
         coin = held.coin
