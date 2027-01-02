@@ -1,4 +1,4 @@
-import { formatAmount } from '@/utils/format-amount';
+import { formatMoney } from '@/utils/format-amount';
 
 type Scaled = { readonly digits: bigint; readonly scale: number };
 
@@ -46,7 +46,7 @@ export const cashOutQuestion = ({
   freed,
   currency,
 }: CashOutQuestion): string => {
-  const amount = `${formatAmount(freed)} ${currency}`;
+  const amount = `${formatMoney(freed)} ${currency}`;
   if (positions === 0) {
     return `Liberare circa ${amount} da ${flowName}?`;
   }

@@ -1,5 +1,5 @@
 import type { AssetMemory } from '@/types/flow-memory';
-import { formatPrice, formatSignedAmount } from '@/utils/format-amount';
+import { formatPrice, formatSignedMoney } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import { ActionLabel } from './action-label';
@@ -11,7 +11,7 @@ type Decision = AssetMemory['entries'][number];
 const NOTHING = '—';
 
 const pnlText = (outcome: NonNullable<Decision['outcome']>): string =>
-  `${formatSignedAmount(outcome.pnl)} ${outcome.realized ? 'realizzato' : 'non realizzato'}`;
+  `${formatSignedMoney(outcome.pnl)} ${outcome.realized ? 'realizzato' : 'non realizzato'}`;
 
 const outcomeText = (outcome: NonNullable<Decision['outcome']>): string =>
   outcome.course == null ? pnlText(outcome) : `${outcome.course}, ${pnlText(outcome)}`;

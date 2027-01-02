@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { InputField } from '@/components/ui/form/input-field';
+import { formatMoney } from '@/utils/format-amount';
 
 import type { FlowState } from '../api/get-flow-state';
 import { cashOutQuestion, estimatedFreed } from '../utils/cash-out-question';
@@ -51,7 +52,7 @@ export const CashOutConfirmation = ({
         label={`Capitale da mantenere (${state.currency}, facoltativo)`}
         info="Capitale che il flusso tiene dopo l'incasso: le posizioni si chiudono e ciò che il flusso ha oltre questo capitale torna libero nel conto. Un importo. Vuoto: il capitale allocato ora."
         inputMode="decimal"
-        placeholder={state.allocated_capital}
+        placeholder={formatMoney(state.allocated_capital)}
         value={capital}
         onChange={(event) => setCapital(event.target.value)}
       />

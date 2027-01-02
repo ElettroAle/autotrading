@@ -11,10 +11,10 @@ import { paths } from '@/config/paths';
 import { useSearchChange } from '@/hooks/use-search-change';
 import { withComparedTrials } from '@/utils/compared-flows';
 import {
-  formatAmount,
+  formatMoney,
   formatPercent,
   formatRate,
-  formatRoundedResult,
+  formatSignedMoney,
   formatUsd,
   NOT_AVAILABLE,
 } from '@/utils/format-amount';
@@ -84,11 +84,11 @@ const columnsFor = (comparison: Comparison): DataTableColumn<FlowRankingRow>[] =
     sortKey: 'return',
     cell: (row) => orNotAvailable(row.return_percent, formatPercent),
   },
-  { header: 'PnL', sortKey: 'pnl', cell: (row) => `${formatRoundedResult(row.pnl)} USDC` },
+  { header: 'PnL', sortKey: 'pnl', cell: (row) => `${formatSignedMoney(row.pnl)} USDC` },
   {
     header: 'Commissioni',
     sortKey: 'fees',
-    cell: (row) => `${formatAmount(row.total_fees)} USDC`,
+    cell: (row) => `${formatMoney(row.total_fees)} USDC`,
   },
   {
     header: 'Win rate',

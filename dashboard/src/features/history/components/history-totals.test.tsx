@@ -14,7 +14,7 @@ describe('HistoryTotals', () => {
     ]);
     expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual([
       '+600',
-      '25,2',
+      '25,20',
     ]);
     expect(screen.getByText('+600')).toHaveClass('text-green-700');
   });
@@ -22,7 +22,7 @@ describe('HistoryTotals', () => {
   it('shows a loss in red', () => {
     render(<HistoryTotals pnl="-4.5" fees="0.42" />);
 
-    expect(screen.getByText('-4,5')).toHaveClass('text-red-700');
+    expect(screen.getByText('-4,50')).toHaveClass('text-red-700');
     expect(totals()).toHaveTextContent('Totale commissioni0,42');
   });
 

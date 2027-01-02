@@ -15,6 +15,8 @@ import {
   type MouseHandlerDataParam,
 } from 'recharts';
 
+import { formatMoney } from '@/utils/format-amount';
+
 import {
   ChartFrame,
   ChartTooltip,
@@ -78,7 +80,6 @@ const MARK_TOUCH_RADIUS = 12;
 const LONE_POINT_MARGIN_MS = 30 * 60 * 1000;
 const NO_CYCLE = 'Nessun ciclo nel periodo';
 
-const amountFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
 const instantFormat = new Intl.DateTimeFormat('it-IT', {
   day: '2-digit',
   month: '2-digit',
@@ -87,7 +88,7 @@ const instantFormat = new Intl.DateTimeFormat('it-IT', {
   minute: '2-digit',
 });
 
-const amountText = (value: number): string => amountFormat.format(value);
+const amountText = (value: number): string => formatMoney(String(value));
 const instantText = (instant: string | number): string => instantFormat.format(new Date(instant));
 
 /** What the tooltip of a point says: the instant of the cycle, then its equity. */

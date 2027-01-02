@@ -1,6 +1,6 @@
 import { Card } from '@/components/ui/card';
 import { DETAIL_VALUE, DETAILS_GRID } from '@/components/ui/details-list';
-import { formatAmount, formatPercent, formatSignedAmount } from '@/utils/format-amount';
+import { formatMoney, formatPercent, formatSignedMoney } from '@/utils/format-amount';
 import { gainTone } from '@/utils/gain-tone';
 
 import type { AccountTotalData } from '../api/get-account-total';
@@ -26,10 +26,10 @@ const Figure = ({
 export const TotalSummary = ({ total }: { readonly total: AccountTotalData }) => (
   <Card as="section" aria-label="Totale del conto" className="min-w-0">
     <dl className={DETAILS_GRID}>
-      <Figure term="Valore" value={`${formatAmount(total.value)} ${total.currency}`} />
+      <Figure term="Valore" value={`${formatMoney(total.value)} ${total.currency}`} />
       <Figure
         term="Guadagno nel periodo"
-        value={`${formatSignedAmount(total.gain)} ${total.currency}`}
+        value={`${formatSignedMoney(total.gain)} ${total.currency}`}
         tone={gainTone(total.gain)}
       />
       <Figure

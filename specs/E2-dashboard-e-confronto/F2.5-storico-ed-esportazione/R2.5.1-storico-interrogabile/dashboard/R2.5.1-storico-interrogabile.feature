@@ -43,7 +43,7 @@ Funzionalità: R2.5.1 Storico interrogabile
   Scenario: Totali delle posizioni chiuse di tutte le pagine
     Quando "anna" interroga le posizioni chiuse del flusso "alfa"
     Allora ottiene le prime 50 posizioni
-    E il totale del PnL è +600 e quello delle commissioni 25,2
+    E il totale del PnL è +600 e quello delle commissioni 25,20
 
   Scenario: Totali delle posizioni chiuse filtrate
     Quando "anna" interroga le posizioni chiuse con asset "ETH" dal 10 al 20 novembre

@@ -19,7 +19,7 @@ const nameOf = ({ trial }: TrialDetail): string =>
 
 const FiguresTable = ({ details }: { readonly details: readonly TrialDetail[] }) => (
   <Card className="overflow-x-auto">
-    <table aria-label="Cifre a confronto" className="w-full text-sm">
+    <table aria-label="Cifre a confronto" className="w-full text-sm wrap-normal">
       <thead>
         <tr>
           <td />

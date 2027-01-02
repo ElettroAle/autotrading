@@ -9,7 +9,7 @@ import {
   type PeriodKind,
 } from '@/components/ui/period-selector/use-period';
 import { useTableFilters, type TableFilter } from '@/hooks/use-table-filters';
-import { formatAmount } from '@/utils/format-amount';
+import { formatMoney } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import type { Account } from '../api/get-accounts';
@@ -84,8 +84,8 @@ const queryOf = (
 // A change of the balance is money of the account; a position or an execution says its size, in the asset.
 const amountOf = (recorded: Unattributable, currency: string): string =>
   recorded.kind === 'variazione del saldo'
-    ? `${formatAmount(recorded.amount)} ${currency}`
-    : formatAmount(recorded.amount);
+    ? `${formatMoney(recorded.amount)} ${currency}`
+    : formatMoney(recorded.amount);
 
 const columnsIn = (currency: string): DataTableColumn<Unattributable>[] => [
   { header: 'Rilevato il', cell: (recorded) => formatInstant(recorded.detected_at) },
@@ -114,7 +114,7 @@ const MovementsContent = ({ account }: { readonly account: Account }) => {
   return (
     <>
       <p className="text-sm font-medium">
-        {`Totale netto delle variazioni: ${formatAmount(totals.net_change)} ${account.currency}`}
+        {`Totale netto delle variazioni: ${formatMoney(totals.net_change)} ${account.currency}`}
       </p>
       <DataTable
         label={TITLE}

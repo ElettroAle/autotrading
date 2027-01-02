@@ -8,8 +8,8 @@ import { usePeriod } from '@/components/ui/period-selector/use-period';
 import {
   formatPercent,
   formatRate,
-  formatRoundedAmount,
-  formatRoundedResult,
+  formatMoney,
+  formatSignedMoney,
   formatUsd,
 } from '@/utils/format-amount';
 import { gainTone } from '@/utils/gain-tone';
@@ -74,16 +74,13 @@ const StatisticsValues = ({ statistics }: { statistics: Statistics }) => (
     <Statistic label="PnL medio delle vincenti">
       {orNotAvailable(
         statistics.average_winning_pnl,
-        (value) => `${formatRoundedResult(value)} USDC`,
+        (value) => `${formatSignedMoney(value)} USDC`,
       )}
     </Statistic>
     <Statistic label="PnL medio delle perdenti">
-      {orNotAvailable(
-        statistics.average_losing_pnl,
-        (value) => `${formatRoundedResult(value)} USDC`,
-      )}
+      {orNotAvailable(statistics.average_losing_pnl, (value) => `${formatSignedMoney(value)} USDC`)}
     </Statistic>
-    <Statistic label="Commissioni totali">{`${formatRoundedAmount(statistics.total_fees)} USDC`}</Statistic>
+    <Statistic label="Commissioni totali">{`${formatMoney(statistics.total_fees)} USDC`}</Statistic>
     <Statistic label="Numero di operazioni">{statistics.operations}</Statistic>
     <Statistic label="Costo del modello IA">{modelCost(statistics)}</Statistic>
   </dl>

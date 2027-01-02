@@ -1,6 +1,7 @@
 import { Card } from '@/components/ui/card';
 import { DETAIL_VALUE } from '@/components/ui/details-list';
 import { strategyDecisionOf } from '@/types/strategy-decision';
+import { formatUsd } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import type { Cycle } from '../api/get-cycle';
@@ -21,7 +22,9 @@ const costOf = ({ cost }: Cycle): string => {
     return 'non disponibile';
   }
   const tokens = `${cost.input_tokens} token in ingresso, ${cost.output_tokens} in uscita`;
-  return cost.cost_usd === null ? `sconosciuto (${tokens})` : `${cost.cost_usd} USD (${tokens})`;
+  return cost.cost_usd === null
+    ? `sconosciuto (${tokens})`
+    : `${formatUsd(cost.cost_usd)} USD (${tokens})`;
 };
 
 // A cycle a classic strategy decided called no model: it has no cost of the model to show (R7.1.1).

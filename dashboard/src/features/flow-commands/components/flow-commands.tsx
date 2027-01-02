@@ -5,7 +5,7 @@ import { CommandRefusal } from '@/components/ui/command-refusal';
 import { ErrorMessage } from '@/components/ui/error-message';
 import type { IconName } from '@/components/ui/icons/icon';
 import { RealMoneyStartConfirmation } from '@/components/ui/network-notice';
-import { formatAmount } from '@/utils/format-amount';
+import { formatMoney } from '@/utils/format-amount';
 
 import { useCashOutProfits, type CashOutOutcome } from '../api/cash-out-profits';
 import { useFlowState } from '../api/get-flow-state';
@@ -65,7 +65,7 @@ const CashOutResult = ({ outcome, currency }: CashOutResultProps) =>
     </div>
   ) : (
     <p role="status">
-      Profitti incassati: liberati {formatAmount(outcome.freed)} {currency}.
+      Profitti incassati: liberati {formatMoney(outcome.freed)} {currency}.
     </p>
   );
 

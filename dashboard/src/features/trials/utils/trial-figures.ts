@@ -1,5 +1,5 @@
 import {
-  formatAmount,
+  formatMoney,
   formatRate,
   formatReturn,
   formatUsd,
@@ -20,7 +20,7 @@ export const drawdownText = (percent: string | null): string => {
 export const winRateText = (percent: string | null): string =>
   percent === null ? NOT_AVAILABLE : formatRate(percent);
 
-export const usdcText = (amount: string): string => `${formatAmount(amount)} USDC`;
+export const usdcText = (amount: string): string => `${formatMoney(amount)} USDC`;
 
 export type TrialFigure = {
   readonly name: string;

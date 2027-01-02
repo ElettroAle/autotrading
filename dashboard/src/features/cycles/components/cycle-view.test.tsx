@@ -47,7 +47,7 @@ describe('CycleView', () => {
     expect(summary).toHaveTextContent('Avviato14/11/2026, 10:07:02 (2 s di ritardo)');
     expect(summary).toHaveTextContent('Esitoconcluso');
     expect(summary).toHaveTextContent(
-      'Costo del modello0.0125 USD (1200 token in ingresso, 300 in uscita)',
+      'Costo del modello0,0125 USD (1200 token in ingresso, 300 in uscita)',
     );
     const steps = screen.getByRole('list', { name: 'Passi eseguiti' });
     expect(within(steps).getAllByRole('listitem')).toHaveLength(8);

@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 
 import { fakePlatform } from '@/testing/mocks/platform';
 import { anOpenPosition } from '@/testing/mocks/positions';
-import { formatAmount, formatSignedAmount } from '@/utils/format-amount';
+import { formatExactNumber, formatSignedMoney } from '@/utils/format-amount';
 
 import { Given, Then, When } from '../../../support/fixtures';
 
@@ -52,9 +52,11 @@ Then(
     await expect(dashboard.cell(row, 'Asset')).toContainText(asset);
     await expect(dashboard.cell(row, 'Direzione')).toContainText(side);
     await expect(dashboard.cell(row, 'Leva')).toHaveText(`Leva${leverage}`);
-    await expect(dashboard.cell(row, 'Dimensione')).toContainText(formatAmount(size));
-    await expect(dashboard.cell(row, 'Prezzo di ingresso')).toContainText(formatAmount(entryPrice));
-    await expect(dashboard.cell(row, 'PnL')).toContainText(`${formatSignedAmount(pnl)} USDC`);
+    await expect(dashboard.cell(row, 'Dimensione')).toContainText(formatExactNumber(size));
+    await expect(dashboard.cell(row, 'Prezzo di ingresso')).toContainText(
+      formatExactNumber(entryPrice),
+    );
+    await expect(dashboard.cell(row, 'PnL')).toContainText(`${formatSignedMoney(pnl)} USDC`);
   },
 );
 
@@ -78,7 +80,7 @@ Then(
   'la posizione su {string} mostra PnL {amount} USDC e {percent}',
   async ({ dashboard }, asset: string, pnl: string, percent: string) => {
     const row = dashboard.openPositionRows().filter({ hasText: asset });
-    await expect(dashboard.cell(row, 'PnL')).toContainText(`${formatSignedAmount(pnl)} USDC`);
+    await expect(dashboard.cell(row, 'PnL')).toContainText(`${formatSignedMoney(pnl)} USDC`);
     await expect(dashboard.cell(row, 'PnL %')).toHaveText(`PnL %${percent}`);
   },
 );

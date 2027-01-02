@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 
 import { configurationOf, fakePlatform } from '@/testing/mocks/platform';
 import { anOpenPosition } from '@/testing/mocks/positions';
-import { formatAmount, formatPrice } from '@/utils/format-amount';
+import { formatMoney, formatPrice } from '@/utils/format-amount';
 
 import type { DashboardPages } from '../../../support/dashboard-pages';
 import { Given, Then, When } from '../../../support/fixtures';
@@ -103,7 +103,7 @@ Then(
     const row = dashboard.openPositionRows().filter({ hasText: asset });
     await expect(dashboard.cell(row, 'Stop')).toHaveText(`Stop${formatPrice(String(stop))}`);
     await expect(dashboard.cell(row, 'Massimo profitto raggiunto')).toHaveText(
-      `Massimo profitto raggiunto${formatAmount(String(maxProfit))} USDC`,
+      `Massimo profitto raggiunto${formatMoney(String(maxProfit))} USDC`,
     );
   },
 );

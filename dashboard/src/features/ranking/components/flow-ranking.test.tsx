@@ -62,7 +62,7 @@ describe('FlowRanking', () => {
     expect(await cellOf('alfa', 'Rendimento')).toHaveTextContent('+20,00%');
     expect(await cellOf('alfa', 'Drawdown massimo')).toHaveTextContent('10,00%');
     expect(await cellOf('alfa', 'PnL')).toHaveTextContent('+14 USDC');
-    expect(await cellOf('alfa', 'Commissioni')).toHaveTextContent('1,5 USDC');
+    expect(await cellOf('alfa', 'Commissioni')).toHaveTextContent('1,50 USDC');
     expect(await cellOf('alfa', 'Win rate')).toHaveTextContent('50,00%');
     expect(await cellOf('alfa', 'Operazioni')).toHaveTextContent('2');
     expect(await cellOf('alfa', 'Costo del modello IA')).toHaveTextContent('1,20 USD');

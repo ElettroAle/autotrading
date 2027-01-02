@@ -1,18 +1,17 @@
 import {
-  formatAmount,
+  formatExactNumber,
   formatGain,
+  formatMoney,
   formatPercent,
   formatPrice,
   formatRate,
   formatReturn,
-  formatRoundedAmount,
-  formatRoundedResult,
-  formatSignedAmount,
+  formatSignedMoney,
   formatUsd,
   NOT_AVAILABLE,
 } from './format-amount';
 
-describe('formatAmount', () => {
+describe('formatExactNumber', () => {
   it.each([
     ['60000', '60.000'],
     ['0.01', '0,01'],
@@ -21,18 +20,44 @@ describe('formatAmount', () => {
     ['-3150.5', '-3150,5'],
     ['12345', '12.345'],
     ['0', '0'],
-  ])('writes the amount %s of the API in Italian, digit for digit, as %s', (amount, written) => {
-    expect(formatAmount(amount)).toBe(written);
+  ])('writes the quantity %s of the API in Italian, digit for digit, as %s', (number, written) => {
+    expect(formatExactNumber(number)).toBe(written);
   });
 });
 
-describe('formatSignedAmount', () => {
+// ADR importi-ai-centesimi-nella-dashboard: one function for every amount of money, with the rule of the messages.
+describe('formatMoney (ADR importi-ai-centesimi-nella-dashboard)', () => {
+  it.each([
+    ['143.66769753948285', '143,67'],
+    ['8353.32058137512803990000001', '8353,32'],
+    ['4.2', '4,20'],
+    ['2', '2'],
+    ['2.999', '3'],
+    ['-25.5', '-25,50'],
+    ['12345.678', '12.345,68'],
+    ['123456789012345678.125', '123.456.789.012.345.678,13'],
+    ['1.005', '1,01'],
+    ['0.0123', '0,0123'],
+    ['0.000123456', '0,0001235'],
+    ['0.5', '0,50'],
+    ['0.99999', '1'],
+    ['0', '0'],
+    ['-0', '0'],
+    ['0E-18', '0'],
+    ['1E+3', '1000'],
+  ])('writes the amount %s as %s', (amount, written) => {
+    expect(formatMoney(amount)).toBe(written);
+  });
+});
+
+describe('formatSignedMoney', () => {
   it.each([
     ['12', '+12'],
-    ['-0.5', '-0,5'],
+    ['-0.5', '-0,50'],
+    ['34.666666666666666', '+34,67'],
     ['0', '0'],
   ])('writes the amount %s with its sign as %s', (amount, written) => {
-    expect(formatSignedAmount(amount)).toBe(written);
+    expect(formatSignedMoney(amount)).toBe(written);
   });
 });
 
@@ -55,27 +80,13 @@ describe('formatRate', () => {
   });
 });
 
-describe('formatRoundedAmount', () => {
-  it('writes an aggregate amount without useless decimals, at most two', () => {
-    expect(formatRoundedAmount('3')).toBe('3');
-    expect(formatRoundedAmount('1234.5')).toBe('1234,5');
-    expect(formatRoundedAmount('0.125')).toBe('0,13');
-  });
-});
-
-describe('formatRoundedResult', () => {
-  it('signs a gain and a loss, and leaves an even result without sign', () => {
-    expect(formatRoundedResult('15')).toBe('+15');
-    expect(formatRoundedResult('-5')).toBe('-5');
-    expect(formatRoundedResult('0')).toBe('0');
-  });
-});
-
 describe('formatUsd', () => {
   it('writes a cost with the cents and the decimals below the cent', () => {
     expect(formatUsd('1.2')).toBe('1,20');
     expect(formatUsd('0')).toBe('0,00');
     expect(formatUsd('0.0031')).toBe('0,0031');
+    expect(formatUsd('12.3456789')).toBe('12,35');
+    expect(formatUsd('3')).toBe('3,00');
   });
 });
 
@@ -85,6 +96,8 @@ describe('formatGain', () => {
     ['-1.2', '-1,20'],
     ['0', '0,00'],
     ['12345.678', '+12.345,68'],
+    ['2', '+2,00'],
+    ['0.0042', '+0,0042'],
   ])('writes the gain %s with its sign and the cents as %s', (gain, written) => {
     expect(formatGain(gain)).toBe(written);
   });

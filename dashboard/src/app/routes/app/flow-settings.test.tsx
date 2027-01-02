@@ -84,3 +84,15 @@ describe('FlowSettingsRoute', () => {
     expect(router.state.location.search).toBe('?first=1&second=2');
   });
 });
+
+describe('the amounts of the configuration of a flow (Bug 919)', () => {
+  it('reads a computed capital allocated to the cents', async () => {
+    fakePlatform.addUser('anna', { hasUserRole: true });
+    fakePlatform.addFlow('anna', 'alfa', { allocatedCapital: 8353.320581375128 });
+    await renderApp({ account: 'anna', url: SETTINGS });
+
+    expect(await screen.findByLabelText('Configurazione', { exact: true })).toHaveTextContent(
+      'Capitale allocato8353,32 USDC',
+    );
+  });
+});

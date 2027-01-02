@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card';
 import { CommandButton } from '@/components/ui/command-button';
 import { FormAlert, InputField } from '@/components/ui/form/input-field';
 import { showRefusal } from '@/lib/form-errors';
-import { formatAmount } from '@/utils/format-amount';
+import { formatExactNumber } from '@/utils/format-amount';
 
 import type { Account } from '../api/get-accounts';
 import {
@@ -24,7 +24,7 @@ const HINT =
   'vuoto: nessun limite; somma separatamente il valore long e short delle posizioni di tutti i flussi del conto, in percento del saldo';
 
 const savedText = (percent: string | null): string =>
-  percent === null ? 'Limite tolto' : `Limite impostato: ${formatAmount(percent)}% del saldo`;
+  percent === null ? 'Limite tolto' : `Limite impostato: ${formatExactNumber(percent)}% del saldo`;
 
 /**
  * The limit of the exposure of the flows of the account on one side, empty allowed, with the commands to set it and to
@@ -43,13 +43,13 @@ export const MaxDirectionExposureForm = ({ account }: { readonly account: Accoun
     formState: { errors },
   } = useForm<ExposureLimitInput>({
     resolver: zodResolver(exposureLimitInputSchema),
-    defaultValues: { percent: inForce === null ? '' : formatAmount(inForce) },
+    defaultValues: { percent: inForce === null ? '' : formatExactNumber(inForce) },
   });
 
   const save = (percent: string | null) =>
     setLimit.mutate(percent, {
       onSuccess: () => {
-        reset({ percent: percent === null ? '' : formatAmount(percent) });
+        reset({ percent: percent === null ? '' : formatExactNumber(percent) });
         setSaved(percent);
       },
       onError: (error) =>

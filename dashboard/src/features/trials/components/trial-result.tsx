@@ -13,7 +13,7 @@ import { TrialBadge } from '@/components/ui/trial-badge';
 import { ViewTabs } from '@/components/ui/view-tabs';
 import { paths } from '@/config/paths';
 import { COMPLETED } from '@/types/trial-status';
-import { formatReturn } from '@/utils/format-amount';
+import { formatMoney, formatReturn } from '@/utils/format-amount';
 import { formatDayRange } from '@/utils/format-day-range';
 import { gainTone } from '@/utils/gain-tone';
 import { changesOfTrial } from '@/utils/trial-changes';
@@ -35,9 +35,7 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]['key'];
 
-const amountFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
-
-const chartText = (value: number): string => amountFormat.format(value);
+const chartText = (value: number): string => formatMoney(String(value));
 
 const Headline = ({ trial, detail }: { trial: Trial; detail: TrialDetail }) => {
   const { statistics, equity } = detail;

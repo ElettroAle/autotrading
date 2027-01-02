@@ -31,7 +31,7 @@ export const ConfirmationDialog = ({
       role="alertdialog"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      className="mt-2 space-y-2 rounded border border-red-200 bg-red-50 p-3"
+      className="mt-2 space-y-2 rounded border border-red-200 bg-red-50 p-3 wrap-anywhere"
     >
       <h3 id={titleId} className="font-semibold">
         {title}

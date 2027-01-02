@@ -1,11 +1,6 @@
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { DirectionLabel } from '@/components/ui/direction-label';
-import {
-  formatPrice,
-  formatRate,
-  formatRoundedAmount,
-  formatRoundedResult,
-} from '@/utils/format-amount';
+import { formatPrice, formatRate, formatMoney, formatSignedMoney } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 import { gainTone } from '@/utils/gain-tone';
 
@@ -29,11 +24,11 @@ const COLUMNS: DataTableColumn<HistoryPosition>[] = [
     header: 'PnL',
     cell: (position) => (
       <span className={gainTone(position.pnl)}>
-        {formatRoundedResult(position.pnl)} ({formatRate(position.pnl_percent_of_margin)})
+        {formatSignedMoney(position.pnl)} ({formatRate(position.pnl_percent_of_margin)})
       </span>
     ),
   },
-  { header: 'Commissioni', cell: (position) => formatRoundedAmount(position.fees) },
+  { header: 'Commissioni', cell: (position) => formatMoney(position.fees) },
   { header: 'Motivo', cell: (position) => position.reason },
 ];
 

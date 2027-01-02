@@ -202,7 +202,7 @@ const Table = <T,>({
 }: TableProps<T>) => (
   // Wider than its box, the table scrolls inside it: the page never scrolls (R6.4.4).
   <div role="region" aria-label={label} className="md:overflow-x-auto">
-    <table aria-label={label} className="block w-full text-sm md:table">
+    <table aria-label={label} className="block w-full text-sm md:table md:wrap-normal">
       <thead className="hidden border-b border-slate-200 text-left md:table-header-group">
         <tr>
           {columns.map((column, index) => (

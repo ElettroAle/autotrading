@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 
 import { fakePlatform } from '@/testing/mocks/platform';
 import { aClosedPosition } from '@/testing/mocks/positions';
-import { formatAmount, formatSignedAmount } from '@/utils/format-amount';
+import { formatExactNumber, formatMoney, formatSignedMoney } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import { Given, Then, When } from '../../../support/fixtures';
@@ -71,12 +71,12 @@ Then(
     const first = dashboard.closedPositionRows().first();
     await expect(dashboard.cell(first, 'Asset')).toHaveText(`Asset${asset}`);
     await expect(dashboard.cell(first, 'Apertura')).toHaveText(
-      `Apertura${formatAmount(openPrice)}`,
+      `Apertura${formatExactNumber(openPrice)}`,
     );
     await expect(dashboard.cell(first, 'Chiusura')).toHaveText(
-      `Chiusura${formatAmount(closePrice)}`,
+      `Chiusura${formatExactNumber(closePrice)}`,
     );
-    await expect(dashboard.cell(first, 'PnL')).toHaveText(`PnL${formatSignedAmount(pnl)} USDC`);
+    await expect(dashboard.cell(first, 'PnL')).toHaveText(`PnL${formatSignedMoney(pnl)} USDC`);
     await expect(dashboard.cell(first, 'PnL %')).toHaveText(`PnL %${percent}`);
   },
 );
@@ -102,7 +102,7 @@ Then(
       `Chiusa il${formatInstant(LAST_CLOSE.toISOString())}`,
     );
     await expect(dashboard.cell(first, 'Commissioni')).toHaveText(
-      `Commissioni${formatAmount(fees)} USDC`,
+      `Commissioni${formatMoney(fees)} USDC`,
     );
     await expect(dashboard.cell(first, 'Motivo')).toHaveText(`Motivo${reason}`);
   },
@@ -132,9 +132,9 @@ Then(
   'la prima riga mostra PnL {amount} e commissioni {amount} senza valuta',
   async ({ dashboard }, pnl: string, fees: string) => {
     const first = dashboard.closedPositionRows().first();
-    await expect(dashboard.cell(first, 'PnL')).toHaveText(`PnL${formatSignedAmount(pnl)}`);
+    await expect(dashboard.cell(first, 'PnL')).toHaveText(`PnL${formatSignedMoney(pnl)}`);
     await expect(dashboard.cell(first, 'Commissioni')).toHaveText(
-      `Commissioni${formatAmount(fees)}`,
+      `Commissioni${formatMoney(fees)}`,
     );
   },
 );

@@ -1,6 +1,8 @@
 import { expect, type Locator } from '@playwright/test';
 
+import { paths } from '@/config/paths';
 import { TEST_EXCHANGE, fakePlatform, versionsWith } from '@/testing/mocks/platform';
+import { fakeTrials } from '@/testing/mocks/trials';
 
 import { colourOf, isRed, isWhite } from '../../../support/colours';
 import type { DashboardPages } from '../../../support/dashboard-pages';
@@ -268,4 +270,31 @@ Then("l'elenco non ha la legenda degli esiti dei cicli recenti", async ({ dashbo
   await dashboard.waitUntilRead();
   await expect(dashboard.page.getByRole('list', { name: 'Legenda degli esiti' })).toHaveCount(0);
   await expect(dashboard.page.getByRole('list', { name: 'Legenda' })).toHaveCount(0);
+});
+
+// Bug 919: a value the platform computes has tens of digits, and a name may have no space to break it.
+const LONG_AMOUNT = '123456789012.66769753948285';
+const LONG_FLOW_NAME = 'prova-btc-con-un-nome-lunghissimo-senza-spazi-per-andare-a-capo';
+
+When(
+  "l'utente apre le pagine della dashboard con importi, nomi e valori lunghi",
+  async ({ dashboard, memory }) => {
+    const pages = preparePagesWithLongWords(USER, LONG_FLOW_NAME);
+    const flow = fakePlatform.flowNamed(LONG_FLOW_NAME);
+    fakeTrials.add(USER, flow, { fees: LONG_AMOUNT });
+    memory.account = USER;
+    await signInOnTheFlows(dashboard, USER);
+    const latest = fakeTrials.of(USER)[0];
+    memory.spilledByPage = await measurePages(dashboard, {
+      ...pages,
+      trialWithLongAmounts: paths.trial.getHref(latest?.id ?? ''),
+    });
+  },
+);
+
+Then('nessun testo esce dal suo riquadro', ({ memory }) => {
+  expect([...memory.spilledByPage.keys()]).toContain('trialWithLongAmounts');
+  expect(
+    Object.fromEntries([...memory.spilledByPage].filter(([, spilled]) => spilled.length > 0)),
+  ).toEqual({});
 });

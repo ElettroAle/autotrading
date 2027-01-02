@@ -1,7 +1,7 @@
 import { expect, type Locator } from '@playwright/test';
 
 import { SIMULATED_EXCHANGE, fakePlatform } from '@/testing/mocks/platform';
-import { formatAmount } from '@/utils/format-amount';
+import { formatMoney } from '@/utils/format-amount';
 
 import type { DashboardPages } from '../../../support/dashboard-pages';
 import { Given, Then, When } from '../../../support/fixtures';
@@ -76,6 +76,6 @@ When(
 Then('la pagina del conto mostra saldo {int} USDC', async ({ dashboard }, balance: number) => {
   await dashboard.openAccount(ACCOUNT_NAME);
   await expect(dashboard.accountPageDetail('Saldo (con risultato aperto)')).toContainText(
-    `${formatAmount(String(balance))} USDC`,
+    `${formatMoney(String(balance))} USDC`,
   );
 });

@@ -35,6 +35,8 @@ export type FakeTrial = {
   readonly model: string | null;
   /** The cutoff of the model known when the trial was asked, null when neither catalog nor user gave it. */
   readonly cutoff: string | null;
+  /** The fees the exchange took from the trial, in USDC, as the API writes them. */
+  readonly fees: string;
 };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -44,7 +46,7 @@ const CAPITAL = 1000;
 export type FakeTrialOptions = Partial<
   Pick<
     FakeTrial,
-    'status' | 'cyclesDone' | 'cyclesTotal' | 'failure' | 'request' | 'model' | 'cutoff'
+    'status' | 'cyclesDone' | 'cyclesTotal' | 'failure' | 'request' | 'model' | 'cutoff' | 'fees'
   >
 > & { readonly since?: Date; readonly gain?: number };
 
@@ -153,6 +155,7 @@ export const fakeTrials = {
       equity: status === 'conclusa' ? equityOf(since, options.gain ?? 6) : [],
       model: options.model ?? null,
       cutoff: options.cutoff ?? null,
+      fees: options.fees ?? '4',
     };
     state.next += 1;
     state.trials.push(trial);
@@ -246,7 +249,7 @@ export const trialDetailOf = (trial: FakeTrial, admits: (instant: Date) => boole
             max_drawdown_percent: '0.00',
             operations: 1,
             win_rate_percent: '100.00',
-            total_fees: '4',
+            total_fees: trial.fees,
             funding: '-1',
             btc_return_percent: percentOf(first.btc, last.btc),
             model_cost_usd: costOf(trial),
@@ -294,7 +297,7 @@ export const trialRankingRowsOf = (account: string, admits: (instant: Date) => b
         return_percent: percentOf(first.equity, last.equity),
         max_drawdown_percent: '0.00',
         pnl: '12',
-        total_fees: '4',
+        total_fees: trial.fees,
         win_rate_percent: '100.00',
         operations: 1,
         model_cost_usd: costOf(trial),

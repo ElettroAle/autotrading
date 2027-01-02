@@ -44,7 +44,7 @@ describe('FlowMemoryTable', () => {
     expect(opening).toHaveTextContent('long');
     expect(opening).toHaveTextContent('95.000');
     expect(opening).toHaveTextContent('rottura della resistenza');
-    expect(opening).toHaveTextContent('aperta da 2 ore, +12,5 non realizzato');
+    expect(opening).toHaveTextContent('aperta da 2 ore, +12,50 non realizzato');
     expect(opening).toHaveTextContent('chiusura sotto 94000');
     expect(update).toHaveTextContent('aggiorna');
     expect(update).toHaveTextContent('stop più alto');

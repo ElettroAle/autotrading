@@ -6,7 +6,7 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { InputField } from '@/components/ui/form/input-field';
 import { SelectField, type SelectOption } from '@/components/ui/form/select-field';
-import { formatRoundedAmount } from '@/utils/format-amount';
+import { formatMoney } from '@/utils/format-amount';
 
 import {
   useAssetUniversePreview,
@@ -25,7 +25,7 @@ const ASSET_CHOICES: readonly SelectOption[] = [
 const COLUMNS: DataTableColumn<UniverseEntry>[] = [
   { header: 'Posto', cell: (entry) => entry.rank },
   { header: 'Asset', cell: (entry) => entry.asset },
-  { header: 'Volume', cell: (entry) => formatRoundedAmount(entry.volume) },
+  { header: 'Volume', cell: (entry) => formatMoney(entry.volume) },
   { header: 'Età (giorni)', cell: (entry) => entry.age_days },
 ];
 

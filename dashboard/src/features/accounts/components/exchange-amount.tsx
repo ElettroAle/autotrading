@@ -1,6 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 
-import { formatAmount } from '@/utils/format-amount';
+import { formatMoney } from '@/utils/format-amount';
 
 type Amount = { readonly amount: string; readonly currency: string };
 
@@ -23,5 +23,5 @@ export const ExchangeAmount = ({
       </span>
     );
   }
-  return <>{`${formatAmount(reading.data.amount)} ${reading.data.currency}`}</>;
+  return <>{`${formatMoney(reading.data.amount)} ${reading.data.currency}`}</>;
 };

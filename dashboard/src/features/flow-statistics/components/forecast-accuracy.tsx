@@ -4,7 +4,7 @@ import { Card } from '@/components/ui/card';
 import { DETAIL_VALUE, DETAILS_GRID } from '@/components/ui/details-list';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { usePeriod } from '@/components/ui/period-selector/use-period';
-import { formatRate, formatRoundedAmount } from '@/utils/format-amount';
+import { formatRate, formatPrice } from '@/utils/format-amount';
 
 import {
   useForecastAccuracy,
@@ -46,7 +46,7 @@ const errorText = (accuracy: Accuracy): string => {
     absolute === null || percent === null
       ? [NOT_AVAILABLE]
       : [
-          `errore medio ${formatRoundedAmount(absolute)}`,
+          `errore medio ${formatPrice(absolute)}`,
           formatRate(percent),
           counted(evaluated, 'previsione valutata', 'previsioni valutate'),
         ];

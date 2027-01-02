@@ -1,10 +1,10 @@
-import { formatPercent, formatSignedAmount } from '@/utils/format-amount';
+import { formatPercent, formatSignedMoney } from '@/utils/format-amount';
 import { gainTone } from '@/utils/gain-tone';
 
 /** A result in value, with its sign and, when given, its unit: green for a gain, red for a loss. */
 export const PnlAmount = ({ amount, unit }: { amount: string; unit?: string }) => (
   <span className={gainTone(amount)}>
-    {unit === undefined ? formatSignedAmount(amount) : `${formatSignedAmount(amount)} ${unit}`}
+    {unit === undefined ? formatSignedMoney(amount) : `${formatSignedMoney(amount)} ${unit}`}
   </span>
 );
 

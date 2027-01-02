@@ -8,7 +8,7 @@ import { DETAILS_GRID } from '@/components/ui/details-list';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { paths } from '@/config/paths';
-import { formatAmount } from '@/utils/format-amount';
+import { formatExactNumber, formatMoney } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import { useConfirmReconciliation } from '../api/confirm-reconciliation';
@@ -29,7 +29,7 @@ const ReconciliationDetails = ({
   readonly reconciliation: AccountReconciliation;
 }) => {
   const { last_comparison: comparison, threshold_percent: threshold } = reconciliation;
-  const amount = (value: string) => `${formatAmount(value)} ${account.currency}`;
+  const amount = (value: string) => `${formatMoney(value)} ${account.currency}`;
   return (
     <dl className={DETAILS_GRID}>
       {comparison === null ? (
@@ -39,10 +39,10 @@ const ReconciliationDetails = ({
           <Detail term="Ultimo confronto">{formatInstant(comparison.compared_at)}</Detail>
           <Detail term="Saldo atteso">{amount(comparison.expected_balance)}</Detail>
           <Detail term="Saldo letto">{amount(comparison.read_balance)}</Detail>
-          <Detail term="Scostamento">{`${formatAmount(comparison.deviation_percent)}%`}</Detail>
+          <Detail term="Scostamento">{`${formatExactNumber(comparison.deviation_percent)}%`}</Detail>
         </>
       )}
-      <Detail term="Soglia">{`${formatAmount(threshold)}%`}</Detail>
+      <Detail term="Soglia">{`${formatExactNumber(threshold)}%`}</Detail>
     </dl>
   );
 };

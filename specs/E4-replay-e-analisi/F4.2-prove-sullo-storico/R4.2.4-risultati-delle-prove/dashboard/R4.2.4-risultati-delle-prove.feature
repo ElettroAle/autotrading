@@ -61,3 +61,8 @@ Funzionalità: R4.2.4 Risultati delle prove sullo storico
   Scenario: Solo tenere BTC
     Quando "anna" apre la prova
     Allora il risultato mostra il rendimento del solo tenere BTC nello stesso periodo
+
+  Scenario: Le commissioni di una prova hanno due decimali
+    Dato una prova conclusa con commissioni "143.66769753948285" USDC
+    Quando l'utente apre la prova
+    Allora le commissioni sono "143,67 USDC"

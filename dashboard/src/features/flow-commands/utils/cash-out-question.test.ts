@@ -22,7 +22,7 @@ describe('cashOutQuestion', () => {
   it('counts the positions to close and writes the amount in Italian', () => {
     expect(
       cashOutQuestion({ flowName: 'alfa', positions: 3, freed: '12500.5', currency: 'USDC' }),
-    ).toBe('Chiudere 3 posizioni di alfa e liberare circa 12.500,5 USDC?');
+    ).toBe('Chiudere 3 posizioni di alfa e liberare circa 12.500,50 USDC?');
   });
 
   it('asks only to free the amount when there is no position to close', () => {

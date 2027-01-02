@@ -99,7 +99,7 @@ describe('OpenPositions', () => {
 
     const cells = await cellsOfFirstRow();
     expect(cells[6]?.textContent).toBe('Stop61.740');
-    expect(cells[7]?.textContent).toBe('Massimo profitto raggiunto30,5 USDC');
+    expect(cells[7]?.textContent).toBe('Massimo profitto raggiunto30,50 USDC');
   });
 
   it('rounds an entry price averaged over several fills (Bug 431)', async () => {
@@ -120,7 +120,7 @@ describe('OpenPositions', () => {
     await renderApp({ account: 'anna', url: URL });
 
     expect(await screen.findByText('+12 USDC')).toHaveClass('text-green-700');
-    expect(screen.getByText('-4,5 USDC')).toHaveClass('text-red-700');
+    expect(screen.getByText('-4,50 USDC')).toHaveClass('text-red-700');
     expect(screen.getByText('-2,25%')).toHaveClass('text-red-700');
   });
 

@@ -1,4 +1,5 @@
 import { DETAIL_VALUE, DETAILS_GRID } from '@/components/ui/details-list';
+import { formatMoney } from '@/utils/format-amount';
 
 import type { Account } from '../api/get-accounts';
 import type { Flow } from '../api/get-flows';
@@ -29,7 +30,7 @@ export const FlowDetails = ({ flow, accounts }: { flow: Flow; accounts: Account[
     ['Conto', accountName(flow, accounts)],
     [
       'Capitale allocato',
-      flow.allocated_capital === null ? TO_ASSIGN : `${flow.allocated_capital} USDC`,
+      flow.allocated_capital === null ? TO_ASSIGN : `${formatMoney(flow.allocated_capital)} USDC`,
     ],
     ['Asset', flow.assets.length === 0 ? TO_ASSIGN : flow.assets.join(', ')],
   ];
