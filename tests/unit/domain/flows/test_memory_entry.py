@@ -10,6 +10,7 @@ from autotrading.domain.flows.memory_entry import (
     AssetMemory,
     MemoryEntry,
     MemoryOutcome,
+    OpenedPosition,
     PastDecision,
     cut_to,
     elapsed_text,
@@ -196,3 +197,31 @@ def test_the_lines_of_an_asset_are_its_summary_the_other_assets_and_its_decision
     memory = AssetMemory("BTC", (entry,), summary=("BTC long — riga",), other_assets=("ETH short — riga",))
 
     assert memory.lines == ("BTC long — riga", "altro asset: ETH short — riga", entry.text)
+
+
+def test_an_opening_still_open_is_open_since_its_execution_and_a_closing_takes_the_pnl_of_what_it_closed() -> None:
+    at = datetime(2026, 10, 1, tzinfo=UTC)
+    executed = at + timedelta(seconds=3)
+    opening = RecordedDecision.named("BTC", "apri", "long", None, "perché")
+    closing = RecordedDecision.named("BTC", "chiudi", None, None, "perché")
+
+    still_open = PastDecision.of(at, opening, Decimal(10), Decimal(7), OpenedPosition(executed))
+    closed = PastDecision.of(at, closing, Decimal(11), Decimal(7), OpenedPosition(executed))
+
+    assert still_open == PastDecision(at, opening, Decimal(10), None, position_open=True, opened_at=executed)
+    assert closed == PastDecision(at, closing, Decimal(11), Decimal(7))
+
+
+def test_an_opening_closed_since_tells_how_when_and_with_what_and_one_never_executed_opened_nothing() -> None:
+    at = datetime(2026, 10, 1, tzinfo=UTC)
+    opening = RecordedDecision.named("BTC", "apri", "long", None, "perché")
+    opened_at, closed_at = at + timedelta(minutes=1), at + timedelta(hours=1)
+    position = OpenedPosition(at, Decimal(5), CloseReason.STOP_LOSS, opened_at, closed_at)
+
+    closed = PastDecision.of(at, opening, Decimal(10), None, position)
+    never = PastDecision.of(at, opening, None, None, OpenedPosition(None))
+
+    assert closed == PastDecision(
+        at, opening, Decimal(10), Decimal(5), closed_by=CloseReason.STOP_LOSS, opened_at=opened_at, closed_at=closed_at
+    )
+    assert never == PastDecision(at, opening, None, None)

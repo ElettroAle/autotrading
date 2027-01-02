@@ -10,7 +10,7 @@ from autotrading.domain.sources.computed_values import ComputedValues
 from autotrading.domain.sources.extended_indicators import ExtendedIndicatorChoice
 from autotrading.domain.sources.indicator_series import IndicatorChoice, Series
 from autotrading.domain.sources.long_trend import LongTrendChoice, daily_timeframe_of
-from autotrading.domain.sources.market_snapshot import MarketSnapshot
+from autotrading.domain.sources.market_snapshot import OPEN_INTEREST, MarketSnapshot
 from autotrading.domain.sources.regime_data import RegimeChoice, hourly_timeframe_of
 from autotrading.domain.sources.source_sample import SourceValue
 from autotrading.domain.sources.timeframe import LONG_TIMEFRAME, Timeframe, short_timeframe_of
@@ -85,7 +85,7 @@ class ReadIndicatorsUseCase:
         values = {
             "prezzo": text_of(snapshot.price),
             "mid_price": text_of(snapshot.mid),
-            "open_interest": text_of(snapshot.open_interest),
+            OPEN_INTEREST: text_of(snapshot.open_interest),
             "funding_rate": text_of(snapshot.funding_rate),
             **_timeframe_values(SHORT_PREFIX, self._short, short_series),
             **_timeframe_values(LONG_PREFIX, LONG_TIMEFRAME, long_series),

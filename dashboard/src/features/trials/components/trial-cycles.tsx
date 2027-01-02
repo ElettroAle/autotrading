@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { ButtonPagination } from '@/components/ui/pagination';
+import { formatUsd } from '@/utils/format-amount';
 import { formatInstant } from '@/utils/format-instant';
 
 import { CYCLES_PER_PAGE, useTrialCycles } from '../api/get-trials';
@@ -15,6 +16,9 @@ const CycleCard = ({ cycle }: { readonly cycle: TrialCycle }) => (
       {formatInstant(cycle.planned_at)} · {cycle.outcome}
     </p>
     {cycle.failure !== null && <p className="text-red-700">{cycle.failure}</p>}
+    {cycle.model_cost_usd !== null && (
+      <p className="text-sm text-slate-600">costo IA {formatUsd(cycle.model_cost_usd)} USD</p>
+    )}
     <ul className="text-sm">
       {cycle.decisions.map((decision) => (
         <li key={decision.asset} className="wrap-anywhere">

@@ -5,6 +5,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+from autotrading.application.flows.configure_trial import ConfigureTrialUseCase
+from autotrading.application.flows.find_model import FindModelUseCase
 from autotrading.application.flows.plan_trial import TrialPlanner
 from autotrading.domain.flows.classic_strategy_setup import ClassicStrategySetup
 from autotrading.domain.flows.cycle_interval import CycleInterval
@@ -18,8 +20,11 @@ from autotrading.domain.flows.trial import Trial, TrialChanges, TrialId, TrialPe
 from autotrading.domain.flows.trial_results import TrialCycle, TrialEquity, TrialStep
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.flow_repository import FlowStore, InMemoryFlowRepositoryAdapter
+from tests.fakes.model_catalog import InMemoryModelCatalogAdapter
+from tests.fakes.model_cutoff_repository import InMemoryModelCutoffRepositoryAdapter
+from tests.fakes.model_settings import FakeModelSettingsAdapter
 from tests.fakes.strategy_sources import FakeStrategySourcesAdapter
-from tests.support.flows import a_configuration, a_flow
+from tests.support.flows import ANTHROPIC_MODEL, OPENROUTER_MODEL, a_configuration, a_flow, scenario_catalog
 
 SINCE = datetime(2026, 10, 1, tzinfo=UTC)
 UNTIL = datetime(2026, 10, 3, tzinfo=UTC)
@@ -69,8 +74,17 @@ def a_planner(tenant_id: TenantId, *flows: Flow) -> TrialPlanner:
     repository = InMemoryFlowRepositoryAdapter(FlowStore(), tenant_id)
     for flow in flows:
         repository.add(flow)
-    return TrialPlanner(tenant_id, repository, FakeStrategySourcesAdapter(), lambda: ASKED)
+    models = InMemoryModelCatalogAdapter(scenario_catalog())
+    configure = ConfigureTrialUseCase(
+        FakeStrategySourcesAdapter(), FakeModelSettingsAdapter(OPENROUTER_MODEL, ANTHROPIC_MODEL)
+    )
+    return TrialPlanner(tenant_id, repository, configure, FindModelUseCase({"models": models}), lambda: ASKED)
 
 
 def a_classic_flow(tenant_id: TenantId, configuration: FlowConfiguration | None = None) -> Flow:
     return a_flow(tenant_id, configuration=configuration or a_classic_configuration())
+
+
+def no_cutoffs() -> InMemoryModelCutoffRepositoryAdapter:
+    """A tenant that declared no cutoff."""
+    return InMemoryModelCutoffRepositoryAdapter({}, TenantId.new())

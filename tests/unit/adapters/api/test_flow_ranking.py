@@ -109,6 +109,8 @@ def test_the_ranking_answers_a_row_per_flow_with_numbers_as_text(client_of: Clie
             "trial_id": None,
             "trial_since": None,
             "trial_until": None,
+            "potentially_tainted": False,
+            "cutoff_warning": None,
         }
     ]
 

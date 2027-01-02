@@ -83,3 +83,18 @@ describe('TrialsList', () => {
     expect(router.state.location.search).toBe(`?trial=${second.id}&trial=${first.id}`);
   });
 });
+
+describe('TrialsList of a tainted trial', () => {
+  it('says its result is tainted by the cutoff of the model', async () => {
+    fakePlatform.addUser('anna', { hasUserRole: true });
+    fakeTrials.add(
+      'anna',
+      { id: 'flow-alfa', name: 'alfa' },
+      { model: 'openai/gpt-4o', cutoff: '2026-12-01' },
+    );
+
+    await renderApp({ account: 'anna', url: '/trials' });
+
+    expect(await screen.findByText(/^potenzialmente viziata:/)).toBeVisible();
+  });
+});

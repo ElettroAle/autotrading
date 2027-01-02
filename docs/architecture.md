@@ -262,8 +262,8 @@ Decisioni dell'8 novembre 2026; gli scenari di riferimento sono in `specs/E0-ese
 ## 11. Replay storico (E4)
 
 - Stesso grafo, con due sostituzioni per iniezione: `clock` simulato e `ExchangeAdapter = simulated` (commissioni, importo minimo, slippage, trigger su candele storiche, RF-25.04).
-- Fonti con `supports_history=True` ricevono `at` simulato; le altre risultano assenti nel contesto (RF-25.02). Garanzia di **nessun dato futuro**: il repository di `source_samples` filtra per `reference_time <= at` (RF-25.03).
-- Stima costi prima dell'avvio: numero cicli × numero asset × chiamate per ciclo × costo medio del modello da `llm_calls` (RF-25.05).
+- Fonti: per ogni istante prima i valori di `source_samples` registrati dai cicli veri del flusso, altrimenti lo storico degli adapter che lo offrono (`offers_history`); le altre risultano assenti nel contesto (RF-25.02). Garanzia di **nessun dato futuro**: dei campioni vale l'ultimo ciclo con `cycle_planned_at` entro un intervallo fino all'istante simulato, raccolto (`collected_at`) non oltre la puntualità di 60 secondi; lo storico si legge fino all'istante (RF-25.03).
+- Stima costi prima dell'avvio: numero di cicli, una chiamata al modello per ciclo, per il costo medio delle ultime 20 chiamate del flusso con lo stesso modello; senza, il prezzo di catalogo di una richiesta tipica; senza prezzi il costo non è stimabile (RF-25.05).
 
 ---
 

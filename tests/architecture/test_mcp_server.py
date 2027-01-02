@@ -87,6 +87,8 @@ TRIAL_TOOLS = {
     "list_trial_cycles",
     "cancel_trial",
     "delete_trial",
+    # The cutoff the user declares for a model (R4.2.5, ADR cutoff-dei-modelli-per-le-prove).
+    "set_model_cutoff",
 }
 # What the API says of the configuration of an adapter of a source, which the tool leaves out: its fields, whether each
 # is hidden, and their number through whether the user gave them.

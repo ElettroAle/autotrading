@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -10,6 +10,7 @@ from autotrading.adapters.inbound.mcp.formats import optional_percent
 from autotrading.application.flows.estimate_trial import TrialEstimate
 from autotrading.application.flows.list_trials import ListedTrial
 from autotrading.application.flows.read_trial import TrialView
+from autotrading.application.flows.set_model_cutoff import DeclaredModelCutoff
 from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.trial import Trial
 from autotrading.domain.flows.trial_results import TrialCycle, TrialEquity, TrialStatistics
@@ -18,14 +19,44 @@ from autotrading.domain.flows.trial_results import TrialCycle, TrialEquity, Tria
 @dataclass(frozen=True, slots=True)
 class TrialEstimateView:
     cycles: int
-    model_cost_usd: Decimal
+    model: str | None
+    model_calls: int
+    # Null when nobody knows the price of a call.
+    model_cost_usd: Decimal | None
+    cost_basis: str | None
+    model_cutoff: date | None
+    cutoff_origin: str | None
+    potentially_tainted: bool
+    cutoff_warning: str | None
     capital: Decimal
     slippage_percent: Decimal
 
     @classmethod
     def of(cls, estimate: TrialEstimate) -> TrialEstimateView:
-        trial = estimate.trial
-        return cls(trial.cycles_total, estimate.model_cost_usd, trial.terms.capital, trial.terms.slippage_percent)
+        trial, cost = estimate.trial, estimate.cost
+        return cls(
+            trial.cycles_total,
+            trial.model,
+            cost.model_calls,
+            cost.total_usd,
+            cost.basis,
+            estimate.cutoff_day,
+            estimate.cutoff_origin,
+            estimate.notice.potentially_tainted,
+            estimate.notice.message,
+            trial.terms.capital,
+            trial.terms.slippage_percent,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ModelCutoffView:
+    model: str
+    cutoff: date | None
+
+    @classmethod
+    def of(cls, declared: DeclaredModelCutoff) -> ModelCutoffView:
+        return cls(declared.model, declared.cutoff)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +74,9 @@ class TrialSummaryView:
     parameters: Mapping[str, str | None]
     preset: str | None
     assets: tuple[str, ...] | None
+    model: str | None
+    changed_model: str | None
+    instructions: str | None
     cycle_minutes: int
     cycles_done: int
     cycles_total: int
@@ -68,6 +102,9 @@ class TrialSummaryView:
             dict(trial.changes.parameters),
             trial.changes.preset,
             trial.changes.assets,
+            trial.model,
+            trial.changes.model,
+            trial.changes.instructions,
             trial.cycle_minutes,
             trial.cycles_done,
             trial.cycles_total,
@@ -84,6 +121,8 @@ class ListedTrialView(TrialSummaryView):
     # The figures of a completed trial, null before (R4.2.4).
     return_percent: Decimal | None
     max_drawdown_percent: Decimal | None
+    potentially_tainted: bool
+    cutoff_warning: str | None
 
     @classmethod
     def listing(cls, listed: ListedTrial) -> ListedTrialView:
@@ -92,6 +131,8 @@ class ListedTrialView(TrialSummaryView):
             **asdict(TrialSummaryView.of(listed.trial)),
             return_percent=None if statistics is None else statistics.return_percent,
             max_drawdown_percent=None if statistics is None else statistics.max_drawdown_percent,
+            potentially_tainted=listed.notice.potentially_tainted,
+            cutoff_warning=listed.notice.message,
         )
 
 
@@ -154,6 +195,8 @@ class TrialStatisticsView:
     total_fees: Decimal
     funding: Decimal
     btc_return_percent: Decimal | None
+    model_cost_usd: Decimal
+    model_calls_without_cost: int
 
     @classmethod
     def of(cls, statistics: TrialStatistics | None) -> TrialStatisticsView | None:
@@ -167,6 +210,8 @@ class TrialStatisticsView:
             statistics.total_fees,
             statistics.funding,
             statistics.btc_return_percent,
+            statistics.operations.model_cost_usd,
+            statistics.operations.model_calls_without_cost,
         )
 
 
@@ -176,6 +221,8 @@ class TrialDetailView:
     statistics: TrialStatisticsView | None
     equity: tuple[TrialEquityView, ...]
     positions: tuple[TrialPositionView, ...]
+    potentially_tainted: bool
+    cutoff_warning: str | None
 
     @classmethod
     def of(cls, view: TrialView) -> TrialDetailView:
@@ -184,6 +231,8 @@ class TrialDetailView:
             TrialStatisticsView.of(view.statistics),
             tuple(TrialEquityView.of(view, point) for point in view.results.equity),
             tuple(TrialPositionView.of(position) for position in view.results.positions),
+            view.notice.potentially_tainted,
+            view.notice.message,
         )
 
 
@@ -202,6 +251,7 @@ class TrialCycleView:
     decisions: tuple[TrialDecisionView, ...]
     documents: Mapping[str, object]
     failure: str | None
+    model_cost_usd: Decimal | None
 
     @classmethod
     def of(cls, cycle: TrialCycle) -> TrialCycleView:
@@ -214,7 +264,14 @@ class TrialCycleView:
             )
             for each in cycle.decisions
         )
-        return cls(cycle.planned_at, cycle.outcome.value, decisions, dict(cycle.documents), cycle.failure)
+        return cls(
+            cycle.planned_at,
+            cycle.outcome.value,
+            decisions,
+            dict(cycle.documents),
+            cycle.failure,
+            cycle.model_cost_usd,
+        )
 
 
 @dataclass(frozen=True, slots=True)

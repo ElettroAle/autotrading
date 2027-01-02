@@ -1,4 +1,10 @@
-import { formatAmount, formatRate, formatReturn, NOT_AVAILABLE } from '@/utils/format-amount';
+import {
+  formatAmount,
+  formatRate,
+  formatReturn,
+  formatUsd,
+  NOT_AVAILABLE,
+} from '@/utils/format-amount';
 import { changesOfTrial, hasChanges } from '@/utils/trial-changes';
 
 import type { Trial, TrialDetail } from '../api/trial-schemas';
@@ -35,8 +41,20 @@ const OPERATIONS: TrialFigure = {
 };
 const FEES: TrialFigure = { name: 'Commissioni', of: (figures) => usdcText(figures.total_fees) };
 
-/** The figures under the return of a trial. */
-export const RESULT_FIGURES: readonly TrialFigure[] = [DRAWDOWN, WIN_RATE, OPERATIONS, FEES];
+// The real cost of the calls of the trial, and how many the provider did not price.
+const MODEL_COST: TrialFigure = {
+  name: 'Costo IA',
+  of: ({ model_cost_usd, model_calls_without_cost }) =>
+    `${formatUsd(model_cost_usd)} USD${
+      model_calls_without_cost === 0 ? '' : `, ${model_calls_without_cost} chiamate senza costo`
+    }`,
+};
+
+const RESULT_FIGURES: readonly TrialFigure[] = [DRAWDOWN, WIN_RATE, OPERATIONS, FEES];
+
+/** The figures under the return of a trial; one that calls a model adds what the calls cost. */
+export const resultFiguresOf = (paid: boolean): readonly TrialFigure[] =>
+  paid ? [...RESULT_FIGURES, MODEL_COST] : RESULT_FIGURES;
 
 /** The figures of the trials side by side, the returns too. */
 export const COMPARED_FIGURES: readonly TrialFigure[] = [

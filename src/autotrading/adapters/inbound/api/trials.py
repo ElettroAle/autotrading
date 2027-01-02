@@ -3,7 +3,7 @@ results. The same use cases the tools of the MCP server call.
 """
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
@@ -15,11 +15,13 @@ from autotrading.adapters.inbound.api.amounts import amount_text
 from autotrading.adapters.inbound.api.equity import percent_change_text
 from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart, PeriodName
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
+from autotrading.application.flows.estimate_trial import TrialEstimate
 from autotrading.application.flows.list_trial_cycles import ListTrialCyclesCommand
 from autotrading.application.flows.list_trials import ListedTrial
 from autotrading.application.flows.plan_trial import PlanTrialCommand
 from autotrading.application.flows.read_trial import ReadTrialCommand, TrialView
 from autotrading.application.flows.request_trial import RequestTrialCommand
+from autotrading.application.flows.set_model_cutoff import SetModelCutoffCommand
 from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.recorded_decision import RecordedDecision
 from autotrading.domain.flows.trial import Trial, TrialChanges
@@ -43,9 +45,19 @@ class TrialRequestBody(BaseModel):
     parameters: dict[str, str | None] = Field(default_factory=dict)
     preset: str | None = None
     assets: tuple[str, ...] | None = None
+    # Only for a flow that decides with a model: another one, and other instructions.
+    model: str | None = None
+    instructions: str | None = None
 
     def command(self, flow_id: UUID) -> PlanTrialCommand:
-        changes = TrialChanges(self.classic_strategy, frozendict(self.parameters), self.preset, self.assets)
+        changes = TrialChanges(
+            self.classic_strategy,
+            frozendict(self.parameters),
+            self.preset,
+            self.assets,
+            self.model,
+            self.instructions,
+        )
         return PlanTrialCommand(flow_id, self.since, self.until, changes, self.capital, self.slippage_percent)
 
 
@@ -56,10 +68,44 @@ class TrialStartBody(TrialRequestBody):
 
 class TrialEstimateResponse(BaseModel):
     cycles: int
-    # Numbers travel as strings, so no precision is lost on the way (ADR 0018).
-    model_cost_usd: str
+    model: str | None
+    model_calls: int
+    # Numbers travel as strings, so no precision is lost on the way (ADR 0018); null when nobody knows the price.
+    model_cost_usd: str | None
+    cost_basis: str | None
+    # The training cutoff of the model, who says so ("catalogo" or "utente") and what the user is warned of (R4.2.5).
+    model_cutoff: date | None
+    cutoff_origin: str | None
+    potentially_tainted: bool
+    cutoff_warning: str | None
     capital: str
     slippage_percent: str
+
+    @classmethod
+    def of(cls, estimate: TrialEstimate) -> TrialEstimateResponse:
+        trial, cost = estimate.trial, estimate.cost
+        return cls(
+            cycles=trial.cycles_total,
+            model=trial.model,
+            model_calls=cost.model_calls,
+            model_cost_usd=_optional_amount(cost.total_usd),
+            cost_basis=cost.basis,
+            model_cutoff=estimate.cutoff_day,
+            cutoff_origin=estimate.cutoff_origin,
+            potentially_tainted=estimate.notice.potentially_tainted,
+            cutoff_warning=estimate.notice.message,
+            capital=amount_text(trial.terms.capital),
+            slippage_percent=amount_text(trial.terms.slippage_percent),
+        )
+
+
+class ModelCutoffBody(BaseModel):
+    """The cutoff the user declares for a model; null withdraws the one declared."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: str
+    cutoff: date | None
 
 
 class TrialResponse(BaseModel):
@@ -76,6 +122,10 @@ class TrialResponse(BaseModel):
     parameters: dict[str, str | None]
     preset: str | None
     assets: list[str] | None
+    # The model the trial asks; the model and the instructions changed only for it.
+    model: str | None
+    changed_model: str | None
+    instructions: str | None
     cycle_minutes: int
     cycles_done: int
     cycles_total: int
@@ -102,6 +152,9 @@ class TrialResponse(BaseModel):
             parameters=dict(changes.parameters),
             preset=changes.preset,
             assets=None if changes.assets is None else list(changes.assets),
+            model=trial.model,
+            changed_model=changes.model,
+            instructions=changes.instructions,
             cycle_minutes=trial.cycle_minutes,
             cycles_done=trial.cycles_done,
             cycles_total=trial.cycles_total,
@@ -117,6 +170,9 @@ class ListedTrialResponse(TrialResponse):
     # The figures the list shows of a completed trial, null before (R4.2.4).
     return_percent: str | None
     max_drawdown_percent: str | None
+    # The warning on the cutoff of the model (R4.2.5).
+    potentially_tainted: bool
+    cutoff_warning: str | None
 
     @classmethod
     def listing(cls, listed: ListedTrial) -> ListedTrialResponse:
@@ -125,6 +181,8 @@ class ListedTrialResponse(TrialResponse):
             **TrialResponse.of(listed.trial).model_dump(),
             return_percent=None if statistics is None else _optional_amount(statistics.return_percent),
             max_drawdown_percent=None if statistics is None else amount_text(statistics.max_drawdown_percent),
+            potentially_tainted=listed.notice.potentially_tainted,
+            cutoff_warning=listed.notice.message,
         )
 
 
@@ -188,6 +246,9 @@ class TrialStatisticsResponse(BaseModel):
     total_fees: str
     funding: str
     btc_return_percent: str | None
+    # What the calls to the model really cost, and how many went out without a known cost.
+    model_cost_usd: str
+    model_calls_without_cost: int
 
     @classmethod
     def of(cls, statistics: TrialStatistics | None) -> TrialStatisticsResponse | None:
@@ -205,6 +266,8 @@ class TrialStatisticsResponse(BaseModel):
             total_fees=amount_text(statistics.total_fees),
             funding=amount_text(statistics.funding),
             btc_return_percent=_optional_amount(statistics.btc_return_percent),
+            model_cost_usd=amount_text(operations.model_cost_usd),
+            model_calls_without_cost=operations.model_calls_without_cost,
         )
 
 
@@ -213,6 +276,8 @@ class TrialDetailResponse(BaseModel):
     statistics: TrialStatisticsResponse | None
     equity: list[TrialEquityResponse]
     positions: list[TrialPositionResponse]
+    potentially_tainted: bool
+    cutoff_warning: str | None
 
     @classmethod
     def of(cls, view: TrialView) -> TrialDetailResponse:
@@ -221,6 +286,8 @@ class TrialDetailResponse(BaseModel):
             statistics=TrialStatisticsResponse.of(view.statistics),
             equity=[TrialEquityResponse.of(view, point) for point in view.results.equity],
             positions=[TrialPositionResponse.of(position) for position in view.results.positions],
+            potentially_tainted=view.notice.potentially_tainted,
+            cutoff_warning=view.notice.message,
         )
 
 
@@ -249,6 +316,8 @@ class TrialCycleResponse(BaseModel):
     # What the risk check and the execution did with the decisions.
     documents: dict[str, object]
     failure: str | None
+    # What the call to the model of the cycle really cost; null without a call or without a known cost.
+    model_cost_usd: str | None
 
     @classmethod
     def of(cls, cycle: TrialCycle) -> TrialCycleResponse:
@@ -258,6 +327,7 @@ class TrialCycleResponse(BaseModel):
             decisions=[TrialDecisionResponse.of(decision) for decision in cycle.decisions],
             documents=dict(cycle.documents),
             failure=cycle.failure,
+            model_cost_usd=_optional_amount(cycle.model_cost_usd),
         )
 
 
@@ -268,12 +338,7 @@ def trials_router(use_cases_of_request: Callable[..., TenantUseCases]) -> APIRou
     @router.post("/flows/{flow_id}/trials/estimate")
     def estimate_trial(flow_id: UUID, body: TrialRequestBody, use_cases: requested) -> TrialEstimateResponse:
         estimate = use_cases.estimate_trial.execute(body.command(flow_id))
-        return TrialEstimateResponse(
-            cycles=estimate.trial.cycles_total,
-            model_cost_usd=amount_text(estimate.model_cost_usd),
-            capital=amount_text(estimate.trial.terms.capital),
-            slippage_percent=amount_text(estimate.trial.terms.slippage_percent),
-        )
+        return TrialEstimateResponse.of(estimate)
 
     @router.post("/flows/{flow_id}/trials", status_code=status.HTTP_201_CREATED)
     def start_trial(flow_id: UUID, body: TrialStartBody, use_cases: requested) -> TrialResponse:
@@ -307,5 +372,9 @@ def trials_router(use_cases_of_request: Callable[..., TenantUseCases]) -> APIRou
     @router.delete("/trials/{trial_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_trial(trial_id: UUID, use_cases: requested) -> None:
         use_cases.delete_trial.execute(trial_id)
+
+    @router.put("/model-cutoffs", status_code=status.HTTP_204_NO_CONTENT)
+    def set_model_cutoff(body: ModelCutoffBody, use_cases: requested) -> None:
+        use_cases.set_model_cutoff.execute(SetModelCutoffCommand(body.model, body.cutoff))
 
     return router

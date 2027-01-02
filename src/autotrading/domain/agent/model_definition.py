@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 
 from autotrading.domain.agent.errors import (
     InvalidModelDefinitionError,
@@ -21,6 +22,8 @@ class ModelDefinition:
     parameters: tuple[ModelParameter, ...]
     # Needed only for providers that do not report the cost of a call (R1.4.6).
     prices: ModelPrices | None = None
+    # The day the training data of the model stop, when the catalog declares it (R4.2.5).
+    training_cutoff: date | None = None
 
     def __post_init__(self) -> None:
         provider, separator, model = self.name.partition(PROVIDER_SEPARATOR)

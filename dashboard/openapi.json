@@ -3608,6 +3608,45 @@
         }
       }
     },
+    "/model-cutoffs": {
+      "put": {
+        "tags": [
+          "prove sullo storico"
+        ],
+        "summary": "Set Model Cutoff",
+        "operationId": "set_model_cutoff_model_cutoffs_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelCutoffBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/flows": {
       "post": {
         "tags": [
@@ -11118,6 +11157,21 @@
               }
             ],
             "title": "Trial Until"
+          },
+          "potentially_tainted": {
+            "type": "boolean",
+            "title": "Potentially Tainted"
+          },
+          "cutoff_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Warning"
           }
         },
         "type": "object",
@@ -11138,7 +11192,9 @@
           "kind",
           "trial_id",
           "trial_since",
-          "trial_until"
+          "trial_until",
+          "potentially_tainted",
+          "cutoff_warning"
         ],
         "title": "FlowRankingResponse",
         "description": "A row of the ranking of the flows (R2.4.2): amounts as text (ADR 0018), percentages with two decimals, null\nwhen not available (ADR 0135)."
@@ -12718,6 +12774,39 @@
             ],
             "title": "Assets"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "changed_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Model"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions"
+          },
           "cycle_minutes": {
             "type": "integer",
             "title": "Cycle Minutes"
@@ -12798,6 +12887,21 @@
               }
             ],
             "title": "Max Drawdown Percent"
+          },
+          "potentially_tainted": {
+            "type": "boolean",
+            "title": "Potentially Tainted"
+          },
+          "cutoff_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Warning"
           }
         },
         "type": "object",
@@ -12815,6 +12919,9 @@
           "parameters",
           "preset",
           "assets",
+          "model",
+          "changed_model",
+          "instructions",
           "cycle_minutes",
           "cycles_done",
           "cycles_total",
@@ -12824,7 +12931,9 @@
           "failure",
           "notes",
           "return_percent",
-          "max_drawdown_percent"
+          "max_drawdown_percent",
+          "potentially_tainted",
+          "cutoff_warning"
         ],
         "title": "ListedTrialResponse"
       },
@@ -13188,6 +13297,34 @@
           "models"
         ],
         "title": "ModelCatalogResponse"
+      },
+      "ModelCutoffBody": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "cutoff": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model",
+          "cutoff"
+        ],
+        "title": "ModelCutoffBody",
+        "description": "The cutoff the user declares for a model; null withdraws the one declared."
       },
       "ModelParameterResponse": {
         "properties": {
@@ -16178,6 +16315,17 @@
               }
             ],
             "title": "Failure"
+          },
+          "model_cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Cost Usd"
           }
         },
         "type": "object",
@@ -16186,7 +16334,8 @@
           "outcome",
           "decisions",
           "documents",
-          "failure"
+          "failure",
+          "model_cost_usd"
         ],
         "title": "TrialCycleResponse"
       },
@@ -16265,6 +16414,21 @@
             },
             "type": "array",
             "title": "Positions"
+          },
+          "potentially_tainted": {
+            "type": "boolean",
+            "title": "Potentially Tainted"
+          },
+          "cutoff_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Warning"
           }
         },
         "type": "object",
@@ -16272,7 +16436,9 @@
           "trial",
           "statistics",
           "equity",
-          "positions"
+          "positions",
+          "potentially_tainted",
+          "cutoff_warning"
         ],
         "title": "TrialDetailResponse"
       },
@@ -16325,9 +16491,80 @@
             "type": "integer",
             "title": "Cycles"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "model_calls": {
+            "type": "integer",
+            "title": "Model Calls"
+          },
           "model_cost_usd": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Model Cost Usd"
+          },
+          "cost_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Basis"
+          },
+          "model_cutoff": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Cutoff"
+          },
+          "cutoff_origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Origin"
+          },
+          "potentially_tainted": {
+            "type": "boolean",
+            "title": "Potentially Tainted"
+          },
+          "cutoff_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Warning"
           },
           "capital": {
             "type": "string",
@@ -16341,7 +16578,14 @@
         "type": "object",
         "required": [
           "cycles",
+          "model",
+          "model_calls",
           "model_cost_usd",
+          "cost_basis",
+          "model_cutoff",
+          "cutoff_origin",
+          "potentially_tainted",
+          "cutoff_warning",
           "capital",
           "slippage_percent"
         ],
@@ -16514,6 +16758,28 @@
               }
             ],
             "title": "Assets"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions"
           }
         },
         "additionalProperties": false,
@@ -16617,6 +16883,39 @@
             ],
             "title": "Assets"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "changed_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed Model"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions"
+          },
           "cycle_minutes": {
             "type": "integer",
             "title": "Cycle Minutes"
@@ -16692,6 +16991,9 @@
           "parameters",
           "preset",
           "assets",
+          "model",
+          "changed_model",
+          "instructions",
           "cycle_minutes",
           "cycles_done",
           "cycles_total",
@@ -16793,6 +17095,28 @@
             ],
             "title": "Assets"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions"
+          },
           "confirmed": {
             "type": "boolean",
             "title": "Confirmed",
@@ -16869,6 +17193,14 @@
               }
             ],
             "title": "Btc Return Percent"
+          },
+          "model_cost_usd": {
+            "type": "string",
+            "title": "Model Cost Usd"
+          },
+          "model_calls_without_cost": {
+            "type": "integer",
+            "title": "Model Calls Without Cost"
           }
         },
         "type": "object",
@@ -16882,7 +17214,9 @@
           "net_pnl",
           "total_fees",
           "funding",
-          "btc_return_percent"
+          "btc_return_percent",
+          "model_cost_usd",
+          "model_calls_without_cost"
         ],
         "title": "TrialStatisticsResponse"
       },

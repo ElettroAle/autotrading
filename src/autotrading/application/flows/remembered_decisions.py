@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from autotrading.application.flows.ports import ClosedPositionRepositoryPort, PastDecisionsPort
+from autotrading.application.flows.ports import ClosingsWithinPort, PastDecisionsPort
 from autotrading.domain.flows.account_activity import AccountActivity, AccountPosition
 from autotrading.domain.flows.cycle_account import CycleAccount, CyclePosition
 from autotrading.domain.flows.flow_configuration import FlowConfiguration
@@ -24,7 +24,7 @@ class MemoryReadings:
     """
 
     decisions: PastDecisionsPort
-    closings: ClosedPositionRepositoryPort
+    closings: ClosingsWithinPort
 
 
 def remembered_decisions(
@@ -60,7 +60,7 @@ def _positions_of(account: OpenAccount | None) -> tuple[OpenPosition, ...]:
 
 
 def _summary(
-    closings: ClosedPositionRepositoryPort,
+    closings: ClosingsWithinPort,
     flow_id: FlowId,
     memory: FlowMemory,
     at: datetime,

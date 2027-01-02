@@ -10,6 +10,8 @@ const VALUES = {
   preset: '',
   parameters: {},
   assets: [],
+  model: '',
+  instructions: '',
 };
 
 describe('formSchema', () => {

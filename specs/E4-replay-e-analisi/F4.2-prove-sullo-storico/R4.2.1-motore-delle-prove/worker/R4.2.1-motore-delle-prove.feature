@@ -41,3 +41,21 @@ Funzionalità: R4.2.1 Motore delle prove sullo storico
     Dato che lo storico del mercato non risponde
     Quando il worker esegue la prova di "anna"
     Allora la prova è "fallita" con il motivo
+
+  Scenario: Il flusso vero non cambia
+    Dato che "anna" ha il flusso "gamma" con intervallo 60 minuti e modello "openrouter/deepseek-chat", fonti indicatori, sentiment di alternative.me e notizie RSS
+    Quando il worker esegue la prova confermata di "gamma"
+    Allora la prova è "conclusa"
+    E il flusso vero non cambia: né memoria, né note, né cicli
+
+  Scenario: Costo delle chiamate
+    Dato che "anna" ha il flusso "gamma" con intervallo 60 minuti e modello "openrouter/deepseek-chat", fonti indicatori, sentiment di alternative.me e notizie RSS
+    Quando il worker esegue la prova confermata di "gamma"
+    Allora il costo vero delle chiamate è nei cicli della prova
+    E il costo vero delle chiamate è nel risultato
+
+  Scenario: Errore permanente del fornitore
+    Dato che "anna" ha il flusso "gamma" con intervallo 60 minuti e modello "openrouter/deepseek-chat", fonti indicatori, sentiment di alternative.me e notizie RSS
+    E il fornitore rifiuta la chiave
+    Quando il worker esegue la prova confermata di "gamma"
+    Allora la prova è "fallita" con il motivo del fornitore

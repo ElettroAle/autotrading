@@ -766,13 +766,18 @@ export const decisionChanged = (flow: Flow, values: FlowFormValues): boolean => 
 export const decidesWithStrategy = (values: Pick<FlowFormValues, 'strategy_kind'>): boolean =>
   values.strategy_kind === CLASSIC;
 
-const strategyChoiceOf = (values: FlowFormValues): StrategyChoice => ({
+// The editor tries classic strategies only: the model and the instructions stay those saved.
+const strategyChoiceOf = (values: FlowFormValues, saved: StrategyChoice): StrategyChoice => ({
   strategy: values.classic_strategy,
   preset: values.strategy_preset,
   parameters: values.strategy_parameters,
   assets: values.asset_universe.mode === 'list' ? values.assets : [],
+  model: saved.model,
+  instructions: saved.instructions,
 });
 
 /** What the form changes of the saved flow and a trial can try: strategy, parameters and assets (R4.2.4). */
-export const trialChangesOf = (flow: Flow, values: FlowFormValues): TrialChanges =>
-  changesBetween(savedChoiceOf(flow), strategyChoiceOf(values));
+export const trialChangesOf = (flow: Flow, values: FlowFormValues): TrialChanges => {
+  const saved = savedChoiceOf(flow);
+  return changesBetween(saved, strategyChoiceOf(values, saved));
+};

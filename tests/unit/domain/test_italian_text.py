@@ -1,8 +1,9 @@
+from datetime import date
 from decimal import Decimal
 
 import pytest
 
-from autotrading.domain.italian_text import money_text, number_text
+from autotrading.domain.italian_text import date_text, money_text, number_text
 
 
 @pytest.mark.parametrize(
@@ -74,3 +75,10 @@ def test_money_below_one_unit_keeps_at_most_four_significant_digits(amount: Deci
 
 def test_money_not_finite_reads_as_it_is() -> None:
     assert money_text(Decimal("Infinity")) == "Infinity"
+
+
+@pytest.mark.parametrize(
+    ("day", "expected"), [(date(2026, 1, 1), "1 gennaio 2026"), (date(2025, 12, 31), "31 dicembre 2025")]
+)
+def test_a_day_reads_with_the_name_of_its_month(day: date, expected: str) -> None:
+    assert date_text(day) == expected

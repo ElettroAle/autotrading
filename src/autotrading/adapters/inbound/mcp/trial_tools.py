@@ -2,7 +2,7 @@
 coda-delle-prove-nel-worker)."""
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -13,6 +13,7 @@ from autotrading.adapters.inbound.mcp.reading_tools import PERIOD_NAMES
 from autotrading.adapters.inbound.mcp.tool_results import answer_of, output_of
 from autotrading.adapters.inbound.mcp.trial_views import (
     ListedTrialView,
+    ModelCutoffView,
     TrialCyclesView,
     TrialCycleView,
     TrialDeletedView,
@@ -26,6 +27,7 @@ from autotrading.application.flows.list_trial_cycles import ListTrialCyclesComma
 from autotrading.application.flows.plan_trial import PlanTrialCommand
 from autotrading.application.flows.read_trial import ReadTrialCommand
 from autotrading.application.flows.request_trial import RequestTrialCommand
+from autotrading.application.flows.set_model_cutoff import SetModelCutoffCommand
 from autotrading.domain.flows.trial import TrialChanges
 
 READING = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -33,15 +35,18 @@ STARTING = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempot
 ENDING = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False)
 PERIOD = (
     "Periodo passato da since (compreso) a until (escluso), istanti ISO 8601 con fuso, al più 180 giorni; il flusso "
-    "deve avere una strategia classica e un intervallo di almeno 60 minuti. Facoltativi: capital (capitale virtuale, "
-    "predefinito quello del flusso), slippage_percent (predefinito 0.1) e, solo per la prova, classic_strategy, "
-    "parameters, preset e assets."
+    "deve avere un intervallo di almeno 60 minuti. Facoltativi: capital (capitale virtuale, predefinito quello del "
+    "flusso), slippage_percent (predefinito 0.1) e, solo per la prova, assets; per una strategia classica "
+    "classic_strategy, parameters e preset; per un flusso che decide con un modello IA model e instructions."
 )
 
 
 def install_trial_tools(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:
     @server.tool(
-        description=f"Stima una prova sullo storico di un flusso o di una bozza, senza avviarla. {PERIOD}",
+        description=(
+            "Stima una prova sullo storico di un flusso o di una bozza, senza avviarla: cicli, chiamate al modello, "
+            f"costo atteso e avviso sul cutoff del modello. {PERIOD}"
+        ),
         annotations=READING,
         output_schema=output_of(TrialEstimateView),
     )
@@ -55,8 +60,22 @@ def install_trial_tools(server: FastMCP[object], use_cases: Callable[[], McpUseC
         parameters: dict[str, str | None] | None = None,
         preset: str | None = None,
         assets: list[str] | None = None,
+        model: str | None = None,
+        instructions: str | None = None,
     ) -> CallToolResult:
-        command = _plan(flow_id, since, until, capital, slippage_percent, classic_strategy, parameters, preset, assets)
+        command = _plan(
+            flow_id,
+            since,
+            until,
+            capital,
+            slippage_percent,
+            classic_strategy,
+            parameters,
+            preset,
+            assets,
+            model,
+            instructions,
+        )
         return answer_of(lambda: TrialEstimateView.of(use_cases().estimate_trial.execute(command)))
 
     @server.tool(
@@ -78,8 +97,22 @@ def install_trial_tools(server: FastMCP[object], use_cases: Callable[[], McpUseC
         parameters: dict[str, str | None] | None = None,
         preset: str | None = None,
         assets: list[str] | None = None,
+        model: str | None = None,
+        instructions: str | None = None,
     ) -> CallToolResult:
-        command = _plan(flow_id, since, until, capital, slippage_percent, classic_strategy, parameters, preset, assets)
+        command = _plan(
+            flow_id,
+            since,
+            until,
+            capital,
+            slippage_percent,
+            classic_strategy,
+            parameters,
+            preset,
+            assets,
+            model,
+            instructions,
+        )
         request = RequestTrialCommand(command, confirmed)
         return answer_of(lambda: TrialSummaryView.of(use_cases().request_trial.execute(request)))
 
@@ -132,6 +165,18 @@ def install_trial_tools(server: FastMCP[object], use_cases: Callable[[], McpUseC
         return answer_of(lambda: TrialSummaryView.of(use_cases().cancel_trial.execute(trial_id)))
 
     @server.tool(
+        description=(
+            "Indica la data di cutoff dell'addestramento di un modello (AAAA-MM-GG), usata per le prove dei flussi "
+            "quando il catalogo non la dichiara; senza cutoff toglie quella indicata."
+        ),
+        annotations=STARTING,
+        output_schema=output_of(ModelCutoffView),
+    )
+    def set_model_cutoff(model: str, cutoff: date | None = None) -> CallToolResult:
+        command = SetModelCutoffCommand(model, cutoff)
+        return answer_of(lambda: ModelCutoffView.of(use_cases().set_model_cutoff.execute(command)))
+
+    @server.tool(
         description="Cancella una prova con i suoi cicli e risultati.",
         annotations=ENDING,
         output_schema=output_of(TrialDeletedView),
@@ -154,11 +199,15 @@ def _plan(  # noqa: PLR0913, PLR0917 - one argument per field of the request
     parameters: dict[str, str | None] | None,
     preset: str | None,
     assets: list[str] | None,
+    model: str | None,
+    instructions: str | None,
 ) -> PlanTrialCommand:
     changes = TrialChanges(
         classic_strategy,
         frozendict(parameters or {}),
         preset,
         None if assets is None else tuple(assets),
+        model,
+        instructions,
     )
     return PlanTrialCommand(flow_id, since, until, changes, capital, slippage_percent)

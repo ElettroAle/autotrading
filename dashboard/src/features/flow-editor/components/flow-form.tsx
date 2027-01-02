@@ -9,11 +9,11 @@ import { FORM_CONTROL, FORM_TEXT_AREA, FormField } from '@/components/ui/form/fo
 import { InputField } from '@/components/ui/form/input-field';
 import { SelectField, type SelectOption } from '@/components/ui/form/select-field';
 import type { ClassicStrategy } from '@/hooks/use-classic-strategies';
+import type { Model, Provider } from '@/hooks/use-model-catalog';
 import { useTradableAssets } from '@/hooks/use-tradable-assets';
 import { showRefusal } from '@/lib/form-errors';
 
 import type { Account } from '../api/get-accounts';
-import type { Model, Provider } from '../api/get-model-catalog';
 import type { Source } from '../api/get-sources';
 import type { DefaultSystemPrompt } from '../api/get-system-prompt';
 import { FLOW_FIELD_INFO } from '../utils/field-info';

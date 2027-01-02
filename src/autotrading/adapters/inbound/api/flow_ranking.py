@@ -39,6 +39,9 @@ class FlowRankingResponse(BaseModel):
     trial_id: str | None
     trial_since: datetime | None
     trial_until: datetime | None
+    # The warning on the cutoff of the model of a trial (R4.2.5).
+    potentially_tainted: bool
+    cutoff_warning: str | None
 
     @classmethod
     def of(cls, ranking: FlowRanking) -> FlowRankingResponse:
@@ -61,6 +64,8 @@ class FlowRankingResponse(BaseModel):
             trial_id=None if ranking.trial_id is None else str(ranking.trial_id),
             trial_since=ranking.trial_since,
             trial_until=ranking.trial_until,
+            potentially_tainted=ranking.cutoff_notice.potentially_tainted,
+            cutoff_warning=ranking.cutoff_notice.message,
         )
 
 

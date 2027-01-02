@@ -81,6 +81,32 @@ describe('TrialResult', () => {
     );
   });
 
+  it('shows the cost of the model and that its result is tainted', async () => {
+    const request = {
+      since: '2026-10-01T00:00:00Z',
+      until: '2026-11-01T00:00:00Z',
+      model: 'openai/gpt-4o',
+    };
+    await open({ request, model: 'openai/gpt-4o', cutoff: '2026-12-01', cyclesTotal: 48 });
+
+    expect(screen.getByLabelText('Statistiche')).toHaveTextContent('Costo IA0,096 USD');
+    expect(screen.getByText(/^potenzialmente viziata:/)).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Cicli' }));
+    const cycles = await screen.findByRole('list', { name: 'Cicli della prova' });
+    expect(cycles).toHaveTextContent('costo IA 0,002 USD');
+    expect(screen.getByRole('link', { name: 'Riprova con modifiche' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('model=openai%2Fgpt-4o'),
+    );
+  });
+
+  it('shows no cost of a model nor warning for a classic strategy', async () => {
+    await open();
+
+    expect(screen.getByLabelText('Statistiche')).not.toHaveTextContent('Costo IA');
+    expect(screen.queryByText(/cutoff/)).toBeNull();
+  });
+
   it('shows the progress and no figures while it runs', async () => {
     await open({ status: 'in coda' });
 

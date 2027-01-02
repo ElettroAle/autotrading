@@ -938,6 +938,14 @@ export const fakePlatform = {
     return created;
   },
 
+  removeProviderKey(account: string, provider: string): void {
+    const keys = userNamed(account).providerKeys;
+    keys.splice(
+      keys.findIndex((key) => key.provider === provider),
+      1,
+    );
+  },
+
   providerKeyOf(account: string, provider: string): FakeProviderKey | undefined {
     return userNamed(account).providerKeys.find((key) => key.provider === provider);
   },

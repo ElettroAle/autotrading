@@ -29,6 +29,7 @@ describe('the schemas of the trials', () => {
       outcome: 'concluso',
       decisions: [{ asset: 'BTC', action: 'mantieni', direction: null, reasoning: 'stabile' }],
       failure: null,
+      model_cost_usd: null,
     };
 
     expect(trialCycleSchema.parse(cycle)).toEqual(cycle);

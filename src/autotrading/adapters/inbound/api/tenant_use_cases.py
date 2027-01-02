@@ -43,11 +43,12 @@ from autotrading.application.flows.change_flow_status import ChangeFlowStatusUse
 from autotrading.application.flows.close_flow_positions import CloseFlowPositionsUseCase, ClosingPorts
 from autotrading.application.flows.close_in_emergency import CloseInEmergencyUseCase, EmergencyClosingPorts
 from autotrading.application.flows.compare_flow_versions import CompareFlowVersionsUseCase
+from autotrading.application.flows.configure_trial import ConfigureTrialUseCase
 from autotrading.application.flows.confirm_reconciliation import ConfirmReconciliationUseCase
 from autotrading.application.flows.create_flow import CreateFlowUseCase, FlowChecks
 from autotrading.application.flows.delete_trial import DeleteTrialUseCase
 from autotrading.application.flows.duplicate_flow import DuplicateFlowUseCase
-from autotrading.application.flows.estimate_trial import EstimateTrialUseCase
+from autotrading.application.flows.estimate_trial import EstimateTrialUseCase, TrialEstimateSources
 from autotrading.application.flows.export_account_operations import ExportAccountOperationsUseCase
 from autotrading.application.flows.export_flow_operations import ExportFlowOperationsUseCase
 from autotrading.application.flows.export_flow_strategy import ExportFlowStrategyUseCase
@@ -103,6 +104,8 @@ from autotrading.application.flows.ports import (
     HistoricalCyclesPort,
     HistoricalOrdersPort,
     LedgerRecordingPort,
+    ModelCutoffRepositoryPort,
+    ModelDescriptionsPort,
     OnDemandCyclePort,
     OpeningsSuspensionPort,
     OpenPositionRecords,
@@ -148,6 +151,7 @@ from autotrading.application.flows.remove_account_with_flows import RemoveAccoun
 from autotrading.application.flows.request_on_demand_cycle import RequestOnDemandCycleUseCase
 from autotrading.application.flows.request_trial import RequestTrialUseCase
 from autotrading.application.flows.resume_flow_openings import ResumeFlowOpeningsUseCase
+from autotrading.application.flows.set_model_cutoff import SetModelCutoffUseCase
 from autotrading.application.flows.stop_flow import StopFlowUseCase
 from autotrading.application.flows.universe_choice import UniverseMarkets
 from autotrading.application.notifications.choose_notification_channel import ChooseNotificationChannelUseCase
@@ -257,6 +261,9 @@ class TenantPorts:
     flows: FlowRepositoryPort
     running_verifications: RunningVerificationsPort
     flow_checks: FlowChecks
+    # The models of the catalogs as they describe them, and the cutoffs the tenant declared for them (R4.2.5).
+    model_descriptions: ModelDescriptionsPort
+    model_cutoffs: ModelCutoffRepositoryPort
     flow_positions: FlowPositionsPort
     closing_ports: ClosingPorts
     account_removal: AccountRemovalPorts
@@ -366,6 +373,7 @@ class TenantUseCases:
     list_trial_cycles: ListTrialCyclesUseCase
     cancel_trial: CancelTrialUseCase
     delete_trial: DeleteTrialUseCase
+    set_model_cutoff: SetModelCutoffUseCase
     read_free_capital: ReadFreeCapitalUseCase
     read_flow_memory: ReadFlowMemoryUseCase
     read_flow_results: ReadFlowResultsUseCase
@@ -457,8 +465,12 @@ class TenantUseCases:
             ClosingReadings(ports.closed_positions, ports.clock),
         )
         read_period_curve = ReadPeriodCurveUseCase(ports.equity_snapshots, read_flow_state)
+        configure_trial = ConfigureTrialUseCase(ports.flow_checks.strategy_sources, ports.flow_checks.models)
         plan_trial = PlanTrialUseCase(
-            TrialPlanner(tenant_id, ports.flows, ports.flow_checks.strategy_sources, ports.clock)
+            TrialPlanner(tenant_id, ports.flows, configure_trial, ports.model_descriptions, ports.clock)
+        )
+        trial_estimate_sources = TrialEstimateSources(
+            ports.flows, ports.cycle_history, ports.model_descriptions, ports.model_cutoffs
         )
         return cls(
             register_account=RegisterAccountUseCase(
@@ -514,13 +526,14 @@ class TenantUseCases:
                 UniverseMarkets(ports.flow_checks.accounts.directory, ports.universe_markets), ports.clock
             ),
             read_flow_universe=ReadFlowUniverseUseCase(ports.flows, ports.flow_universes),
-            estimate_trial=EstimateTrialUseCase(plan_trial),
+            estimate_trial=EstimateTrialUseCase(plan_trial, trial_estimate_sources),
             request_trial=RequestTrialUseCase(plan_trial, ports.trials),
-            list_trials=ListTrialsUseCase(ports.trials),
-            read_trial=ReadTrialUseCase(ports.trials, ports.clock),
+            list_trials=ListTrialsUseCase(ports.trials, ports.model_cutoffs),
+            read_trial=ReadTrialUseCase(ports.trials, ports.model_cutoffs, ports.clock),
             list_trial_cycles=ListTrialCyclesUseCase(ports.trials),
             cancel_trial=CancelTrialUseCase(ports.trials, ports.clock),
             delete_trial=DeleteTrialUseCase(ports.trials),
+            set_model_cutoff=SetModelCutoffUseCase(ports.model_cutoffs, ports.model_descriptions),
             read_free_capital=ReadFreeCapitalUseCase(ports.flows, ports.flow_checks.accounts),
             read_flow_memory=ReadFlowMemoryUseCase(
                 ports.flows,
@@ -659,7 +672,7 @@ class TenantUseCases:
             rank_flows=RankFlowsUseCase(
                 ports.flows,
                 read_period_curve,
-                RankingRecords(ports.closed_positions, ports.cycle_history, ports.trials),
+                RankingRecords(ports.closed_positions, ports.cycle_history, ports.trials, ports.model_cutoffs),
                 ports.clock,
             ),
             resume_flow_openings=ResumeFlowOpeningsUseCase(ports.flows, ports.openings_suspensions, ports.clock),

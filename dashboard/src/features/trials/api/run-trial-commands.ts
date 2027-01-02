@@ -8,13 +8,26 @@ import type { TrialRequest } from '../utils/trial-request';
 import { TRIALS_QUERY_KEY } from './get-trials';
 import { trialSchema } from './trial-schemas';
 
-const estimateSchema = z.object({ cycles: z.number(), model_cost_usd: z.string() });
+const estimateSchema = z.object({
+  cycles: z.number(),
+  model: z.string().nullable(),
+  model_calls: z.number(),
+  model_cost_usd: z.string().nullable(),
+  cost_basis: z.string().nullable(),
+  model_cutoff: z.string().nullable(),
+  cutoff_origin: z.string().nullable(),
+  cutoff_warning: z.string().nullable(),
+});
+
+export type TrialEstimate = z.infer<typeof estimateSchema>;
+
+const ESTIMATE_QUERY_KEY = 'trial-estimate';
 
 /** What a trial would cost, asked at every change of the request; it starts nothing (R4.2.1). */
 export const useTrialEstimate = (flowId: string, request: TrialRequest | undefined) => {
   const api = useApiClient();
   return useQuery({
-    queryKey: ['trial-estimate', flowId, request],
+    queryKey: [ESTIMATE_QUERY_KEY, flowId, request],
     queryFn:
       request === undefined
         ? skipToken
@@ -47,6 +60,21 @@ export const useStartTrial = (flowId: string) => {
         trialSchema,
       ),
     onSuccess: reread,
+  });
+};
+
+/** The cutoff the user declares for a model, null to withdraw it; the estimate is asked again (R4.2.5). */
+export const useSetModelCutoff = () => {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (declared: { model: string; cutoff: string | null }) =>
+      readDone(await api.PUT('/model-cutoffs', { body: declared })),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [ESTIMATE_QUERY_KEY] }),
+        queryClient.invalidateQueries({ queryKey: [TRIALS_QUERY_KEY] }),
+      ]),
   });
 };
 

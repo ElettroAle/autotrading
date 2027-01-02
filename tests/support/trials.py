@@ -9,11 +9,8 @@ from decimal import Decimal
 from functools import partial
 from uuid import UUID
 
-import sqlalchemy
-
 from autotrading.adapters.outbound.hyperliquid.exchange import MARGIN_CURRENCY as HYPERLIQUID_SETTLEMENT_CURRENCY
-from autotrading.adapters.outbound.libsodium.provider_key_opener import SodiumProviderKeyOpenerAdapter
-from autotrading.application.agent.ports import ModelGatewayPort
+from autotrading.application.flows.configure_trial import ConfigureTrialUseCase
 from autotrading.application.flows.create_flow import StrategyRequest
 from autotrading.application.flows.list_trial_cycles import ListTrialCyclesCommand
 from autotrading.application.flows.load_trial_history import LoadTrialHistoryUseCase
@@ -24,6 +21,7 @@ from autotrading.application.flows.request_trial import RequestTrialCommand
 from autotrading.application.flows.requeue_interrupted_trials import RequeueInterruptedTrialsUseCase
 from autotrading.application.flows.run_queued_trials import RunQueuedTrialsUseCase, TrialQueueOfTenant
 from autotrading.application.flows.run_trial import RunTrialUseCase, TrialRunServices
+from autotrading.application.flows.select_model import SelectModelUseCase
 from autotrading.application.flows.select_source import SelectSourceUseCase
 from autotrading.application.flows.select_strategy_sources import SelectStrategySourcesUseCase
 from autotrading.application.sources.list_sources import ListSourcesUseCase
@@ -33,7 +31,14 @@ from autotrading.domain.flows.trial import Trial, TrialChanges, TrialId
 from autotrading.domain.flows.trial_results import TrialCycle, TrialStep
 from autotrading.domain.tenancy.tenant_id import TenantId
 from tests.fakes.flow_repository import InMemoryFlowRepositoryAdapter
+from tests.fakes.model_call import FakeModelCallAdapter
+from tests.fakes.model_catalog import InMemoryModelCatalogAdapter
+from tests.fakes.model_gateway import FakeModelGatewayAdapter
+from tests.fakes.pause import FakePauseAdapter
+from tests.fakes.provider_keys import FakeProviderKeyOpenerAdapter, InMemoryProviderKeyRepositoryAdapter
+from tests.fakes.sentiment_history import FakeSentimentHistoryAdapter
 from tests.fakes.source_credentials import InMemorySourceCredentialsRepositoryAdapter
+from tests.fakes.source_readers import InMemorySampleRepositoryAdapter
 from tests.fakes.trial_market_history import FakeTrialMarketHistoryAdapter
 from tests.fakes.trial_repository import InMemoryTrialRepositoryAdapter, TrialStore
 from tests.support.classic_strategy_steps import classic_command, classic_platform, flow_named
@@ -53,8 +58,6 @@ PARAMETERS: dict[str, str | None] = {
     "stop_loss": "25",
     "take_profit": None,
 }
-# A database nothing of a trial reads: the composition builds its adapters without connecting.
-UNREACHED_DATABASE = "postgresql+psycopg://trials@localhost:1/trials"
 
 
 def ignore_step(trial: Trial) -> None:
@@ -66,6 +69,11 @@ class Trials:
     platform: Platform = field(default_factory=classic_platform)
     history: FakeTrialMarketHistoryAdapter = field(default_factory=FakeTrialMarketHistoryAdapter)
     now: datetime = NOW
+    # The model of the trials that decide with the agent, the values the real cycles recorded and the past of the
+    # sentiment.
+    model: FakeModelCallAdapter = field(default_factory=FakeModelCallAdapter)
+    samples: InMemorySampleRepositoryAdapter = field(default_factory=InMemorySampleRepositoryAdapter)
+    sentiment: FakeSentimentHistoryAdapter = field(default_factory=FakeSentimentHistoryAdapter)
     # What happens while a trial runs, each time it saves a step.
     on_step: Callable[[Trial], None] = ignore_step
 
@@ -134,14 +142,25 @@ class Trials:
         trials = _ObservedTrials(self.platform.trials, tenant_id, self)
         catalog = ListSourcesUseCase(self.platform.source_systems)
         credentials = InMemorySourceCredentialsRepositoryAdapter(self.platform.source_credentials, tenant_id)
-        engine = sqlalchemy.create_engine(UNREACHED_DATABASE)
-        models: dict[str, ModelGatewayPort] = {}
-        installation = (catalog, self.platform.source_systems, models, SodiumProviderKeyOpenerAdapter({}), "dev")
+        provider_keys = InMemoryProviderKeyRepositoryAdapter(self.platform.provider_keys, tenant_id)
+        models = InMemoryModelCatalogAdapter(self.platform.model_catalog)
+        installation = (
+            catalog,
+            self.platform.source_systems,
+            {"models": FakeModelGatewayAdapter(models, self.model)},
+            FakeProviderKeyOpenerAdapter(self.platform.key_vault),
+            "dev",
+            self.sentiment,
+            FakePauseAdapter(),
+        )
         services = TrialRunServices(
             InMemoryFlowRepositoryAdapter(self.platform.flows, tenant_id),
-            SelectStrategySourcesUseCase(catalog, SelectSourceUseCase(catalog, credentials)),
+            ConfigureTrialUseCase(
+                SelectStrategySourcesUseCase(catalog, SelectSourceUseCase(catalog, credentials)),
+                SelectModelUseCase({"models": models}, provider_keys),
+            ),
             LoadTrialHistoryUseCase(self.history),
-            partial(trial_simulation, engine, installation, tenant_id),
+            partial(trial_simulation, installation, (provider_keys, self.samples)),
             lambda: self.now,
             HYPERLIQUID_SETTLEMENT_CURRENCY,
         )

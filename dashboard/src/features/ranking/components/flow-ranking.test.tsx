@@ -302,3 +302,18 @@ describe('FlowRanking', () => {
     );
   });
 });
+
+describe('FlowRanking of a tainted trial', () => {
+  it('marks it beside its label', async () => {
+    fakePlatform.addUser('anna', { hasUserRole: true });
+    fakeTrials.add(
+      'anna',
+      { id: 'flow-alfa', name: 'alfa' },
+      { model: 'openai/gpt-4o', cutoff: '2026-12-01' },
+    );
+
+    await renderApp({ account: 'anna', url: '/ranking?trials=1' });
+
+    expect(await screen.findByText('potenzialmente viziata')).toBeVisible();
+  });
+});

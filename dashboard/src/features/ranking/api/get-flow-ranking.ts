@@ -25,6 +25,7 @@ const rowSchema = z.object({
   trial_id: z.string().nullish(),
   trial_since: z.string().nullish(),
   trial_until: z.string().nullish(),
+  potentially_tainted: z.boolean().nullish(),
 });
 
 export type FlowRankingRow = z.infer<typeof rowSchema>;

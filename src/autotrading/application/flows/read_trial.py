@@ -3,8 +3,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
 
-from autotrading.application.flows.ports import TrialRepositoryPort
+from autotrading.application.flows.ports import ModelCutoffRepositoryPort, TrialRepositoryPort
 from autotrading.domain.flows.equity_snapshot import FlowEquity
+from autotrading.domain.flows.model_cutoff import NO_NOTICE, CutoffNotice
 from autotrading.domain.flows.statistics_period import StatisticsPeriod, StatisticsPeriodKind
 from autotrading.domain.flows.trial import Trial, TrialId
 from autotrading.domain.flows.trial_results import TrialResults, TrialStatistics
@@ -25,6 +26,7 @@ class TrialView:
     trial: Trial
     results: TrialResults
     statistics: TrialStatistics | None
+    notice: CutoffNotice = NO_NOTICE
 
     @property
     def curve(self) -> FlowEquity:
@@ -37,8 +39,11 @@ class ReadTrialUseCase:
     R4.2.4).
     """
 
-    def __init__(self, trials: TrialRepositoryPort, clock: Callable[[], datetime]) -> None:
+    def __init__(
+        self, trials: TrialRepositoryPort, cutoffs: ModelCutoffRepositoryPort, clock: Callable[[], datetime]
+    ) -> None:
         self._trials = trials
+        self._cutoffs = cutoffs
         self._clock = clock
 
     def execute(self, command: ReadTrialCommand) -> TrialView:
@@ -48,4 +53,5 @@ class ReadTrialUseCase:
         window = period.window(self._clock())
         # The period applies to the curve alone: the positions are those of the whole trial.
         shown = replace(results, equity=results.within(window).equity)
-        return TrialView(trial, shown, TrialStatistics.of(results))
+        notice = trial.cutoff_notice(self._cutoffs.declared())
+        return TrialView(trial, shown, TrialStatistics.of(results), notice)

@@ -4,6 +4,7 @@ ADR 0149: the catalog travels on the internal network with the token of the mach
 answers in another shape, is a catalog that is not available, and the models of the other gateways stay offered.
 """
 
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from secrets import token_hex
@@ -13,6 +14,7 @@ import pytest
 
 from autotrading.adapters.configuration.source import ConfigurationSource
 from autotrading.adapters.inbound.api.worker import WorkerAnswers, create_worker_api
+from autotrading.adapters.inbound.api.worker_model_catalog import WorkerModelResponse
 from autotrading.adapters.outbound.worker.composition import worker_model_catalog_adapters
 from autotrading.adapters.outbound.worker.model_catalog import (
     CATALOG_TIMEOUT_SECONDS,
@@ -157,16 +159,23 @@ def test_a_worker_that_does_not_give_its_catalog_makes_it_unavailable(answers: W
         ["not", "a", "catalog"],
         {"models": 3, "key_fields": {}},
         {"models": [{"name": "anthropic/claude"}], "key_fields": {}},
-        {"models": [{"name": "nameless", "parameters": [], "prices": None}], "key_fields": {}},
+        {"models": [{"name": "nameless", "parameters": [], "prices": None, "training_cutoff": None}], "key_fields": {}},
         {
-            "models": [{"name": "a/b", "parameters": [{"key": "temperature", "kind": "dial"}], "prices": None}],
+            "models": [
+                {
+                    "name": "a/b",
+                    "parameters": [{"key": "temperature", "kind": "dial"}],
+                    "prices": None,
+                    "training_cutoff": None,
+                }
+            ],
             "key_fields": {},
         },
         {"models": [{"name": "a/b", "parameters": [], "prices": {"input_per_million": "-1"}}], "key_fields": {}},
         {
             "models": [
-                {"name": "a/b", "parameters": [], "prices": None},
-                {"name": "a/b", "parameters": [], "prices": None},
+                {"name": "a/b", "parameters": [], "prices": None, "training_cutoff": None},
+                {"name": "a/b", "parameters": [], "prices": None, "training_cutoff": None},
             ],
             "key_fields": {},
         },
@@ -178,7 +187,7 @@ def test_an_answer_in_another_shape_makes_the_catalog_unavailable(body: object) 
         answering(200, body).catalog()
 
 
-VALID_MODELS: list[dict[str, object]] = [{"name": "a/b", "parameters": [], "prices": None}]
+VALID_MODELS: list[dict[str, object]] = [{"name": "a/b", "parameters": [], "prices": None, "training_cutoff": None}]
 
 
 @pytest.mark.parametrize(
@@ -258,3 +267,21 @@ def test_the_catalog_of_the_worker_reads_no_expiry_of_the_keys() -> None:
 
     assert not adapter.reads_key_expiry(ProviderName("anthropic"))
     assert worker.requests == []
+
+
+def test_the_training_cutoff_of_a_model_reaches_the_api() -> None:
+    body: dict[str, object] = {
+        "models": [{"name": "a/b", "parameters": [], "prices": None, "training_cutoff": "2025-06-30"}],
+        "key_fields": {},
+    }
+
+    model = answering(200, body).catalog().find("a/b")
+
+    assert model.training_cutoff == date(2025, 6, 30)
+
+
+def test_the_worker_writes_the_training_cutoff_as_text() -> None:
+    declared = ModelDefinition("a/b", (), None, date(2025, 6, 30))
+
+    assert WorkerModelResponse.of(declared).training_cutoff == "2025-06-30"
+    assert WorkerModelResponse.of(ModelDefinition("a/b", ())).training_cutoff is None

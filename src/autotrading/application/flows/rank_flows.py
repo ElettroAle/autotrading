@@ -1,11 +1,12 @@
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 
 from autotrading.application.flows.ports import (
     ClosedPositionRepositoryPort,
     CycleHistoryPort,
     FlowRepositoryPort,
+    ModelCutoffRepositoryPort,
     TrialRepositoryPort,
 )
 from autotrading.application.flows.read_period_curve import ReadPeriodCurveCommand, ReadPeriodCurveUseCase
@@ -45,6 +46,7 @@ class RankingRecords:
     positions: ClosedPositionRepositoryPort
     history: CycleHistoryPort
     trials: TrialRepositoryPort
+    cutoffs: ModelCutoffRepositoryPort
 
 
 class RankFlowsUseCase:
@@ -79,19 +81,20 @@ class RankFlowsUseCase:
         return ranked_by_return((*self._rankings(window, now), *trials))
 
     def _trial_rankings(self, window: TimeWindow) -> Iterator[FlowRanking]:
+        declared = self._records.cutoffs.declared()
         for trial in self._records.trials.list():
             if trial.status is not TrialStatus.COMPLETED:
                 continue
-            ranking = self._trial_ranking(trial, window)
+            ranking = self._trial_ranking(trial, window, declared)
             if ranking is not None:
                 yield ranking
 
-    def _trial_ranking(self, trial: Trial, window: TimeWindow) -> FlowRanking | None:
+    def _trial_ranking(self, trial: Trial, window: TimeWindow, declared: Mapping[str, date]) -> FlowRanking | None:
         results = self._records.trials.results(trial.id)
         ranking = results.ranking(trial.subject.flow_id.value, trial.subject.flow_name, window)
         if ranking is None:
             return None
-        return replace(ranking, trial=RankedTrial(trial.id.value, trial.period))
+        return replace(ranking, trial=RankedTrial(trial.id.value, trial.period, trial.cutoff_notice(declared)))
 
     def _rankings(self, window: TimeWindow, now: datetime) -> Iterator[FlowRanking]:
         for flow in self._flows.list():

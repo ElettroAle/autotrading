@@ -1,4 +1,4 @@
-import type { Model, Provider } from '../api/get-model-catalog';
+import type { Model, Provider } from '@/hooks/use-model-catalog';
 
 import { missesProviderKey, modelGroupsOf } from './model-groups';
 

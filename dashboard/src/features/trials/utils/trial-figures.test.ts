@@ -5,7 +5,7 @@ import {
   drawdownText,
   isModified,
   progressOf,
-  RESULT_FIGURES,
+  resultFiguresOf,
   usdcText,
   winRateText,
 } from './trial-figures';
@@ -18,9 +18,19 @@ const STATISTICS: NonNullable<TrialDetail['statistics']> = {
   total_fees: '4',
   funding: '-1',
   btc_return_percent: null,
+  model_cost_usd: '0.096',
+  model_calls_without_cost: 0,
 };
 
-const UNCHANGED = { classic_strategy: null, preset: null, parameters: {}, assets: null } as Trial;
+const UNCHANGED = {
+  classic_strategy: null,
+  preset: null,
+  parameters: {},
+  assets: null,
+  model: 'openrouter/deepseek-chat',
+  changed_model: null,
+  instructions: null,
+} as unknown as Trial;
 
 describe('the figures of a trial', () => {
   it('tell what is missing', () => {
@@ -35,10 +45,10 @@ describe('the figures of a trial', () => {
   });
 
   it('are listed with their names for the result and for the comparison', () => {
-    const written = (figures: typeof RESULT_FIGURES) =>
+    const written = (figures: typeof COMPARED_FIGURES) =>
       figures.map((figure) => `${figure.name}: ${figure.of(STATISTICS)}`);
 
-    expect(written(RESULT_FIGURES)).toEqual([
+    expect(written(resultFiguresOf(false))).toEqual([
       'Calo massimo: -9,10%',
       'Operazioni vinte: 50,00%',
       'Operazioni: 3',
@@ -55,6 +65,16 @@ describe('the figures of a trial', () => {
     ]);
   });
 
+  it('add what the calls to the model cost for a trial that made them', () => {
+    const cost = (calls: number) =>
+      resultFiguresOf(true)
+        .at(-1)
+        ?.of({ ...STATISTICS, model_calls_without_cost: calls });
+
+    expect(cost(0)).toBe('0,096 USD');
+    expect(cost(2)).toBe('0,096 USD, 2 chiamate senza costo');
+  });
+
   it('counts the cycles done over those of the trial, none over none', () => {
     expect(progressOf({ cycles_done: 31, cycles_total: 50 } as Trial)).toBe(62);
     expect(progressOf({ cycles_done: 0, cycles_total: 0 } as Trial)).toBe(0);
@@ -63,5 +83,7 @@ describe('the figures of a trial', () => {
   it('say whether the trial changed anything of the saved version', () => {
     expect(isModified(UNCHANGED)).toBe(false);
     expect(isModified({ ...UNCHANGED, preset: 'prudente' })).toBe(true);
+    expect(isModified({ ...UNCHANGED, changed_model: 'anthropic/claude' })).toBe(true);
+    expect(isModified({ ...UNCHANGED, instructions: '' })).toBe(true);
   });
 });

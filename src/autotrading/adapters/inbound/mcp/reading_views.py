@@ -513,6 +513,8 @@ class FlowRankingView:
     trial_id: str | None
     trial_since: str | None
     trial_until: str | None
+    potentially_tainted: bool
+    cutoff_warning: str | None
 
     @classmethod
     def of(cls, ranking: FlowRanking) -> FlowRankingView:
@@ -535,6 +537,8 @@ class FlowRankingView:
             trial_id=None if ranking.trial_id is None else str(ranking.trial_id),
             trial_since=optional_instant(ranking.trial_since),
             trial_until=optional_instant(ranking.trial_until),
+            potentially_tainted=ranking.cutoff_notice.potentially_tainted,
+            cutoff_warning=ranking.cutoff_notice.message,
         )
 
 

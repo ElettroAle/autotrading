@@ -5,9 +5,12 @@ import { readData, useApiClient } from '@/lib/api-client';
 import { ARCHIVED_STATUS } from '@/types/flow-status';
 import { flowSummarySchema } from '@/types/flow-summary';
 
-// Only whether the flow is on the automatic universe counts, which has no list of assets (R7.2.4).
+// Of the automatic universe only whether the flow is on it counts: it has no list of assets (R7.2.4). The model and
+// the instructions are those of a flow that decides with the agent.
 const flowSchema = flowSummarySchema.extend({
   asset_universe: z.object({ size: z.number() }).nullable(),
+  model: z.object({ name: z.string() }).nullable(),
+  instructions: z.string(),
 });
 
 export type TriableFlow = z.infer<typeof flowSchema>;

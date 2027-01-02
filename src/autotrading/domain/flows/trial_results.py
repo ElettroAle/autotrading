@@ -6,10 +6,11 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
+from autotrading.domain.flows.call_cost import CallCost
 from autotrading.domain.flows.closed_position import ClosedPosition
 from autotrading.domain.flows.cycle_record import CycleOutcome
 from autotrading.domain.flows.equity_snapshot import EquitySnapshot
-from autotrading.domain.flows.flow_cost import FlowCost
+from autotrading.domain.flows.flow_cost import CycleCost, FlowCost
 from autotrading.domain.flows.flow_ranking import FlowRanking
 from autotrading.domain.flows.flow_return import FlowReturn
 from autotrading.domain.flows.flow_statistics import FlowStatistics
@@ -40,6 +41,21 @@ class TrialCycle:
     # What the risk check and the execution did, as the journal of the cycles describes them.
     documents: Mapping[str, object] = frozendict({})
     failure: str | None = None
+    # The model call of the cycle and whether it went out without a usage anybody knows (R1.4.6).
+    cost: CallCost | None = None
+    call_without_usage: bool = False
+
+    @property
+    def model_cost(self) -> CycleCost | None:
+        """None for a cycle that called no model."""
+        if self.cost is None and not self.call_without_usage:
+            return None
+        return CycleCost(self.planned_at, self.cost)
+
+    @property
+    def model_cost_usd(self) -> Decimal | None:
+        """What the call of the cycle really cost; None without a call or without a known cost."""
+        return None if self.cost is None else self.cost.cost_usd
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,17 +80,19 @@ class TrialStep:
 class TrialResults:
     equity: tuple[TrialEquity, ...]
     positions: tuple[ClosedPosition, ...]
+    # The model calls of the cycles, none for a classic strategy.
+    costs: tuple[CycleCost, ...] = ()
 
     def within(self, window: TimeWindow) -> TrialResults:
-        """The equity of the instants of the window and the positions closed in it."""
+        """The equity of the instants of the window, the positions closed in it and the calls of its cycles."""
         return TrialResults(
             tuple(point for point in self.equity if window.contains(point.snapshot.planned_at)),
             tuple(position for position in self.positions if window.contains(position.closing.at)),
+            tuple(cost for cost in self.costs if window.contains(cost.planned_at)),
         )
 
     def ranking(self, flow_id: UUID, flow_name: str, window: TimeWindow = WHOLE_TRIAL) -> FlowRanking | None:
-        """The figures of the trial over the window, as those of a flow (R2.4.2); None without equity in it. A trial
-        has no model cost.
+        """The figures of the trial over the window, as those of a flow (R2.4.2); None without equity in it.
 
         The return starts from the virtual money while the window holds the start of the trial, from its first point in
         the window otherwise (R4.2.4).
@@ -83,7 +101,7 @@ class TrialResults:
         if not shown.equity:
             return None
         snapshots = [point.snapshot for point in shown.equity]
-        statistics = FlowStatistics.of(shown.positions, FlowCost.of(()), snapshots)
+        statistics = FlowStatistics.of(shown.positions, FlowCost.of(shown.costs), snapshots)
         ranking = FlowRanking.of(flow_id, flow_name, snapshots, statistics)
         first = snapshots[0]
         start = first.allocated_capital if shown.equity[0] == self.equity[0] else first.equity

@@ -12,6 +12,7 @@ from autotrading.domain.flows.flow_cost import FlowCost
 from autotrading.domain.flows.flow_id import FlowId
 from autotrading.domain.flows.flow_ranking import FlowRanking, RankedKind, RankedTrial, ranked_by_return
 from autotrading.domain.flows.flow_statistics import FlowStatistics
+from autotrading.domain.flows.model_cutoff import NO_NOTICE, CutoffNotice
 from autotrading.domain.flows.trial import TrialPeriod
 from autotrading.domain.tenancy.user_id import UserId
 
@@ -129,3 +130,12 @@ def test_a_row_of_a_trial_is_a_trial_with_its_id_and_period() -> None:
 
     assert row.kind is RankedKind.TRIAL
     assert (row.trial_id, row.trial_since, row.trial_until) == (trial.id, period.since, period.until)
+
+
+def test_only_a_row_of_a_trial_carries_the_warning_on_the_cutoff() -> None:
+    notice = CutoffNotice(True, "viziata")
+    trial = RankedTrial(uuid4(), TrialPeriod(FIRST_CYCLE, FIRST_CYCLE + CYCLE), notice)
+    row = ranking_of("100", "110")
+
+    assert row.cutoff_notice == NO_NOTICE
+    assert replace(row, trial=trial).cutoff_notice == notice

@@ -17,6 +17,9 @@ class ModelPrices:
         if self.input_per_million < 0 or self.output_per_million < 0:
             raise InvalidModelUsageError
 
+    def cost_of(self, input_tokens: int, output_tokens: int) -> Decimal:
+        return (input_tokens * self.input_per_million + output_tokens * self.output_per_million) / MILLION
+
 
 @dataclass(frozen=True, slots=True)
 class ModelUsage:
@@ -38,7 +41,7 @@ class ModelUsage:
             return self.reported_cost_usd
         if prices is None:
             return None
-        return (self.input_tokens * prices.input_per_million + self.output_tokens * prices.output_per_million) / MILLION
+        return prices.cost_of(self.input_tokens, self.output_tokens)
 
     def plus(self, other: ModelUsage | None) -> ModelUsage:
         """This usage and the other together; the reported cost is known only when both report it."""

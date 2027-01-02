@@ -708,12 +708,13 @@ class TrialIntervalTooShortError(DomainError):
         self.minutes = minutes
 
 
-class TrialStrategyNotClassicError(DomainError):
-    def __init__(self) -> None:
-        super().__init__(
-            "la prova sullo storico è disponibile solo con una strategia classica: le prove dei flussi discrezionali "
-            "non sono ancora disponibili"
-        )
+class TrialChangeNotApplicableError(DomainError):
+    """A change of a trial that belongs to the other way of deciding (R4.2.1)."""
+
+    status_code = 422
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
 
 
 class TrialCapitalNotPositiveError(DomainError):

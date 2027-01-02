@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router';
 
 import { changePointOf, ComparisonChart } from '@/components/charts/comparison-chart';
 import { Card } from '@/components/ui/card';
+import { CutoffWarning } from '@/components/ui/cutoff-warning';
 import { ErrorMessage } from '@/components/ui/error-message';
 import { Loading } from '@/components/ui/loading';
 import { comparedTrialsIn } from '@/utils/compared-flows';
@@ -57,6 +58,15 @@ const Compared = ({ details }: { readonly details: readonly TrialDetail[] }) => 
       }))}
     />
     <FiguresTable details={details} />
+    {details.map(
+      (detail) =>
+        detail.cutoff_warning !== null && (
+          <CutoffWarning
+            key={detail.trial.id}
+            warning={`${nameOf(detail)}: ${detail.cutoff_warning}`}
+          />
+        ),
+    )}
   </div>
 );
 

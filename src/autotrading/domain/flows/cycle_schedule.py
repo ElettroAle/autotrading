@@ -3,8 +3,8 @@ from datetime import UTC, datetime, timedelta
 
 from autotrading.domain.flows.cycle_start_time import CycleStartTime
 from autotrading.domain.flows.errors import InvalidScheduleError
+from autotrading.domain.punctuality import PUNCTUALITY
 
-PUNCTUALITY = timedelta(seconds=60)
 # A source answers within a quarter of the interval, and never later than a minute (R1.2.5).
 LONGEST_SOURCE_WAIT = timedelta(seconds=60)
 SOURCE_WAIT_SHARE = 4
