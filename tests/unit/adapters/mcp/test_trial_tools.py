@@ -3,6 +3,7 @@ coda-delle-prove-nel-worker)."""
 
 from decimal import Decimal
 
+from autotrading.adapters.inbound.mcp.reading_tools import PERIOD_NAMES
 from tests.support.json_values import json_objects
 from tests.support.mcp_session import McpSession, body_of
 from tests.support.trials import FIRST_OCTOBER, THIRD_OCTOBER, Trials
@@ -66,3 +67,11 @@ def test_another_user_finds_nothing_and_a_queued_trial_is_cancelled() -> None:
     cancelled = mcp.call_as("anna", "cancel_trial", trial).structured_content
     assert cancelled is not None
     assert cancelled["status"] == "annullata"
+
+
+def test_the_periods_of_a_trial_are_those_of_every_reading() -> None:
+    _, mcp, _ = a_platform()
+    described = {tool.name: tool.description or "" for tool in mcp.tools_as("anna")}
+
+    assert PERIOD_NAMES in described["read_trial"]
+    assert PERIOD_NAMES in described["read_flow_equity"]

@@ -508,7 +508,7 @@ class FlowRankingView:
     strategy_kind: str | None
     decider: str | None
     strategy_preset: str | None
-    # "flow", or "trial" for a completed trial, with its id and the period it replayed (R4.2.4).
+    # A completed trial comes with its id and the period it replayed (R4.2.4).
     kind: str
     trial_id: str | None
     trial_since: str | None
@@ -516,7 +516,7 @@ class FlowRankingView:
 
     @classmethod
     def of(cls, ranking: FlowRanking) -> FlowRankingView:
-        statistics, decider, trial = ranking.statistics, ranking.decider, ranking.trial
+        statistics, decider = ranking.statistics, ranking.decider
         return cls(
             flow_id=str(ranking.flow_id),
             flow_name=ranking.flow_name,
@@ -531,10 +531,10 @@ class FlowRankingView:
             strategy_kind=None if decider is None else decider.kind.value,
             decider=None if decider is None else decider.name,
             strategy_preset=None if decider is None else decider.preset,
-            kind="flow" if trial is None else "trial",
-            trial_id=None if trial is None else str(trial.id),
-            trial_since=None if trial is None else instant_text(trial.since),
-            trial_until=None if trial is None else instant_text(trial.until),
+            kind=ranking.kind.value,
+            trial_id=None if ranking.trial_id is None else str(ranking.trial_id),
+            trial_since=optional_instant(ranking.trial_since),
+            trial_until=optional_instant(ranking.trial_until),
         )
 
 

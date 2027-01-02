@@ -8,12 +8,12 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from autotrading.adapters.inbound.api.amounts import amount_text
 from autotrading.adapters.inbound.api.equity import percent_change_text
-from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart
+from autotrading.adapters.inbound.api.interval_query import IntervalEnd, IntervalStart, PeriodName
 from autotrading.adapters.inbound.api.tenant_use_cases import TenantUseCases
 from autotrading.application.flows.list_trial_cycles import ListTrialCyclesCommand
 from autotrading.application.flows.list_trials import ListedTrial
@@ -288,7 +288,7 @@ def trials_router(use_cases_of_request: Callable[..., TenantUseCases]) -> APIRou
     def read_trial(
         trial_id: UUID,
         use_cases: requested,
-        period: Annotated[str, Query(description="30m, 1h, 6h, 12h, 24h, 7d, 30d, all o range")] = "all",
+        period: PeriodName = "all",
         since: IntervalStart = None,
         until: IntervalEnd = None,
     ) -> TrialDetailResponse:

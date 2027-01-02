@@ -54,9 +54,8 @@ from autotrading.domain.accounts.account_id import AccountId
 from autotrading.domain.flows.flow_id import FlowId
 
 READING = ToolAnnotations(read_only_hint=True, open_world_hint=False)
-PERIOD = (
-    "Periodo: 30m, 1h, 6h, 12h, 24h, 7d, 30d, all (predefinito) o range; con range since e until, istanti ISO 8601."
-)
+PERIOD_NAMES = "30m, 1h, 6h, 12h, 24h, 7d, 30d, all (predefinito) o range"
+PERIOD = f"Periodo: {PERIOD_NAMES}; con range since e until, istanti ISO 8601."
 
 
 def install_reading_tools(server: FastMCP[object], use_cases: Callable[[], McpUseCases]) -> None:

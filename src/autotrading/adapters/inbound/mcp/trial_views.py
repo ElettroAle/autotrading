@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from autotrading.adapters.inbound.mcp.formats import curve_change_text
+from autotrading.adapters.inbound.mcp.formats import optional_percent
 from autotrading.application.flows.estimate_trial import TrialEstimate
 from autotrading.application.flows.list_trials import ListedTrial
 from autotrading.application.flows.read_trial import TrialView
@@ -111,7 +111,7 @@ class TrialEquityView:
     @classmethod
     def of(cls, view: TrialView, point: TrialEquity) -> TrialEquityView:
         change = view.curve.change_percent(point.snapshot)
-        return cls(point.snapshot.planned_at, point.snapshot.equity, curve_change_text(change), point.btc_value)
+        return cls(point.snapshot.planned_at, point.snapshot.equity, optional_percent(change), point.btc_value)
 
 
 @dataclass(frozen=True, slots=True)

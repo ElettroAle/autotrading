@@ -27,14 +27,17 @@ def test_a_completed_trial_is_ranked_with_the_figures_of_its_own_curve() -> None
     [row] = ranked(trials, RankFlowsCommand(include_trials=True))
     assert view.statistics is not None
     assert row.trial is not None
-    assert (row.trial.id, row.trial.since, row.trial.until) == (view.trial.id.value, FIRST_OCTOBER, THIRD_OCTOBER)
-    # As a flow: from the first to the last equity of the curve (ADR le-prove-in-classifica-su-richiesta).
-    first, last = (view.results.equity[at].snapshot.equity for at in (0, -1))
+    assert (row.trial_id, row.trial_since, row.trial_until) == (view.trial.id.value, FIRST_OCTOBER, THIRD_OCTOBER)
+    # The whole trial: from the virtual money, as its detail and the list show it.
+    capital, last = view.trial.terms.capital, view.results.equity[-1].snapshot.equity
     assert (row.flow_name, row.return_percent, row.max_drawdown_percent) == (
         "alfa",
-        ((last - first) / first * 100).quantize(Decimal("0.01")),
+        ((last - capital) / capital * 100).quantize(Decimal("0.01")),
         view.statistics.max_drawdown_percent,
     )
+    [listed] = trials.platform.use_cases_of("anna").list_trials.execute()
+    assert listed.statistics is not None
+    assert row.return_percent == view.statistics.return_percent == listed.statistics.return_percent
 
 
 def test_a_trial_is_not_ranked_unless_asked_and_completed() -> None:
@@ -73,3 +76,4 @@ def test_the_curve_of_a_period_is_measured_from_its_first_point_and_the_figures_
     assert len(view.results.equity) == 3
     assert view.curve.change_percent(view.results.equity[0].snapshot) == 0
     assert view.statistics == whole.statistics
+    assert view.results.positions == whole.results.positions

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -9,8 +10,9 @@ from autotrading.domain.flows.equity_snapshot import EquitySnapshot
 from autotrading.domain.flows.errors import RankingWithoutEquityError
 from autotrading.domain.flows.flow_cost import FlowCost
 from autotrading.domain.flows.flow_id import FlowId
-from autotrading.domain.flows.flow_ranking import FlowRanking, ranked_by_return
+from autotrading.domain.flows.flow_ranking import FlowRanking, RankedKind, RankedTrial, ranked_by_return
 from autotrading.domain.flows.flow_statistics import FlowStatistics
+from autotrading.domain.flows.trial import TrialPeriod
 from autotrading.domain.tenancy.user_id import UserId
 
 FIRST_CYCLE = datetime(2026, 11, 14, 9, tzinfo=UTC)
@@ -110,3 +112,20 @@ def test_flows_with_the_same_return_follow_the_name() -> None:
     rows = [ranking_of("100", "110", name="beta"), ranking_of("200", "220", name="alfa")]
 
     assert [row.flow_name for row in ranked_by_return(rows)] == ["alfa", "beta"]
+
+
+def test_a_row_of_a_flow_is_a_flow_without_the_fields_of_a_trial() -> None:
+    row = ranking_of("100", "110")
+
+    assert row.kind is RankedKind.FLOW
+    assert (row.trial_id, row.trial_since, row.trial_until) == (None, None, None)
+
+
+def test_a_row_of_a_trial_is_a_trial_with_its_id_and_period() -> None:
+    period = TrialPeriod(FIRST_CYCLE, FIRST_CYCLE + CYCLE)
+    trial = RankedTrial(uuid4(), period)
+
+    row = replace(ranking_of("100", "110"), trial=trial)
+
+    assert row.kind is RankedKind.TRIAL
+    assert (row.trial_id, row.trial_since, row.trial_until) == (trial.id, period.since, period.until)

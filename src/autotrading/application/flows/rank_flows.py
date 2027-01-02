@@ -88,13 +88,10 @@ class RankFlowsUseCase:
 
     def _trial_ranking(self, trial: Trial, window: TimeWindow) -> FlowRanking | None:
         results = self._records.trials.results(trial.id)
-        snapshots = [point.snapshot for point in results.equity if window.contains(point.snapshot.planned_at)]
-        if not snapshots:
+        ranking = results.ranking(trial.subject.flow_id.value, trial.subject.flow_name, window)
+        if ranking is None:
             return None
-        positions = [position for position in results.positions if window.contains(position.closing.at)]
-        statistics = FlowStatistics.of(positions, FlowCost.of(()), snapshots)
-        ranking = FlowRanking.of(trial.subject.flow_id.value, trial.subject.flow_name, snapshots, statistics)
-        return replace(ranking, trial=RankedTrial(trial.id.value, trial.period.since, trial.period.until))
+        return replace(ranking, trial=RankedTrial(trial.id.value, trial.period))
 
     def _rankings(self, window: TimeWindow, now: datetime) -> Iterator[FlowRanking]:
         for flow in self._flows.list():

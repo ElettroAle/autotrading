@@ -8,6 +8,7 @@ from autotrading.domain.flows.equity_reading import EquityReading
 from autotrading.domain.flows.flow_state import FlowState
 
 HUNDRED = Decimal(100)
+PERCENT_PLACES = Decimal("0.01")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +74,8 @@ class FlowEquity:
         return curve_of(cycles, between)
 
     def change_percent(self, point: EquitySnapshot | EquityPoint) -> Decimal | None:
-        """How much the equity of the point moved from the first point of the curve, in percent (R2.4.3, ADR 0137).
+        """How much the equity of the point moved from the first point of the curve, in percent with two decimals
+        (R2.4.3, ADR 0137).
 
         Curves of flows with different capitals compare on this; it is not defined when the first point has no
         equity to move from.
@@ -81,4 +83,6 @@ class FlowEquity:
         first = self.points[0].equity
         if first == 0:
             return None
-        return (point.equity - first) / first * HUNDRED
+        change = ((point.equity - first) / first * HUNDRED).quantize(PERCENT_PLACES)
+        # No change, even from a negative equity, is no loss: it never shows as -0.00.
+        return change.copy_abs() if change == 0 else change

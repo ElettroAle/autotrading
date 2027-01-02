@@ -9,6 +9,7 @@ from uuid import UUID
 from fastmcp import FastMCP
 from mcp.types import CallToolResult, ToolAnnotations
 
+from autotrading.adapters.inbound.mcp.reading_tools import PERIOD_NAMES
 from autotrading.adapters.inbound.mcp.tool_results import answer_of, output_of
 from autotrading.adapters.inbound.mcp.trial_views import (
     ListedTrialView,
@@ -95,8 +96,7 @@ def install_trial_tools(server: FastMCP[object], use_cases: Callable[[], McpUseC
     @server.tool(
         description=(
             "Una prova: stato, avanzamento, equity nel tempo accanto al solo detenere BTC, posizioni chiuse con il "
-            "motivo e statistiche. Periodo dell'equity: 30m, 1h, 6h, 12h, 24h, 7d, 30d, all (predefinito) o range "
-            "con since e until."
+            f"motivo e statistiche. Periodo dell'equity: {PERIOD_NAMES} con since e until."
         ),
         annotations=READING,
         output_schema=output_of(TrialDetailView),

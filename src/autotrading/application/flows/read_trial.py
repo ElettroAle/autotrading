@@ -46,5 +46,6 @@ class ReadTrialUseCase:
         trial = self._trials.get(TrialId(command.trial_id))
         results = self._trials.results(trial.id)
         window = period.window(self._clock())
-        shown = tuple(point for point in results.equity if window.contains(point.snapshot.planned_at))
-        return TrialView(trial, replace(results, equity=shown), TrialStatistics.of(results))
+        # The period applies to the curve alone: the positions are those of the whole trial.
+        shown = replace(results, equity=results.within(window).equity)
+        return TrialView(trial, shown, TrialStatistics.of(results))

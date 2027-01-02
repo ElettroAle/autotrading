@@ -29,12 +29,6 @@ def optional_percent(percent: Decimal | None) -> str | None:
     return None if percent is None else str(percent.quantize(TWO_DECIMALS))
 
 
-def curve_change_text(change: Decimal | None) -> str | None:
-    """How much a point of a curve moved from its first, in percent with two decimals (ADR 0137)."""
-    # A change of nothing from a negative equity is a negative zero, which reads as a loss.
-    return optional_percent(None if change is None else change + 0)
-
-
 def instant_text(instant: datetime) -> str:
     """ISO 8601, an instant in UTC with the Z the API writes."""
     text = instant.isoformat()
