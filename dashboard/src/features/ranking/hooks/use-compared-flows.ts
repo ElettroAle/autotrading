@@ -7,11 +7,9 @@ import {
   comparedTrialsIn,
   withComparedFlows,
   withComparedTrials,
+  withToggledFlow,
+  withToggledTrial,
 } from '@/utils/compared-flows';
-
-// A flow chosen is left out again; any other one joins.
-const toggled = (flowIds: readonly string[], flowId: string): string[] =>
-  flowIds.includes(flowId) ? flowIds.filter((id) => id !== flowId) : [...flowIds, flowId];
 
 export type ComparedFlowsChoice = {
   readonly chosen: readonly string[];
@@ -32,17 +30,13 @@ export const useComparedFlows = (): ComparedFlowsChoice => {
   const changeSearch = useSearchChange();
   const toggle = useCallback(
     (flowId: string) => {
-      changeSearch((current) =>
-        withComparedFlows(current, toggled(comparedFlowsIn(current), flowId)),
-      );
+      changeSearch((current) => withToggledFlow(current, flowId));
     },
     [changeSearch],
   );
   const toggleTrial = useCallback(
     (trialId: string) => {
-      changeSearch((current) =>
-        withComparedTrials(current, toggled(comparedTrialsIn(current), trialId)),
-      );
+      changeSearch((current) => withToggledTrial(current, trialId));
     },
     [changeSearch],
   );

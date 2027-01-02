@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router';
 
 import { useSearchChange } from '@/hooks/use-search-change';
-import { comparedFlowsIn, comparedTrialsIn, withComparedTrials } from '@/utils/compared-flows';
+import { comparedFlowsIn, comparedTrialsIn, withToggledTrial } from '@/utils/compared-flows';
 
 /** The flows to compare, from the query string of the page (ADR 0136), each once. */
 export const useComparedFlowIds = (): string[] => {
@@ -13,13 +13,6 @@ export const useComparedFlowIds = (): string[] => {
 export const useComparedTrials = () => {
   const [search] = useSearchParams();
   const changeSearch = useSearchChange();
-  const toggle = (trialId: string) =>
-    changeSearch((current) => {
-      const chosen = comparedTrialsIn(current);
-      return withComparedTrials(
-        current,
-        chosen.includes(trialId) ? chosen.filter((id) => id !== trialId) : [...chosen, trialId],
-      );
-    });
+  const toggle = (trialId: string) => changeSearch((current) => withToggledTrial(current, trialId));
   return { chosen: comparedTrialsIn(search), toggle };
 };

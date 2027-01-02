@@ -34,3 +34,13 @@ export const withComparedTrials = (
   current: URLSearchParams,
   trialIds: readonly string[],
 ): URLSearchParams => withIds(current, COMPARED_TRIAL, trialIds);
+
+// An id already chosen is left out again; any other one joins.
+const toggled = (ids: readonly string[], id: string): string[] =>
+  ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id];
+
+export const withToggledFlow = (current: URLSearchParams, flowId: string): URLSearchParams =>
+  withComparedFlows(current, toggled(comparedFlowsIn(current), flowId));
+
+export const withToggledTrial = (current: URLSearchParams, trialId: string): URLSearchParams =>
+  withComparedTrials(current, toggled(comparedTrialsIn(current), trialId));
